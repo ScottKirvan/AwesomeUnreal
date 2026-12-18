@@ -56,12 +56,32 @@ describe('deriveModuleScope', () => {
 });
 
 describe('inferUeVersions', () => {
-  it('extracts version from EngineVersion and description, falling back to lastPushedAt', () => {
-    expect(inferUeVersions('5.4.0', null, '')).toEqual(['UE5', '5.4']);
-    expect(inferUeVersions(undefined, '2020-05-01T00:00:00Z', '')).toEqual(['UE4']);
-    expect(inferUeVersions(undefined, '2025-01-10T00:00:00Z', 'Works with UE 5.5')).toEqual([
-      'UE5',
-      '5.5',
-    ]);
+  it('extracts version from EngineVersion and description, falling back to pre-2022 lastPushedAt', () => {
+    expect(inferUeVersions({ engineVersion: '5.4.0' })).toEqual(['UE5', '5.4']);
+    expect(inferUeVersions({ lastPushedAt: '2020-05-01T00:00:00Z' })).toEqual(['UE4']);
+    expect(
+      inferUeVersions({ lastPushedAt: '2025-01-10T00:00:00Z', description: 'Works with UE 5.5' }),
+    ).toEqual(['UE5', '5.5']);
+  });
+
+  it('does not infer UE5 solely from >=2022 lastPushedAt when no version signal exists', () => {
+    expect(inferUeVersions({ lastPushedAt: '2023-11-03T00:00:00Z', description: 'A plugin' })).toEqual(
+      [],
+    );
+  });
+
+  it('identifies UE4-only plugins from README and UE4-only required plugins even if pushed after 2022', () => {
+    expect(
+      inferUeVersions({
+        lastPushedAt: '2023-11-03T00:00:00Z',
+        description: "Rama's Victory BP Plugin",
+        readme: 'UE4 Forum Link ~ Victory BP Library Thread',
+        requiredPlugins: ['ApexDestruction'],
+      }),
+    ).toEqual(['UE4']);
+  });
+
+  it('picks up Unreal Engine version from GitHub topics', () => {
+    expect(inferUeVersions({ topics: ['unreal-engine-5', 'ue5'] })).toEqual(['UE5']);
   });
 });

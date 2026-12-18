@@ -75,25 +75,43 @@ export function deriveModuleScope(modules: UpluginModule[]): ModuleScope {
   return 'unknown';
 }
 
-export function inferUeVersions(
-  engineVersion: string | undefined,
-  lastPushedAt: string | null,
-  description: string,
-): string[] {
+const UE4_ONLY_PLUGINS = new Set(['ApexDestruction', 'PhysXVehicles']);
+
+export interface UeVersionSignals {
+  engineVersion?: string;
+  lastPushedAt?: string | null;
+  description?: string;
+  readme?: string | null;
+  topics?: string[];
+  requiredPlugins?: string[];
+}
+
+export function inferUeVersions(signals: UeVersionSignals): string[] {
   const versions = new Set<string>();
+  const {
+    engineVersion,
+    lastPushedAt = null,
+    description = '',
+    readme = null,
+    topics = [],
+    requiredPlugins = [],
+  } = signals;
 
   if (engineVersion) {
     const match = engineVersion.match(/^(\d+)\.(\d+)/);
     if (match) {
-      const major = match[1];
-      const minor = match[2];
-      versions.add(`UE${major}`);
-      versions.add(`${major}.${minor}`);
+      versions.add(`UE${match[1]}`);
+      versions.add(`${match[1]}.${match[2]}`);
     }
   }
 
-  const descMatches = description.matchAll(/\bUE\s*([45](?:\.\d+)?)\b/gi);
-  for (const m of descMatches) {
+  if (requiredPlugins.some((p) => UE4_ONLY_PLUGINS.has(p)) && !versions.has('UE5')) {
+    versions.add('UE4');
+  }
+
+  const combinedText = [description, topics.join(' '), readme ?? ''].join('\n');
+  const textMatches = combinedText.matchAll(/\b(?:UE|Unreal\s+Engine)\s*([45](?:\.\d+)?)\b/gi);
+  for (const m of textMatches) {
     const ver = m[1];
     if (ver.includes('.')) {
       versions.add(`UE${ver[0]}`);
@@ -103,15 +121,11 @@ export function inferUeVersions(
     }
   }
 
-  // Upper-bound clue: if no explicit version was found, use lastPushedAt
+  // Only infer UE4 from pre-2022 activity; never assert UE5 from date alone
   if (versions.size === 0 && lastPushedAt) {
     const pushedYear = new Date(lastPushedAt).getUTCFullYear();
-    if (!Number.isNaN(pushedYear)) {
-      if (pushedYear >= 2022) {
-        versions.add('UE5');
-      } else {
-        versions.add('UE4');
-      }
+    if (!Number.isNaN(pushedYear) && pushedYear < 2022) {
+      versions.add('UE4');
     }
   }
 
