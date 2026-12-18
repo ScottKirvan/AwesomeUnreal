@@ -1,0 +1,59 @@
+export type SourceType = 'github' | 'external';
+
+export type ModuleScope = 'runtime' | 'editor' | 'both' | 'unknown';
+
+export interface ParsedEntry {
+  id: string;
+  subjectUrl: string;
+  name: string;
+  category: string;
+  categorySlug: string;
+  description: string;
+  sourceType: SourceType;
+  githubOwner?: string;
+  githubRepo?: string;
+}
+
+export interface UpluginModule {
+  name: string;
+  type: string;
+}
+
+export interface UpluginMeta {
+  friendlyName?: string;
+  engineVersion?: string;
+  modules: UpluginModule[];
+  plugins: string[];
+  supportedTargetPlatforms: string[];
+  hasPrebuiltBinaries: boolean;
+  upluginPath: string;
+}
+
+export interface AiReviewStub {
+  status: 'stub';
+  commitSha?: string;
+  summary: string | null;
+}
+
+export interface CatalogResource extends ParsedEntry {
+  githubStars: number;
+  lastPushedAt: string | null;
+  isArchived: boolean;
+  license: string | null;
+  headSha: string | null;
+  ueVersions: string[];
+  upluginMeta: UpluginMeta | null;
+  moduleType: ModuleScope;
+  hasBuildCs: boolean;
+  aiReviewSummary: AiReviewStub;
+  readmeHtmlPath: string | null;
+  updatedAt: string;
+}
+
+export interface CatalogOutput {
+  generatedAt: string;
+  sourceRepo: string;
+  totalCount: number;
+  categories: Array<{ name: string; slug: string; count: number }>;
+  resources: CatalogResource[];
+}

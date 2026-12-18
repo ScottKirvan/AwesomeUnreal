@@ -1,0 +1,293 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { buildIntegrationSnippets, loadCatalog, loadReadmeHtml } from '../../lib/catalog.js';
+import type { CatalogResource } from '../../lib/types.js';
+
+export function getStaticPaths() {
+  const catalog = loadCatalog();
+  return catalog.resources.map((resource) => ({
+    params: { id: resource.id },
+    props: { resource },
+  }));
+}
+
+interface Props {
+  resource: CatalogResource;
+}
+
+const { resource } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
+const readmeHtml = loadReadmeHtml(resource.readmeHtmlPath);
+const { submoduleCmd, uprojectJson } = buildIntegrationSnippets(resource);
+---
+
+<Layout title={`${resource.name} — Awesome Unreal`} description={resource.description}>
+  <nav class="breadcrumb">
+    <a href={`${base}/`}>← Back to Marketplace</a>
+    <span>/</span>
+    <a href={`${base}/?category=${resource.categorySlug}`}>{resource.category}</a>
+  </nav>
+
+  <header class="detail-header">
+    <div>
+      <h1>{resource.name}</h1>
+      <p class="lead">{resource.description || 'No description provided.'}</p>
+      <div class="badges">
+        <span class="badge badge-accent">{resource.category}</span>
+        {resource.ueVersions.map((v) => <span class="badge badge-green">{v}</span>)}
+        {resource.moduleType !== 'unknown' && <span class="badge">{resource.moduleType}</span>}
+        {resource.license && <span class="badge">{resource.license}</span>}
+        {resource.hasBuildCs && <span class="badge">C++ (Build.cs)</span>}
+        {resource.isArchived && <span class="badge badge-red">Archived</span>}
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <a href={resource.subjectUrl} target="_blank" rel="noopener noreferrer" class="btn btn-primary">
+        Open Repository ↗
+      </a>
+      {resource.sourceType === 'github' && (
+        <span class="stat">★ {resource.githubStars.toLocaleString()} stars</span>
+      )}
+      {resource.lastPushedAt && (
+        <span class="stat">
+          Updated {new Date(resource.lastPushedAt).toLocaleDateString('en-US', { dateStyle: 'medium' })}
+        </span>
+      )}
+    </div>
+  </header>
+
+  <div class="detail-grid">
+    <section class="panel">
+      <h2>.uplugin Inspector</h2>
+      {
+        resource.upluginMeta ? (
+          <dl class="meta-list">
+            <div>
+              <dt>File</dt>
+              <dd>
+                <code>{resource.upluginMeta.upluginPath}</code>
+              </dd>
+            </div>
+            {resource.upluginMeta.engineVersion && (
+              <div>
+                <dt>EngineVersion</dt>
+                <dd>{resource.upluginMeta.engineVersion}</dd>
+              </div>
+            )}
+            <div>
+              <dt>Modules</dt>
+              <dd>
+                {resource.upluginMeta.modules.length > 0
+                  ? resource.upluginMeta.modules.map((m) => `${m.name} (${m.type})`).join(', ')
+                  : 'None declared'}
+              </dd>
+            </div>
+            <div>
+              <dt>Required Plugins</dt>
+              <dd>
+                {resource.upluginMeta.plugins.length > 0
+                  ? resource.upluginMeta.plugins.join(', ')
+                  : 'None'}
+              </dd>
+            </div>
+            <div>
+              <dt>Prebuilt Binaries</dt>
+              <dd>{resource.upluginMeta.hasPrebuiltBinaries ? 'Yes (detected)' : 'No'}</dd>
+            </div>
+          </dl>
+        ) : (
+          <p class="muted">No <code>.uplugin</code> manifest detected in this repository.</p>
+        )
+      }
+    </section>
+
+    <section class="panel">
+      <h2>AI Code Review</h2>
+      <p class="muted">
+        <span class="badge badge-amber">Placeholder</span>
+        Automated AI code-review summaries are stubbed in Stage 1.
+      </p>
+      {resource.aiReviewSummary.commitSha && (
+        <p class="muted">
+          Head SHA: <code>{resource.aiReviewSummary.commitSha.slice(0, 10)}</code>
+        </p>
+      )}
+    </section>
+  </div>
+
+  <section class="panel snippets">
+    <h2>Project Integration</h2>
+    {
+      submoduleCmd && (
+        <div class="snippet-block">
+          <div class="snippet-head">
+            <span>git submodule</span>
+            <button type="button" class="btn copy-btn" data-copy={submoduleCmd}>
+              Copy
+            </button>
+          </div>
+          <pre><code>{submoduleCmd}</code></pre>
+        </div>
+      )
+    }
+    <div class="snippet-block">
+      <div class="snippet-head">
+        <span>.uproject Plugins entry</span>
+        <button type="button" class="btn copy-btn" data-copy={uprojectJson}>
+          Copy
+        </button>
+      </div>
+      <pre><code>{uprojectJson}</code></pre>
+    </div>
+  </section>
+
+  <section class="panel readme-panel">
+    <h2>README Preview</h2>
+    {
+      readmeHtml ? (
+        <div class="readme-body" set:html={readmeHtml} />
+      ) : (
+        <p class="muted">
+          No README preview available.{' '}
+          <a href={resource.subjectUrl} target="_blank" rel="noopener noreferrer">
+            View upstream resource ↗
+          </a>
+        </p>
+      )
+    }
+  </section>
+</Layout>
+
+<script>
+  document.querySelectorAll('.copy-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const text = btn.getAttribute('data-copy');
+      if (!text) return;
+      await navigator.clipboard.writeText(text);
+      const prev = btn.textContent;
+      btn.textContent = 'Copied!';
+      setTimeout(() => {
+        btn.textContent = prev;
+      }, 1500);
+    });
+  });
+</script>
+
+<style>
+  .breadcrumb {
+    display: flex;
+    gap: 0.5rem;
+    padding: 1.25rem 0 0.5rem;
+    font-size: 0.875rem;
+    color: var(--text-muted);
+  }
+  .detail-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 1.5rem;
+    padding: 1rem 0 1.5rem;
+    border-bottom: 1px solid var(--border);
+  }
+  h1 {
+    margin: 0 0 0.4rem;
+    font-size: 1.9rem;
+  }
+  h2 {
+    margin: 0 0 0.85rem;
+    font-size: 1.1rem;
+  }
+  .lead {
+    margin: 0 0 0.85rem;
+    color: var(--text-muted);
+    max-width: 65ch;
+  }
+  .badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+  .header-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.45rem;
+  }
+  .stat {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+  }
+  .detail-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+    margin-top: 1.5rem;
+  }
+  @media (max-width: 800px) {
+    .detail-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.15rem;
+    margin-top: 1rem;
+  }
+  .meta-list {
+    margin: 0;
+    display: grid;
+    gap: 0.6rem;
+    font-size: 0.9rem;
+  }
+  .meta-list div {
+    display: grid;
+    grid-template-columns: 140px 1fr;
+    gap: 0.5rem;
+  }
+  dt {
+    color: var(--text-muted);
+  }
+  dd {
+    margin: 0;
+    word-break: break-word;
+  }
+  .muted {
+    color: var(--text-muted);
+    font-size: 0.9rem;
+  }
+  .snippets {
+    display: grid;
+    gap: 1rem;
+  }
+  .snippet-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    margin-bottom: 0.35rem;
+  }
+  pre {
+    margin: 0;
+    padding: 0.85rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow-x: auto;
+    font-size: 0.85rem;
+  }
+  .readme-body :global(img) {
+    max-width: 100%;
+    height: auto;
+    border-radius: 6px;
+  }
+  .readme-body :global(pre) {
+    background: var(--bg);
+    padding: 0.85rem;
+    border-radius: 8px;
+    overflow-x: auto;
+  }
+</style>

@@ -1,9 +1,6 @@
-name: Deploy Docs to GitHub Pages
+name: Deploy Docs Only (Manual)
 
 on:
-  push:
-    branches: [main]
-    paths: ['docs/**']
   workflow_dispatch:
 
 permissions:

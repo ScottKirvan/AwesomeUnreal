@@ -1,0 +1,20 @@
+name: Push Upstream PR
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Branch name to push upstream (e.g. submit/my-plugin)
+        required: true
+
+jobs:
+  note:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+      - name: Reminder
+        run: |
+          echo "Ready to open upstream PR from ${{ github.repository }}:${{ inputs.branch }} to insthync/awesome-unreal:master"
