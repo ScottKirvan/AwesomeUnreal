@@ -9,6 +9,7 @@ interface GitHubRepoResponse {
   pushed_at?: string | null;
   archived?: boolean;
   default_branch?: string;
+  topics?: string[];
   license?: { spdx_id?: string | null } | null;
 }
 
@@ -57,7 +58,7 @@ export async function enrichEntry(
     isArchived: false,
     license: null,
     headSha: null,
-    ueVersions: inferUeVersions(undefined, null, entry.description),
+    ueVersions: inferUeVersions({ description: entry.description }),
     upluginMeta: null,
     moduleType: 'unknown',
     hasBuildCs: false,
@@ -129,8 +130,6 @@ export async function enrichEntry(
 
   const hasBuildCs = treePaths.some((p) => p.toLowerCase().endsWith('.build.cs'));
   const moduleType = upluginMeta ? deriveModuleScope(upluginMeta.modules) : 'unknown';
-  const ueVersions = inferUeVersions(upluginMeta?.engineVersion, lastPushedAt, entry.description);
-
   const rawReadme =
     (await fetchTextIfOk(
       `https://raw.githubusercontent.com/${owner}/${repo}/${defaultBranch}/README.md`,
@@ -140,6 +139,15 @@ export async function enrichEntry(
       `https://raw.githubusercontent.com/${owner}/${repo}/${defaultBranch}/readme.md`,
       fetchFn,
     ));
+
+  const ueVersions = inferUeVersions({
+    engineVersion: upluginMeta?.engineVersion,
+    lastPushedAt,
+    description: entry.description,
+    readme: rawReadme,
+    topics: repoData.topics ?? [],
+    requiredPlugins: upluginMeta?.plugins ?? [],
+  });
 
   const readmeHtml = rawReadme
     ? renderSanitizedReadme(rawReadme, owner, repo, defaultBranch)
