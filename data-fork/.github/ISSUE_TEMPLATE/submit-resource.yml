@@ -1,0 +1,34 @@
+name: Submit a Resource
+description: Propose a new Unreal Engine plugin, tool, or resource for Awesome Unreal.
+title: "[Submission] "
+labels: ["submission"]
+body:
+  - type: input
+    id: name
+    attributes:
+      label: Resource Name
+      placeholder: e.g. BehaviorTreePlus
+    validations:
+      required: true
+  - type: input
+    id: url
+    attributes:
+      label: Repository or Resource URL
+      placeholder: https://github.com/owner/repo
+    validations:
+      required: true
+  - type: input
+    id: category
+    attributes:
+      label: Category
+      description: Must match an existing ## Category heading in README.md
+      placeholder: e.g. AI, Gameplay, Editor, Tools
+    validations:
+      required: true
+  - type: input
+    id: description
+    attributes:
+      label: Short Description
+      placeholder: One-sentence summary of what it does.
+    validations:
+      required: true

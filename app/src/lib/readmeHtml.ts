@@ -1,0 +1,83 @@
+import { marked } from 'marked';
+import sanitizeHtml from 'sanitize-html';
+
+const ALLOWED_TAGS = [
+  ...sanitizeHtml.defaults.allowedTags,
+  'img',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'details',
+  'summary',
+  'del',
+  'input',
+];
+
+function isRelativeUrl(url: string): boolean {
+  const trimmed = url.trim();
+  return (
+    trimmed.length > 0 &&
+    !trimmed.startsWith('#') &&
+    !/^[a-z][a-z0-9+.-]*:/i.test(trimmed) &&
+    !trimmed.startsWith('//')
+  );
+}
+
+function toRawGitHubUrl(relativePath: string, owner: string, repo: string, branch: string): string {
+  const clean = relativePath.replace(/^\.?\//, '');
+  return `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${clean}`;
+}
+
+export function rewriteRelativeReadmeUrls(
+  markdown: string,
+  owner: string,
+  repo: string,
+  branch: string,
+): string {
+  // Rewrite Markdown image links: ![alt](relative/path)
+  const withMdImages = markdown.replace(
+    /!\[([^\]]*)\]\(([^)\s]+)(\s+"[^"]*")?\)/g,
+    (full, alt: string, url: string, title = '') => {
+      if (!isRelativeUrl(url)) return full;
+      return `![${alt}](${toRawGitHubUrl(url, owner, repo, branch)}${title})`;
+    },
+  );
+
+  // Rewrite HTML <img src="relative/path">
+  return withMdImages.replace(
+    /(<img\b[^>]*\bsrc=["'])([^"']+)(["'][^>]*>)/gi,
+    (full, prefix: string, url: string, suffix: string) => {
+      if (!isRelativeUrl(url)) return full;
+      return `${prefix}${toRawGitHubUrl(url, owner, repo, branch)}${suffix}`;
+    },
+  );
+}
+
+export function renderSanitizedReadme(
+  markdown: string,
+  owner: string,
+  repo: string,
+  branch: string,
+): string {
+  const rewritten = rewriteRelativeReadmeUrls(markdown, owner, repo, branch);
+  const rawHtml = marked.parse(rewritten, { async: false, gfm: true, breaks: false });
+
+  return sanitizeHtml(rawHtml, {
+    allowedTags: ALLOWED_TAGS,
+    allowedAttributes: {
+      ...sanitizeHtml.defaults.allowedAttributes,
+      img: ['src', 'alt', 'title', 'width', 'height'],
+      a: ['href', 'name', 'target', 'rel'],
+      code: ['class'],
+      pre: ['class'],
+      input: ['type', 'checked', 'disabled'],
+    },
+    allowedSchemes: ['http', 'https', 'mailto'],
+    transformTags: {
+      a: sanitizeHtml.simpleTransform('a', { rel: 'noopener noreferrer nofollow' }),
+    },
+  });
+}

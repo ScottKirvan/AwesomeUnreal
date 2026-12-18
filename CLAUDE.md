@@ -209,3 +209,14 @@ When using sub-agents for implementation:
   stated requirements or complex problems go back to the sub-agent rather than being
   patched over.
 - Create the PR only after review passes.
+
+## Project Structure & Commands (Stage 1)
+
+- **Data Fork:** `ScottKirvan/awesome-unreal` (`main` branch, forked from `insthync/awesome-unreal`). Ready-to-apply Data Fork workflows & Issue Form templates live in `data-fork/.github/`.
+- **Docs Site (`docs/`):** VitePress site deployed at `/AwesomeUnreal/`.
+- **Marketplace PWA (`app/`):** Astro static PWA (`base: '/AwesomeUnreal/app'`) deployed at `/AwesomeUnreal/app/`.
+  - `cd app && npm run typecheck` — TypeScript check (`tsc --noEmit`)
+  - `cd app && npm test` — Vitest unit test suite
+  - `cd app && npm run enrich` — Fetch `ScottKirvan/awesome-unreal:main/README.md`, enrich GitHub/`.uplugin`/README HTML, and write `public/catalog.json`, `public/llms.txt`, `public/feeds/*.xml`, `public/readmes/*.html` (supports `--limit <n>`)
+  - `cd app && npm run build` — Build Astro static output + PWA service worker into `app/dist/`
+- **GitHub Pages Deployment:** `.github/workflows/deploy-pages.yml` builds both `docs/` and `app/` and deploys the combined `_site/` artifact (with `app/dist/` mounted at `_site/app/`).

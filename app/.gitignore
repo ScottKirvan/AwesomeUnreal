@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.astro/
+public/catalog.json
+public/llms.txt
+public/feeds/
+public/readmes/

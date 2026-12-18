@@ -1,0 +1,54 @@
+name: Vet Submission PR
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ['README.md']
+
+jobs:
+  vet:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check added URLs for reachability and duplicates
+        run: |
+          node -e '
+          const { execSync } = require("node:child_process");
+          const fs = require("node:fs");
+
+          const diff = execSync("git diff origin/main...HEAD -- README.md", { encoding: "utf8" });
+          const addedLines = diff.split(/\r?\n/).filter((l) => l.startsWith("+") && !l.startsWith("+++"));
+          const urlRe = /\]\((https?:\/\/[^)\s]+)\)/g;
+          const addedUrls = [];
+          for (const line of addedLines) {
+            for (const m of line.matchAll(urlRe)) {
+              addedUrls.push(m[1].replace(/\/+$/, "").replace(/\.git$/i, ""));
+            }
+          }
+
+          const baseReadme = execSync("git show origin/main:README.md", { encoding: "utf8" });
+          const existingUrls = new Set(
+            Array.from(baseReadme.matchAll(urlRe)).map((m) =>
+              m[1].toLowerCase().replace(/\/+$/, "").replace(/\.git$/i, "")
+            )
+          );
+
+          (async () => {
+            for (const url of addedUrls) {
+              if (existingUrls.has(url.toLowerCase())) {
+                console.error("Duplicate URL:", url);
+                process.exit(1);
+              }
+              const res = await fetch(url, { method: "HEAD", redirect: "follow" });
+              if (!res.ok && res.status !== 405) {
+                console.error("Unreachable URL:", url, res.status);
+                process.exit(1);
+              }
+              console.log("Verified:", url, res.status);
+            }
+          })();
+          '
