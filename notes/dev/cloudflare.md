@@ -387,4 +387,5 @@ Figures are Cloudflare's published limits as last known. Check the current pages
 3. **GitHub App or personal token** for opening fork PRs (§5 proposes an App).
 4. **`GET /api/news` in Stage 2 or later** (`news_aggregator.md` and `rollout.md` disagree).
 5. **R2 or static assets for `catalog.json`, `llms.txt` and README previews.** **[Proposed — unconfirmed]** R2 as specified: it lets the daily sync update data without a Worker redeploy. The alternative is keeping them as build assets, which is simpler but redeploys the Worker on every sync.
-6. **Repo visibility:** `design.md` §"PWA Repo" says the PWA repo is private, but `ScottKirvan/AwesomeUnreal` is public. Update the doc or the repo.
+6. **Lexicon (NSID) domain and OAuth client-ID hostname for Stage 3.** These are separate from the app URL and must not change once users write records (`guardrails.md` §4). Choose them before Stage 3 goes live; Stage 2 doesn't need them.
+7. **Repo visibility:** `design.md` §"PWA Repo" says the PWA repo is private, but `ScottKirvan/AwesomeUnreal` is public. Update the doc or the repo.
