@@ -9,9 +9,9 @@ export default defineConfig({
     AstroPWA({
       registerType: 'autoUpdate',
       manifest: {
-        name: 'Awesome Unreal Marketplace',
+        name: 'Awesome Unreal Directory',
         short_name: 'AwesomeUE',
-        description: 'Open-source Unreal Engine plugin and tool marketplace.',
+        description: 'Open-source Unreal Engine plugin and tool directory.',
         theme_color: '#0f1117',
         background_color: '#0f1117',
         display: 'standalone',

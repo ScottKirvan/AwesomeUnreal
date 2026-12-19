@@ -12,7 +12,7 @@
 
 ## 2. Repo Renames, Transfers & Dead Links (`404`s)
 - **Preserve `atproto` review history:** When a GitHub repo is renamed or transferred to an org, GitHub redirects the old URL. The sync job should detect redirects and store `previous_urls` / aliases in D1 so existing `atproto` reviews and Stacks don't get orphaned.
-- **Dead-link handling:** Flag `404` / unreachable URLs during sync so they can be marked unavailable in the marketplace or queued for cleanup in the Data Fork.
+- **Dead-link handling:** Flag `404` / unreachable URLs during sync so they can be marked unavailable in the directory or queued for cleanup in the Data Fork.
 
 ## 3. Author Opt-Out & Licensing Transparency
 - **Display repo license clearly:** Show each linked repository's own license (`MIT`, `GPL`, `AGPL`, `UE EULA`, etc.) on cards and detail pages—separate from `insthync/awesome-unreal`'s `Unlicense`.
