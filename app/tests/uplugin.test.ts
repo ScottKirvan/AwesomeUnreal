@@ -42,13 +42,17 @@ describe('parseUpluginJson', () => {
 });
 
 describe('deriveModuleScope', () => {
-  it('classifies runtime, editor, both, and unknown', () => {
+  it('classifies runtime, editor, both, and unknown across UE EHostType variants', () => {
     expect(deriveModuleScope([{ name: 'A', type: 'Runtime' }])).toBe('runtime');
+    expect(deriveModuleScope([{ name: 'A', type: 'RuntimeAndProgram' }])).toBe('runtime');
+    expect(deriveModuleScope([{ name: 'A', type: 'CookedOnly' }])).toBe('runtime');
     expect(deriveModuleScope([{ name: 'A', type: 'Editor' }])).toBe('editor');
+    expect(deriveModuleScope([{ name: 'A', type: 'EditorAndProgram' }])).toBe('editor');
+    expect(deriveModuleScope([{ name: 'A', type: 'UncookedOnly' }])).toBe('editor');
     expect(
       deriveModuleScope([
-        { name: 'A', type: 'Runtime' },
-        { name: 'B', type: 'Editor' },
+        { name: 'ScooterUtils', type: 'Editor' },
+        { name: 'ScooterUtilsBPLibraryModule', type: 'RuntimeAndProgram' },
       ]),
     ).toBe('both');
     expect(deriveModuleScope([])).toBe('unknown');

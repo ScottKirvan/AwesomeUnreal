@@ -55,6 +55,24 @@ export function parseUpluginJson(
   }
 }
 
+const RUNTIME_HOST_TYPES = new Set([
+  'runtime',
+  'runtimenocommandlet',
+  'runtimeandprogram',
+  'clientonly',
+  'serveronly',
+  'cookedonly',
+]);
+
+const EDITOR_HOST_TYPES = new Set([
+  'editor',
+  'editornocommandlet',
+  'editorandprogram',
+  'uncookedonly',
+  'developer',
+  'developertool',
+]);
+
 export function deriveModuleScope(modules: UpluginModule[]): ModuleScope {
   if (modules.length === 0) return 'unknown';
   let hasRuntime = false;
@@ -62,9 +80,9 @@ export function deriveModuleScope(modules: UpluginModule[]): ModuleScope {
 
   for (const mod of modules) {
     const t = mod.type.toLowerCase();
-    if (t === 'runtime' || t === 'runtimenocommandlet' || t === 'clientonly' || t === 'serveronly') {
+    if (RUNTIME_HOST_TYPES.has(t)) {
       hasRuntime = true;
-    } else if (t.includes('editor') || t === 'developer' || t === 'developertool') {
+    } else if (EDITOR_HOST_TYPES.has(t)) {
       hasEditor = true;
     }
   }
