@@ -63,7 +63,7 @@ Every request is evaluated across four independent axes rather than combined rol
 - **Ops (`ops`) — Scoped / Deny-by-Default**
   - Baseline authority: Zero permissions by default.
   - An admin (or owner) grants explicit, opt-in scopes per ops account as needed:
-    - `petitions` — review and resolve org repo claim petitions and replacement-repo petitions (claiming a replacement for a neglected/abandoned or upstream fork in the catalog)
+    - `petitions` — review and resolve org repo claim petitions, external/commercial ownership claim petitions (`external_claim`), and replacement-repo petitions (claiming a replacement for a neglected/abandoned or upstream fork in the catalog)
     - `backend` — system diagnostics, index rebuilds, cache/RSS/MCP ops
     - `reports` — read-only reporting and dashboards
     - `mod` — AppView content hides, labels, flags, suspensions
@@ -94,6 +94,7 @@ All paid capabilities operate on the AppView, curation, convenience, and recogni
     - Immediate update triggers: Force a refresh/re-sync on demand instead of waiting for scheduled polling.
     - Preview code reviews: View/preview code review items before they go live.
     - Listing analytics and richer presentation/customization.
+    - **Commercial Products / Paid Services submissions:** Ability to submit legitimate paid Unreal resources (e.g. commercial Fab plugins, paid tools/services, paid courses/classes) into a clearly separated **Commercial Products / Paid Services** section (subject to `editor` approval).
 
 - **`tier_2` (patron-style — Supporter & Cosmetic)** *(proposed)*
   - Includes all `tier_1` capabilities—no extra functional power over `tier_1`.
@@ -141,7 +142,7 @@ cohorts
 item_maintainers
   item_id, did, role (owner | co_maintainer), invited_by_did, accepted_at
 petitions
-  id, item_id, type (org_claim | replacement_repo), github_org_id, replacement_repo_url, requester_did, status (pending | approved | denied), resolved_by_did
+  id, item_id, type (org_claim | replacement_repo | external_claim), github_org_id, replacement_repo_url, requester_did, status (pending | approved | denied), resolved_by_did
 ```
 
 ## 7. Evaluation Order
