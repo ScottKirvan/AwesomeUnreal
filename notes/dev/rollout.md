@@ -27,7 +27,7 @@ flowchart LR
   - `community.obsidian.md`-style directory grid with instant client-side search and URL-driven filters (35 categories, UE4/UE5, license, runtime/editor, health).
   - Detail pages with sanitized `README.md` previews, `.uplugin` inspector, AI code-review summaries, and 1-click `git submodule add` / `.uproject` JSON snippets.
   - **"Submit a Resource" (No-Backend Flow):** Links to a pre-filled **GitHub Issue Form** on the Data Fork; a GitHub Action validates it and opens the `submit/<slug>` PR automatically.
-  - **[TEMPORARY — Clean up in Stage 2/3] Admin "Refresh Now" (`?admin`):** Appending `?admin` on a resource page reveals a Refresh button that triggers `workflow_dispatch` via a browser-stored PAT (`localStorage`). Replace in Stage 2/3 with Cloudflare Worker `POST /api/admin/refresh` gated by maintainer `atproto` DID / repo-owner verification.
+  - **[TEMPORARY — Clean up in Stage 2/3] Admin "Refresh Now" (`/settings/`):** Saving a fine-grained PAT in browser `localStorage` on `/settings/` enables the Refresh button on resource pages to trigger `workflow_dispatch`. Replace in Stage 2/3 with Cloudflare Worker `POST /api/admin/refresh` gated by maintainer `atproto` DID / repo-owner verification.
 
 ### Stage 1 "Done Looks Like"
 - Live public PWA on GitHub Pages with installability and offline browsing.

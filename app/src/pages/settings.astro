@@ -1,0 +1,140 @@
+---
+import Layout from '../layouts/Layout.astro';
+
+const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
+---
+
+<Layout title="Settings — Awesome Unreal">
+  <nav class="breadcrumb">
+    <a href={`${base}/`}>← Back to Directory</a>
+  </nav>
+
+  <section class="settings-panel">
+    <h1>Settings</h1>
+    <p class="muted">
+      <strong>Temporary Stage 1 Admin Mode:</strong> Saving a fine-grained GitHub PAT in this
+      browser's <code>localStorage</code> enables the <strong>Refresh Now (Admin)</strong> button on
+      resource pages.
+    </p>
+
+    <ul class="scope-list">
+      <li><strong>Repository:</strong> Only <code>ScottKirvan/AwesomeUnreal</code></li>
+      <li><strong>Permissions:</strong> Only <code>Actions: Read and write</code></li>
+      <li><strong>Storage:</strong> Stored locally in this browser only (never sent anywhere except <code>api.github.com</code>)</li>
+    </ul>
+
+    <form id="pat-form" class="pat-form">
+      <label for="pat-input">GitHub Fine-Grained PAT</label>
+      <input
+        id="pat-input"
+        type="password"
+        autocomplete="off"
+        placeholder="github_pat_..."
+      />
+      <div class="actions">
+        <button type="submit" class="btn btn-primary">Save</button>
+        <button type="button" id="clear-btn" class="btn">Clear</button>
+      </div>
+    </form>
+
+    <p id="status-msg" class="status-msg"></p>
+  </section>
+</Layout>
+
+<script>
+  const PAT_STORAGE_KEY = 'awesomeue_gh_pat';
+  const form = document.getElementById('pat-form') as HTMLFormElement;
+  const input = document.getElementById('pat-input') as HTMLInputElement;
+  const clearBtn = document.getElementById('clear-btn') as HTMLButtonElement;
+  const statusMsg = document.getElementById('status-msg') as HTMLParagraphElement;
+
+  function renderStatus() {
+    const existing = localStorage.getItem(PAT_STORAGE_KEY);
+    if (existing) {
+      statusMsg.innerHTML =
+        '<span class="badge badge-green">Admin mode active</span> PAT is saved in this browser.';
+      input.placeholder = '•••••••••••••••• (saved)';
+    } else {
+      statusMsg.innerHTML =
+        '<span class="badge">Not configured</span> No PAT saved in this browser.';
+      input.placeholder = 'github_pat_...';
+    }
+  }
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const val = input.value.trim();
+    if (!val) return;
+    localStorage.setItem(PAT_STORAGE_KEY, val);
+    input.value = '';
+    renderStatus();
+  });
+
+  clearBtn.addEventListener('click', () => {
+    localStorage.removeItem(PAT_STORAGE_KEY);
+    input.value = '';
+    renderStatus();
+  });
+
+  renderStatus();
+</script>
+
+<style>
+  .breadcrumb {
+    padding: 1.25rem 0 0.5rem;
+    font-size: 0.875rem;
+  }
+  .settings-panel {
+    max-width: 640px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.5rem;
+    margin-top: 1rem;
+  }
+  h1 {
+    margin: 0 0 0.5rem;
+    font-size: 1.5rem;
+  }
+  .muted {
+    color: var(--text-muted);
+    font-size: 0.9rem;
+  }
+  .scope-list {
+    color: var(--text-muted);
+    font-size: 0.875rem;
+    padding-left: 1.2rem;
+    margin: 0.75rem 0 1.25rem;
+  }
+  .pat-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+  label {
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+  input {
+    width: 100%;
+    padding: 0.6rem 0.75rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 0.9rem;
+  }
+  .actions {
+    display: flex;
+    gap: 0.6rem;
+    margin-top: 0.25rem;
+  }
+  .status-msg {
+    margin: 1rem 0 0;
+    font-size: 0.875rem;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+</style>

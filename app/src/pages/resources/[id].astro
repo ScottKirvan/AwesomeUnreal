@@ -182,24 +182,18 @@ const { submoduleCmd, uprojectJson } = buildIntegrationSnippets(resource);
     });
   });
 
-  // TEMPORARY (Stage 1): ?admin reveals Refresh Now button; PAT is kept only in browser localStorage.
+  // TEMPORARY (Stage 1): Presence of PAT in browser localStorage indicates admin mode.
   const PAT_STORAGE_KEY = 'awesomeue_gh_pat';
-  const params = new URLSearchParams(window.location.search);
+  const storedToken = localStorage.getItem(PAT_STORAGE_KEY);
   const refreshBtn = document.getElementById('admin-refresh-btn') as HTMLButtonElement | null;
 
-  if (params.has('admin') && refreshBtn) {
+  if (storedToken && refreshBtn) {
     refreshBtn.hidden = false;
 
     refreshBtn.addEventListener('click', async () => {
       const id = refreshBtn.getAttribute('data-resource-id');
-      if (!id) return;
-
-      let token = localStorage.getItem(PAT_STORAGE_KEY);
-      if (!token) {
-        token = window.prompt('Enter GitHub PAT (Actions: write on ScottKirvan/AwesomeUnreal):')?.trim() ?? '';
-        if (!token) return;
-        localStorage.setItem(PAT_STORAGE_KEY, token);
-      }
+      const token = localStorage.getItem(PAT_STORAGE_KEY);
+      if (!id || !token) return;
 
       refreshBtn.disabled = true;
       refreshBtn.textContent = 'Queueing...';
@@ -220,6 +214,7 @@ const { submoduleCmd, uprojectJson } = buildIntegrationSnippets(resource);
         );
         if (res.status === 401 || res.status === 403) {
           localStorage.removeItem(PAT_STORAGE_KEY);
+          refreshBtn.hidden = true;
         }
         refreshBtn.textContent = res.ok ? 'Refresh Queued!' : `Error (${res.status})`;
       } catch {
