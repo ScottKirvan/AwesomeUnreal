@@ -47,7 +47,12 @@ async function fetchTextIfOk(url: string, fetchFn: FetchLike): Promise<string | 
 
 export async function enrichEntry(
   entry: ParsedEntry,
-  options: { token?: string; fetchFn?: FetchLike; now?: string } = {},
+  options: {
+    token?: string;
+    fetchFn?: FetchLike;
+    now?: string;
+    orgFundingCache?: Map<string, FundingLink[]>;
+  } = {},
 ): Promise<EnrichResult> {
   const fetchFn = options.fetchFn ?? fetch;
   const now = options.now ?? new Date().toISOString();
@@ -143,6 +148,19 @@ export async function enrichEntry(
     );
     if (rawFunding) {
       fundingLinks = parseFundingYaml(rawFunding);
+    }
+  } else {
+    const ownerKey = owner.toLowerCase();
+    const cachedOrg = options.orgFundingCache?.get(ownerKey);
+    if (cachedOrg) {
+      fundingLinks = cachedOrg;
+    } else {
+      const rawOrgFunding = await fetchTextIfOk(
+        `https://raw.githubusercontent.com/${owner}/.github/HEAD/FUNDING.yml`,
+        fetchFn,
+      );
+      fundingLinks = rawOrgFunding ? parseFundingYaml(rawOrgFunding) : [];
+      options.orgFundingCache?.set(ownerKey, fundingLinks);
     }
   }
   const rawReadme =

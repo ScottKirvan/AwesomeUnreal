@@ -88,6 +88,45 @@ describe('enrichEntry', () => {
     expect(readmeHtml).toContain('https://raw.githubusercontent.com/Foo/Bar/main/docs/img.png');
   });
 
+  it('falls back to {owner}/.github/HEAD/FUNDING.yml when repo has no FUNDING.yml', async () => {
+    const entry: ParsedEntry = {
+      id: 'scottkirvan-ue-quicklaunch-98edd8',
+      subjectUrl: 'https://github.com/ScottKirvan/UE_QuickLaunch',
+      name: 'UE_QuickLaunch',
+      category: 'Tools',
+      categorySlug: 'tools',
+      description: 'Quick launcher',
+      sourceType: 'github',
+      githubOwner: 'ScottKirvan',
+      githubRepo: 'UE_QuickLaunch',
+    };
+
+    const mockFetch: FetchLike = async (input) => {
+      const url = String(input);
+      if (url === 'https://api.github.com/repos/ScottKirvan/UE_QuickLaunch') {
+        return new Response(
+          JSON.stringify({ stargazers_count: 13, default_branch: 'main' }),
+          { status: 200 },
+        );
+      }
+      if (url === 'https://api.github.com/repos/ScottKirvan/UE_QuickLaunch/git/trees/main?recursive=1') {
+        return new Response(JSON.stringify({ sha: 'abc', tree: [] }), { status: 200 });
+      }
+      if (url === 'https://raw.githubusercontent.com/ScottKirvan/.github/HEAD/FUNDING.yml') {
+        return new Response('github: ScottKirvan\nko_fi: ScottKirvan\n', { status: 200 });
+      }
+      return new Response('Not Found', { status: 404 });
+    };
+
+    const cache = new Map();
+    const { resource } = await enrichEntry(entry, { fetchFn: mockFetch, orgFundingCache: cache });
+    expect(resource.fundingLinks).toEqual([
+      { platform: 'github', url: 'https://github.com/sponsors/ScottKirvan' },
+      { platform: 'ko_fi', url: 'https://ko-fi.com/ScottKirvan' },
+    ]);
+    expect(cache.get('scottkirvan')).toHaveLength(2);
+  });
+
   it('passes through external URLs without GitHub requests', async () => {
     const entry: ParsedEntry = {
       id: 'ue-docs-abcdef',
