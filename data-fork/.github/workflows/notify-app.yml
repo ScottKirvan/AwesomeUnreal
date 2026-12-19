@@ -1,4 +1,4 @@
-name: Notify Directory App
+name: Notify App
 
 on:
   push:

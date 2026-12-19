@@ -37,9 +37,9 @@ export function buildCatalogOutput(
 export function generateLlmsTxt(catalog: CatalogOutput, baseUrl: string): string {
   const cleanBase = baseUrl.replace(/\/+$/, '');
   const lines: string[] = [
-    '# Awesome Unreal Directory',
+    '# Awesome Unreal',
     '',
-    '> Curated, enriched directory of open-source Unreal Engine plugins, tools, and resources.',
+    '> Curated, enriched list of open-source Unreal Engine plugins, tools, and resources.',
     '',
     `- Full JSON Catalog: ${cleanBase}/catalog.json`,
     `- Source Data Fork: https://github.com/${catalog.sourceRepo}`,
