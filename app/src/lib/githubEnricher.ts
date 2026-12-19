@@ -27,8 +27,12 @@ interface GitHubTreeResponse {
   tree?: Array<{ path?: string; type?: string }>;
 }
 
+// Which request failed: 'funding' failures leave the repo and tree data fresh.
+export type EnrichFailureStage = 'repo' | 'tree' | 'funding';
+
 export interface EnrichFailure {
   reason: EnrichmentFailureReason;
+  stage: EnrichFailureStage;
   url: string;
   httpStatus: number | null;
   detail: string;
@@ -50,7 +54,11 @@ function truncateDetail(text: string): string {
 // GitHub signals a primary rate limit with 403/429 and x-ratelimit-remaining: 0, and a
 // secondary rate limit with 403/429, optionally retry-after, and a "rate limit" message.
 // https://docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api#rate-limit-errors
-export async function describeFailedResponse(res: Response, url: string): Promise<EnrichFailure> {
+export async function describeFailedResponse(
+  res: Response,
+  url: string,
+  stage: EnrichFailureStage,
+): Promise<EnrichFailure> {
   const body = await res.text().catch(() => '');
   const detail = truncateDetail(body) || res.statusText;
   const rateLimited =
@@ -62,12 +70,12 @@ export async function describeFailedResponse(res: Response, url: string): Promis
   let reason: EnrichmentFailureReason = 'error';
   if (rateLimited) reason = 'rate_limited';
   else if (res.status === 404 || res.status === 410) reason = 'not_found';
-  return { reason, url, httpStatus: res.status, detail };
+  return { reason, stage, url, httpStatus: res.status, detail };
 }
 
-function describeThrownError(err: unknown, url: string): EnrichFailure {
+function describeThrownError(err: unknown, url: string, stage: EnrichFailureStage): EnrichFailure {
   const detail = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
-  return { reason: 'error', url, httpStatus: null, detail: truncateDetail(detail) };
+  return { reason: 'error', stage, url, httpStatus: null, detail: truncateDetail(detail) };
 }
 
 function buildHeaders(token?: string): Record<string, string> {
@@ -133,7 +141,7 @@ async function fetchGraphQLFundingLinks(
       }),
     });
     if (!res.ok) {
-      const failure = await describeFailedResponse(res, GRAPHQL_URL);
+      const failure = await describeFailedResponse(res, GRAPHQL_URL, 'funding');
       // The REST call already proved the repo exists, so a 404 here is an endpoint error.
       if (failure.reason === 'not_found') failure.reason = 'error';
       return { links: [], failure };
@@ -145,6 +153,7 @@ async function fetchGraphQLFundingLinks(
         links: [],
         failure: {
           reason: 'rate_limited',
+          stage: 'funding',
           url: GRAPHQL_URL,
           httpStatus: res.status,
           detail: truncateDetail(rateLimitError.message ?? 'RATE_LIMITED'),
@@ -164,7 +173,7 @@ async function fetchGraphQLFundingLinks(
     }
     return { links, failure: null };
   } catch (err) {
-    return { links: [], failure: describeThrownError(err, GRAPHQL_URL) };
+    return { links: [], failure: describeThrownError(err, GRAPHQL_URL, 'funding') };
   }
 }
 
@@ -220,11 +229,11 @@ export async function enrichEntry(
   try {
     const repoRes = await fetchFn(repoUrl, { headers });
     if (!repoRes.ok) {
-      return failed(await describeFailedResponse(repoRes, repoUrl));
+      return failed(await describeFailedResponse(repoRes, repoUrl, 'repo'));
     }
     repoData = (await repoRes.json()) as GitHubRepoResponse;
   } catch (err) {
-    return failed(describeThrownError(err, repoUrl));
+    return failed(describeThrownError(err, repoUrl, 'repo'));
   }
 
   const defaultBranch = repoData.default_branch ?? 'main';
@@ -256,10 +265,10 @@ export async function enrichEntry(
         .map((item) => item.path as string);
     } else if (treeRes.status !== 404 && treeRes.status !== 409) {
       // 409 means an empty repository and 404 a missing branch: real answers, not failures.
-      return failed(await describeFailedResponse(treeRes, treeUrl), repoMetadata);
+      return failed(await describeFailedResponse(treeRes, treeUrl, 'tree'), repoMetadata);
     }
   } catch (err) {
-    return failed(describeThrownError(err, treeUrl), repoMetadata);
+    return failed(describeThrownError(err, treeUrl, 'tree'), repoMetadata);
   }
 
   // Locate .uplugin in root or any subfolder

@@ -26,6 +26,11 @@ function describeHttp(failure: EnrichFailure): string {
   return failure.httpStatus === null ? 'no HTTP response' : `HTTP ${failure.httpStatus}`;
 }
 
+function describeKept(r: EnrichFailureRecord): string | null {
+  if (!r.keptLastGoodData) return null;
+  return r.failure.stage === 'funding' ? 'funding links only' : 'all';
+}
+
 function countByReason(records: EnrichFailureRecord[]): Map<EnrichmentFailureReason, number> {
   const counts = new Map<EnrichmentFailureReason, number>();
   for (const r of records) {
@@ -40,7 +45,10 @@ export function formatEnrichFailureLog(records: EnrichFailureRecord[]): string[]
 
   const lines = [`Enrichment failed for ${records.length} entr${records.length === 1 ? 'y' : 'ies'}:`];
   for (const r of records) {
-    const kept = r.keptLastGoodData ? '; kept last good data' : '';
+    const keptScope = describeKept(r);
+    let kept = '';
+    if (keptScope === 'all') kept = '; kept last good data';
+    else if (keptScope) kept = '; kept fresh data and last good funding links';
     lines.push(
       `  [${r.failure.reason}] ${r.id} (${r.subjectUrl}): ${describeHttp(r.failure)} from ${r.failure.url}: ${r.failure.detail}${kept}`,
     );
@@ -60,7 +68,7 @@ export function formatEnrichStepSummary(records: EnrichFailureRecord[]): string 
 
   const rows = records.map(
     (r) =>
-      `| ${escapeTableCell(r.id)} | ${r.failure.reason} | ${describeHttp(r.failure)} | ${escapeTableCell(r.failure.url)} | ${r.keptLastGoodData ? 'yes' : 'no'} | ${escapeTableCell(r.failure.detail)} |`,
+      `| ${escapeTableCell(r.id)} | ${r.failure.reason} | ${describeHttp(r.failure)} | ${escapeTableCell(r.failure.url)} | ${describeKept(r) ?? 'no'} | ${escapeTableCell(r.failure.detail)} |`,
   );
   return [
     `### Catalog enrichment: ${records.length} failed entr${records.length === 1 ? 'y' : 'ies'}`,
