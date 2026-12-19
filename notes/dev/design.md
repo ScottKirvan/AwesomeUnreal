@@ -135,6 +135,10 @@ Browsing and discovery remain **100% login-free**, while optional **AT Protocol 
   - **Discord-Style Roles & Scoped Overrides (D1):** Named roles (`Logged-in`, `Trusted Reviewer`, `Moderator / Admin`) plus per-repo overrides for `Verified Authors` (`github_links`) scoped to `authorMeta` edits, single-item refreshes, and catalog-fix PRs on repos they own.
   - **Letterboxd-Style UI & Actions:** Per-item quick action bar (*Using / Used*, *Watchlist*, *Star Rating*, *Review + UE Compatibility*), annotated **Project Stacks** (like Letterboxd Lists), and social/activity feeds.
   - **Community Newsfeed:** Ingest public/approved Unreal news sources (e.g., Unreal blog RSS, Unreal Source, approved Discord announcement channels) into `news.json` (Stage 1) / Cloudflare D1 (Stage 2) as the primary store—never `localStorage`—with optional syndication to an official `atproto` account for native Bluesky/`atproto` followers and replies.
+- **Scope, Policy & Ecosystem Utilities:**
+  - **Unreal-Only & Open-Source Catalog Boundary:** Keep the platform strictly focused on Unreal Engine. Paid/Fab-only plugins are excluded from organic catalog listings and reserved strictly for clearly labeled **paid sponsorships** if monetization is enabled.
+  - **Chat Offload (No Forum):** Keep the site focused on catalog + chronological news/rumors + structured reviews/stacks; offload real-time discussion to a Discord channel (e.g., Unreal Source).
+  - **Client-Side `.uproject` Checker & Migration Notes:** Drop a `.uproject` locally in the browser (zero upload) to check enabled plugins against our compatibility matrix, licenses, and active UE5 forks, alongside lightweight *"5.x → 5.y"* migration notes.
 
 ---
 
