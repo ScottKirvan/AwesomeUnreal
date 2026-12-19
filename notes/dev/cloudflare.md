@@ -75,25 +75,32 @@ flowchart TB
 ## 4. D1 Database Schema (SQLite)
 
 ```sql
--- 1. Enriched Catalog (synced from Data Fork + GitHub)
+-- 1. Enriched Catalog (synced from Data Fork + GitHub; matches Stage 1 CatalogResource)
 CREATE TABLE resources (
-  id TEXT PRIMARY KEY,              -- slug or hash of canonical subject_url
+  id TEXT PRIMARY KEY,              -- slug + short hash of canonical subject_url
   subject_url TEXT UNIQUE NOT NULL, -- canonicalized URL
   name TEXT NOT NULL,
   category TEXT NOT NULL,
+  category_slug TEXT NOT NULL,
   description TEXT,
   source_type TEXT NOT NULL,        -- 'github' | 'external'
   github_owner TEXT,
   github_repo TEXT,
   github_stars INTEGER DEFAULT 0,
+  github_forks INTEGER DEFAULT 0,
   last_pushed_at TEXT,
+  repo_created_at TEXT,
   is_archived INTEGER DEFAULT 0,
   license TEXT,
   head_sha TEXT,                    -- for codeReview commit-drift detection
-  ue_versions_json TEXT,            -- e.g. ["UE5", "5.7"] (from .uplugin + last_pushed_at bound)
-  uplugin_meta_json TEXT,           -- runtime/editor, platforms, required plugins, prebuilt binaries
-  ai_review_summary TEXT,
-  readme_r2_key TEXT,               -- pointer to sanitized HTML in R2
+  topics_json TEXT,                 -- GitHub repo topics array
+  funding_links_json TEXT,          -- [{ platform, url }] from FUNDING.yml / GraphQL
+  ue_versions_json TEXT,            -- e.g. ["UE5", "5.7"]
+  uplugin_meta_json TEXT,           -- parsed .uplugin metadata
+  module_type TEXT DEFAULT 'unknown', -- 'runtime' | 'editor' | 'both' | 'unknown'
+  has_build_cs INTEGER DEFAULT 0,
+  ai_review_summary TEXT,           -- JSON stub or summary
+  readme_r2_key TEXT,               -- pointer to sanitized HTML in R2 ('readmes/<id>.html')
   updated_at TEXT NOT NULL
 );
 
@@ -280,3 +287,23 @@ CREATE TABLE did_moderation (
   - `TURNSTILE_SECRET_KEY`
   - `ATPROTO_OAUTH_JWK` (confidential client key for ATProto OAuth)
 - **Cron Trigger:** `0 4 * * *` (daily catalog sync fallback + Jetstream DO keepalive).
+
+---
+
+## 6. Stage 2 Handoff Checklist (Implementation Scope)
+
+For any agent implementing **Stage 2** before Stage 3 (`atproto` OAuth / Jetstream):
+
+1. **Current Stage 1 Baseline:**
+   - Frontend & enrichment live in `app/` (Astro 5 static PWA, `app/dist/`), currently configured with `base: '/AwesomeUnreal/app'` in `app/astro.config.mjs`.
+   - Keep `astro.config.mjs` `base` aligned with the Cloudflare Worker's mounted path (update `base` if moving from `/AwesomeUnreal/app` to `/` on a dedicated domain/subdomain).
+   - Data Fork is `ScottKirvan/awesome-unreal` (`main` branch), which already has `submit-resource.yml`, `issue-to-pr.yml`, `vet-submission.yml`, `sync-upstream.yml`, `push-upstream.yml`, and `notify-app.yml`.
+2. **Stage 2-Only Scope (Defer Stage 3):**
+   - **Include in Stage 2:** `wrangler.jsonc` (`ASSETS`, `DB`, `BUCKET`, `KV`), D1 migration `0001_stage2.sql` (`resources` + `submissions` tables only), R2 sync for `catalog.json`, `llms.txt`, and `readmes/<id>.html`, read endpoints (`GET /api/catalog`, `GET /api/resources/:id`, `GET /feeds/rss.xml`, `GET /catalog.json`, `GET /llms.txt`, `POST /mcp`), and submission/webhook endpoints (`POST /api/submissions` with Turnstile, `POST /api/webhooks/github`), plus the in-app submission form.
+   - **Defer to Stage 3:** `atproto` OAuth (`/oauth/*`), `JETSTREAM_DO` Durable Object, `reviews` / `code_reviews` / `stacks` / `profiles` / `watches` / `feeds` / `permissions` tables, and `atproto` write endpoints.
+   - **Temporary Stage 1 Admin PAT:** `app/src/pages/settings.astro` and the `Refresh Now (Admin)` button in `app/src/pages/resources/[id].astro` can remain until replaced by a Worker `/api/admin/refresh` endpoint in Stage 2/3.
+3. **Verification Criteria for Stage 2:**
+   - Local D1 migration applies cleanly (`wrangler d1 migrations apply --local`).
+   - Worker routes have Vitest unit tests (including Turnstile validation, duplicate/reachability checks, GitHub webhook HMAC-SHA256 verification, dynamic RSS XML escaping, and `/mcp` queries).
+   - `cd app && npm run typecheck && npm test && npm run build` passes with zero errors.
+   - `wrangler dev` serves `app/dist/` and all Stage 2 endpoints locally.
