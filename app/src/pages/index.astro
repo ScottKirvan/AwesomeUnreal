@@ -59,8 +59,8 @@ const ueVersions = Array.from(
 
     <div class="meta-row">
       <label class="checkbox-label">
-        <input id="filter-hide-archived" type="checkbox" />
-        Hide archived repos
+        <input id="filter-show-archived" type="checkbox" />
+        Show archived repos
       </label>
       <div class="meta-right">
         <span id="result-count">{catalog.totalCount} resources</span>
@@ -156,7 +156,7 @@ const ueVersions = Array.from(
   const ueEl = document.getElementById('filter-ue');
   const licEl = document.getElementById('filter-license');
   const modEl = document.getElementById('filter-module');
-  const archEl = document.getElementById('filter-hide-archived');
+  const archEl = document.getElementById('filter-show-archived');
   const countEl = document.getElementById('result-count');
   const rssEl = document.getElementById('rss-link');
   const emptyEl = document.getElementById('empty-state');
@@ -169,7 +169,7 @@ const ueVersions = Array.from(
     ueEl.value = params.get('ue') ?? '';
     licEl.value = params.get('license') ?? '';
     modEl.value = params.get('moduleType') ?? '';
-    archEl.checked = params.get('hideArchived') === '1';
+    archEl.checked = params.get('showArchived') === '1';
   }
 
   function applyFilters() {
@@ -178,7 +178,7 @@ const ueVersions = Array.from(
     const ue = ueEl.value;
     const lic = licEl.value;
     const mod = modEl.value;
-    const hideArchived = archEl.checked;
+    const showArchived = archEl.checked;
 
     const params = new URLSearchParams();
     if (q) params.set('q', q);
@@ -186,7 +186,7 @@ const ueVersions = Array.from(
     if (ue) params.set('ue', ue);
     if (lic) params.set('license', lic);
     if (mod) params.set('moduleType', mod);
-    if (hideArchived) params.set('hideArchived', '1');
+    if (showArchived) params.set('showArchived', '1');
 
     const qs = params.toString();
     const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
@@ -212,7 +212,7 @@ const ueVersions = Array.from(
       const matchesUe = !ue || ds.ue.split(',').includes(ue);
       const matchesLic = !lic || ds.license === lic;
       const matchesMod = !mod || ds.module === mod;
-      const matchesArch = !hideArchived || ds.archived !== '1';
+      const matchesArch = showArchived || ds.archived !== '1';
 
       const show = matchesQ && matchesCat && matchesUe && matchesLic && matchesMod && matchesArch;
       card.hidden = !show;
