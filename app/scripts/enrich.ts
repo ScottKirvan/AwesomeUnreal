@@ -1,9 +1,11 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { buildCatalogOutput, generateCategoryRss, generateLlmsTxt } from '../src/lib/generators.js';
 import { enrichEntry } from '../src/lib/githubEnricher.js';
+import { mergeEnrichedResources, planEnrich, type EnrichMode } from '../src/lib/incremental.js';
 import { parseAwesomeReadme } from '../src/lib/readmeParser.js';
-import type { CatalogResource, ParsedEntry } from '../src/lib/types.js';
+import type { CatalogOutput, CatalogResource, ParsedEntry } from '../src/lib/types.js';
 
 interface CliArgs {
   source: string;
@@ -12,6 +14,8 @@ interface CliArgs {
   baseUrl: string;
   limit: number | null;
   concurrency: number;
+  mode: EnrichMode;
+  target?: string;
 }
 
 function parseArgs(argv: string[]): CliArgs {
@@ -22,6 +26,7 @@ function parseArgs(argv: string[]): CliArgs {
     baseUrl: 'https://scottkirvan.github.io/AwesomeUnreal/app',
     limit: null,
     concurrency: 6,
+    mode: 'full',
   };
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -47,6 +52,12 @@ function parseArgs(argv: string[]): CliArgs {
       const parsed = Number.parseInt(next, 10);
       if (!Number.isNaN(parsed) && parsed > 0) args.concurrency = parsed;
       i += 1;
+    } else if (flag === '--mode' && (next === 'incremental' || next === 'full' || next === 'single')) {
+      args.mode = next;
+      i += 1;
+    } else if (flag === '--target' && next) {
+      args.target = next;
+      i += 1;
     }
   }
 
@@ -58,6 +69,7 @@ async function runPool<T, R>(
   concurrency: number,
   worker: (item: T, index: number) => Promise<R>,
 ): Promise<R[]> {
+  if (items.length === 0) return [];
   const results = new Array<R>(items.length);
   let cursor = 0;
 
@@ -72,6 +84,16 @@ async function runPool<T, R>(
   const workers = Array.from({ length: Math.min(concurrency, items.length) }, () => next());
   await Promise.all(workers);
   return results;
+}
+
+async function loadExistingCatalog(catalogPath: string): Promise<CatalogOutput | null> {
+  if (!existsSync(catalogPath)) return null;
+  try {
+    const raw = await readFile(catalogPath, 'utf8');
+    return JSON.parse(raw) as CatalogOutput;
+  } catch {
+    return null;
+  }
 }
 
 async function main(): Promise<void> {
@@ -92,30 +114,38 @@ async function main(): Promise<void> {
   if (args.limit !== null) {
     entries = entries.slice(0, args.limit);
   }
-  console.log(`Parsed ${entries.length} entries. Enriching with concurrency=${args.concurrency}...`);
+
+  const catalogPath = path.join(args.outDir, 'catalog.json');
+  const existingCatalog = await loadExistingCatalog(catalogPath);
+  const { toEnrich, cachedToKeep } = planEnrich(entries, existingCatalog, args.mode, args.target);
+
+  console.log(
+    `Mode=${args.mode}: ${toEnrich.length} to enrich, ${cachedToKeep.length} cached (total README=${entries.length}).`,
+  );
 
   const readmesDir = path.join(args.outDir, 'readmes');
   const feedsDir = path.join(args.outDir, 'feeds');
   await mkdir(readmesDir, { recursive: true });
   await mkdir(feedsDir, { recursive: true });
 
-  const enriched = await runPool(entries, args.concurrency, async (entry, idx) => {
+  const newlyEnriched = await runPool(toEnrich, args.concurrency, async (entry, idx) => {
     const result = await enrichEntry(entry, { token });
     if (result.readmeHtml) {
       await writeFile(path.join(readmesDir, `${entry.id}.html`), result.readmeHtml, 'utf8');
     }
-    if ((idx + 1) % 25 === 0 || idx + 1 === entries.length) {
-      console.log(`  Processed ${idx + 1}/${entries.length}`);
+    if ((idx + 1) % 25 === 0 || idx + 1 === toEnrich.length) {
+      console.log(`  Processed ${idx + 1}/${toEnrich.length}`);
     }
     return result.resource;
   });
 
-  const catalog = buildCatalogOutput(enriched, args.source);
-  await writeFile(path.join(args.outDir, 'catalog.json'), JSON.stringify(catalog, null, 2), 'utf8');
+  const merged = mergeEnrichedResources(entries, cachedToKeep, newlyEnriched);
+  const catalog = buildCatalogOutput(merged, args.source);
+  await writeFile(catalogPath, JSON.stringify(catalog, null, 2), 'utf8');
   await writeFile(path.join(args.outDir, 'llms.txt'), generateLlmsTxt(catalog, args.baseUrl), 'utf8');
 
   const byCategory = new Map<string, { name: string; items: CatalogResource[] }>();
-  for (const r of enriched) {
+  for (const r of merged) {
     const bucket = byCategory.get(r.categorySlug);
     if (bucket) {
       bucket.items.push(r);
