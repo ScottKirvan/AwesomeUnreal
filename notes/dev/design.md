@@ -126,8 +126,9 @@ Browsing and discovery remain **100% login-free**, while optional **AT Protocol 
 - **High-Level Category Grouping:** Evolve beyond the initial 35 flat categories into top-level tabs/buckets such as **Plugins**, **Sample Projects & Templates**, **Scripts & Editor Automation** (Python / EUW / CI), **Verse** (UEFN / UE6), **AI & MCP Tools**, and **Resources / Docs**.
 - **Auto-Generated Python (and Blueprint) API Docs for Plugins:** Parse `UCLASS` / `UFUNCTION` / `UPROPERTY` macros and doc comments from plugin C++ headers during sync to auto-generate Python `unreal.*` API reference pages—critical not only for human developers, but also for **MCP / AI agents** (e.g., via UE 5.9 MCP / Python Remote Execution) that need accurate plugin APIs instead of guessing.
 - **Uncovered / Fragmented Ecosystem Gaps to Explore:**
-  - **Active Community Fork Finder:** Surface active UE5 forks of abandoned UE4 plugins (one of the biggest pain points on GitHub).
+  - **Active Community Fork Finder & Successor Adoption:** Surface active UE5 forks of abandoned UE4 plugins (one of the biggest pain points on GitHub). Follow an Obsidian-style adoption model: no hostile takeovers—forks can be submitted as separate listings or linked as an official **Successor** (`successorUrl` / `forkOf`) when the original is archived/abandoned (with author consent or maintainer verification), displaying a *"Maintained Successor →"* banner on the archived listing and alerting `atproto` watchers.
   - **Cross-linking Fab & Open-Source Mirrors:** Link free Fab listings to their GitHub source/reviews.
+  - **Prebuilt GitHub Release Asset Parsing:** Inspect `/releases/latest` asset filenames (e.g., `Plugin-UE5.6-Win64.zip`) during enrichment to infer exact built UE versions, target platforms, and direct prebuilt download links.
   - **Standalone Snippets:** HLSL shaders (`.usf`/`.ush`), PCG graphs, Material functions, and Verse snippets that aren't full plugins.
 
 ---
