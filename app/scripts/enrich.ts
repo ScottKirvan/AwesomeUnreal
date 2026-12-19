@@ -128,8 +128,9 @@ async function main(): Promise<void> {
   await mkdir(readmesDir, { recursive: true });
   await mkdir(feedsDir, { recursive: true });
 
+  const orgFundingCache = new Map<string, Awaited<ReturnType<typeof enrichEntry>>['resource']['fundingLinks']>();
   const newlyEnriched = await runPool(toEnrich, args.concurrency, async (entry, idx) => {
-    const result = await enrichEntry(entry, { token });
+    const result = await enrichEntry(entry, { token, orgFundingCache });
     if (result.readmeHtml) {
       await writeFile(path.join(readmesDir, `${entry.id}.html`), result.readmeHtml, 'utf8');
     }
