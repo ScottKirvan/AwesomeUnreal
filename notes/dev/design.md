@@ -128,6 +128,7 @@ Browsing and discovery remain **100% login-free**, while optional **AT Protocol 
 - **Uncovered / Fragmented Ecosystem Gaps to Explore:**
   - **Active Community Fork Finder:** Surface active UE5 forks of abandoned UE4 plugins (one of the biggest pain points on GitHub).
   - **Cross-linking Fab & Open-Source Mirrors:** Link free Fab listings to their GitHub source/reviews.
+  - **Prebuilt GitHub Release Asset Parsing:** Inspect `/releases/latest` asset filenames (e.g., `Plugin-UE5.6-Win64.zip`) during enrichment to infer exact built UE versions, target platforms, and direct prebuilt download links.
   - **Standalone Snippets:** HLSL shaders (`.usf`/`.ush`), PCG graphs, Material functions, and Verse snippets that aren't full plugins.
 
 ---
