@@ -273,6 +273,7 @@ Singleton (`literal:self`) storing the user's **"My Engine Profile"** default fi
   - **Fallback (`custom` / handle):** Users without a Bluesky profile (`app.bsky.actor.profile`) are never required to create one; their resolved `@handle` (plus any fields in `org.awesomeunreal.profile`) serves as the base profile.
   - **Source Sync (`bsky` / `github`):** Users may choose `bsky` (if `app.bsky.actor.profile` exists on their PDS) or `github` (if linked in `github_links`) as their sync source. Any fields explicitly set in `org.awesomeunreal.profile` act as local overrides on top of the synced source.
   - **When Sync Runs:** The AppView re-syncs the chosen source into D1 automatically **on login**, and provides a **manual "Re-sync Profile" button** on the user's profile/dashboard.
+  - **Social & Credits Links:** Supports up to 8 links (`links[]`), including Unreal/portfolio sites (`artstation`, `epic`, `fab`, `github`, `youtube`, `itch`, `discord`) and game/film credits databases (**MobyGames**, **IGDB**, **IMDb**).
 
 ```json
 {
@@ -311,6 +312,14 @@ Singleton (`literal:self`) storing the user's **"My Engine Profile"** default fi
             "format": "uri",
             "maxLength": 512
           },
+          "links": {
+            "type": "array",
+            "maxLength": 8,
+            "items": {
+              "type": "ref",
+              "ref": "#profileLink"
+            }
+          },
           "ueVersion": {
             "type": "string",
             "maxLength": 32
@@ -335,6 +344,44 @@ Singleton (`literal:self`) storing the user's **"My Engine Profile"** default fi
             "type": "string",
             "format": "datetime"
           }
+        }
+      }
+    },
+    "profileLink": {
+      "type": "object",
+      "required": ["url"],
+      "properties": {
+        "platform": {
+          "type": "string",
+          "knownValues": [
+            "mobygames",
+            "imdb",
+            "igdb",
+            "artstation",
+            "epic",
+            "fab",
+            "github",
+            "youtube",
+            "vimeo",
+            "bluesky",
+            "mastodon",
+            "linkedin",
+            "x",
+            "discord",
+            "itch",
+            "website",
+            "other"
+          ]
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 64,
+          "maxGraphemes": 32
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 512
         }
       }
     }
