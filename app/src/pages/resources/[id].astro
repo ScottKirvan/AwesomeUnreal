@@ -46,6 +46,15 @@ const { submoduleCmd, uprojectJson } = buildIntegrationSnippets(resource);
       <a href={resource.subjectUrl} target="_blank" rel="noopener noreferrer" class="btn btn-primary">
         Open Repository ↗
       </a>
+      <button
+        id="admin-refresh-btn"
+        type="button"
+        class="btn"
+        data-resource-id={resource.id}
+        hidden
+      >
+        Refresh Now (Admin)
+      </button>
       {resource.sourceType === 'github' && (
         <span class="stat">★ {resource.githubStars.toLocaleString()} stars</span>
       )}
@@ -172,6 +181,50 @@ const { submoduleCmd, uprojectJson } = buildIntegrationSnippets(resource);
       }, 1500);
     });
   });
+
+  // TEMPORARY (Stage 1): Tailscale-only admin refresh button.
+  // Stores ?adminUrl=https://<tailnet-host> in localStorage and probes /health.
+  const ADMIN_STORAGE_KEY = 'awesomeue_admin_url';
+  const params = new URLSearchParams(window.location.search);
+  const paramAdminUrl = params.get('adminUrl');
+  if (paramAdminUrl) {
+    localStorage.setItem(ADMIN_STORAGE_KEY, paramAdminUrl.replace(/\/+$/, ''));
+  }
+
+  const adminUrl = localStorage.getItem(ADMIN_STORAGE_KEY);
+  const refreshBtn = document.getElementById('admin-refresh-btn') as HTMLButtonElement | null;
+
+  if (adminUrl && refreshBtn) {
+    fetch(`${adminUrl}/health`, { signal: AbortSignal.timeout(1500) })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.admin) {
+          refreshBtn.hidden = false;
+        }
+      })
+      .catch(() => {});
+
+    refreshBtn.addEventListener('click', async () => {
+      const id = refreshBtn.getAttribute('data-resource-id');
+      if (!id) return;
+      refreshBtn.disabled = true;
+      refreshBtn.textContent = 'Queueing...';
+      try {
+        const res = await fetch(`${adminUrl}/refresh`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, mode: 'single' }),
+        });
+        refreshBtn.textContent = res.ok ? 'Refresh Queued!' : `Error (${res.status})`;
+      } catch {
+        refreshBtn.textContent = 'Unreachable';
+      }
+      setTimeout(() => {
+        refreshBtn.disabled = false;
+        refreshBtn.textContent = 'Refresh Now (Admin)';
+      }, 3000);
+    });
+  }
 </script>
 
 <style>

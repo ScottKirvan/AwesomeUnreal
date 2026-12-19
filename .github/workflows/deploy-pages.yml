@@ -13,10 +13,18 @@ on:
     types: [data-fork-updated]
   workflow_dispatch:
     inputs:
-      force_enrich:
-        description: Re-run GitHub catalog enrichment
-        type: boolean
-        default: true
+      enrich_mode:
+        description: Catalog enrichment mode
+        type: choice
+        options:
+          - incremental
+          - full
+          - single
+        default: incremental
+      target:
+        description: Resource ID or URL (when enrich_mode is single)
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -65,8 +73,16 @@ jobs:
           npm ci
           npm run typecheck
           npm test
-          if [[ "${{ github.event_name }}" == "schedule" || "${{ github.event_name }}" == "repository_dispatch" || ( "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.force_enrich }}" == "true" ) || ! -f public/catalog.json ]]; then
-            npm run enrich
+          if [[ ! -f public/catalog.json || "${{ github.event_name }}" == "schedule" ]]; then
+            npm run enrich -- --mode full
+          elif [[ "${{ github.event_name }}" == "repository_dispatch" ]]; then
+            npm run enrich -- --mode incremental
+          elif [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            if [[ "${{ inputs.enrich_mode }}" == "single" ]]; then
+              npm run enrich -- --mode single --target "${{ inputs.target }}"
+            else
+              npm run enrich -- --mode "${{ inputs.enrich_mode }}"
+            fi
           else
             echo "Using cached enriched catalog (0 GitHub API calls)."
           fi
