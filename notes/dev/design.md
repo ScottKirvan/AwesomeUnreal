@@ -85,7 +85,7 @@ Browsing and discovery remain **100% login-free**, while optional **AT Protocol 
   - **Saved "My Engine Profile":** Persist default filters (target UE version, platforms, acceptable licenses) across web and MCP queries.
   - **Watchlist / Change Alerts:** Follow production plugins for alerts on newly discovered active UE5 forks, compatibility updates, or AI/community code-review flags.
   - **Submission Status Tracking:** Track submitted resources through the fork PR → CI/AI review → merge → upstream PR pipeline.
-  - **GitHub Account Linking & Verified Author Controls:** Link a GitHub account (via minimal `read:user` OAuth) to verify repo ownership and unlock a **Verified Author** badge plus card customization—pinning existing repo/README images (or optional compressed WebP uploads), adding demo links, and correcting/enriching card metadata.
+  - **GitHub Account Linking & Verified Author Controls:** Link a GitHub account (via `read:user read:org` OAuth) to verify personal repo and GitHub Org ownership and unlock a **Verified Author** badge plus card customization—pinning existing repo/README images (or optional compressed WebP uploads), adding demo links, and correcting/enriching card metadata.
 
 ### Discussed Technical Constraints
 - **Avoid direct client-side GitHub fetching:** Unauthenticated GitHub API rate limits (60 req/hr), token exposure risks, and raw Markdown parsing on every page load make direct browser-to-GitHub fetching unsuitable.

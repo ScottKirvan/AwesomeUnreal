@@ -72,7 +72,7 @@ flowchart LR
   - **User Dashboard:** Manage saved & shareable custom search feeds (`org.awesomeunreal.feed`), **Project Stacks** (`org.awesomeunreal.stack`), **My Engine Profile** (`org.awesomeunreal.profile`), **Watchlist** (`org.awesomeunreal.watch`), and submission PR status tracking.
   - **Reviews, Stars & UE Compatibility Matrix:** Live `/api/ratings-summary` merged onto Astro cards (`works` / `needs-patch` / `broken` per UE version) + community code reviews.
   - **Private Discord Webhooks (D1-Only):** Bind private Discord Webhook URLs to saved feeds or watchlists.
-  - **GitHub Account Linking & Verified Author Controls:** Minimal `read:user` GitHub OAuth links `github_user_id ↔ did` in D1, unlocking a **Verified Author** badge and card customization (`org.awesomeunreal.authorMeta` — pinning repo/README images, tagline, docs link, and author opt-out).
+  - **GitHub Account Linking & Verified Author Controls:** `read:user read:org` GitHub OAuth links `github_user_id ↔ did` in D1 (supporting personal repos and org-admin claims), unlocking a **Verified Author** badge and card customization (`org.awesomeunreal.authorMeta` — pinning repo/README images, tagline, docs link, and author opt-out).
 
 ### Stage 3 "Done Looks Like"
 - Browsing remains 100% login-free, while logged-in `atproto` users own their reviews, compatibility reports, Stacks, and saved feeds.
