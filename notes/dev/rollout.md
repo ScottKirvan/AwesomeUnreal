@@ -1,4 +1,4 @@
-# Staged Rollout Plan: Awesome Unreal Marketplace
+# Staged Rollout Plan: Awesome Unreal Directory
 
 > **Status:** Draft Roadmap  
 > **Companion Docs:** `awesome_unreal_web_design_doc.md` · `data_fork_git_spec.md` · `cloudflare_spec.md` · `atproto_lexicon_spec.md` · `guardrails.md`
@@ -13,7 +13,7 @@ flowchart LR
 
 ## Stage 1: GitHub Pages PWA *(Zero Backend, Zero Cloudflare)*
 
-**Goal:** Ship a fast, genuinely useful public marketplace and validate the `awesome-unreal` enrichment pipeline without managing any server infrastructure.
+**Goal:** Ship a fast, genuinely useful public directory and validate the `awesome-unreal` enrichment pipeline without managing any server infrastructure.
 
 ### What Ships
 - **Data Fork (`<you>/awesome-unreal`):**
@@ -24,7 +24,7 @@ flowchart LR
   - Enriches GitHub repos (stars, `last_pushed_at` UE-version upper bound, `archived`, license, `.uplugin` / `Build.cs` metadata, relative README image rewriting + HTML sanitization).
   - Generates static `/catalog.json`, `/llms.txt`, and per-category static RSS feeds (e.g., `/feeds/ai.xml`).
 - **Astro PWA Frontend (Deployed to GitHub Pages):**
-  - `community.obsidian.md`-style marketplace grid with instant client-side search and URL-driven filters (35 categories, UE4/UE5, license, runtime/editor, health).
+  - `community.obsidian.md`-style directory grid with instant client-side search and URL-driven filters (35 categories, UE4/UE5, license, runtime/editor, health).
   - Detail pages with sanitized `README.md` previews, `.uplugin` inspector, AI code-review summaries, and 1-click `git submodule add` / `.uproject` JSON snippets.
   - **"Submit a Resource" (No-Backend Flow):** Links to a pre-filled **GitHub Issue Form** on the Data Fork; a GitHub Action validates it and opens the `submit/<slug>` PR automatically.
   - **[TEMPORARY — Clean up in Stage 2/3] Tailscale Admin "Refresh Now":** `app/scripts/admin-server.ts` (run behind `tailscale serve`) + the `?adminUrl=...` probe in `[id].astro` allow triggering single-item `workflow_dispatch` refreshes from the web UI while Stage 1 has no backend auth. Remove this temporary Tailscale helper and replace it with Cloudflare Worker `POST /api/admin/refresh` gated by maintainer `atproto` DID / repo-owner verification in Stage 2/3.

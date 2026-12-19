@@ -37,7 +37,7 @@ export function buildCatalogOutput(
 export function generateLlmsTxt(catalog: CatalogOutput, baseUrl: string): string {
   const cleanBase = baseUrl.replace(/\/+$/, '');
   const lines: string[] = [
-    '# Awesome Unreal Marketplace',
+    '# Awesome Unreal Directory',
     '',
     '> Curated, enriched directory of open-source Unreal Engine plugins, tools, and resources.',
     '',
