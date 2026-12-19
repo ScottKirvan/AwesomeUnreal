@@ -218,6 +218,5 @@ When using sub-agents for implementation:
   - `cd app && npm run typecheck` — TypeScript check (`tsc --noEmit`)
   - `cd app && npm test` — Vitest unit test suite
   - `cd app && npm run enrich` — Fetch `ScottKirvan/awesome-unreal:main/README.md`, enrich GitHub/`.uplugin`/README HTML, and write `public/catalog.json`, `public/llms.txt`, `public/feeds/*.xml`, `public/readmes/*.html` (supports `--mode incremental|full|single`, `--target <id|url>`, `--limit <n>`)
-  - `cd app && npm run admin-server` — **[TEMPORARY Stage 1]** Tailscale-only (`tailscale serve`) local HTTP server for triggering single-item `workflow_dispatch` refreshes from the web UI; remove in Stage 2/3.
   - `cd app && npm run build` — Build Astro static output + PWA service worker into `app/dist/`
 - **GitHub Pages Deployment:** `.github/workflows/deploy-pages.yml` builds both `docs/` and `app/` and deploys the combined `_site/` artifact (with `app/dist/` mounted at `_site/app/`).
