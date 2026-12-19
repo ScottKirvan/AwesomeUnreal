@@ -1,7 +1,7 @@
 # Cloudflare Architecture & Backend Spec
 
-> **Status:** Draft Spec (Ready for Review)  
-> **Companion Docs (Locked):** `awesome_unreal_web_design_doc.md` · `atproto_lexicon_spec.md`
+> **Status:** Draft Spec (reviewed 2026-12-19 for Stage 2; see §7 and §8)  
+> **Companion Docs:** [`design.md`](design.md) · [`atproto.md`](atproto.md) · [`permissions.md`](permissions.md) · [`rollout.md`](rollout.md) · [`guardrails.md`](guardrails.md) · [`news_aggregator.md`](news_aggregator.md)
 
 ---
 
@@ -14,7 +14,8 @@ flowchart TB
     User["User / UE 5.9 Companion Plugin / MCP Agent"] --> Worker["Cloudflare Worker (Astro PWA + API + MCP)"]
     Worker --> D1["Cloudflare D1 (Catalog + AppView Index + Submissions)"]
     Worker --> R2["Cloudflare R2 (Sanitized READMEs + catalog.json + llms.txt)"]
-    Worker --> KV["Cloudflare KV (OAuth Sessions + Rate Limits + ETags)"]
+    Worker --> RL["Rate Limiting binding (write routes)"]
+    Worker -.-> KV["Cloudflare KV (Stage 3: OAuth Sessions)"]
     Worker --> Turnstile["Cloudflare Turnstile (Anti-Spam)"]
 
     GitHubFork["Data Fork (<you>/awesome-unreal)"] -- "Webhook / Cron Sync" --> Worker
@@ -29,19 +30,22 @@ flowchart TB
 
 ## 2. Cloudflare Primitives & Responsibilities
 
-| Primitive | Binding | Purpose |
-| :--- | :--- | :--- |
-| **Workers + Static Assets** | `ASSETS` | Serves the Astro PWA (`dist/`), handles `/api/*`, `/oauth/*`, `/mcp`, and webhooks |
-| **D1 (SQLite)** | `DB` | Structured catalog, GitHub/`uplugin` enrichment, `atproto` AppView index, and submission tracking |
-| **R2 (Object Storage)** | `BUCKET` | Sanitized `README.md` HTML previews, `/catalog.json`, `/llms.txt`, and future auto-generated Python API docs |
-| **KV** | `KV` | Short-TTL `atproto` OAuth state/sessions, IP rate-limiting, and `ETag` cache for upstream/fork sync |
-| **Durable Object** | `JETSTREAM_DO` | Maintains a persistent WebSocket to `atproto` Jetstream (filtered to our Lexicon NSIDs) + Cron alarm to auto-reconnect |
-| **Turnstile** | — | Bot/spam verification on the "Submit a Resource" form before calling GitHub's API |
-| **Cron Triggers** | — | Daily fallback catalog sync + Jetstream Durable Object health-check |
+| Primitive | Binding | Stage | Purpose |
+| :--- | :--- | :--- | :--- |
+| **Workers + Static Assets** | `ASSETS` | 2 | Serves the Astro PWA (`app/dist/`), handles `/api/*`, `/feeds/rss.xml`, `/mcp`, webhooks, and (Stage 3) `/oauth/*` |
+| **D1 (SQLite)** | `DB` | 2 | Structured catalog, GitHub/`uplugin` enrichment, and submission tracking; (Stage 3) `atproto` AppView index and permissions |
+| **R2 (Object Storage)** | `BUCKET` | 2 | Sanitized `README.md` HTML previews, `/catalog.json`, `/llms.txt`, and future auto-generated Python API docs |
+| **Rate Limiting** | `SUBMIT_LIMIT` (name TBD) | 2 | Per-IP limits on `POST /api/submissions` (and other write routes). A `ratelimits` binding in `wrangler.jsonc`, the same mechanism `report-relay` uses |
+| **KV** | `KV` | 3 | Short-TTL `atproto` OAuth state/sessions. Not needed in Stage 2 (see §7) |
+| **Durable Object** | `JETSTREAM_DO` | 3 | Holds an outbound WebSocket to `atproto` Jetstream (filtered to our Lexicon NSIDs) and reconnects itself with a Durable Object alarm |
+| **Turnstile** | — | 2 | Bot/spam verification on the "Submit a Resource" form before calling GitHub's API |
+| **Cron Triggers** | — | 2–3 | Optional in Stage 2 (see §5); in Stage 3, a health check that restarts the Jetstream Durable Object if it has gone quiet |
 
 ---
 
 ## 3. Core API & Route Map
+
+Stage 2 ships everything under **Public Read** and **Submission & GitHub Sync** except `GET /api/submissions/mine`, `GET /api/ratings-summary` and `GET /api/news` (see §6). Everything under **`atproto` OAuth & Write** is Stage 3.
 
 ### Public Read & Ecosystem Endpoints
 - `GET /catalog.json` — Served from R2 (edge-cached); full enriched catalog for the Companion Unreal Editor Plugin, CLI, and external tools.
@@ -55,7 +59,7 @@ flowchart TB
 
 ### Submission & GitHub Sync Endpoints
 - `POST /api/submissions` — Validates Turnstile token + URL reachability (`200 OK`) + duplicate check against D1 → creates a branch, commit, and PR on `<you>/awesome-unreal` via GitHub App/PAT → records submission in D1.
-- `GET /api/submissions/mine` — *(Authenticated)* Lists the user's submitted resources and current pipeline status (`opened` → `ci_passed` → `merged` → `upstream_pr`).
+- `GET /api/submissions/mine` — *(Authenticated; Stage 3, needs `atproto` login)* Lists the user's submitted resources and current pipeline status (`opened` → `ci_passed` → `merged` → `upstream_pr`).
 - `POST /api/webhooks/github` — Verifies `X-Hub-Signature-256`; triggers catalog sync on `push` to the fork's live branch and updates submission statuses on `pull_request` events.
 
 ### `atproto` OAuth & Write Endpoints
@@ -280,30 +284,98 @@ CREATE TABLE did_moderation (
 
 ## 5. Secrets & Configuration (`wrangler.jsonc`)
 
-- **Bindings:** `DB` (D1), `BUCKET` (R2), `KV` (KV Namespace), `JETSTREAM_DO` (Durable Object), `ASSETS` (Astro `dist/`).
-- **Secrets (`wrangler secret put`):**
-  - `GITHUB_APP_PRIVATE_KEY` / `GITHUB_TOKEN` (for opening fork PRs & reading repo metadata/webhooks)
+- **Bindings (Stage 2):** `ASSETS` (Astro `app/dist/`), `DB` (D1), `BUCKET` (R2), a `ratelimits` binding for write routes, and Turnstile (secret only, no binding). Stage 3 adds `KV` and `JETSTREAM_DO`.
+- **Plain vars:** `TURNSTILE_SITE_KEY` (public), the GitHub App's ID or client ID (public), the Data Fork's `owner/repo`, and the fork's live branch (`main`).
+- **Secrets (`wrangler secret put`; locally in `.dev.vars`, never committed):**
+  - `GITHUB_APP_PRIVATE_KEY`: **[Proposed — unconfirmed]** a GitHub App installed only on `ScottKirvan/awesome-unreal`, with Contents and Pull requests read/write, rather than a personal `GITHUB_TOKEN`. The App can't touch other repos, and its PRs come from a bot account. `report-relay` already uses this pattern.
   - `GITHUB_WEBHOOK_SECRET`
   - `TURNSTILE_SECRET_KEY`
-  - `ATPROTO_OAUTH_JWK` (confidential client key for ATProto OAuth)
-- **Cron Trigger:** `0 4 * * *` (daily catalog sync fallback + Jetstream DO keepalive).
+  - *(Stage 3)* `ATPROTO_OAUTH_JWK` (confidential client key for ATProto OAuth)
+- **Deploy credentials (GitHub Actions secrets, not Worker secrets):** `CLOUDFLARE_API_TOKEN`, scoped to Workers, D1 and R2 edit on this account, and `CLOUDFLARE_ACCOUNT_ID`.
+- **Cron Trigger:** **[Proposed — unconfirmed]** none in Stage 2. Enrichment already runs in GitHub Actions, daily (`deploy-pages.yml`, `30 4 * * *`) and on `repository_dispatch` from the fork. A Worker can't do the enrichment itself on the Free plan (see §7), so a Worker cron would only duplicate the Actions schedule. In Stage 3, add one cron for the Jetstream Durable Object health check.
 
 ---
 
 ## 6. Stage 2 Handoff Checklist (Implementation Scope)
 
-For any agent implementing **Stage 2** before Stage 3 (`atproto` OAuth / Jetstream):
+For any agent implementing **Stage 2** before Stage 3 (`atproto` OAuth / Jetstream). The agent brief is [`stage2_brief.md`](stage2_brief.md).
 
 1. **Current Stage 1 Baseline:**
-   - Frontend & enrichment live in `app/` (Astro 5 static PWA, `app/dist/`), currently configured with `base: '/AwesomeUnreal/app'` in `app/astro.config.mjs`.
-   - Keep `astro.config.mjs` `base` aligned with the Cloudflare Worker's mounted path (update `base` if moving from `/AwesomeUnreal/app` to `/` on a dedicated domain/subdomain).
-   - Data Fork is `ScottKirvan/awesome-unreal` (`main` branch), which already has `submit-resource.yml`, `issue-to-pr.yml`, `vet-submission.yml`, `sync-upstream.yml`, `push-upstream.yml`, and `notify-app.yml`.
+   - Frontend & enrichment live in `app/` (Astro static PWA, output `app/dist/`), configured with `site: 'https://scottkirvan.github.io'` and `base: '/AwesomeUnreal/app'` in `app/astro.config.mjs`. The PWA manifest's `start_url`, `scope`, icon path and `navigateFallback` repeat that base.
+   - Enrichment (`app/scripts/enrich.ts`) runs in GitHub Actions and writes `app/public/catalog.json`, `llms.txt`, `feeds/*.xml` and `readmes/*.html`. These are build outputs, not committed.
+   - Data Fork is `ScottKirvan/awesome-unreal` (`main` branch; `master` mirrors upstream `insthync/awesome-unreal`). Its live workflows are `issue-to-pr.yml`, `vet-submission.yml`, `sync-upstream.yml`, `push-upstream.yml` and `notify-app.yml`, plus the `submit-resource.yml` Issue Form. The copy in this repo's `data-fork/.github/` is missing `issue-to-pr.yml`; resync it from the fork before relying on it.
 2. **Stage 2-Only Scope (Defer Stage 3):**
-   - **Include in Stage 2:** `wrangler.jsonc` (`ASSETS`, `DB`, `BUCKET`, `KV`), D1 migration `0001_stage2.sql` (`resources` + `submissions` tables only), R2 sync for `catalog.json`, `llms.txt`, and `readmes/<id>.html`, read endpoints (`GET /api/catalog`, `GET /api/resources/:id`, `GET /feeds/rss.xml`, `GET /catalog.json`, `GET /llms.txt`, `POST /mcp`), and submission/webhook endpoints (`POST /api/submissions` with Turnstile, `POST /api/webhooks/github`), plus the in-app submission form.
-   - **Defer to Stage 3:** `atproto` OAuth (`/oauth/*`), `JETSTREAM_DO` Durable Object, `reviews` / `code_reviews` / `stacks` / `profiles` / `watches` / `feeds` / `permissions` tables, and `atproto` write endpoints.
-   - **Temporary Stage 1 Admin PAT:** `app/src/pages/settings.astro` and the `Refresh Now (Admin)` button in `app/src/pages/resources/[id].astro` can remain until replaced by a Worker `/api/admin/refresh` endpoint in Stage 2/3.
-3. **Verification Criteria for Stage 2:**
-   - Local D1 migration applies cleanly (`wrangler d1 migrations apply --local`).
-   - Worker routes have Vitest unit tests (including Turnstile validation, duplicate/reachability checks, GitHub webhook HMAC-SHA256 verification, dynamic RSS XML escaping, and `/mcp` queries).
-   - `cd app && npm run typecheck && npm test && npm run build` passes with zero errors.
+   - **Include in Stage 2:**
+     - `wrangler.jsonc` (`ASSETS`, `DB`, `BUCKET`, the rate-limit binding);
+     - D1 migration `0001_stage2.sql` (`resources` and `submissions` tables only);
+     - publishing `catalog.json`, `llms.txt` and `readmes/<id>.html` to R2, and catalog rows to D1, from the enrichment workflow;
+     - read endpoints: `GET /api/catalog`, `GET /api/resources/:id` (without the Stage 3 review and attestation fields), `GET /feeds/rss.xml`, `GET /catalog.json`, `GET /llms.txt` and `POST /mcp`;
+     - submission and webhook endpoints: `POST /api/submissions` with Turnstile and rate limits, and `POST /api/webhooks/github`;
+     - the in-app submission form;
+     - a deploy workflow (see item 4).
+   - **Defer to Stage 3:**
+     - `atproto` OAuth (`/oauth/*`) and `KV`;
+     - the `JETSTREAM_DO` Durable Object;
+     - the `reviews`, `code_reviews`, `stacks`, `profiles`, `watches`, `feeds` and permissions tables;
+     - the `atproto` write endpoints;
+     - `GET /api/submissions/mine` and `GET /api/ratings-summary`.
+   - **Open:** `GET /api/news`. `news_aggregator.md` puts it in Stage 2 on D1, but `rollout.md` doesn't list it. Scott to decide (see §8).
+   - **Temporary Stage 1 Admin PAT:** `app/src/pages/settings.astro` and the `Refresh Now (Admin)` button in `app/src/pages/resources/[id].astro` can stay until replaced by a Worker `POST /api/admin/refresh` endpoint. Stage 2 has no login, so that endpoint needs its own gate (for example a shared admin secret) or waits for Stage 3.
+3. **Cutover from GitHub Pages:**
+   - New domain and path (see §8). Update `site`, `base` and every manifest path together, preferably from one config value.
+   - Installed PWAs and their service workers are bound to the old `scottkirvan.github.io/AwesomeUnreal/app/` origin and scope. Ship a final GitHub Pages build of `/AwesomeUnreal/app/` that unregisters the old service worker and redirects to the new address (GitHub Pages can't send HTTP redirects).
+   - Decide whether the VitePress docs stay on GitHub Pages at `/AwesomeUnreal/`.
+4. **Deploy pipeline:** a workflow, extending or alongside `deploy-pages.yml`, that:
+   - enriches and builds;
+   - applies D1 migrations (`wrangler d1 migrations apply <db> --remote`);
+   - loads the catalog rows into D1 and uploads the R2 objects;
+   - runs `wrangler deploy`.
+
+   It uses the deploy credentials from §5 and runs on the existing triggers: push to `main`, the daily schedule, and `repository_dispatch` from the fork.
+5. **Verification Criteria for Stage 2:**
+   - Local D1 migration applies cleanly (`wrangler d1 migrations apply <db> --local`).
+   - Worker routes have Vitest unit tests covering:
+     - Turnstile validation;
+     - rate limiting;
+     - duplicate and reachability checks;
+     - GitHub webhook HMAC-SHA256 verification, with a constant-time comparison;
+     - dynamic RSS XML escaping;
+     - `/mcp` queries.
+   - `cd app && npm run typecheck && npm test && npm run build` passes with zero errors, and the Worker's own tests pass in CI.
    - `wrangler dev` serves `app/dist/` and all Stage 2 endpoints locally.
+   - After deploy: the Stage 1 features (search, filters, detail pages, README previews, static feeds, offline browsing) work on the new address with no regressions.
+
+---
+
+## 7. Cloudflare Constraints & Gotchas (Stage 2)
+
+Figures are Cloudflare's published limits as last known. Check the current pages (Workers limits, D1 limits, R2 pricing) before relying on them.
+
+- **Workers Free plan:**
+  - 100,000 requests a day;
+  - **10 ms of CPU time per request**;
+  - 50 subrequests (outbound `fetch`es) per request.
+
+  So enrichment (hundreds of GitHub API calls plus README sanitizing) has to stay in GitHub Actions, as Stage 1 does. Request handlers must stay light: D1 queries, R2 reads, one Turnstile check, one GitHub PR. Large-result RSS and `/mcp` responses should be cached (next item). Workers Paid raises CPU to 30 s by default if needed.
+- **Worker responses aren't cached automatically.** Static assets and R2 objects are, but a Worker's own response isn't. Edge-cache `GET /feeds/rss.xml?...` and `GET /api/catalog?...` with the Cache API (`caches.default`, keyed on the normalized query string) or a Cache Rule, and purge or version on each catalog sync.
+- **Static Assets routing:** by default a request that matches a file in `app/dist/` is served without running the Worker. `/catalog.json` and `/llms.txt` are meant to come from R2, so either leave them out of the build output, or set `assets.run_worker_first` for those paths. Otherwise the stale build copy wins. Astro builds a multi-page site, so use `not_found_handling: "404-page"`, not single-page-app mode.
+- **Rate limiting:** don't build counters in KV. KV is eventually consistent and limited to about one write a second per key, so counts race. Use the Workers `ratelimits` binding, as `report-relay` does.
+- **D1:** one database for Stage 2; Free plan storage is 500 MB per database. Bulk loads from Actions (`wrangler d1 execute <db> --remote --file=…`) should use batched upserts: there's a per-statement size limit, and the Free plan has daily row-write limits.
+- **R2:** upload from Actions with `wrangler r2 object put` per object, or with any S3-compatible sync tool and an R2 API token. There are no egress fees. Set `content-type: text/html; charset=utf-8` on README previews.
+- **GitHub App auth inside a Worker:**
+  - The Worker signs an RS256 JWT with WebCrypto, then exchanges it for an installation token. GitHub hands out the private key as PKCS#1 PEM (`BEGIN RSA PRIVATE KEY`), but WebCrypto `importKey` needs PKCS#8. Convert it once (`openssl pkcs8 -topk8 -nocrypt`) before `wrangler secret put`.
+  - Cache the installation token (valid for an hour) for its lifetime.
+- **Webhooks:** verify `X-Hub-Signature-256` against the raw request body, before parsing JSON, with a constant-time comparison. Accept only the fork's `push` (to `main`) and `pull_request` events, and ignore the rest.
+- **Turnstile:** verify server-side with `siteverify` on every submission (tokens are single-use and expire after 300 s), and send the client IP.
+- **Logs and privacy:** decide what Workers observability keeps. `report-relay` turns it off so submissions and IP addresses aren't stored. Submissions here are public PRs anyway, but IPs aren't.
+
+---
+
+## 8. Open Decisions (Scott)
+
+1. **Domain and path** for the app on Cloudflare. It needs a zone on this Cloudflare account; `scottkirvan.com` already hosts `report.scottkirvan.com`. This also fixes the `atproto` NSID and `client-metadata.json` host for Stage 3 (`guardrails.md` §4).
+2. **Docs:** do they stay on GitHub Pages at `/AwesomeUnreal/`, or move with the app?
+3. **GitHub App or personal token** for opening fork PRs (§5 proposes an App).
+4. **`GET /api/news` in Stage 2 or later** (`news_aggregator.md` and `rollout.md` disagree).
+5. **R2 or static assets for `catalog.json`, `llms.txt` and README previews.** **[Proposed — unconfirmed]** R2 as specified: it lets the daily sync update data without a Worker redeploy. The alternative is keeping them as build assets, which is simpler but redeploys the Worker on every sync.
+6. **Repo visibility:** `design.md` §"PWA Repo" says the PWA repo is private, but `ScottKirvan/AwesomeUnreal` is public. Update the doc or the repo.
