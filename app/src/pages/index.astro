@@ -99,12 +99,44 @@ const ueVersions = Array.from(
           <p class="card-desc">{r.description || 'No description provided.'}</p>
 
           <div class="card-badges">
-            <span class="badge badge-accent">{r.category}</span>
+            <a
+              href={`${base}/?category=${encodeURIComponent(r.categorySlug)}`}
+              class="badge badge-accent badge-link"
+              data-filter-key="category"
+              data-filter-val={r.categorySlug}
+            >
+              {r.category}
+            </a>
             {r.ueVersions.slice(0, 2).map((v) => (
-              <span class="badge badge-green">{v}</span>
+              <a
+                href={`${base}/?ue=${encodeURIComponent(v)}`}
+                class="badge badge-green badge-link"
+                data-filter-key="ue"
+                data-filter-val={v}
+              >
+                {v}
+              </a>
             ))}
-            {r.moduleType !== 'unknown' && <span class="badge">{r.moduleType}</span>}
-            {r.license && <span class="badge">{r.license}</span>}
+            {r.moduleType !== 'unknown' && (
+              <a
+                href={`${base}/?moduleType=${encodeURIComponent(r.moduleType)}`}
+                class="badge badge-link"
+                data-filter-key="moduleType"
+                data-filter-val={r.moduleType}
+              >
+                {r.moduleType}
+              </a>
+            )}
+            {r.license && (
+              <a
+                href={`${base}/?license=${encodeURIComponent(r.license)}`}
+                class="badge badge-link"
+                data-filter-key="license"
+                data-filter-val={r.license}
+              >
+                {r.license}
+              </a>
+            )}
             {r.isArchived && <span class="badge badge-red">Archived</span>}
           </div>
         </article>
@@ -195,6 +227,26 @@ const ueVersions = Array.from(
   [qEl, catEl, ueEl, licEl, modEl, archEl].forEach((el) => {
     el.addEventListener('input', applyFilters);
     el.addEventListener('change', applyFilters);
+  });
+
+  const filterSelects = {
+    category: catEl,
+    ue: ueEl,
+    license: licEl,
+    moduleType: modEl,
+  };
+
+  document.getElementById('card-grid')?.addEventListener('click', (e) => {
+    const target = e.target;
+    if (!(target instanceof Element)) return;
+    const link = target.closest('a.badge-link');
+    if (!link) return;
+    e.preventDefault();
+    const key = link.getAttribute('data-filter-key');
+    const val = link.getAttribute('data-filter-val');
+    if (!key || !val || !Object.prototype.hasOwnProperty.call(filterSelects, key)) return;
+    filterSelects[key].value = val;
+    applyFilters();
   });
 </script>
 

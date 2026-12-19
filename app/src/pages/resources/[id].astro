@@ -33,10 +33,33 @@ const { submoduleCmd, uprojectJson } = buildIntegrationSnippets(resource);
       <h1>{resource.name}</h1>
       <p class="lead">{resource.description || 'No description provided.'}</p>
       <div class="badges">
-        <span class="badge badge-accent">{resource.category}</span>
-        {resource.ueVersions.map((v) => <span class="badge badge-green">{v}</span>)}
-        {resource.moduleType !== 'unknown' && <span class="badge">{resource.moduleType}</span>}
-        {resource.license && <span class="badge">{resource.license}</span>}
+        <a
+          href={`${base}/?category=${encodeURIComponent(resource.categorySlug)}`}
+          class="badge badge-accent badge-link"
+        >
+          {resource.category}
+        </a>
+        {resource.ueVersions.map((v) => (
+          <a href={`${base}/?ue=${encodeURIComponent(v)}`} class="badge badge-green badge-link">
+            {v}
+          </a>
+        ))}
+        {resource.moduleType !== 'unknown' && (
+          <a
+            href={`${base}/?moduleType=${encodeURIComponent(resource.moduleType)}`}
+            class="badge badge-link"
+          >
+            {resource.moduleType}
+          </a>
+        )}
+        {resource.license && (
+          <a
+            href={`${base}/?license=${encodeURIComponent(resource.license)}`}
+            class="badge badge-link"
+          >
+            {resource.license}
+          </a>
+        )}
         {resource.hasBuildCs && <span class="badge">C++ (Build.cs)</span>}
         {resource.isArchived && <span class="badge badge-red">Archived</span>}
       </div>
