@@ -51,6 +51,7 @@ flowchart TB
 - `POST /mcp` — Read-only MCP (Model Context Protocol) endpoint querying D1 for UE 5.9 and IDE coding agents (search by category, UE version, license, runtime/editor, and compatibility matrix).
 - `GET /api/ratings-summary` — Lightweight JSON (`{ [resourceId]: { avgRating, reviewCount, ueMatrix } }`) merged client-side onto static Astro cards.
 - `GET /api/resources/:id` — Returns full D1 metadata, `atproto` reviews, compatibility matrix, code-review attestations, and R2 README preview URL.
+- `GET /api/news` *(Planned)* — Returns ingested Unreal community newsfeed items from D1 (populated via scheduled Worker/bot from public RSS/approved Discord channels, optionally syndicated to an official `atproto` account).
 
 ### Submission & GitHub Sync Endpoints
 - `POST /api/submissions` — Validates Turnstile token + URL reachability (`200 OK`) + duplicate check against D1 → creates a branch, commit, and PR on `<you>/awesome-unreal` via GitHub App/PAT → records submission in D1.
