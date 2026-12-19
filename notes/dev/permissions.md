@@ -130,7 +130,7 @@ Keyed to `did` (e.g., `did:plc:...` or `did:web:...`):
 accounts
   did (PK), status (active | suspended), created_at
 github_links
-  did (PK/FK), github_user_id (UNIQUE, immutable), github_username, verified_at
+  did (PK/FK), github_user_id (UNIQUE, immutable), github_login, verified_at
 role_grants
   did, role (producer | mod | editor | ops | admin | owner), granted_by_did, granted_at
 ops_scopes

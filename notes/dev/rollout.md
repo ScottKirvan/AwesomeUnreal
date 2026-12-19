@@ -1,7 +1,7 @@
 # Staged Rollout Plan: Awesome Unreal App
 
 > **Status:** Draft Roadmap  
-> **Companion Docs:** `awesome_unreal_web_design_doc.md` · `data_fork_git_spec.md` · `cloudflare_spec.md` · `atproto_lexicon_spec.md` · `guardrails.md`
+> **Companion Docs:** [`design.md`](design.md) · [`cloudflare.md`](cloudflare.md) · [`atproto.md`](atproto.md) · [`permissions.md`](permissions.md) · [`guardrails.md`](guardrails.md) · [`news_aggregator.md`](news_aggregator.md). The Data Fork's branch model is described in `design.md`; there is no separate data-fork spec yet.
 
 ```mermaid
 flowchart LR
@@ -17,7 +17,7 @@ flowchart LR
 
 ### What Ships
 - **Data Fork (`<you>/awesome-unreal`):**
-  - 3-branch model (`master` mirror, `main` live superset, `submit/<slug>` feature branches) per `data_fork_git_spec.md`.
+  - 3-branch model (`master` mirror, `main` live superset, `submit/<slug>` feature branches).
   - GitHub Actions for daily upstream sync (`sync-upstream.yml`), PR vetting (`vet-submission.yml` — lint, link check, duplicate check, AI code review), and upstream PR push (`push-upstream.yml`).
 - **Enrichment & Static Build Pipeline (GitHub Actions in PWA Repo):**
   - Parses `fork:main/README.md` into structured JSON.
@@ -42,14 +42,16 @@ flowchart LR
 
 ### What Ships
 - **Hosting Migration:** Deploy Astro `dist/` onto **Cloudflare Workers with Static Assets** (`wrangler.jsonc`).
-- **Storage & Edge Services:** Enable **Cloudflare D1** (`resources` + `submissions` tables), **R2** (sanitized READMEs, `/catalog.json`, `/llms.txt`), **KV** (rate limits, ETags), and **Turnstile**.
+- **Storage & Edge Services:** Enable **Cloudflare D1** (`resources` + `submissions` tables), **R2** (sanitized READMEs, `/catalog.json`, `/llms.txt`), the Workers **Rate Limiting** binding for write routes, and **Turnstile**. KV waits for Stage 3 OAuth sessions (see `cloudflare.md` §7).
 - **Automated Sync Upgrade:**
-  - GitHub Action enrichment job pushes updated catalog + READMEs to Cloudflare D1/R2 (staying well within the Workers Free 50-subrequest limit).
+  - The GitHub Actions enrichment job (as in Stage 1) pushes the updated catalog to D1 and READMEs/`catalog.json`/`llms.txt` to R2 with `wrangler`. Enrichment stays in Actions because a Worker on the Free plan is limited to 10 ms CPU and 50 subrequests per request (see `cloudflare.md` §7).
   - `POST /api/webhooks/github` updates submission PR statuses and triggers syncs on `fork:main` pushes.
 - **New Dynamic Capabilities:**
   - **In-App Submission Form:** Replaces the GitHub Issue Form link—Turnstile-protected `POST /api/submissions` opens `submit/<slug>` PRs directly via GitHub App/PAT.
   - **Dynamic Custom-Query RSS Feeds:** `GET /feeds/rss.xml?...` turns any URL filter combination into an edge-cached custom RSS feed.
   - **Live API & MCP Server:** `GET /api/catalog` and read-only **`POST /mcp`** endpoint for UE 5.9 and IDE coding agents.
+
+- **Cutover:** move the app to its Cloudflare domain (decision open, `cloudflare.md` §8). Leave a last GitHub Pages build at `/AwesomeUnreal/app/` that unregisters the old service worker and redirects installed PWAs to the new address.
 
 ### Stage 2 "Done Looks Like"
 - Zero regressions from Stage 1, now running on Cloudflare's edge.

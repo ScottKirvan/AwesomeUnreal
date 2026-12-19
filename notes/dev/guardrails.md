@@ -1,7 +1,7 @@
 # Project Guardrails & Edge-Case Checklist
 
 > **Status:** Reference Notes (To Review Before Implementation)  
-> **Related Docs:** `awesome_unreal_web_design_doc.md` · `atproto_lexicon_spec.md` · `cloudflare_spec.md` · `data_fork_git_spec.md`
+> **Related Docs:** [`design.md`](design.md) · [`atproto.md`](atproto.md) · [`cloudflare.md`](cloudflare.md) · [`rollout.md`](rollout.md)
 
 ---
 
