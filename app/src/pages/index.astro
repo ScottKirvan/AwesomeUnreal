@@ -175,7 +175,7 @@ const ueVersions = Array.from(
             >
               {r.category}
             </a>
-            {r.ueVersions.slice(0, 2).map((v) => (
+            {r.ueVersions.map((v) => (
               <a
                 href={`${base}/?ue=${encodeURIComponent(v)}`}
                 class="badge badge-green badge-link"
