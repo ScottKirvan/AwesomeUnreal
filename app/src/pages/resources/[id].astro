@@ -66,12 +66,18 @@ const { submoduleCmd, uprojectJson } = buildIntegrationSnippets(resource);
           <span class="badge badge-amber">Experimental</span>
         )}
         {resource.isArchived && <span class="badge badge-red">Archived</span>}
-        {(resource.topics ?? []).slice(0, 6).map((t) => (
-          <a href={`${base}/?q=${encodeURIComponent(t)}`} class="badge badge-link">
-            #{t}
-          </a>
-        ))}
       </div>
+      {
+        (resource.topics ?? []).length > 0 && (
+          <div class="badges repo-topics">
+            {(resource.topics ?? []).slice(0, 6).map((t) => (
+              <a href={`${base}/?q=${encodeURIComponent(t)}`} class="badge badge-link">
+                #{t}
+              </a>
+            ))}
+          </div>
+        )
+      }
     </div>
 
     <div class="header-actions">
@@ -364,6 +370,9 @@ const { submoduleCmd, uprojectJson } = buildIntegrationSnippets(resource);
     display: flex;
     flex-wrap: wrap;
     gap: 0.4rem;
+  }
+  .repo-topics {
+    margin-top: 0.45rem;
   }
   .header-actions {
     display: flex;
