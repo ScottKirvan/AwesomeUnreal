@@ -168,6 +168,55 @@ describe('enrichEntry', () => {
     expect(readmeHtml).toContain('<h1>Procedural Dungeon</h1>');
   });
 
+  it('falls back to GitHub GraphQL fundingLinks when no FUNDING.yml exists and token is set', async () => {
+    const entry: ParsedEntry = {
+      id: 'benpyton-proceduraldungeon-0bfa82',
+      subjectUrl: 'https://github.com/BenPyton/ProceduralDungeon',
+      name: 'ProceduralDungeon',
+      category: 'Gameplay',
+      categorySlug: 'gameplay',
+      description: 'Procedural dungeon plugin',
+      sourceType: 'github',
+      githubOwner: 'BenPyton',
+      githubRepo: 'ProceduralDungeon',
+    };
+
+    const mockFetch: FetchLike = async (input) => {
+      const url = String(input);
+      if (url === 'https://api.github.com/repos/BenPyton/ProceduralDungeon') {
+        return new Response(
+          JSON.stringify({ stargazers_count: 853, default_branch: 'master' }),
+          { status: 200 },
+        );
+      }
+      if (
+        url ===
+        'https://api.github.com/repos/BenPyton/ProceduralDungeon/git/trees/master?recursive=1'
+      ) {
+        return new Response(JSON.stringify({ sha: 'def', tree: [] }), { status: 200 });
+      }
+      if (url === 'https://api.github.com/graphql') {
+        return new Response(
+          JSON.stringify({
+            data: {
+              repository: {
+                fundingLinks: [{ platform: 'KO_FI', url: 'https://ko-fi.com/benpyton' }],
+                owner: { hasSponsorsListing: false },
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('Not Found', { status: 404 });
+    };
+
+    const { resource } = await enrichEntry(entry, { fetchFn: mockFetch, token: 'test-token' });
+    expect(resource.fundingLinks).toEqual([
+      { platform: 'ko_fi', url: 'https://ko-fi.com/benpyton' },
+    ]);
+  });
+
   it('passes through external URLs without GitHub requests', async () => {
     const entry: ParsedEntry = {
       id: 'ue-docs-abcdef',

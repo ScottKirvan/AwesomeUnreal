@@ -45,6 +45,63 @@ async function fetchTextIfOk(url: string, fetchFn: FetchLike): Promise<string | 
   }
 }
 
+const FUNDING_GRAPHQL_QUERY = `
+query ($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    fundingLinks { platform url }
+    owner {
+      ... on User { hasSponsorsListing }
+      ... on Organization { hasSponsorsListing }
+    }
+  }
+}`;
+
+interface GraphQLFundingResponse {
+  data?: {
+    repository?: {
+      fundingLinks?: Array<{ platform?: string; url?: string }>;
+      owner?: { hasSponsorsListing?: boolean };
+    };
+  };
+}
+
+async function fetchGraphQLFundingLinks(
+  owner: string,
+  repo: string,
+  token: string,
+  fetchFn: FetchLike,
+): Promise<FundingLink[]> {
+  try {
+    const res = await fetchFn('https://api.github.com/graphql', {
+      method: 'POST',
+      headers: {
+        ...buildHeaders(token),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        query: FUNDING_GRAPHQL_QUERY,
+        variables: { owner, name: repo },
+      }),
+    });
+    if (!res.ok) return [];
+    const payload = (await res.json()) as GraphQLFundingResponse;
+    const repoNode = payload.data?.repository;
+    const links: FundingLink[] = (repoNode?.fundingLinks ?? [])
+      .filter((f): f is { platform: string; url: string } => Boolean(f.platform && f.url))
+      .map((f) => ({ platform: f.platform.toLowerCase(), url: f.url }));
+
+    if (
+      repoNode?.owner?.hasSponsorsListing &&
+      !links.some((l) => l.platform === 'github')
+    ) {
+      links.unshift({ platform: 'github', url: `https://github.com/sponsors/${owner}` });
+    }
+    return links;
+  } catch {
+    return [];
+  }
+}
+
 export async function enrichEntry(
   entry: ParsedEntry,
   options: {
@@ -162,6 +219,10 @@ export async function enrichEntry(
       fundingLinks = rawOrgFunding ? parseFundingYaml(rawOrgFunding) : [];
       options.orgFundingCache?.set(ownerKey, fundingLinks);
     }
+  }
+
+  if (fundingLinks.length === 0 && options.token) {
+    fundingLinks = await fetchGraphQLFundingLinks(owner, repo, options.token, fetchFn);
   }
   const readmePath =
     treePaths.find((p) => /^readme\.(?:md|markdown)$/i.test(p)) ??
