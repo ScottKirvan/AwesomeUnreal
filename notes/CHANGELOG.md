@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.1.0](https://github.com/ScottKirvan/AwesomeUnreal/compare/v0.0.0...v0.1.0) (2026-12-19)
+
+
+### Features
+
+* add Sort modal with multi-key sorting and up/down direction ([5674a76](https://github.com/ScottKirvan/AwesomeUnreal/commit/5674a7601b27e7694c8bcfa4bfb37a40aafd8da3))
+* add UE Version sort option to Sort modal ([72a7a49](https://github.com/ScottKirvan/AwesomeUnreal/commit/72a7a49c0ba8c159690919c2e20c48bfa00cdfdb))
+* enrich .uplugin metadata, GitHub topics, and FUNDING.yml sponsor links ([6ae3750](https://github.com/ScottKirvan/AwesomeUnreal/commit/6ae375036719def72de926e0a7a4e28fddc883a1))
+* fall back to GitHub GraphQL fundingLinks for sponsor buttons ([2697265](https://github.com/ScottKirvan/AwesomeUnreal/commit/26972657e21846ecee5cc35d4044f3da7b0395ec))
+* hide archived repos by default via 'Show archived repos' toggle ([e6fbfdb](https://github.com/ScottKirvan/AwesomeUnreal/commit/e6fbfdb2f6b9fc86cbb5cd6ceace38e9d6eef59e))
+
+
+### Bug Fixes
+
+* fall back to {owner}/.github/HEAD/FUNDING.yml for sponsor links ([6f3737d](https://github.com/ScottKirvan/AwesomeUnreal/commit/6f3737d8787d6d9fb0c10a35644abc25e0c66d77))
+* keep stored admin PAT in localStorage on 401/403 ([58a61df](https://github.com/ScottKirvan/AwesomeUnreal/commit/58a61dff55e4be8d8510b63c4d25ae7282e122fa))
+* resolve README filename case-insensitively from git tree ([4de0e16](https://github.com/ScottKirvan/AwesomeUnreal/commit/4de0e16674d8527af11d47719d759ce6557a0990))
+* show all UE version tags on homepage cards ([9f450b0](https://github.com/ScottKirvan/AwesomeUnreal/commit/9f450b03c245ebd92ac2d50b5362f9ce4286b7b4))
+
 ## 0.0.0 (2026-12-19)
 
 
