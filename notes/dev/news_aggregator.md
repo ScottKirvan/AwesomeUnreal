@@ -1,0 +1,48 @@
+# News Aggregator Spec
+
+> **Status:** Draft Spec (Brainstorming)  
+> **Companion Docs:** `design.md` · `cloudflare.md` · `atproto.md`
+
+---
+
+## 1. Storage & Distribution
+
+- **Primary Store:** Scheduled ingest writes normalized news items to `news.json` (Stage 1) or **Cloudflare D1** (`GET /api/news`, Stage 2)—never client `localStorage`.
+- **Optional `atproto` Syndication:** An official `@awesomeunreal...` `atproto` account can optionally cross-post curated/surfaced items so Bluesky/`atproto` users can follow, like, and reply natively while D1/`news.json` stays the reliable source of truth.
+
+---
+
+## 2. Candidate Sources
+
+### Official & Industry RSS
+- **[Unreal Engine News (RSS)](https://www.unrealengine.com/rss)** — Official announcements and tech blogs; sanitize XML on ingest to catch occasional parser quirks.
+- **[GamesIndustry.biz News (RSS)](https://www.gamesindustry.biz/feed/news)** — Clean, reliable category feed (filter by `Unreal` keyword).
+- **[GameDev.net (RSS)](https://www.gamedev.net/feed/)** — Standard RSS feed for general game dev news and articles (filter by `Unreal` keyword).
+- **[Game Developer (RSS)](https://www.gamedeveloper.com/rss.xml)** — Clean industry-wide RSS feed with summaries and images (filter by `Unreal` keyword).
+
+### Community Forums & Aggregators
+- **[Epic Dev Community Forums](https://forums.unrealengine.com)** — Discourse-based; append `.rss` to any category or topic URL to track.
+- **[r/unrealengine (RSS)](https://www.reddit.com/r/unrealengine/.rss)** — High-volume community feed; filter by flair or score before surfacing.
+
+### YouTube (Atom via `channel_id`)
+- **[Unreal Engine (YouTube)](https://www.youtube.com/@UnrealEngine)** — Official channel; supports standard YouTube Atom feeds via `channel_id`.
+- **[William Faucher (YouTube)](https://www.youtube.com/@WilliamFaucher)** — Lighting, VFX, and cinematic UE5 coverage; syndicatable via YouTube Atom feed.
+- **[Gamefromscratch (YouTube)](https://www.youtube.com/@gamefromscratch)** — Fast engine release and EULA digests; syndicatable via YouTube Atom feed.
+- **[Unreal Sensei (YouTube)](https://www.youtube.com/@UnrealSensei)** — Major UE feature breakdowns and tutorials; syndicatable via YouTube Atom feed.
+
+### Unreal C++ & UI Blogs
+- **[Tom Looman](https://www.tomlooman.com)** — Low-volume, high-signal Unreal C++ and performance articles via standard RSS.
+- **[Orfeas Eleftheriou (RSS)](https://orfeasel.com/feed)** — Older Unreal C++ tutorials; feed works but rarely updates.
+- **[Ben UI (RSS)](https://benui.ca/feed.xml)** — Clean static XML feed focused on UMG and Slate UI.
+
+### Manual / Authenticated Sources (Non-RSS)
+- **[Unreal Source](https://www.unrealengine.com/news)** — Discord/newsletter community best treated as a manual discovery source (no public RSS).
+- **[Epic Games on GitHub](https://github.com/EpicGames)** — Private behind account linking; requires authenticated API access rather than public RSS.
+
+---
+
+## 3. Ingest Guardrails
+
+- **Deduplication:** Key items by canonical URL so cross-posted announcements aren't duplicated across feeds.
+- **Keyword & Signal Filtering:** General industry feeds (`GamesIndustry.biz`, `GameDev.net`, `Game Developer`) and high-volume feeds (`r/unrealengine`) must pass Unreal keyword / flair / score filters before surfacing.
+- **XML Resilience:** Sanitize malformed entities/control characters on ingest (especially `unrealengine.com/rss`) so one bad feed item doesn't abort the batch.
