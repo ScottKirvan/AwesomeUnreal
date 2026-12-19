@@ -46,11 +46,11 @@ Every request is evaluated across four independent axes rather than combined rol
   - Everything an unregistered visitor can do, plus user-owned stateful features stored in their `atproto` repo: bookmarking, creating personal lists (stacks), sharing lists, and future TBD social features.
   - Linking a GitHub account is optional.
 
-- **Producer (`producer` — requires linked GitHub account)**
+- **Producer (`producer` — requires linked GitHub account via `read:user read:org` OAuth)**
   - Everything a member can do, plus create/manage catalog entries they own or co-maintain.
   - Co-ownership / producer groups: Day-to-day co-maintainers are added via explicit invite to other linked GitHub accounts.
-  - GitHub Org-owned items (working default): A user who is a GitHub Org admin/owner can claim the item automatically; anyone else must submit a petition.
-  - If a producer unlinks GitHub, creation/sync capabilities are suspended (existing items are preserved rather than deleted).
+  - GitHub Org-owned items (working default): A user who is a GitHub Org admin/owner (verified via `read:org`) can claim the item automatically; anyone else must submit a petition.
+  - Unlinking & re-verification: If a producer unlinks GitHub, creation/sync capabilities are suspended (existing items are preserved rather than deleted). Re-verifying the same `github_user_id` via GitHub OAuth on the same or a new `atproto` DID automatically restores/transfers their `item_maintainers` access.
 
 - **Moderator (`mod`)** *(separate from Editor)*
   - AppView/social layer authority: review flags, hide/filter/label user content within our index, suspend accounts in our AppView.
@@ -90,7 +90,7 @@ All paid capabilities operate on the AppView, curation, convenience, and recogni
     - Cross-user insights: View aggregated AppView stats for other users (not just your own).
     - Expanded AppView conveniences and limits (e.g., saved searches, alerts, higher RSS/MCP caps, personal stats).
   - **Producers:**
-    - Repo manifest support: Define catalog metadata directly via a manifest file in the GitHub repo.
+    - Repo manifest support: Define catalog metadata directly via a manifest file in the GitHub repo (takes precedence over / overrides free `org.awesomeunreal.authorMeta` fields when both exist).
     - Immediate update triggers: Force a refresh/re-sync on demand instead of waiting for scheduled polling.
     - Preview code reviews: View/preview code review items before they go live.
     - Listing analytics and richer presentation/customization.

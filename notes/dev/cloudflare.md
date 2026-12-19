@@ -66,7 +66,7 @@ flowchart TB
 - `PUT /api/profile` — Updates user's `literal:self` Engine Profile in PDS + D1.
 - `POST /api/watch` / `DELETE /api/watch` — Toggles resource watchlist subscription in PDS + D1.
 - `POST /api/webhooks/discord` / `DELETE /api/webhooks/discord` — *(Authenticated, D1-only)* Binds a private Discord Webhook URL to a saved feed or watchlist for push notifications.
-- `GET /oauth/github/login` & `GET /oauth/github/callback` — *(Authenticated)* Minimal `read:user` GitHub OAuth flow linking `github_user_id` & `github_login` to the user's `author_did` in D1.
+- `GET /oauth/github/login` & `GET /oauth/github/callback` — *(Authenticated)* `read:user read:org` GitHub OAuth flow linking `github_user_id` & `github_login` to the user's `did` in D1 (supporting personal repo ownership and GitHub Org admin verification).
 - `POST /api/author/listings/:id` — *(Verified Author only)* Writes `org.awesomeunreal.authorMeta` to PDS + D1 (supports selecting existing repo/README images or optional compressed WebP uploads to R2 with max 5 images / 2 MB guardrails).
 
 ---
@@ -202,7 +202,64 @@ CREATE TABLE author_meta (
   updated_at TEXT NOT NULL
 );
 
--- 6. Moderation & Trust Tiers
+-- 6. Users, Roles, Permissions & Moderation (aligned with permissions.md)
+CREATE TABLE accounts (
+  did TEXT PRIMARY KEY,
+  status TEXT NOT NULL DEFAULT 'active', -- 'active' | 'suspended'
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE role_grants (
+  did TEXT NOT NULL,
+  role TEXT NOT NULL,               -- 'producer' | 'mod' | 'editor' | 'ops' | 'admin' | 'owner'
+  granted_by_did TEXT NOT NULL,
+  granted_at TEXT NOT NULL,
+  PRIMARY KEY (did, role)
+);
+
+CREATE TABLE ops_scopes (
+  did TEXT NOT NULL,
+  scope TEXT NOT NULL,              -- 'petitions' | 'backend' | 'reports' | 'mod' | 'edit' | 'user_edit' | 'data_mgmt'
+  granted_by_did TEXT NOT NULL,
+  granted_at TEXT NOT NULL,
+  PRIMARY KEY (did, scope)
+);
+
+CREATE TABLE entitlements (
+  did TEXT PRIMARY KEY,
+  tier_id TEXT NOT NULL DEFAULT 'free', -- 'free' | 'tier_1' | 'tier_2'
+  status TEXT NOT NULL DEFAULT 'active', -- 'active' | 'past_due' | 'canceled'
+  expires_at TEXT,
+  source TEXT NOT NULL
+);
+
+CREATE TABLE cohorts (
+  did TEXT NOT NULL,
+  flag TEXT NOT NULL,               -- 'alpha' | 'beta' | 'staff'
+  added_at TEXT NOT NULL,
+  PRIMARY KEY (did, flag)
+);
+
+CREATE TABLE item_maintainers (
+  item_id TEXT NOT NULL,
+  did TEXT NOT NULL,
+  role TEXT NOT NULL,               -- 'owner' | 'co_maintainer'
+  invited_by_did TEXT,
+  accepted_at TEXT,
+  PRIMARY KEY (item_id, did)
+);
+
+CREATE TABLE petitions (
+  id TEXT PRIMARY KEY,
+  item_id TEXT NOT NULL,
+  type TEXT NOT NULL,               -- 'org_claim' | 'replacement_repo'
+  github_org_id TEXT,
+  replacement_repo_url TEXT,
+  requester_did TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending', -- 'pending' | 'approved' | 'denied'
+  resolved_by_did TEXT
+);
+
 CREATE TABLE did_moderation (
   did TEXT PRIMARY KEY,
   role TEXT NOT NULL,               -- 'trusted_reviewer' | 'blocked'
