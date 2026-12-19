@@ -72,7 +72,7 @@ const { submoduleCmd, uprojectJson } = buildIntegrationSnippets(resource);
           <div class="badges repo-topics">
             {(resource.topics ?? []).slice(0, 6).map((t) => (
               <a href={`${base}/?q=${encodeURIComponent(t)}`} class="badge badge-link">
-                #{t}
+                {t}
               </a>
             ))}
           </div>
