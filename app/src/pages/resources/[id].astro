@@ -319,10 +319,6 @@ const { submoduleCmd, uprojectJson } = buildIntegrationSnippets(resource);
             }),
           },
         );
-        if (res.status === 401 || res.status === 403) {
-          localStorage.removeItem(PAT_STORAGE_KEY);
-          refreshBtn.hidden = true;
-        }
         refreshBtn.textContent = res.ok ? 'Refresh Queued!' : `Error (${res.status})`;
       } catch {
         refreshBtn.textContent = 'Network Error';
