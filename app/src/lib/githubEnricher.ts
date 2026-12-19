@@ -163,15 +163,23 @@ export async function enrichEntry(
       options.orgFundingCache?.set(ownerKey, fundingLinks);
     }
   }
-  const rawReadme =
-    (await fetchTextIfOk(
-      `https://raw.githubusercontent.com/${owner}/${repo}/${defaultBranch}/README.md`,
-      fetchFn,
-    )) ??
-    (await fetchTextIfOk(
-      `https://raw.githubusercontent.com/${owner}/${repo}/${defaultBranch}/readme.md`,
-      fetchFn,
-    ));
+  const readmePath =
+    treePaths.find((p) => /^readme\.(?:md|markdown)$/i.test(p)) ??
+    treePaths.find((p) => /^readme$/i.test(p));
+
+  const rawReadme = readmePath
+    ? await fetchTextIfOk(
+        `https://raw.githubusercontent.com/${owner}/${repo}/${defaultBranch}/${readmePath}`,
+        fetchFn,
+      )
+    : (await fetchTextIfOk(
+        `https://raw.githubusercontent.com/${owner}/${repo}/${defaultBranch}/README.md`,
+        fetchFn,
+      )) ??
+      (await fetchTextIfOk(
+        `https://raw.githubusercontent.com/${owner}/${repo}/${defaultBranch}/readme.md`,
+        fetchFn,
+      ));
 
   const ueVersions = inferUeVersions({
     engineVersion: upluginMeta?.engineVersion,

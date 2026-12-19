@@ -127,6 +127,47 @@ describe('enrichEntry', () => {
     expect(cache.get('scottkirvan')).toHaveLength(2);
   });
 
+  it('resolves mixed-case ReadMe.md from git tree paths', async () => {
+    const entry: ParsedEntry = {
+      id: 'benpyton-proceduraldungeon-0bfa82',
+      subjectUrl: 'https://github.com/BenPyton/ProceduralDungeon',
+      name: 'ProceduralDungeon',
+      category: 'Gameplay',
+      categorySlug: 'gameplay',
+      description: 'Procedural dungeon plugin',
+      sourceType: 'github',
+      githubOwner: 'BenPyton',
+      githubRepo: 'ProceduralDungeon',
+    };
+
+    const mockFetch: FetchLike = async (input) => {
+      const url = String(input);
+      if (url === 'https://api.github.com/repos/BenPyton/ProceduralDungeon') {
+        return new Response(
+          JSON.stringify({ stargazers_count: 853, default_branch: 'master' }),
+          { status: 200 },
+        );
+      }
+      if (
+        url ===
+        'https://api.github.com/repos/BenPyton/ProceduralDungeon/git/trees/master?recursive=1'
+      ) {
+        return new Response(
+          JSON.stringify({ sha: 'def', tree: [{ path: 'ReadMe.md', type: 'blob' }] }),
+          { status: 200 },
+        );
+      }
+      if (url === 'https://raw.githubusercontent.com/BenPyton/ProceduralDungeon/master/ReadMe.md') {
+        return new Response('# Procedural Dungeon\nWorks!', { status: 200 });
+      }
+      return new Response('Not Found', { status: 404 });
+    };
+
+    const { resource, readmeHtml } = await enrichEntry(entry, { fetchFn: mockFetch });
+    expect(resource.readmeHtmlPath).toBe('readmes/benpyton-proceduraldungeon-0bfa82.html');
+    expect(readmeHtml).toContain('<h1>Procedural Dungeon</h1>');
+  });
+
   it('passes through external URLs without GitHub requests', async () => {
     const entry: ParsedEntry = {
       id: 'ue-docs-abcdef',
