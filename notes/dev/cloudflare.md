@@ -253,7 +253,7 @@ CREATE TABLE item_maintainers (
 CREATE TABLE petitions (
   id TEXT PRIMARY KEY,
   item_id TEXT NOT NULL,
-  type TEXT NOT NULL,               -- 'org_claim' | 'replacement_repo'
+  type TEXT NOT NULL,               -- 'org_claim' | 'replacement_repo' | 'external_claim'
   github_org_id TEXT,
   replacement_repo_url TEXT,
   requester_did TEXT NOT NULL,
