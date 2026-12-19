@@ -21,12 +21,28 @@ export interface UpluginModule {
 
 export interface UpluginMeta {
   friendlyName?: string;
+  versionName?: string;
+  description?: string;
+  category?: string;
+  createdBy?: string;
+  createdByUrl?: string;
+  docsUrl?: string;
+  supportUrl?: string;
+  fabUrl?: string;
+  canContainContent?: boolean;
+  isBetaVersion?: boolean;
+  isExperimentalVersion?: boolean;
   engineVersion?: string;
   modules: UpluginModule[];
   plugins: string[];
   supportedTargetPlatforms: string[];
   hasPrebuiltBinaries: boolean;
   upluginPath: string;
+}
+
+export interface FundingLink {
+  platform: string;
+  url: string;
 }
 
 export interface AiReviewStub {
@@ -41,6 +57,8 @@ export interface CatalogResource extends ParsedEntry {
   isArchived: boolean;
   license: string | null;
   headSha: string | null;
+  topics: string[];
+  fundingLinks: FundingLink[];
   ueVersions: string[];
   upluginMeta: UpluginMeta | null;
   moduleType: ModuleScope;

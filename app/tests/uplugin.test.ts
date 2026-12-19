@@ -5,9 +5,16 @@ describe('parseUpluginJson', () => {
   it('parses subfolder .uplugin with trailing commas and detects prebuilt binaries', () => {
     const raw = `{
       "FriendlyName": "My Cool Plugin",
+      "VersionName": "v1.2.0",
+      "Category": "Editor",
+      "CreatedBy": "Scott Kirvan",
+      "CreatedByURL": "https://www.skvfx.com",
+      "DocsURL": "https://www.scottkirvan.com/ScooterUtils/",
+      "FabURL": "com.epicgames.launcher://ue/Fab/product/TODO TODO",
+      "IsBetaVersion": true,
       "EngineVersion": "5.4.0",
       "Modules": [
-        { "Name": "MyPluginRuntime", "Type": "Runtime" },
+        { "Name": "MyPluginRuntime", "Type": "Runtime", "PlatformAllowList": ["Win64", "Mac"] },
         { "Name": "MyPluginEditor", "Type": "Editor" },
       ],
       "Plugins": [
@@ -24,13 +31,19 @@ describe('parseUpluginJson', () => {
 
     expect(meta).toEqual({
       friendlyName: 'My Cool Plugin',
+      versionName: 'v1.2.0',
+      category: 'Editor',
+      createdBy: 'Scott Kirvan',
+      createdByUrl: 'https://www.skvfx.com',
+      docsUrl: 'https://www.scottkirvan.com/ScooterUtils/',
+      isBetaVersion: true,
       engineVersion: '5.4.0',
       modules: [
         { name: 'MyPluginRuntime', type: 'Runtime' },
         { name: 'MyPluginEditor', type: 'Editor' },
       ],
       plugins: ['EnhancedInput'],
-      supportedTargetPlatforms: ['Win64', 'Linux'],
+      supportedTargetPlatforms: ['Win64', 'Linux', 'Mac'],
       hasPrebuiltBinaries: true,
       upluginPath: 'Plugins/MyPlugin/MyPlugin.uplugin',
     });

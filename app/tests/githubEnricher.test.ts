@@ -25,6 +25,7 @@ describe('enrichEntry', () => {
             pushed_at: '2025-03-01T00:00:00Z',
             archived: false,
             default_branch: 'main',
+            topics: ['unreal-engine', 'ai'],
             license: { spdx_id: 'MIT' },
           }),
           { status: 200 },
@@ -37,6 +38,7 @@ describe('enrichEntry', () => {
             tree: [
               { path: 'Plugins/Bar/Bar.uplugin', type: 'blob' },
               { path: 'Plugins/Bar/Source/Bar/Bar.Build.cs', type: 'blob' },
+              { path: '.github/FUNDING.yml', type: 'blob' },
               { path: 'README.md', type: 'blob' },
             ],
           }),
@@ -52,6 +54,9 @@ describe('enrichEntry', () => {
           { status: 200 },
         );
       }
+      if (url === 'https://raw.githubusercontent.com/Foo/Bar/main/.github/FUNDING.yml') {
+        return new Response('github: Foo\n', { status: 200 });
+      }
       if (url === 'https://raw.githubusercontent.com/Foo/Bar/main/README.md') {
         return new Response('# Bar\n![img](docs/img.png)', { status: 200 });
       }
@@ -66,6 +71,10 @@ describe('enrichEntry', () => {
     expect(resource.githubStars).toBe(42);
     expect(resource.license).toBe('MIT');
     expect(resource.headSha).toBe('deadbeef');
+    expect(resource.topics).toEqual(['unreal-engine', 'ai']);
+    expect(resource.fundingLinks).toEqual([
+      { platform: 'github', url: 'https://github.com/sponsors/Foo' },
+    ]);
     expect(resource.hasBuildCs).toBe(true);
     expect(resource.moduleType).toBe('runtime');
     expect(resource.ueVersions).toEqual(['UE5', '5.5']);

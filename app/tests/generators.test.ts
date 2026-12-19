@@ -17,6 +17,8 @@ const sampleResource: CatalogResource = {
   isArchived: false,
   license: 'MIT',
   headSha: 'abc123',
+  topics: [],
+  fundingLinks: [],
   ueVersions: ['UE5', '5.5'],
   upluginMeta: null,
   moduleType: 'runtime',
