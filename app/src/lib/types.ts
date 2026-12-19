@@ -51,6 +51,10 @@ export interface AiReviewStub {
   summary: string | null;
 }
 
+export type EnrichmentFailureReason = 'rate_limited' | 'not_found' | 'error';
+
+export type EnrichmentStatus = 'ok' | EnrichmentFailureReason;
+
 export interface CatalogResource extends ParsedEntry {
   githubStars: number;
   githubForks: number;
@@ -68,6 +72,8 @@ export interface CatalogResource extends ParsedEntry {
   aiReviewSummary: AiReviewStub;
   readmeHtmlPath: string | null;
   updatedAt: string;
+  // Optional so catalogs written before this field existed still load; absent means "assume ok".
+  enrichmentStatus?: EnrichmentStatus;
 }
 
 export interface CatalogOutput {

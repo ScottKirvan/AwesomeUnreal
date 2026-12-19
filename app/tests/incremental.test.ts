@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mergeEnrichedResources, planEnrich } from '../src/lib/incremental.js';
+import { mergeEnrichedResources, planEnrich, preserveLastGoodData } from '../src/lib/incremental.js';
 import type { CatalogOutput, CatalogResource, ParsedEntry } from '../src/lib/types.js';
 
 const entryA: ParsedEntry = {
@@ -79,5 +79,95 @@ describe('planEnrich & mergeEnrichedResources', () => {
     expect(() => planEnrich([entryA], existingCatalog, 'single', 'missing-id')).toThrow(
       /Target not found/,
     );
+  });
+});
+
+describe('incremental handling of failed enrichments', () => {
+  const placeholderA: CatalogResource = {
+    ...cachedA,
+    ...entryA,
+    githubStars: 0,
+    githubForks: 0,
+    lastPushedAt: null,
+    license: null,
+    headSha: null,
+    moduleType: 'unknown',
+    hasBuildCs: false,
+    updatedAt: '2026-02-01T00:00:00Z',
+  };
+
+  function catalogOf(...resources: CatalogResource[]): CatalogOutput {
+    return { ...existingCatalog, totalCount: resources.length, resources };
+  }
+
+  it.each(['rate_limited', 'error', 'not_found'] as const)(
+    're-enriches a cached entry whose previous enrichment was %s',
+    (status) => {
+      const plan = planEnrich(
+        [entryA, entryB],
+        catalogOf({ ...placeholderA, enrichmentStatus: status }),
+        'incremental',
+      );
+      expect(plan.toEnrich).toEqual([entryA, entryB]);
+      expect(plan.cachedToKeep).toEqual([]);
+    },
+  );
+
+  it('keeps cached entries marked ok', () => {
+    const plan = planEnrich([entryA], catalogOf({ ...cachedA, enrichmentStatus: 'ok' }), 'incremental');
+    expect(plan.toEnrich).toEqual([]);
+    expect(plan.cachedToKeep).toHaveLength(1);
+  });
+
+  it('keeps cached entries from an older catalog that has no enrichmentStatus field', () => {
+    const plan = planEnrich([entryA], existingCatalog, 'incremental');
+    expect(plan.toEnrich).toEqual([]);
+    expect(plan.cachedToKeep[0].githubStars).toBe(50);
+    expect(plan.cachedToKeep[0].enrichmentStatus).toBeUndefined();
+  });
+
+  it.each(['rate_limited', 'error'] as const)(
+    'keeps the last good data when an entry fails transiently (%s), marking it stale',
+    (status) => {
+      const fresh: CatalogResource = { ...placeholderA, enrichmentStatus: status };
+      const [result] = preserveLastGoodData([fresh], catalogOf(cachedA));
+      expect(result.githubStars).toBe(50);
+      expect(result.headSha).toBe('abc');
+      expect(result.license).toBe('MIT');
+      expect(result.updatedAt).toBe(cachedA.updatedAt);
+      expect(result.enrichmentStatus).toBe(status);
+      expect(result.name).toBe('A (Updated)');
+      expect(result.description).toBe('Updated desc');
+    },
+  );
+
+  it('keeps the last good data across repeated transient failures', () => {
+    const firstFailure = preserveLastGoodData(
+      [{ ...placeholderA, enrichmentStatus: 'rate_limited' }],
+      catalogOf(cachedA),
+    );
+    const [second] = preserveLastGoodData(
+      [{ ...placeholderA, enrichmentStatus: 'error' }],
+      catalogOf(...firstFailure),
+    );
+    expect(second.githubStars).toBe(50);
+    expect(second.enrichmentStatus).toBe('error');
+  });
+
+  it('does not keep old data for a repo that is now not_found', () => {
+    const fresh: CatalogResource = { ...placeholderA, enrichmentStatus: 'not_found' };
+    const [result] = preserveLastGoodData([fresh], catalogOf(cachedA));
+    expect(result).toBe(fresh);
+  });
+
+  it('publishes the failure placeholder when there is no previous data', () => {
+    const fresh: CatalogResource = { ...placeholderA, enrichmentStatus: 'rate_limited' };
+    expect(preserveLastGoodData([fresh], null)).toEqual([fresh]);
+    expect(preserveLastGoodData([fresh], catalogOf())).toEqual([fresh]);
+  });
+
+  it('leaves successful enrichments untouched', () => {
+    const fresh: CatalogResource = { ...cachedA, githubStars: 77, enrichmentStatus: 'ok' };
+    expect(preserveLastGoodData([fresh], catalogOf(cachedA))).toEqual([fresh]);
   });
 });

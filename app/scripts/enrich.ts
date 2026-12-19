@@ -1,9 +1,19 @@
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import {
+  formatEnrichFailureLog,
+  formatEnrichStepSummary,
+  type EnrichFailureRecord,
+} from '../src/lib/enrichReport.js';
 import { buildCatalogOutput, generateCategoryRss, generateLlmsTxt } from '../src/lib/generators.js';
 import { enrichEntry } from '../src/lib/githubEnricher.js';
-import { mergeEnrichedResources, planEnrich, type EnrichMode } from '../src/lib/incremental.js';
+import {
+  mergeEnrichedResources,
+  planEnrich,
+  preserveLastGoodData,
+  type EnrichMode,
+} from '../src/lib/incremental.js';
 import { parseAwesomeReadme } from '../src/lib/readmeParser.js';
 import type { CatalogOutput, CatalogResource, ParsedEntry } from '../src/lib/types.js';
 
@@ -129,7 +139,7 @@ async function main(): Promise<void> {
   await mkdir(feedsDir, { recursive: true });
 
   const orgFundingCache = new Map<string, Awaited<ReturnType<typeof enrichEntry>>['resource']['fundingLinks']>();
-  const newlyEnriched = await runPool(toEnrich, args.concurrency, async (entry, idx) => {
+  const results = await runPool(toEnrich, args.concurrency, async (entry, idx) => {
     const result = await enrichEntry(entry, { token, orgFundingCache });
     if (result.readmeHtml) {
       await writeFile(path.join(readmesDir, `${entry.id}.html`), result.readmeHtml, 'utf8');
@@ -137,8 +147,29 @@ async function main(): Promise<void> {
     if ((idx + 1) % 25 === 0 || idx + 1 === toEnrich.length) {
       console.log(`  Processed ${idx + 1}/${toEnrich.length}`);
     }
-    return result.resource;
+    return result;
   });
+
+  const fresh = results.map((r) => r.resource);
+  const newlyEnriched = preserveLastGoodData(fresh, existingCatalog);
+  const failures: EnrichFailureRecord[] = [];
+  results.forEach((r, i) => {
+    if (r.failure) {
+      failures.push({
+        id: r.resource.id,
+        subjectUrl: r.resource.subjectUrl,
+        failure: r.failure,
+        keptLastGoodData: newlyEnriched[i] !== fresh[i],
+      });
+    }
+  });
+  for (const line of formatEnrichFailureLog(failures)) {
+    console.log(line);
+  }
+  const stepSummaryPath = process.env.GITHUB_STEP_SUMMARY;
+  if (stepSummaryPath && failures.length > 0) {
+    await appendFile(stepSummaryPath, formatEnrichStepSummary(failures), 'utf8');
+  }
 
   const merged = mergeEnrichedResources(entries, cachedToKeep, newlyEnriched);
   const catalog = buildCatalogOutput(merged, args.source);
