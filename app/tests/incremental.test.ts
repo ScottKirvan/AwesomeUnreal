@@ -35,6 +35,8 @@ const cachedA: CatalogResource = {
   isArchived: false,
   license: 'MIT',
   headSha: 'abc',
+  topics: [],
+  fundingLinks: [],
   ueVersions: ['UE5'],
   upluginMeta: null,
   moduleType: 'runtime',

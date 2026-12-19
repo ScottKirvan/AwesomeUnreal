@@ -61,7 +61,16 @@ const { submoduleCmd, uprojectJson } = buildIntegrationSnippets(resource);
           </a>
         )}
         {resource.hasBuildCs && <span class="badge">C++ (Build.cs)</span>}
+        {resource.upluginMeta?.isBetaVersion && <span class="badge badge-amber">Beta</span>}
+        {resource.upluginMeta?.isExperimentalVersion && (
+          <span class="badge badge-amber">Experimental</span>
+        )}
         {resource.isArchived && <span class="badge badge-red">Archived</span>}
+        {(resource.topics ?? []).slice(0, 6).map((t) => (
+          <a href={`${base}/?q=${encodeURIComponent(t)}`} class="badge badge-link">
+            #{t}
+          </a>
+        ))}
       </div>
     </div>
 
@@ -78,6 +87,23 @@ const { submoduleCmd, uprojectJson } = buildIntegrationSnippets(resource);
       >
         Refresh Now (Admin)
       </button>
+      {
+        (resource.fundingLinks ?? []).length > 0 && (
+          <div class="funding-links">
+            {(resource.fundingLinks ?? []).map((f) => (
+              <a
+                href={f.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn"
+                title={`Sponsor via ${f.platform}`}
+              >
+                ♥ Sponsor ({f.platform})
+              </a>
+            ))}
+          </div>
+        )
+      }
       {resource.sourceType === 'github' && (
         <span class="stat">★ {resource.githubStars.toLocaleString()} stars</span>
       )}
@@ -101,10 +127,46 @@ const { submoduleCmd, uprojectJson } = buildIntegrationSnippets(resource);
                 <code>{resource.upluginMeta.upluginPath}</code>
               </dd>
             </div>
+            {resource.upluginMeta.versionName && (
+              <div>
+                <dt>Version</dt>
+                <dd>{resource.upluginMeta.versionName}</dd>
+              </div>
+            )}
+            {resource.upluginMeta.createdBy && (
+              <div>
+                <dt>Author</dt>
+                <dd>
+                  {resource.upluginMeta.createdByUrl ? (
+                    <a
+                      href={resource.upluginMeta.createdByUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {resource.upluginMeta.createdBy}
+                    </a>
+                  ) : (
+                    resource.upluginMeta.createdBy
+                  )}
+                </dd>
+              </div>
+            )}
+            {resource.upluginMeta.category && (
+              <div>
+                <dt>UE Category</dt>
+                <dd>{resource.upluginMeta.category}</dd>
+              </div>
+            )}
             {resource.upluginMeta.engineVersion && (
               <div>
                 <dt>EngineVersion</dt>
                 <dd>{resource.upluginMeta.engineVersion}</dd>
+              </div>
+            )}
+            {resource.upluginMeta.supportedTargetPlatforms.length > 0 && (
+              <div>
+                <dt>Platforms</dt>
+                <dd>{resource.upluginMeta.supportedTargetPlatforms.join(', ')}</dd>
               </div>
             )}
             <div>
@@ -127,6 +189,28 @@ const { submoduleCmd, uprojectJson } = buildIntegrationSnippets(resource);
               <dt>Prebuilt Binaries</dt>
               <dd>{resource.upluginMeta.hasPrebuiltBinaries ? 'Yes (detected)' : 'No'}</dd>
             </div>
+            {(resource.upluginMeta.docsUrl || resource.upluginMeta.supportUrl || resource.upluginMeta.fabUrl) && (
+              <div>
+                <dt>Links</dt>
+                <dd class="uplugin-links">
+                  {resource.upluginMeta.docsUrl && (
+                    <a href={resource.upluginMeta.docsUrl} target="_blank" rel="noopener noreferrer">
+                      Docs ↗
+                    </a>
+                  )}
+                  {resource.upluginMeta.supportUrl && (
+                    <a href={resource.upluginMeta.supportUrl} target="_blank" rel="noopener noreferrer">
+                      Support ↗
+                    </a>
+                  )}
+                  {resource.upluginMeta.fabUrl && (
+                    <a href={resource.upluginMeta.fabUrl} target="_blank" rel="noopener noreferrer">
+                      Fab ↗
+                    </a>
+                  )}
+                </dd>
+              </div>
+            )}
           </dl>
         ) : (
           <p class="muted">No <code>.uplugin</code> manifest detected in this repository.</p>
@@ -290,6 +374,17 @@ const { submoduleCmd, uprojectJson } = buildIntegrationSnippets(resource);
     flex-direction: column;
     align-items: flex-end;
     gap: 0.45rem;
+  }
+  .funding-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    justify-content: flex-end;
+  }
+  .uplugin-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
   }
   .stat {
     font-size: 0.85rem;

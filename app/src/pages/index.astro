@@ -79,6 +79,7 @@ const ueVersions = Array.from(
           data-name={r.name.toLowerCase()}
           data-desc={r.description.toLowerCase()}
           data-owner={(r.githubOwner ?? '').toLowerCase()}
+          data-topics={(r.topics ?? []).join(',').toLowerCase()}
           data-category={r.categorySlug}
           data-ue={r.ueVersions.join(',')}
           data-license={r.license ?? ''}
@@ -205,7 +206,8 @@ const ueVersions = Array.from(
         !q ||
         ds.name.includes(q) ||
         ds.desc.includes(q) ||
-        ds.owner.includes(q);
+        ds.owner.includes(q) ||
+        ds.topics.includes(q);
       const matchesCat = !cat || ds.category === cat;
       const matchesUe = !ue || ds.ue.split(',').includes(ue);
       const matchesLic = !lic || ds.license === lic;

@@ -1,5 +1,6 @@
+import { parseFundingYaml } from './funding.js';
 import { renderSanitizedReadme } from './readmeHtml.js';
-import type { CatalogResource, ParsedEntry, UpluginMeta } from './types.js';
+import type { CatalogResource, FundingLink, ParsedEntry, UpluginMeta } from './types.js';
 import { deriveModuleScope, inferUeVersions, parseUpluginJson } from './uplugin.js';
 
 export type FetchLike = typeof fetch;
@@ -58,6 +59,8 @@ export async function enrichEntry(
     isArchived: false,
     license: null,
     headSha: null,
+    topics: [],
+    fundingLinks: [],
     ueVersions: inferUeVersions({ description: entry.description }),
     upluginMeta: null,
     moduleType: 'unknown',
@@ -130,6 +133,18 @@ export async function enrichEntry(
 
   const hasBuildCs = treePaths.some((p) => p.toLowerCase().endsWith('.build.cs'));
   const moduleType = upluginMeta ? deriveModuleScope(upluginMeta.modules) : 'unknown';
+
+  const fundingPath = treePaths.find((p) => p.toLowerCase() === '.github/funding.yml');
+  let fundingLinks: FundingLink[] = [];
+  if (fundingPath) {
+    const rawFunding = await fetchTextIfOk(
+      `https://raw.githubusercontent.com/${owner}/${repo}/${defaultBranch}/${fundingPath}`,
+      fetchFn,
+    );
+    if (rawFunding) {
+      fundingLinks = parseFundingYaml(rawFunding);
+    }
+  }
   const rawReadme =
     (await fetchTextIfOk(
       `https://raw.githubusercontent.com/${owner}/${repo}/${defaultBranch}/README.md`,
@@ -161,6 +176,8 @@ export async function enrichEntry(
       isArchived: Boolean(repoData.archived),
       license,
       headSha,
+      topics: Array.isArray(repoData.topics) ? repoData.topics : [],
+      fundingLinks,
       ueVersions,
       upluginMeta,
       moduleType,

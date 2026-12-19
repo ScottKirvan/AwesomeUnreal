@@ -17,6 +17,8 @@ const baseResource: CatalogResource = {
   isArchived: false,
   license: 'MIT',
   headSha: null,
+  topics: [],
+  fundingLinks: [],
   ueVersions: ['UE5'],
   upluginMeta: {
     modules: [{ name: 'MyPlugin', type: 'Runtime' }],

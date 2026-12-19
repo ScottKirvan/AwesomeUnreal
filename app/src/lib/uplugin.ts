@@ -2,10 +2,33 @@ import type { ModuleScope, UpluginMeta, UpluginModule } from './types.js';
 
 interface RawUplugin {
   FriendlyName?: unknown;
+  VersionName?: unknown;
+  Description?: unknown;
+  Category?: unknown;
+  CreatedBy?: unknown;
+  CreatedByURL?: unknown;
+  DocsURL?: unknown;
+  SupportURL?: unknown;
+  FabURL?: unknown;
+  CanContainContent?: unknown;
+  IsBetaVersion?: unknown;
+  IsExperimentalVersion?: unknown;
   EngineVersion?: unknown;
-  Modules?: Array<{ Name?: unknown; Type?: unknown }>;
+  Modules?: Array<{ Name?: unknown; Type?: unknown; PlatformAllowList?: unknown[] }>;
   Plugins?: Array<{ Name?: unknown; Enabled?: unknown }>;
   SupportedTargetPlatforms?: unknown[];
+}
+
+function nonEmptyString(val: unknown): string | undefined {
+  if (typeof val !== 'string') return undefined;
+  const trimmed = val.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function validFabUrl(val: unknown): string | undefined {
+  const s = nonEmptyString(val);
+  if (!s || /\bTODO\b/i.test(s)) return undefined;
+  return s;
 }
 
 const PREBUILT_BINARY_RE = /(?:^|\/)Binaries\/.*\.(?:dll|so|dylib|lib|a)$/i;
@@ -35,15 +58,54 @@ export function parseUpluginJson(
         )
       : [];
 
-    const supportedTargetPlatforms: string[] = Array.isArray(data.SupportedTargetPlatforms)
-      ? data.SupportedTargetPlatforms.filter((p): p is string => typeof p === 'string')
-      : [];
+    const platformSet = new Set<string>();
+    if (Array.isArray(data.SupportedTargetPlatforms)) {
+      for (const p of data.SupportedTargetPlatforms) {
+        if (typeof p === 'string' && p.trim()) platformSet.add(p.trim());
+      }
+    }
+    if (Array.isArray(data.Modules)) {
+      for (const m of data.Modules) {
+        if (Array.isArray(m?.PlatformAllowList)) {
+          for (const p of m.PlatformAllowList) {
+            if (typeof p === 'string' && p.trim()) platformSet.add(p.trim());
+          }
+        }
+      }
+    }
+    const supportedTargetPlatforms = Array.from(platformSet);
 
     const hasPrebuiltBinaries = treePaths.some((p) => PREBUILT_BINARY_RE.test(p));
 
+    const friendlyName = nonEmptyString(data.FriendlyName);
+    const versionName = nonEmptyString(data.VersionName);
+    const description = nonEmptyString(data.Description);
+    const category = nonEmptyString(data.Category);
+    const createdBy = nonEmptyString(data.CreatedBy);
+    const createdByUrl = nonEmptyString(data.CreatedByURL);
+    const docsUrl = nonEmptyString(data.DocsURL);
+    const supportUrl = nonEmptyString(data.SupportURL);
+    const fabUrl = validFabUrl(data.FabURL);
+    const engineVersion = nonEmptyString(data.EngineVersion);
+
     return {
-      ...(typeof data.FriendlyName === 'string' ? { friendlyName: data.FriendlyName } : {}),
-      ...(typeof data.EngineVersion === 'string' ? { engineVersion: data.EngineVersion } : {}),
+      ...(friendlyName ? { friendlyName } : {}),
+      ...(versionName ? { versionName } : {}),
+      ...(description ? { description } : {}),
+      ...(category ? { category } : {}),
+      ...(createdBy ? { createdBy } : {}),
+      ...(createdByUrl ? { createdByUrl } : {}),
+      ...(docsUrl ? { docsUrl } : {}),
+      ...(supportUrl ? { supportUrl } : {}),
+      ...(fabUrl ? { fabUrl } : {}),
+      ...(typeof data.CanContainContent === 'boolean'
+        ? { canContainContent: data.CanContainContent }
+        : {}),
+      ...(typeof data.IsBetaVersion === 'boolean' ? { isBetaVersion: data.IsBetaVersion } : {}),
+      ...(typeof data.IsExperimentalVersion === 'boolean'
+        ? { isExperimentalVersion: data.IsExperimentalVersion }
+        : {}),
+      ...(engineVersion ? { engineVersion } : {}),
       modules,
       plugins,
       supportedTargetPlatforms,
