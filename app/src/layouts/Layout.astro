@@ -1,4 +1,5 @@
 ---
+import { loadCatalog } from '../lib/catalog.js';
 import '../styles/global.css';
 
 interface Props {
@@ -14,6 +15,12 @@ const {
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 const submitUrl =
   'https://github.com/ScottKirvan/awesome-unreal/issues/new?template=submit-resource.yml';
+const catalog = loadCatalog();
+const lastUpdated = new Date(catalog.generatedAt).toLocaleDateString('en-US', {
+  year: 'numeric',
+  month: 'long',
+  day: 'numeric',
+});
 ---
 
 <!doctype html>
@@ -48,9 +55,20 @@ const submitUrl =
 
     <footer class="site-footer">
       <div class="container">
-        Built on <a href="https://github.com/ScottKirvan/awesome-unreal">ScottKirvan/awesome-unreal</a>{' '}
-        (fork of <a href="https://github.com/insthync/awesome-unreal">insthync/awesome-unreal</a>,
-        Unlicense). Browsing is 100% login-free. · <a href={`${base}/settings/`}>Settings</a>
+        <p class="footer-disclaimer">
+          Awesome Unreal is an independent fansite and community resource. It is not affiliated
+          with, endorsed by, or sponsored by Epic Games, Inc. Unreal Engine, Unreal, Fab,
+          MetaHuman, Twinmotion, Fortnite, UEFN, and related marks are trademarks or registered
+          trademarks of Epic Games, Inc. in the United States and elsewhere. All linked
+          repositories and sites remain the property of their respective owners.
+        </p>
+        <p class="footer-meta">
+          Built for the Unreal community · Catalog updated {lastUpdated} · Built on{' '}
+          <a href="https://github.com/ScottKirvan/awesome-unreal">ScottKirvan/awesome-unreal</a>{' '}
+          (fork of{' '}
+          <a href="https://github.com/insthync/awesome-unreal">insthync/awesome-unreal</a>,
+          Unlicense) · <a href={`${base}/settings/`}>Settings</a>
+        </p>
       </div>
     </footer>
   </body>
