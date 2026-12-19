@@ -8,7 +8,6 @@
     "build": "astro build",
     "preview": "astro preview",
     "enrich": "tsx scripts/enrich.ts",
-    "admin-server": "tsx scripts/admin-server.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

@@ -182,42 +182,48 @@ const { submoduleCmd, uprojectJson } = buildIntegrationSnippets(resource);
     });
   });
 
-  // TEMPORARY (Stage 1): Tailscale-only admin refresh button.
-  // Stores ?adminUrl=https://<tailnet-host> in localStorage and probes /health.
-  const ADMIN_STORAGE_KEY = 'awesomeue_admin_url';
+  // TEMPORARY (Stage 1): ?admin reveals Refresh Now button; PAT is kept only in browser localStorage.
+  const PAT_STORAGE_KEY = 'awesomeue_gh_pat';
   const params = new URLSearchParams(window.location.search);
-  const paramAdminUrl = params.get('adminUrl');
-  if (paramAdminUrl) {
-    localStorage.setItem(ADMIN_STORAGE_KEY, paramAdminUrl.replace(/\/+$/, ''));
-  }
-
-  const adminUrl = localStorage.getItem(ADMIN_STORAGE_KEY);
   const refreshBtn = document.getElementById('admin-refresh-btn') as HTMLButtonElement | null;
 
-  if (adminUrl && refreshBtn) {
-    fetch(`${adminUrl}/health`, { signal: AbortSignal.timeout(1500) })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data?.admin) {
-          refreshBtn.hidden = false;
-        }
-      })
-      .catch(() => {});
+  if (params.has('admin') && refreshBtn) {
+    refreshBtn.hidden = false;
 
     refreshBtn.addEventListener('click', async () => {
       const id = refreshBtn.getAttribute('data-resource-id');
       if (!id) return;
+
+      let token = localStorage.getItem(PAT_STORAGE_KEY);
+      if (!token) {
+        token = window.prompt('Enter GitHub PAT (Actions: write on ScottKirvan/AwesomeUnreal):')?.trim() ?? '';
+        if (!token) return;
+        localStorage.setItem(PAT_STORAGE_KEY, token);
+      }
+
       refreshBtn.disabled = true;
       refreshBtn.textContent = 'Queueing...';
       try {
-        const res = await fetch(`${adminUrl}/refresh`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id, mode: 'single' }),
-        });
+        const res = await fetch(
+          'https://api.github.com/repos/ScottKirvan/AwesomeUnreal/actions/workflows/deploy-pages.yml/dispatches',
+          {
+            method: 'POST',
+            headers: {
+              Accept: 'application/vnd.github+json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              ref: 'main',
+              inputs: { enrich_mode: 'single', target: id },
+            }),
+          },
+        );
+        if (res.status === 401 || res.status === 403) {
+          localStorage.removeItem(PAT_STORAGE_KEY);
+        }
         refreshBtn.textContent = res.ok ? 'Refresh Queued!' : `Error (${res.status})`;
       } catch {
-        refreshBtn.textContent = 'Unreachable';
+        refreshBtn.textContent = 'Network Error';
       }
       setTimeout(() => {
         refreshBtn.disabled = false;
