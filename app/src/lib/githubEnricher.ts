@@ -1,6 +1,12 @@
 import { parseFundingYaml } from './funding.js';
 import { renderSanitizedReadme } from './readmeHtml.js';
-import type { CatalogResource, FundingLink, ParsedEntry, UpluginMeta } from './types.js';
+import type {
+  CatalogResource,
+  EnrichmentFailureReason,
+  FundingLink,
+  ParsedEntry,
+  UpluginMeta,
+} from './types.js';
 import { deriveModuleScope, inferUeVersions, parseUpluginJson } from './uplugin.js';
 
 export type FetchLike = typeof fetch;
@@ -21,9 +27,47 @@ interface GitHubTreeResponse {
   tree?: Array<{ path?: string; type?: string }>;
 }
 
+export interface EnrichFailure {
+  reason: EnrichmentFailureReason;
+  url: string;
+  httpStatus: number | null;
+  detail: string;
+}
+
 export interface EnrichResult {
   resource: CatalogResource;
   readmeHtml: string | null;
+  failure: EnrichFailure | null;
+}
+
+const MAX_DETAIL_LENGTH = 200;
+
+function truncateDetail(text: string): string {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  return flat.length > MAX_DETAIL_LENGTH ? `${flat.slice(0, MAX_DETAIL_LENGTH)}...` : flat;
+}
+
+// GitHub signals a primary rate limit with 403/429 and x-ratelimit-remaining: 0, and a
+// secondary rate limit with 403/429, optionally retry-after, and a "rate limit" message.
+// https://docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api#rate-limit-errors
+export async function describeFailedResponse(res: Response, url: string): Promise<EnrichFailure> {
+  const body = await res.text().catch(() => '');
+  const detail = truncateDetail(body) || res.statusText;
+  const rateLimited =
+    res.status === 429 ||
+    (res.status === 403 &&
+      (res.headers.get('x-ratelimit-remaining') === '0' ||
+        res.headers.has('retry-after') ||
+        /rate limit/i.test(body)));
+  let reason: EnrichmentFailureReason = 'error';
+  if (rateLimited) reason = 'rate_limited';
+  else if (res.status === 404 || res.status === 410) reason = 'not_found';
+  return { reason, url, httpStatus: res.status, detail };
+}
+
+function describeThrownError(err: unknown, url: string): EnrichFailure {
+  const detail = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+  return { reason: 'error', url, httpStatus: null, detail: truncateDetail(detail) };
 }
 
 function buildHeaders(token?: string): Record<string, string> {
@@ -47,6 +91,8 @@ async function fetchTextIfOk(url: string, fetchFn: FetchLike): Promise<string | 
   }
 }
 
+const GRAPHQL_URL = 'https://api.github.com/graphql';
+
 const FUNDING_GRAPHQL_QUERY = `
 query ($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
@@ -65,6 +111,7 @@ interface GraphQLFundingResponse {
       owner?: { hasSponsorsListing?: boolean };
     };
   };
+  errors?: Array<{ type?: string; message?: string }>;
 }
 
 async function fetchGraphQLFundingLinks(
@@ -72,9 +119,9 @@ async function fetchGraphQLFundingLinks(
   repo: string,
   token: string,
   fetchFn: FetchLike,
-): Promise<FundingLink[]> {
+): Promise<{ links: FundingLink[]; failure: EnrichFailure | null }> {
   try {
-    const res = await fetchFn('https://api.github.com/graphql', {
+    const res = await fetchFn(GRAPHQL_URL, {
       method: 'POST',
       headers: {
         ...buildHeaders(token),
@@ -85,8 +132,25 @@ async function fetchGraphQLFundingLinks(
         variables: { owner, name: repo },
       }),
     });
-    if (!res.ok) return [];
+    if (!res.ok) {
+      const failure = await describeFailedResponse(res, GRAPHQL_URL);
+      // The REST call already proved the repo exists, so a 404 here is an endpoint error.
+      if (failure.reason === 'not_found') failure.reason = 'error';
+      return { links: [], failure };
+    }
     const payload = (await res.json()) as GraphQLFundingResponse;
+    const rateLimitError = payload.errors?.find((e) => e.type === 'RATE_LIMITED');
+    if (rateLimitError) {
+      return {
+        links: [],
+        failure: {
+          reason: 'rate_limited',
+          url: GRAPHQL_URL,
+          httpStatus: res.status,
+          detail: truncateDetail(rateLimitError.message ?? 'RATE_LIMITED'),
+        },
+      };
+    }
     const repoNode = payload.data?.repository;
     const links: FundingLink[] = (repoNode?.fundingLinks ?? [])
       .filter((f): f is { platform: string; url: string } => Boolean(f.platform && f.url))
@@ -98,9 +162,9 @@ async function fetchGraphQLFundingLinks(
     ) {
       links.unshift({ platform: 'github', url: `https://github.com/sponsors/${owner}` });
     }
-    return links;
-  } catch {
-    return [];
+    return { links, failure: null };
+  } catch (err) {
+    return { links: [], failure: describeThrownError(err, GRAPHQL_URL) };
   }
 }
 
@@ -134,28 +198,33 @@ export async function enrichEntry(
     aiReviewSummary: { status: 'stub', summary: null },
     readmeHtmlPath: null,
     updatedAt: now,
+    enrichmentStatus: 'ok',
   };
 
+  const failed = (failure: EnrichFailure, resource: CatalogResource = baseResource): EnrichResult => ({
+    resource: { ...resource, enrichmentStatus: failure.reason },
+    readmeHtml: null,
+    failure,
+  });
+
   if (entry.sourceType !== 'github' || !entry.githubOwner || !entry.githubRepo) {
-    return { resource: baseResource, readmeHtml: null };
+    return { resource: baseResource, readmeHtml: null, failure: null };
   }
 
   const owner = entry.githubOwner;
   const repo = entry.githubRepo;
   const headers = buildHeaders(options.token);
 
-  let repoData: GitHubRepoResponse | null = null;
+  const repoUrl = `https://api.github.com/repos/${owner}/${repo}`;
+  let repoData: GitHubRepoResponse;
   try {
-    const repoRes = await fetchFn(`https://api.github.com/repos/${owner}/${repo}`, { headers });
-    if (repoRes.ok) {
-      repoData = (await repoRes.json()) as GitHubRepoResponse;
+    const repoRes = await fetchFn(repoUrl, { headers });
+    if (!repoRes.ok) {
+      return failed(await describeFailedResponse(repoRes, repoUrl));
     }
-  } catch {
-    return { resource: baseResource, readmeHtml: null };
-  }
-
-  if (!repoData) {
-    return { resource: baseResource, readmeHtml: null };
+    repoData = (await repoRes.json()) as GitHubRepoResponse;
+  } catch (err) {
+    return failed(describeThrownError(err, repoUrl));
   }
 
   const defaultBranch = repoData.default_branch ?? 'main';
@@ -163,22 +232,34 @@ export async function enrichEntry(
   const spdx = repoData.license?.spdx_id;
   const license = spdx && spdx !== 'NOASSERTION' ? spdx : null;
 
+  const repoMetadata: CatalogResource = {
+    ...baseResource,
+    githubStars: repoData.stargazers_count ?? 0,
+    githubForks: repoData.forks_count ?? 0,
+    lastPushedAt,
+    repoCreatedAt: repoData.created_at ?? null,
+    isArchived: Boolean(repoData.archived),
+    license,
+    topics: Array.isArray(repoData.topics) ? repoData.topics : [],
+  };
+
   let headSha: string | null = null;
   let treePaths: string[] = [];
+  const treeUrl = `https://api.github.com/repos/${owner}/${repo}/git/trees/${defaultBranch}?recursive=1`;
   try {
-    const treeRes = await fetchFn(
-      `https://api.github.com/repos/${owner}/${repo}/git/trees/${defaultBranch}?recursive=1`,
-      { headers },
-    );
+    const treeRes = await fetchFn(treeUrl, { headers });
     if (treeRes.ok) {
       const treeData = (await treeRes.json()) as GitHubTreeResponse;
       headSha = treeData.sha ?? null;
       treePaths = (treeData.tree ?? [])
         .filter((item) => item.type === 'blob' && typeof item.path === 'string')
         .map((item) => item.path as string);
+    } else if (treeRes.status !== 404 && treeRes.status !== 409) {
+      // 409 means an empty repository and 404 a missing branch: real answers, not failures.
+      return failed(await describeFailedResponse(treeRes, treeUrl), repoMetadata);
     }
-  } catch {
-    // Non-fatal: continue with repo metadata even if tree fetch fails
+  } catch (err) {
+    return failed(describeThrownError(err, treeUrl), repoMetadata);
   }
 
   // Locate .uplugin in root or any subfolder
@@ -225,8 +306,11 @@ export async function enrichEntry(
     }
   }
 
+  let failure: EnrichFailure | null = null;
   if (fundingLinks.length === 0 && options.token) {
-    fundingLinks = await fetchGraphQLFundingLinks(owner, repo, options.token, fetchFn);
+    const graphql = await fetchGraphQLFundingLinks(owner, repo, options.token, fetchFn);
+    fundingLinks = graphql.links;
+    failure = graphql.failure;
   }
   const readmePath =
     treePaths.find((p) => /^readme\.(?:md|markdown)$/i.test(p)) ??
@@ -261,15 +345,8 @@ export async function enrichEntry(
 
   return {
     resource: {
-      ...baseResource,
-      githubStars: repoData.stargazers_count ?? 0,
-      githubForks: repoData.forks_count ?? 0,
-      lastPushedAt,
-      repoCreatedAt: repoData.created_at ?? null,
-      isArchived: Boolean(repoData.archived),
-      license,
+      ...repoMetadata,
       headSha,
-      topics: Array.isArray(repoData.topics) ? repoData.topics : [],
       fundingLinks,
       ueVersions,
       upluginMeta,
@@ -282,7 +359,9 @@ export async function enrichEntry(
       },
       readmeHtmlPath: readmeHtml ? `readmes/${entry.id}.html` : null,
       updatedAt: now,
+      enrichmentStatus: failure ? failure.reason : 'ok',
     },
     readmeHtml,
+    failure,
   };
 }

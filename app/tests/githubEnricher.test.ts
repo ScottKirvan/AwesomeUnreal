@@ -234,5 +234,155 @@ describe('enrichEntry', () => {
     expect(resource.githubStars).toBe(0);
     expect(resource.ueVersions).toEqual(['UE5']);
     expect(readmeHtml).toBeNull();
+    expect(resource.enrichmentStatus).toBe('ok');
+  });
+});
+
+describe('enrichEntry failure status', () => {
+  const entry: ParsedEntry = {
+    id: 'foo-bar-123456',
+    subjectUrl: 'https://github.com/Foo/Bar',
+    name: 'Bar',
+    category: 'AI',
+    categorySlug: 'ai',
+    description: 'AI helper',
+    sourceType: 'github',
+    githubOwner: 'Foo',
+    githubRepo: 'Bar',
+  };
+  const repoUrl = 'https://api.github.com/repos/Foo/Bar';
+  const treeUrl = 'https://api.github.com/repos/Foo/Bar/git/trees/main?recursive=1';
+
+  function fetchWith(routes: Record<string, () => Response>): FetchLike {
+    return async (input) => {
+      const route = routes[String(input)];
+      return route ? route() : new Response('Not Found', { status: 404 });
+    };
+  }
+
+  const okRepo = () =>
+    new Response(JSON.stringify({ stargazers_count: 42, default_branch: 'main' }), {
+      status: 200,
+    });
+
+  it('marks a successful enrichment as ok with no failure', async () => {
+    const result = await enrichEntry(entry, {
+      fetchFn: fetchWith({
+        [repoUrl]: okRepo,
+        [treeUrl]: () => new Response(JSON.stringify({ sha: 'abc', tree: [] }), { status: 200 }),
+      }),
+    });
+    expect(result.resource.enrichmentStatus).toBe('ok');
+    expect(result.failure).toBeNull();
+    expect(result.resource.githubStars).toBe(42);
+  });
+
+  it('marks a primary rate limit (403 with x-ratelimit-remaining: 0) as rate_limited', async () => {
+    const result = await enrichEntry(entry, {
+      fetchFn: fetchWith({
+        [repoUrl]: () =>
+          new Response('{"message":"API rate limit exceeded"}', {
+            status: 403,
+            headers: { 'x-ratelimit-remaining': '0' },
+          }),
+      }),
+    });
+    expect(result.resource.enrichmentStatus).toBe('rate_limited');
+    expect(result.failure).toMatchObject({ reason: 'rate_limited', httpStatus: 403, url: repoUrl });
+  });
+
+  it('marks a 429 response as rate_limited', async () => {
+    const result = await enrichEntry(entry, {
+      fetchFn: fetchWith({ [repoUrl]: () => new Response('Too Many Requests', { status: 429 }) }),
+    });
+    expect(result.resource.enrichmentStatus).toBe('rate_limited');
+    expect(result.failure?.httpStatus).toBe(429);
+  });
+
+  it('marks a secondary rate limit (403 mentioning rate limit) as rate_limited', async () => {
+    const result = await enrichEntry(entry, {
+      fetchFn: fetchWith({
+        [repoUrl]: () =>
+          new Response('{"message":"You have exceeded a secondary rate limit."}', {
+            status: 403,
+          }),
+      }),
+    });
+    expect(result.resource.enrichmentStatus).toBe('rate_limited');
+  });
+
+  it('marks a 403 without rate-limit signals as error', async () => {
+    const result = await enrichEntry(entry, {
+      fetchFn: fetchWith({
+        [repoUrl]: () => new Response('{"message":"Repository access blocked"}', { status: 403 }),
+      }),
+    });
+    expect(result.resource.enrichmentStatus).toBe('error');
+    expect(result.failure?.httpStatus).toBe(403);
+  });
+
+  it('marks a repo that returns 404 as not_found rather than a healthy repo', async () => {
+    const result = await enrichEntry(entry, { fetchFn: fetchWith({}) });
+    expect(result.resource.enrichmentStatus).toBe('not_found');
+    expect(result.failure).toMatchObject({ reason: 'not_found', httpStatus: 404 });
+  });
+
+  it('marks a 5xx response as error', async () => {
+    const result = await enrichEntry(entry, {
+      fetchFn: fetchWith({ [repoUrl]: () => new Response('Bad Gateway', { status: 502 }) }),
+    });
+    expect(result.resource.enrichmentStatus).toBe('error');
+    expect(result.failure?.httpStatus).toBe(502);
+  });
+
+  it('marks a network error as error with no HTTP status', async () => {
+    const result = await enrichEntry(entry, {
+      fetchFn: async () => {
+        throw new TypeError('fetch failed');
+      },
+    });
+    expect(result.resource.enrichmentStatus).toBe('error');
+    expect(result.failure).toMatchObject({ reason: 'error', httpStatus: null });
+    expect(result.failure?.detail).toContain('fetch failed');
+  });
+
+  it('marks a rate-limited tree request as rate_limited while keeping repo metadata', async () => {
+    const result = await enrichEntry(entry, {
+      fetchFn: fetchWith({
+        [repoUrl]: okRepo,
+        [treeUrl]: () => new Response('Too Many Requests', { status: 429 }),
+      }),
+    });
+    expect(result.resource.enrichmentStatus).toBe('rate_limited');
+    expect(result.failure?.url).toBe(treeUrl);
+    expect(result.resource.githubStars).toBe(42);
+  });
+
+  it('treats an empty repository tree (409) as a successful enrichment', async () => {
+    const result = await enrichEntry(entry, {
+      fetchFn: fetchWith({
+        [repoUrl]: okRepo,
+        [treeUrl]: () => new Response('{"message":"Git Repository is empty."}', { status: 409 }),
+      }),
+    });
+    expect(result.resource.enrichmentStatus).toBe('ok');
+    expect(result.failure).toBeNull();
+  });
+
+  it('marks a rate-limited GraphQL funding lookup as rate_limited', async () => {
+    const result = await enrichEntry(entry, {
+      token: 'test-token',
+      fetchFn: fetchWith({
+        [repoUrl]: okRepo,
+        [treeUrl]: () => new Response(JSON.stringify({ sha: 'abc', tree: [] }), { status: 200 }),
+        'https://api.github.com/graphql': () =>
+          new Response(
+            JSON.stringify({ errors: [{ type: 'RATE_LIMITED', message: 'API rate limit exceeded' }] }),
+            { status: 200 },
+          ),
+      }),
+    });
+    expect(result.resource.enrichmentStatus).toBe('rate_limited');
+    expect(result.failure?.url).toBe('https://api.github.com/graphql');
   });
 });

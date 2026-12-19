@@ -1,4 +1,4 @@
-import type { CatalogOutput, CatalogResource, ParsedEntry } from './types.js';
+import type { CatalogOutput, CatalogResource, EnrichmentStatus, ParsedEntry } from './types.js';
 import { normalizeSubjectUrl } from './url.js';
 
 export type EnrichMode = 'incremental' | 'full' | 'single';
@@ -54,7 +54,7 @@ export function planEnrich(
 
   for (const entry of parsedEntries) {
     const existing = existingByUrl.get(entry.subjectUrl);
-    if (existing) {
+    if (existing && !enrichmentFailed(existing)) {
       cachedToKeep.push({
         ...existing,
         name: entry.name,
@@ -68,6 +68,42 @@ export function planEnrich(
   }
 
   return { toEnrich, cachedToKeep };
+}
+
+export function enrichmentFailed(resource: CatalogResource): boolean {
+  return resource.enrichmentStatus !== undefined && resource.enrichmentStatus !== 'ok';
+}
+
+const TRANSIENT_FAILURES = new Set<EnrichmentStatus>(['rate_limited', 'error']);
+
+// On a transient failure, publish the previous record's data (refreshed with the README's
+// current text) but carry the failure status, so the entry is retried next run without
+// losing what was last known. A previous record that was itself a failure is no worse
+// than the fresh placeholder, so repeated failures keep the oldest good data.
+export function preserveLastGoodData(
+  freshlyEnriched: CatalogResource[],
+  existingCatalog: CatalogOutput | null,
+): CatalogResource[] {
+  const previousByUrl = new Map<string, CatalogResource>();
+  for (const r of existingCatalog?.resources ?? []) {
+    previousByUrl.set(r.subjectUrl, r);
+  }
+
+  return freshlyEnriched.map((fresh) => {
+    const previous = previousByUrl.get(fresh.subjectUrl);
+    if (!previous || !fresh.enrichmentStatus || !TRANSIENT_FAILURES.has(fresh.enrichmentStatus)) {
+      return fresh;
+    }
+    return {
+      ...previous,
+      id: fresh.id,
+      name: fresh.name,
+      category: fresh.category,
+      categorySlug: fresh.categorySlug,
+      description: fresh.description,
+      enrichmentStatus: fresh.enrichmentStatus,
+    };
+  });
 }
 
 export function mergeEnrichedResources(
