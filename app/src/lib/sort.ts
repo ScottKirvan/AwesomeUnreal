@@ -6,7 +6,8 @@ export type SortKey =
   | 'author'
   | 'sponsorable'
   | 'forks'
-  | 'created';
+  | 'created'
+  | 'ue';
 
 export type SortDir = 'asc' | 'desc';
 
@@ -16,9 +17,28 @@ export interface SortableItem {
   forks: number;
   pushedAt: number;
   createdAt: number;
+  ueScore: number;
   name: string;
   author: string;
   sponsorable: number;
+}
+
+export function ueVersionScore(ueVersions: string[]): number {
+  let best = -1;
+  for (const v of ueVersions) {
+    const minorMatch = v.match(/^(\d+)\.(\d+)$/);
+    if (minorMatch) {
+      const score = Number(minorMatch[1]) * 100 + Number(minorMatch[2]);
+      if (score > best) best = score;
+      continue;
+    }
+    const majorMatch = v.match(/^UE(\d+)$/i);
+    if (majorMatch) {
+      const score = Number(majorMatch[1]) * 100;
+      if (score > best) best = score;
+    }
+  }
+  return best;
 }
 
 export function defaultDirForKey(key: SortKey): SortDir {
@@ -41,6 +61,12 @@ export function compareByKey(a: SortableItem, b: SortableItem, key: SortKey, dir
       return (a.createdAt - b.createdAt) * mult;
     case 'sponsorable':
       return (a.sponsorable - b.sponsorable) * mult;
+    case 'ue': {
+      if (a.ueScore < 0 && b.ueScore < 0) return 0;
+      if (a.ueScore < 0) return 1;
+      if (b.ueScore < 0) return -1;
+      return (a.ueScore - b.ueScore) * mult;
+    }
     case 'name':
       return a.name.localeCompare(b.name) * mult;
     case 'author': {
