@@ -167,3 +167,13 @@ a.badge-link:hover {
   color: var(--text-muted);
   font-size: 0.85rem;
 }
+
+.footer-disclaimer {
+  margin: 0 0 0.65rem;
+  font-size: 0.8rem;
+  line-height: 1.55;
+}
+
+.footer-meta {
+  margin: 0;
+}
