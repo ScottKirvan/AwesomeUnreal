@@ -53,7 +53,9 @@ export interface AiReviewStub {
 
 export interface CatalogResource extends ParsedEntry {
   githubStars: number;
+  githubForks: number;
   lastPushedAt: string | null;
+  repoCreatedAt: string | null;
   isArchived: boolean;
   license: string | null;
   headSha: string | null;

@@ -7,7 +7,9 @@ export type FetchLike = typeof fetch;
 
 interface GitHubRepoResponse {
   stargazers_count?: number;
+  forks_count?: number;
   pushed_at?: string | null;
+  created_at?: string | null;
   archived?: boolean;
   default_branch?: string;
   topics?: string[];
@@ -117,7 +119,9 @@ export async function enrichEntry(
   const baseResource: CatalogResource = {
     ...entry,
     githubStars: 0,
+    githubForks: 0,
     lastPushedAt: null,
+    repoCreatedAt: null,
     isArchived: false,
     license: null,
     headSha: null,
@@ -259,7 +263,9 @@ export async function enrichEntry(
     resource: {
       ...baseResource,
       githubStars: repoData.stargazers_count ?? 0,
+      githubForks: repoData.forks_count ?? 0,
       lastPushedAt,
+      repoCreatedAt: repoData.created_at ?? null,
       isArchived: Boolean(repoData.archived),
       license,
       headSha,
