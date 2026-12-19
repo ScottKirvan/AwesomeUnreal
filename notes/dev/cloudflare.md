@@ -373,7 +373,16 @@ Figures are Cloudflare's published limits as last known. Check the current pages
 
 ## 8. Open Decisions (Scott)
 
-1. **Domain and path** for the app on Cloudflare. It needs a zone on this Cloudflare account; `scottkirvan.com` already hosts `report.scottkirvan.com`. This also fixes the `atproto` NSID and `client-metadata.json` host for Stage 3 (`guardrails.md` §4).
+1. **Domain and path** for the app on Cloudflare. It needs a zone on this Cloudflare account; `scottkirvan.com` already hosts `report.scottkirvan.com`. The URL is expected to change again before v1. Most of Stage 2 doesn't depend on it: D1, R2, the Worker code and the tests are unaffected. What does depend on it, all of which should come from one config value:
+   - the Worker's custom-domain route;
+   - Astro `site`/`base` and the PWA manifest paths;
+   - Turnstile's allowed hostnames;
+   - the GitHub App webhook URL;
+   - any absolute URLs in `llms.txt`, RSS items and `catalog.json`.
+   
+   Two things don't move cleanly:
+   - **Installed PWAs and subscribed feed URLs** are tied to the old address. When it changes, keep the old hostname as a Cloudflare route that sends 301 redirects to the new one.
+   - **Stage 3 `atproto`:** the NSID and the OAuth `client-metadata.json` URL are effectively permanent once users write records. Lock the final domain before Stage 3 goes live (`guardrails.md` §4), not before Stage 2.
 2. **Docs:** do they stay on GitHub Pages at `/AwesomeUnreal/`, or move with the app?
 3. **GitHub App or personal token** for opening fork PRs (§5 proposes an App).
 4. **`GET /api/news` in Stage 2 or later** (`news_aggregator.md` and `rollout.md` disagree).
