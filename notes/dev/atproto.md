@@ -267,7 +267,12 @@ A shareable **Project Stack**—curated lists of plugins/tools that can be share
 ---
 
 ### 4.4 `org.awesomeunreal.profile`
-Singleton (`literal:self`) storing the user's **"My Engine Profile"** default filters.
+Singleton (`literal:self`) storing the user's **"My Engine Profile"** default filters and optional public profile fields (with optional sync from `app.bsky.actor.profile` or a linked GitHub profile, plus local overrides).
+
+- **Profile Resolution & Sync:**
+  - **Fallback (`custom` / handle):** Users without a Bluesky profile (`app.bsky.actor.profile`) are never required to create one; their resolved `@handle` (plus any fields in `org.awesomeunreal.profile`) serves as the base profile.
+  - **Source Sync (`bsky` / `github`):** Users may choose `bsky` (if `app.bsky.actor.profile` exists on their PDS) or `github` (if linked in `github_links`) as their sync source. Any fields explicitly set in `org.awesomeunreal.profile` act as local overrides on top of the synced source.
+  - **When Sync Runs:** The AppView re-syncs the chosen source into D1 automatically **on login**, and provides a **manual "Re-sync Profile" button** on the user's profile/dashboard.
 
 ```json
 {
@@ -276,11 +281,36 @@ Singleton (`literal:self`) storing the user's **"My Engine Profile"** default fi
   "defs": {
     "main": {
       "type": "record",
-      "description": "User's default Unreal Engine project profile for filtering and MCP queries.",
+      "description": "User's default Unreal Engine project profile and optional public display profile.",
       "key": "literal:self",
       "record": {
         "type": "object",
         "properties": {
+          "profileSource": {
+            "type": "string",
+            "knownValues": ["custom", "bsky", "github"],
+            "description": "Optional upstream source to sync display fields from (local fields override)."
+          },
+          "displayName": {
+            "type": "string",
+            "maxLength": 200,
+            "maxGraphemes": 64
+          },
+          "bio": {
+            "type": "string",
+            "maxLength": 2000,
+            "maxGraphemes": 300
+          },
+          "avatarUrl": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 512
+          },
+          "websiteUrl": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 512
+          },
           "ueVersion": {
             "type": "string",
             "maxLength": 32
