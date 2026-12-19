@@ -7,17 +7,17 @@
 
 ## Project Summary
 
-An **independent, open-source Unreal Engine plugin and tool directory** (delivered as an **Astro-based Progressive Web App** on Cloudflare) built on a maintained fork of [`insthync/awesome-unreal`](https://github.com/insthync/awesome-unreal) (`Unlicense`).
+An **independent, open-source Unreal Engine plugin and tool app** (delivered as an **Astro-based Progressive Web App** on Cloudflare) built on a maintained fork of [`insthync/awesome-unreal`](https://github.com/insthync/awesome-unreal) (`Unlicense`).
 
 The system splits cleanly into **two repositories**:
 1. **The Data Fork:** Stays synced with `insthync/awesome-unreal` while acting as a curated superset that retains entries upstream hasn't merged or doesn't accept. New additions arrive via an in-app Cloudflare submission flow, pass through fork CI (lint, link/anti-spam checks, and AI code review) plus human review, and are pushed upstream when they meet the lightweight upstream bar (working link + non-spam).
-2. **The Directory PWA & Ecosystem:** Ingests and enriches the catalog with GitHub health metrics, Unreal-specific metadata (`.uplugin`/`Build.cs` inspection, UE4/UE5 version bounds), sanitized `README.md` previews, and AI code-review summaries—modeled after `community.obsidian.md` and starting with the ~35 existing categories.
+2. **The PWA & Ecosystem:** Ingests and enriches the catalog with GitHub health metrics, Unreal-specific metadata (`.uplugin`/`Build.cs` inspection, UE4/UE5 version bounds), sanitized `README.md` previews, and AI code-review summaries—modeled after `community.obsidian.md` and starting with the ~35 existing categories.
 
 Browsing and discovery remain **100% login-free**, while optional **AT Protocol (`atproto`)** accounts unlock user-owned community reviews, star ratings, structured UE compatibility matrices, shareable **Project Stacks**, saved engine profiles, watchlists, and submission tracking. Beyond the browser, a machine-readable catalog (`/catalog.json`, `llms.txt`, MCP) powers a **UE 5.9 + MCP Companion Unreal Editor Plugin** (and optional CLI) for 1-click project integration and agent-assisted development—with future room for auto-generated Python/Blueprint API docs, active UE5 fork discovery, and expanded categories like Verse and editor scripts.
 
 ### What Success Looks Like
 - **For Unreal Developers (Discovery & Trust):** Finding a maintained, license-compatible, UE5-ready open-source plugin takes seconds. Developers can immediately see Runtime vs. Editor-only scope, required engine plugins, AI/community code-review context, and real-world UE version compatibility.
-- **For In-Editor & AI Workflows (UE 5.9 + MCP):** Developers (and their AI coding agents via MCP) can search the directory, pull an entire **Project Stack**, and wire vetted plugins into `Plugins/` and `.uproject` without leaving Unreal Editor.
+- **For In-Editor & AI Workflows (UE 5.9 + MCP):** Developers (and their AI coding agents via MCP) can search the app, pull an entire **Project Stack**, and wire vetted plugins into `Plugins/` and `.uproject` without leaving Unreal Editor.
 - **For the Open-Source Ecosystem:** Submitting a resource is frictionless, fork CI + AI review catches bad links/spam/red flags automatically, and valid submissions flow cleanly back upstream to `insthync/awesome-unreal` while valuable tools rejected upstream still have a home.
 - **For the Community (`atproto` & Ownership):** Reviews, compatibility reports, and Project Stacks live as portable, user-owned `atproto` records rather than locked in a proprietary silo.
 
@@ -28,20 +28,20 @@ Browsing and discovery remain **100% login-free**, while optional **AT Protocol 
 - **Frontend / PWA:** [Astro](https://astro.build/) ([Docs](https://docs.astro.build/)) + `@vite-pwa/astro` + interactive UI islands (e.g., Vue / React / TS)
 - **Hosting & Edge Backend:** Cloudflare (Pages / Workers, D1, KV / R2 — *exact primitives TBD*)
 - **Identity & Community Data:** AT Protocol (`atproto` OAuth / DIDs / Lexicon records + Cloudflare AppView indexer)
-- **Source & CI/CD:** GitHub (Two-repo split: Data Fork + Directory PWA Repo) + GitHub Actions (upstream sync, lint, link/anti-spam checks, AI code review)
+- **Source & CI/CD:** GitHub (Two-repo split: Data Fork + PWA Repo) + GitHub Actions (upstream sync, lint, link/anti-spam checks, AI code review)
 - **In-Editor Ecosystem:** Unreal Engine 5.9 Companion Plugin (C++ / Slate / MCP) + `/catalog.json`, `llms.txt`, MCP endpoints
 
 ---
 
 ## 1. Established Context & Positioning
 
-- **Product Positioning:** An **independent open-source Unreal plugin/tool directory** that syncs with `insthync/awesome-unreal` (rather than just a thin frontend for the README).
+- **Product Positioning:** An **independent open-source Unreal plugin/tool app** that syncs with `insthync/awesome-unreal` (rather than just a thin frontend for the README).
 - **Source Repository:** `insthync/awesome-unreal` is an actively maintained Markdown list (`README.md` + `LICENSE`) with ~35 flat `## Category` sections covering UE4 and UE5 repos, tools, and docs.
 - **Licensing:** `Unlicense` (public-domain equivalent), allowing free parsing, caching, transformation, and redistribution.
 - **Existing Landscape:**
   - Generic awesome-list indexers (e.g., `awesome.ecosyste.ms`) mirror lists with basic GitHub stats but no Unreal-specific refinement.
   - Community hubs (e.g., `unreal.org`) curate a small set of top-level links and reference `awesome-unreal` as a single entry.
-  - Directories (e.g., `Fab`) focus on store packages rather than open-source GitHub repos.
+  - Stores (e.g., `Fab`) focus on store packages rather than open-source GitHub repos.
   - **Gap:** No dedicated web app currently wraps and refines `insthync/awesome-unreal` for Unreal developers.
 
 ---
@@ -51,24 +51,24 @@ Browsing and discovery remain **100% login-free**, while optional **AT Protocol 
 ### Repository Topology & Fork Relationship
 - **Two-Repo Split (Public Data / Private App):**
   1. **Data Fork (`<you>/awesome-unreal`) — Public:** Pure data/list repo (`README.md`, `LICENSE`, fork CI checks, upstream sync). Stays public (`Unlicense`) for unlimited GitHub Actions minutes and clean PRs to `insthync/awesome-unreal`.
-  2. **Directory PWA Repo — Private:** Independent private repo containing the Astro PWA frontend, Cloudflare Workers/Pages config, sync/enrichment pipeline, community/review backend, and any optional monetization (e.g., dev-friendly sponsorships/ads).
+  2. **PWA Repo — Private:** Independent private repo containing the Astro PWA frontend, Cloudflare Workers/Pages config, sync/enrichment pipeline, community/review backend, and any optional monetization (e.g., dev-friendly sponsorships/ads).
   3. **Companion Unreal Editor Plugin *(when built)* — Public (Open Source):** Kept open-source (e.g., MIT) so developers can inspect and trust the C++ code running inside Unreal Editor.
 - **Fork as Superset:** The data fork will be kept in sync with `insthync/awesome-unreal`, but is expected to get ahead of upstream and **retain items that upstream does not accept** (or hasn't merged yet).
 - **Branch Workflow:** Submissions target feature branches on the data fork rather than committing directly to the main branch.
 
 ### Submission, Vetting & Code Review Pipeline
-1. **Submission (Cloudflare App):** Users submit additions/changes via an automated Cloudflare app (accessible directly from the directory header/nav), which opens a PR on the fork.
+1. **Submission (Cloudflare App):** Users submit additions/changes via an automated Cloudflare app (accessible directly from the app header/nav), which opens a PR on the fork.
 2. **Automated Vetting (Fork CI):** CI on the fork runs **automated lint, CI checks** (e.g., working link, non-spam, formatting), and **AI code reviews** on the PR / linked repo.
 3. **Human Review & Upstream PR Bar:**
    - **Upstream PRs (`insthync/awesome-unreal`):** Lightweight bar—human review only needs to confirm **the link works and the submission isn't spam** before pushing upstream.
-   - **Fork / Directory:** Retains full enrichment and AI code-review context on the listing.
+   - **Fork / App:** Retains full enrichment and AI code-review context on the listing.
 
-### User-Facing Experience (Directory PWA & Ecosystem)
+### User-Facing Experience (PWA & Ecosystem)
 - **Form Factor:** **Progressive Web App (PWA)** modeled after `community.obsidian.md` (Obsidian's community plugins & themes browser).
 - **Proposed Frontend / SSG:** [Astro](https://astro.build/) ([Docs](https://docs.astro.build/)) — static-first site generator built via GitHub Actions / Cloudflare Pages, using interactive islands for the filterable card grid, submission flow, and `atproto` reviews.
 - **Taxonomy:** Start with the ~35 existing categories from `insthync/awesome-unreal`.
 - **URL-Driven Search & Custom RSS Feeds:** Rich search and filtering lives in URL query parameters, allowing any user to turn their exact filter combination into a **custom, shareable RSS feed** (usable in feed readers or Discord RSS bots).
-- **Navigation Entry Point:** "Submit a Resource" lives directly in the directory header/nav.
+- **Navigation Entry Point:** "Submit a Resource" lives directly in the app header/nav.
 - **Card & Detail View Features:**
   - **GitHub Metadata:** GitHub stars, repository activity (e.g., last updated / maintenance status), and links to GitHub / docs.
   - **Unreal Metadata & `.uplugin` / `Build.cs` Inspector:** UE version compatibility (e.g., UE4 / UE5), Runtime vs. Editor-only (`Modules[].Type`), required engine plugins (`Plugins[]`), `SupportedTargetPlatforms`, and C++ vs. Blueprint-only / prebuilt binary detection.
@@ -77,7 +77,7 @@ Browsing and discovery remain **100% login-free**, while optional **AT Protocol 
   - **README Preview:** Rendered preview of the repository's `README.md` inside the detail view.
   - **One-Click Project Integration Snippets (and Optional CLI):** Copyable `git submodule add` commands and auto-generated `.uproject` plugin JSON snippets (with optional CLI helper to automate adding/enabling plugins).
 - **Machine-Readable Catalog (`/catalog.json` / `llms.txt` / MCP):** Expose the enriched, AI-reviewed catalog via a structured API/endpoint so developers and AI coding agents can query it directly.
-- **Companion Unreal Editor Plugin (UE 5.9 + MCP):** An in-editor plugin (powered by the catalog API and **MCP**) that brings the directory directly inside Unreal Editor—enabling both human browsing and **MCP-driven AI agent workflows in UE 5.9** to search vetted plugins, inspect compatibility/reviews, 1-click install into `Plugins/` + `.uproject`, and report engine-version compatibility.
+- **Companion Unreal Editor Plugin (UE 5.9 + MCP):** An in-editor plugin (powered by the catalog API and **MCP**) that brings the app directly inside Unreal Editor—enabling both human browsing and **MCP-driven AI agent workflows in UE 5.9** to search vetted plugins, inspect compatibility/reviews, 1-click install into `Plugins/` + `.uproject`, and report engine-version compatibility.
 - **Authenticated User Features (Browsing Stays 100% Login-Free):** Logging in (e.g., via `atproto` OAuth/DID) unlocks a **User Dashboard** with:
   - **Saved & Shareable Custom Feeds:** Save search-filter queries as named feeds (stored in `atproto`), display them on the dashboard, share them, or pipe them to RSS / Discord Webhooks.
   - **Reviews, Stars & UE Compatibility Reports:** Leave ratings, code-review notes, and engine-version test results.
@@ -104,7 +104,7 @@ Browsing and discovery remain **100% login-free**, while optional **AT Protocol 
 
 ### AT Protocol (`atproto`) & Review Model
 3. **Confirm `atproto` Lexicons & Indexing:**
-   - Custom Lexicon records in each user's PDS (e.g., review/star rating, tested UE version, and/or code-review attestation), indexed into Cloudflare D1 for fast directory queries.
+   - Custom Lexicon records in each user's PDS (e.g., review/star rating, tested UE version, and/or code-review attestation), indexed into Cloudflare D1 for fast app queries.
    - *(Fallback alternatives if needed later: GitHub Discussions or native D1 + GitHub OAuth.)*
 4. **AI Code Review Output & Surface:** What should the AI review summarize for listings/PRs *(e.g., what the code actually does, external network/binary red flags, UE architecture notes)*, and how should it be stored/displayed alongside community reviews?
 5. **Fork Lint & CI Scope:** Define the exact lint/CI rules for fork PRs *(working link, anti-spam, Markdown formatting, duplicate check)*.

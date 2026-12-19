@@ -214,7 +214,7 @@ When using sub-agents for implementation:
 
 - **Data Fork:** `ScottKirvan/awesome-unreal` (`main` branch, forked from `insthync/awesome-unreal`). Ready-to-apply Data Fork workflows & Issue Form templates live in `data-fork/.github/`.
 - **Docs Site (`docs/`):** VitePress site deployed at `/AwesomeUnreal/`.
-- **Directory PWA (`app/`):** Astro static PWA (`base: '/AwesomeUnreal/app'`) deployed at `/AwesomeUnreal/app/`.
+- **PWA (`app/`):** Astro static PWA (`base: '/AwesomeUnreal/app'`) deployed at `/AwesomeUnreal/app/`.
   - `cd app && npm run typecheck` — TypeScript check (`tsc --noEmit`)
   - `cd app && npm test` — Vitest unit test suite
   - `cd app && npm run enrich` — Fetch `ScottKirvan/awesome-unreal:main/README.md`, enrich GitHub/`.uplugin`/README HTML, and write `public/catalog.json`, `public/llms.txt`, `public/feeds/*.xml`, `public/readmes/*.html` (supports `--mode incremental|full|single`, `--target <id|url>`, `--limit <n>`)
