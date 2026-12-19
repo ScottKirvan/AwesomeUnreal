@@ -4,7 +4,7 @@ on:
   pull_request:
     paths:
       - 'app/**'
-      - '.github/workflows/app-ci.yml'
+      - '.github/workflows/**'
 
 jobs:
   test-and-build:

@@ -69,19 +69,22 @@ jobs:
         working-directory: app
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          ENRICH_MODE: ${{ inputs.enrich_mode }}
+          ENRICH_TARGET: ${{ inputs.target }}
         run: |
           npm ci
           npm run typecheck
           npm test
-          if [[ ! -f public/catalog.json || "${{ github.event_name }}" == "schedule" ]]; then
+          if [[ ! -f public/catalog.json || "$EVENT_NAME" == "schedule" ]]; then
             npm run enrich -- --mode full
-          elif [[ "${{ github.event_name }}" == "repository_dispatch" ]]; then
+          elif [[ "$EVENT_NAME" == "repository_dispatch" ]]; then
             npm run enrich -- --mode incremental
-          elif [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            if [[ "${{ inputs.enrich_mode }}" == "single" ]]; then
-              npm run enrich -- --mode single --target "${{ inputs.target }}"
+          elif [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            if [[ "$ENRICH_MODE" == "single" ]]; then
+              npm run enrich -- --mode single --target "$ENRICH_TARGET"
             else
-              npm run enrich -- --mode "${{ inputs.enrich_mode }}"
+              npm run enrich -- --mode "$ENRICH_MODE"
             fi
           else
             echo "Using cached enriched catalog (0 GitHub API calls)."
