@@ -1,4 +1,4 @@
-# Users, Roles & Permissions Spec (v1)
+# Users, Roles & Permissions Spec
 
 This document defines the identity, role, entitlement, and authorization model for our technical catalog platform. It is designed to serve both consumers and GitHub-backed producers while keeping user-owned social data on the AT Protocol (`atproto`) and operational access control in our Cloudflare backend datastore. Rather than bundling permissions into rigid, overlapping account types, the model separates identity, authority roles, paid tiers, and feature-flag cohorts so the system stays easy to reason about as new features, tiers, and staff workflows are added.
 
