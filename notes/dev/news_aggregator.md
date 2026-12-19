@@ -46,3 +46,16 @@
 - **Deduplication:** Key items by canonical URL so cross-posted announcements aren't duplicated across feeds.
 - **Keyword & Signal Filtering:** General industry feeds (`GamesIndustry.biz`, `GameDev.net`, `Game Developer`) and high-volume feeds (`r/unrealengine`) must pass Unreal keyword / flair / score filters before surfacing.
 - **XML Resilience:** Sanitize malformed entities/control characters on ingest (especially `unrealengine.com/rss`) so one bad feed item doesn't abort the batch.
+
+---
+
+## 4. Unreal Underground *(User-Contributed News & Rumors)*
+
+> *Inspired by **MaxUnderground**: low-tech, low-friction, high-signal community news and rumors without the heavy social-network baggage.*
+
+- **Format:** Strictly **text-only** (no images, no heavy media embeds) for fast scanning and minimal friction.
+- **Contributors:** Supports **anonymous submissions** (protected by Turnstile / rate-limiting) as well as signed-in `atproto` members.
+- **Discussion & Voting:** Supports comments and **up/down votes**.
+- **Sort Order:** **Temporal (chronological) by default**—newest first rather than popularity-driven ranking.
+- **Moderation:** Community **user flagging and up/down votes** act as the primary moderation metric (with `mod` AppView hide/label fallback in D1 when needed).
+
