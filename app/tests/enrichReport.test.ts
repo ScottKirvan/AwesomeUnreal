@@ -10,6 +10,7 @@ const rateLimited: EnrichFailureRecord = {
   subjectUrl: 'https://github.com/Foo/Bar',
   failure: {
     reason: 'rate_limited',
+    stage: 'repo',
     url: 'https://api.github.com/repos/Foo/Bar',
     httpStatus: 403,
     detail: 'API rate limit exceeded',
@@ -22,6 +23,7 @@ const notFound: EnrichFailureRecord = {
   subjectUrl: 'https://github.com/Gone/Repo',
   failure: {
     reason: 'not_found',
+    stage: 'repo',
     url: 'https://api.github.com/repos/Gone/Repo',
     httpStatus: 404,
     detail: 'Not Found',
@@ -34,6 +36,7 @@ const networkError: EnrichFailureRecord = {
   subjectUrl: 'https://github.com/Net/Err',
   failure: {
     reason: 'error',
+    stage: 'repo',
     url: 'https://api.github.com/repos/Net/Err',
     httpStatus: null,
     detail: 'fetch failed',
@@ -57,6 +60,17 @@ describe('formatEnrichFailureLog', () => {
     expect(log).toContain('not_found');
     expect(log).toContain('net-err-fedcba');
     expect(log).toContain('fetch failed');
+  });
+
+  it('says only the funding links were kept when only the funding lookup failed', () => {
+    const fundingOnly: EnrichFailureRecord = {
+      ...rateLimited,
+      failure: { ...rateLimited.failure, stage: 'funding', url: 'https://api.github.com/graphql' },
+    };
+    const log = formatEnrichFailureLog([fundingOnly]).join('\n');
+    expect(log).toContain('kept fresh data and last good funding links');
+    expect(log).not.toContain('kept last good data');
+    expect(formatEnrichStepSummary([fundingOnly])).toContain('funding links only');
   });
 
   it('emits a GitHub Actions warning annotation when the rate limit is hit', () => {

@@ -1,3 +1,4 @@
+import type { EnrichFailure } from './githubEnricher.js';
 import type { CatalogOutput, CatalogResource, EnrichmentStatus, ParsedEntry } from './types.js';
 import { normalizeSubjectUrl } from './url.js';
 
@@ -76,12 +77,18 @@ export function enrichmentFailed(resource: CatalogResource): boolean {
 
 const TRANSIENT_FAILURES = new Set<EnrichmentStatus>(['rate_limited', 'error']);
 
-// On a transient failure, publish the previous record's data (refreshed with the README's
-// current text) but carry the failure status, so the entry is retried next run without
-// losing what was last known. A previous record that was itself a failure is no worse
-// than the fresh placeholder, so repeated failures keep the oldest good data.
+export interface FreshEnrichment {
+  resource: CatalogResource;
+  failure: EnrichFailure | null;
+}
+
+// On a transient failure the failure status is kept, so the entry is retried next run, but
+// the published data is the best available: a funding-only failure keeps the fresh repo
+// data and takes just the previous funding links; a repo or tree failure takes the previous
+// record (refreshed with the README's current text). A previous record that was itself a
+// failure is no worse than the fresh placeholder, so repeated failures keep the oldest good data.
 export function preserveLastGoodData(
-  freshlyEnriched: CatalogResource[],
+  freshlyEnriched: FreshEnrichment[],
   existingCatalog: CatalogOutput | null,
 ): CatalogResource[] {
   const previousByUrl = new Map<string, CatalogResource>();
@@ -89,10 +96,13 @@ export function preserveLastGoodData(
     previousByUrl.set(r.subjectUrl, r);
   }
 
-  return freshlyEnriched.map((fresh) => {
+  return freshlyEnriched.map(({ resource: fresh, failure }) => {
     const previous = previousByUrl.get(fresh.subjectUrl);
-    if (!previous || !fresh.enrichmentStatus || !TRANSIENT_FAILURES.has(fresh.enrichmentStatus)) {
+    if (!previous || !failure || !TRANSIENT_FAILURES.has(failure.reason)) {
       return fresh;
+    }
+    if (failure.stage === 'funding') {
+      return { ...fresh, fundingLinks: previous.fundingLinks };
     }
     return {
       ...previous,

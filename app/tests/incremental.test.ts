@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { mergeEnrichedResources, planEnrich, preserveLastGoodData } from '../src/lib/incremental.js';
-import type { CatalogOutput, CatalogResource, ParsedEntry } from '../src/lib/types.js';
+import type { EnrichFailure } from '../src/lib/githubEnricher.js';
+import type {
+  CatalogOutput,
+  CatalogResource,
+  EnrichmentFailureReason,
+  ParsedEntry,
+} from '../src/lib/types.js';
 
 const entryA: ParsedEntry = {
   id: 'a-111111',
@@ -126,11 +132,24 @@ describe('incremental handling of failed enrichments', () => {
     expect(plan.cachedToKeep[0].enrichmentStatus).toBeUndefined();
   });
 
+  function failedResult(
+    resource: CatalogResource,
+    reason: EnrichmentFailureReason,
+    stage: EnrichFailure['stage'],
+  ): { resource: CatalogResource; failure: EnrichFailure } {
+    return {
+      resource: { ...resource, enrichmentStatus: reason },
+      failure: { reason, stage, url: 'https://api.github.com/x', httpStatus: 403, detail: 'x' },
+    };
+  }
+
   it.each(['rate_limited', 'error'] as const)(
-    'keeps the last good data when an entry fails transiently (%s), marking it stale',
+    'keeps the last good data when the repo request fails transiently (%s), marking it stale',
     (status) => {
-      const fresh: CatalogResource = { ...placeholderA, enrichmentStatus: status };
-      const [result] = preserveLastGoodData([fresh], catalogOf(cachedA));
+      const [result] = preserveLastGoodData(
+        [failedResult(placeholderA, status, 'repo')],
+        catalogOf(cachedA),
+      );
       expect(result.githubStars).toBe(50);
       expect(result.headSha).toBe('abc');
       expect(result.license).toBe('MIT');
@@ -141,33 +160,85 @@ describe('incremental handling of failed enrichments', () => {
     },
   );
 
+  it('keeps the last good data when the tree request fails transiently', () => {
+    const repoOnly: CatalogResource = { ...placeholderA, githubStars: 60 };
+    const [result] = preserveLastGoodData(
+      [failedResult(repoOnly, 'rate_limited', 'tree')],
+      catalogOf(cachedA),
+    );
+    expect(result.githubStars).toBe(50);
+    expect(result.headSha).toBe('abc');
+    expect(result.enrichmentStatus).toBe('rate_limited');
+  });
+
   it('keeps the last good data across repeated transient failures', () => {
     const firstFailure = preserveLastGoodData(
-      [{ ...placeholderA, enrichmentStatus: 'rate_limited' }],
+      [failedResult(placeholderA, 'rate_limited', 'repo')],
       catalogOf(cachedA),
     );
     const [second] = preserveLastGoodData(
-      [{ ...placeholderA, enrichmentStatus: 'error' }],
+      [failedResult(placeholderA, 'error', 'repo')],
       catalogOf(...firstFailure),
     );
     expect(second.githubStars).toBe(50);
     expect(second.enrichmentStatus).toBe('error');
   });
 
+  describe('when only the GraphQL funding lookup fails', () => {
+    const previousWithFunding: CatalogResource = {
+      ...cachedA,
+      fundingLinks: [{ platform: 'ko_fi', url: 'https://ko-fi.com/foo' }],
+    };
+    const freshA: CatalogResource = {
+      ...cachedA,
+      ...entryA,
+      githubStars: 75,
+      headSha: 'fresh-sha',
+      ueVersions: ['UE5', '5.6'],
+      readmeHtmlPath: 'readmes/a-111111.html',
+      fundingLinks: [],
+      updatedAt: '2026-03-01T00:00:00Z',
+    };
+
+    it.each(['rate_limited', 'error'] as const)(
+      'keeps all fresh data and only falls back to the previous funding links (%s)',
+      (status) => {
+        const [result] = preserveLastGoodData(
+          [failedResult(freshA, status, 'funding')],
+          catalogOf(previousWithFunding),
+        );
+        expect(result).toEqual({
+          ...freshA,
+          fundingLinks: previousWithFunding.fundingLinks,
+          enrichmentStatus: status,
+        });
+      },
+    );
+
+    it('keeps all fresh data with no funding links when there is no previous record', () => {
+      const failed = failedResult(freshA, 'rate_limited', 'funding');
+      const [result] = preserveLastGoodData([failed], null);
+      expect(result).toEqual(failed.resource);
+    });
+  });
+
   it('does not keep old data for a repo that is now not_found', () => {
-    const fresh: CatalogResource = { ...placeholderA, enrichmentStatus: 'not_found' };
-    const [result] = preserveLastGoodData([fresh], catalogOf(cachedA));
-    expect(result).toBe(fresh);
+    const failed = failedResult(placeholderA, 'not_found', 'repo');
+    const [result] = preserveLastGoodData([failed], catalogOf(cachedA));
+    expect(result).toBe(failed.resource);
   });
 
   it('publishes the failure placeholder when there is no previous data', () => {
-    const fresh: CatalogResource = { ...placeholderA, enrichmentStatus: 'rate_limited' };
-    expect(preserveLastGoodData([fresh], null)).toEqual([fresh]);
-    expect(preserveLastGoodData([fresh], catalogOf())).toEqual([fresh]);
+    const failed = failedResult(placeholderA, 'rate_limited', 'repo');
+    expect(preserveLastGoodData([failed], null)).toEqual([failed.resource]);
+    expect(preserveLastGoodData([failed], catalogOf())).toEqual([failed.resource]);
   });
 
   it('leaves successful enrichments untouched', () => {
     const fresh: CatalogResource = { ...cachedA, githubStars: 77, enrichmentStatus: 'ok' };
-    expect(preserveLastGoodData([fresh], catalogOf(cachedA))).toEqual([fresh]);
+    expect(preserveLastGoodData([{ resource: fresh, failure: null }], catalogOf(cachedA))).toEqual([
+      fresh,
+    ]);
   });
 });
+

@@ -385,4 +385,31 @@ describe('enrichEntry failure status', () => {
     expect(result.resource.enrichmentStatus).toBe('rate_limited');
     expect(result.failure?.url).toBe('https://api.github.com/graphql');
   });
+
+  it('tags a GraphQL-only failure as the funding stage and keeps the fresh repo data', async () => {
+    const result = await enrichEntry(entry, {
+      token: 'test-token',
+      fetchFn: fetchWith({
+        [repoUrl]: okRepo,
+        [treeUrl]: () => new Response(JSON.stringify({ sha: 'abc', tree: [] }), { status: 200 }),
+        'https://api.github.com/graphql': () => new Response('Bad Gateway', { status: 502 }),
+      }),
+    });
+    expect(result.failure).toMatchObject({ reason: 'error', stage: 'funding', httpStatus: 502 });
+    expect(result.resource.enrichmentStatus).toBe('error');
+    expect(result.resource.githubStars).toBe(42);
+    expect(result.resource.headSha).toBe('abc');
+  });
+
+  it('tags repo and tree request failures with their stage', async () => {
+    const repoFailure = await enrichEntry(entry, { fetchFn: fetchWith({}) });
+    expect(repoFailure.failure?.stage).toBe('repo');
+    const treeFailure = await enrichEntry(entry, {
+      fetchFn: fetchWith({
+        [repoUrl]: okRepo,
+        [treeUrl]: () => new Response('Bad Gateway', { status: 502 }),
+      }),
+    });
+    expect(treeFailure.failure?.stage).toBe('tree');
+  });
 });

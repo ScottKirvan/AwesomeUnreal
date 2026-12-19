@@ -151,7 +151,7 @@ async function main(): Promise<void> {
   });
 
   const fresh = results.map((r) => r.resource);
-  const newlyEnriched = preserveLastGoodData(fresh, existingCatalog);
+  const newlyEnriched = preserveLastGoodData(results, existingCatalog);
   const failures: EnrichFailureRecord[] = [];
   results.forEach((r, i) => {
     if (r.failure) {
