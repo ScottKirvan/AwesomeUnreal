@@ -46,7 +46,7 @@ The full list is `cloudflare.md` §6. In short:
 - **Same Astro static build.** Stage 2 hosts the Stage 1 output; it doesn't rewrite the frontend.
 - **Enrichment stays in GitHub Actions.** A Free-plan Worker can't do it within 10 ms CPU and 50 subrequests per request (`cloudflare.md` §7).
 - **The D1 schema in `cloudflare.md` §4 is the contract** that Stage 3 builds on. Don't rename columns or tables; propose changes instead.
-- **Submissions open PRs on `ScottKirvan/awesome-unreal`** in `submit/<slug>` branches, and the fork's existing workflows (`vet-submission.yml` and the rest) must keep working on them. The live fork has `issue-to-pr.yml`, which the copy in `data-fork/.github/` lacks; resync that first.
+- **Submissions open PRs on `ScottKirvan/awesome-unreal`** in `submit/<slug>` branches, and the fork's existing workflows (`vet-submission.yml` and the rest) must keep working on them. Read those workflows on the fork itself; this repo keeps no copy.
 - **No login and no KV in Stage 2.** `atproto` OAuth, Jetstream and the Stage 3 tables wait.
 - **Secrets only via `wrangler secret` and GitHub Actions secrets,** never committed. Local values go in `.dev.vars`, which is git-ignored.
 
