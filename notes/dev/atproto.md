@@ -1,7 +1,7 @@
 # AT Protocol (`atproto`) Lexicon & Indexing Spec
 
 > **Status:** Draft Spec (Ready for Review)  
-> **Companion Design Doc:** [awesome_unreal_web_design_doc.md](file:///home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/560b3a45-9f19-42b1-8142-aee88784a64d/awesome_unreal_web_design_doc.md)  
+> **Companion Design Doc:** [design.md](design.md)  
 > **Placeholder Namespace:** `org.awesomeunreal.*` *(replace with the reverse-DNS of your actual domain before publishing, e.g., `dev.yourapp.*`)*
 
 ---
