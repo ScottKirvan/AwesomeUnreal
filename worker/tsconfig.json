@@ -1,14 +1,13 @@
 {
   "compilerOptions": {
     "target": "ES2022",
+    "lib": ["ES2022"],
     "module": "ESNext",
     "moduleResolution": "bundler",
     "strict": true,
     "skipLibCheck": true,
-    "allowJs": true,
-    "checkJs": true,
     "noEmit": true,
-    "types": ["node"]
+    "types": ["./worker-configuration.d.ts"]
   },
-  "include": ["src/**/*.ts", "scripts/**/*.mjs", "test/**/*.ts", "vitest.config.ts"]
+  "include": ["src/**/*.ts", "test/worker.test.ts"]
 }

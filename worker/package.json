@@ -6,8 +6,9 @@
   "scripts": {
     "stage": "node scripts/stage-assets.mjs",
     "dev": "npm run stage && wrangler dev",
+    "types": "wrangler types",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "wrangler types --check && tsc -p tsconfig.json && tsc -p tsconfig.node.json"
   },
   "devDependencies": {
     "@types/node": "22.20.8",
