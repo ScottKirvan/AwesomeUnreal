@@ -1,12 +1,18 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import worker from '../src/index.js';
 
 function envWithAssets(response = new Response('from assets', { status: 200 })) {
   const fetch = vi.fn(async (_request: Request) => response.clone());
-  // Only fetch is used; a Fetcher's other members (connect) are not.
-  const env = { ASSETS: { fetch } as unknown as Fetcher } satisfies Env;
+  // Only fetch is used; a Fetcher's other members (connect) are not, and no route uses DB yet.
+  const env = { ASSETS: { fetch } as unknown as Fetcher, DB: {} as D1Database } satisfies Env;
   return { env, fetch };
 }
+
+describe('Worker Env', () => {
+  it('then DB is typed as the D1 binding', () => {
+    expectTypeOf<Env['DB']>().toEqualTypeOf<D1Database>();
+  });
+});
 
 describe('Worker fetch handler', () => {
   it('given GET /api/health, then the Worker answers it without touching static assets', async () => {
