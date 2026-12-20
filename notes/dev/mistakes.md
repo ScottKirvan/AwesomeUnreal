@@ -31,7 +31,7 @@ numbering questions, and stacking PRs that didn't depend on each other.
 - Never present an inference as a documented fact. If it's a guess, say so.
 - Duplicates are a maintenance liability. Recommend removing them without long deliberation.
 
-**Resolution (pending Scott's approval).** One line in `CLAUDE.md` § Communication:
+**Resolution.** One line in `CLAUDE.md` § Communication, approved by Scott:
 "Answer exactly what was asked, briefly. If the sources don't say, answer 'I don't
 know'. NEVER present a guess as fact."
 
