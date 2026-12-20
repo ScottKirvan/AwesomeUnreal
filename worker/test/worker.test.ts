@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import worker, { type Env } from '../src/index.js';
+import worker from '../src/index.js';
 
 function envWithAssets(response = new Response('from assets', { status: 200 })) {
   const fetch = vi.fn(async (_request: Request) => response.clone());
-  const env: Env = { ASSETS: { fetch } };
+  // Only fetch is used; a Fetcher's other members (connect) are not.
+  const env = { ASSETS: { fetch } as unknown as Fetcher } satisfies Env;
   return { env, fetch };
 }
 
@@ -91,7 +92,9 @@ describe('Worker fetch handler', () => {
   it('given any other path, then the request is handed to static assets unchanged', async () => {
     const notFound = new Response('404 page', { status: 404 });
     const { env, fetch } = envWithAssets(notFound);
-    const request = new Request('http://localhost/AwesomeUnreal/app/missing');
+    const request: Request<unknown, IncomingRequestCfProperties> = new Request(
+      'http://localhost/AwesomeUnreal/app/missing',
+    );
 
     const response = await worker.fetch(request, env);
 

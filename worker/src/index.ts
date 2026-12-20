@@ -1,7 +1,3 @@
-export interface Env {
-  ASSETS: { fetch(request: Request): Promise<Response> };
-}
-
 function json(body: unknown, init: ResponseInit = {}): Response {
   const headers = new Headers(init.headers);
   headers.set('content-type', 'application/json; charset=utf-8');
@@ -25,11 +21,11 @@ function cleanHtmlUrl(request: Request): Request {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request, env): Promise<Response> {
     const { pathname } = new URL(request.url);
     if (pathname === '/api/health') return health(request);
     if (pathname.startsWith('/api/')) return json({ error: 'not_found' }, { status: 404 });
     if (pathname.endsWith('.html')) return env.ASSETS.fetch(cleanHtmlUrl(request));
     return env.ASSETS.fetch(request);
   },
-};
+} satisfies ExportedHandler<Env>;
