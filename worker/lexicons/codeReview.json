@@ -1,0 +1,59 @@
+{
+  "lexicon": 1,
+  "id": "org.awesomeunreal.codeReview",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "A code-review attestation for a specific commit or release of an Unreal Engine repository.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["subjectUrl", "verdict", "summary", "createdAt"],
+        "properties": {
+          "subjectUrl": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 512
+          },
+          "commitSha": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "Git commit SHA reviewed (recommended for drift tracking)."
+          },
+          "releaseTag": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "verdict": {
+            "type": "string",
+            "knownValues": ["clean", "caution", "flagged"]
+          },
+          "flags": {
+            "type": "array",
+            "maxLength": 16,
+            "items": {
+              "type": "string",
+              "knownValues": [
+                "prebuilt-binaries",
+                "network-calls",
+                "file-system-access",
+                "missing-license",
+                "editor-only",
+                "runtime-module"
+              ]
+            }
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 10000,
+            "maxGraphemes": 3000
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    }
+  }
+}

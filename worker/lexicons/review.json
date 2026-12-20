@@ -1,0 +1,72 @@
+{
+  "lexicon": 1,
+  "id": "org.awesomeunreal.review",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "A community review, star rating, and/or UE compatibility report for an Unreal Engine resource.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["subjectUrl", "createdAt"],
+        "properties": {
+          "subjectUrl": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 512,
+            "description": "Canonical URL of the reviewed resource."
+          },
+          "rating": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5,
+            "description": "Optional 1-5 star rating."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 300,
+            "maxGraphemes": 100
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 10000,
+            "maxGraphemes": 3000,
+            "description": "Optional Markdown/plain-text review body."
+          },
+          "compatibility": {
+            "type": "ref",
+            "ref": "#ueCompatibility"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    },
+    "ueCompatibility": {
+      "type": "object",
+      "required": ["ueVersion", "status"],
+      "properties": {
+        "ueVersion": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Engine version tested, e.g. '5.7', '5.8.1', or '4.27'."
+        },
+        "status": {
+          "type": "string",
+          "knownValues": ["works", "needs-patch", "broken"]
+        },
+        "platform": {
+          "type": "string",
+          "knownValues": ["Win64", "Linux", "Mac", "Android", "IOS"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1000,
+          "maxGraphemes": 300
+        }
+      }
+    }
+  }
+}

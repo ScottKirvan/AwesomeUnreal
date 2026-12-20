@@ -1,0 +1,68 @@
+{
+  "lexicon": 1,
+  "id": "org.awesomeunreal.feed",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "A saved, shareable search-filter feed for Unreal Engine resources.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["name", "query", "createdAt"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "maxGraphemes": 80
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 1000,
+            "maxGraphemes": 300
+          },
+          "query": {
+            "type": "ref",
+            "ref": "#feedQuery"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    },
+    "feedQuery": {
+      "type": "object",
+      "properties": {
+        "q": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "categories": {
+          "type": "array",
+          "maxLength": 40,
+          "items": { "type": "string", "maxLength": 64 }
+        },
+        "ueVersions": {
+          "type": "array",
+          "maxLength": 20,
+          "items": { "type": "string", "maxLength": 32 }
+        },
+        "licenses": {
+          "type": "array",
+          "maxLength": 20,
+          "items": { "type": "string", "maxLength": 64 }
+        },
+        "moduleType": {
+          "type": "string",
+          "knownValues": ["runtime", "editor", "all"]
+        },
+        "minRating": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        }
+      }
+    }
+  }
+}

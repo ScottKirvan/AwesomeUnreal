@@ -1,0 +1,26 @@
+{
+  "lexicon": 1,
+  "id": "org.awesomeunreal.watch",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "Subscription to updates for a specific Unreal Engine resource.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["subjectUrl", "createdAt"],
+        "properties": {
+          "subjectUrl": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 512
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    }
+  }
+}
