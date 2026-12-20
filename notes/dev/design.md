@@ -46,7 +46,7 @@ Browsing and discovery remain **100% login-free**, while optional **AT Protocol 
 
 ---
 
-## 2. Decided Architecture & Workflow
+## 2. Architecture & Workflow
 
 ### Repository Topology & Fork Relationship
 - **Two-Repo Split (Public Data / Private App):**
@@ -99,7 +99,7 @@ Browsing and discovery remain **100% login-free**, while optional **AT Protocol 
 
 ---
 
-## 3. Open Questions & Decisions (To Be Discussed)
+## 3. Open Questions
 
 ### Frontend & Astro Validation
 1. **Astro + PWA + Cloudflare Fit:** Confirm `@vite-pwa/astro` service-worker caching plays nicely with dynamic `/api/*` calls (`atproto` reviews/ratings) so offline/cached PWA views don't serve stale auth or review state.
