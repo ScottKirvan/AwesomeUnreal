@@ -293,7 +293,7 @@ CREATE TABLE did_moderation (
   - `TURNSTILE_SECRET_KEY`
   - *(Stage 3)* `ATPROTO_OAUTH_JWK` (confidential client key for ATProto OAuth)
 - **Deploy credentials (GitHub Actions secrets, not Worker secrets):** `CLOUDFLARE_API_TOKEN`, scoped to Workers, D1 and R2 edit on this account, and `CLOUDFLARE_ACCOUNT_ID`.
-- **Cron Trigger:** **[Proposed — unconfirmed]** none in Stage 2. Enrichment already runs in GitHub Actions, daily (`deploy-pages.yml`, `30 4 * * *`) and on `repository_dispatch` from the fork. A Worker can't do the enrichment itself on the Free plan (see §7), so a Worker cron would only duplicate the Actions schedule. In Stage 3, add one cron for the Jetstream Durable Object health check.
+- **Cron Trigger:** **[Proposed — unconfirmed]** none in Stage 2. Enrichment already runs in GitHub Actions: four sliced runs a day (`deploy-pages.yml`, `30 */6 * * *`, `enrich.ts --mode slice`), each refreshing the stalest quarter of the catalog, plus `repository_dispatch` from the fork. A Worker can't do the enrichment itself on the Free plan (see §7), so a Worker cron would only duplicate the Actions schedule. In Stage 3, add one cron for the Jetstream Durable Object health check.
 
 ---
 
@@ -332,7 +332,7 @@ For any agent implementing **Stage 2** before Stage 3 (`atproto` OAuth / Jetstre
    - loads the catalog rows into D1 and uploads the R2 objects;
    - runs `wrangler deploy`.
 
-   It uses the deploy credentials from §5 and runs on the existing triggers: push to `main`, the daily schedule, and `repository_dispatch` from the fork.
+   It uses the deploy credentials from §5 and runs on the existing triggers: push to `main`, the sliced schedule (four runs a day; reuse `enrich.ts --mode slice --schedule`), and `repository_dispatch` from the fork.
 5. **Verification Criteria for Stage 2:**
    - Local D1 migration applies cleanly (`wrangler d1 migrations apply <db> --local`).
    - Worker routes have Vitest unit tests covering:
