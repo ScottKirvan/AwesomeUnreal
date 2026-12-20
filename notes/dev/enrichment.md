@@ -3,8 +3,42 @@
 `cd app && npm run enrich` fetches `ScottKirvan/awesome-unreal:main/README.md`, enriches
 each entry from GitHub (repo metadata, `.uplugin` and the README as sanitized HTML), and
 writes `public/catalog.json`, `public/llms.txt`, `public/feeds/*.xml` and
-`public/readmes/*.html`. Options: `--mode incremental|full|single`, `--target <id|url>`
-and `--limit <n>`.
+`public/readmes/*.html`. Options: `--mode incremental|full|single|slice`,
+`--target <id|url>`, `--slices <n>`, `--schedule "<cron>"`, `--schedule-file
+<workflow.yml>`, `--check-args` and `--limit <n>`.
+
+## Sliced scheduled enrichment (#41)
+
+`--mode slice` refreshes `ceil(githubEntries / N)` GitHub entries per run: the ones that
+have gone longest without a successful refresh (oldest `updatedAt` first, with README
+order breaking ties). Every failed, new or external entry is refreshed on top of that.
+If the cached catalog is missing, the run falls back to a full enrichment.
+
+N is taken from the first of these that's present:
+1. `--slices <n>`;
+2. the runs per day of `--schedule "<cron>"` (`slicesPerDayFromCron` in
+   `app/src/lib/slice.ts`);
+3. the single cron line of the workflow named by `--schedule-file` (`cronFromWorkflow` in
+   `app/src/lib/workflowSchedule.ts`).
+
+How `deploy-pages.yml` uses it:
+- Scheduled runs pass `github.event.schedule`.
+- Hand-started `slice` runs pass `--schedule-file` with the workflow's own path, plus
+  `--slices` only when that input is filled in. That keeps the cron line the one place N
+  is set.
+- `--check-args` validates the arguments offline and exits. The enrich step runs it first,
+  so bad inputs fail before any build or enrichment work.
+
+- [Proposed — unconfirmed] Schedule `30 */6 * * *` (00:30, 06:30, 12:30 and 18:30 UTC),
+  so N = 4.
+- [Proposed — unconfirmed] Any healthy entry whose `updatedAt` is 24 hours old or more is
+  refreshed even beyond the slice, so a skipped run doesn't break the once-a-day guarantee.
+- [Proposed — unconfirmed] External (non-GitHub) entries cost no API calls, so they're
+  refreshed on every slice run and don't count toward the slice size.
+- [Proposed — unconfirmed] The workflow names its own path for `--schedule-file`;
+  Stage 2's workflow passes its own path the same way.
+- [Proposed — unconfirmed] The docs build step runs after the app step, so the argument
+  check comes first.
 
 ## Enrichment failure status (#33)
 
