@@ -11,5 +11,13 @@
     "not_found_handling": "404-page",
     // /api/*: no static file may shadow a Worker route. /*.html: see cleanHtmlUrl in src/index.ts.
     "run_worker_first": ["/api/*", "/*.html"]
-  }
+  },
+  "d1_databases": [
+    // Local only so far: database_id is added once the real database exists on the account.
+    // Migrations live in ./migrations, wrangler's default.
+    {
+      "binding": "DB",
+      "database_name": "awesome-unreal"
+    }
+  ]
 }
