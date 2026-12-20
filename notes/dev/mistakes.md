@@ -31,5 +31,9 @@ numbering questions, and stacking PRs that didn't depend on each other.
 - Never present an inference as a documented fact. If it's a guess, say so.
 - Duplicates are a maintenance liability. Recommend removing them without long deliberation.
 
+**Resolution.** These rules are now in `CLAUDE.md` § Communication ("Answering" and
+"PR shape"). Every session and agent in this repo loads that file before starting, so
+the fix doesn't depend on any one session's memory.
+
 **Missing test?** No. This is a communication failure, not a code defect, so no
 regression test applies.

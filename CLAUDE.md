@@ -120,6 +120,26 @@ and forcing a question into fixed options loses the nuance an open question
 would surface. Standard engineering practice is to ask a real question and read
 a real answer, not to pick from a menu.
 
+Answering (see `notes/dev/mistakes.md`, 2026-12-19):
+- **Answer the question that was asked,** in as few words as it takes. "Why" asks for a
+  reason, not history.
+- **If the sources don't say, answer "I don't know"** in one line, then give a
+  recommendation. Check the repo before answering, and stop there.
+- **Never present an inference as documented fact.** If it's a guess, say it's a guess.
+- **Don't ask questions with obvious answers.** For example, an admin's action never
+  needs someone else's approval.
+- **Refer to questions and decisions by topic,** never by number.
+- **Link every PR and issue number** you mention, e.g.
+  [#44](https://github.com/ScottKirvan/AwesomeUnreal/pull/44).
+- **Recommend on correctness, never on "less work".** State the cost, but don't let it
+  drive the recommendation. A known defect gets fixed, not accepted.
+- **Duplicates are a maintenance liability.** Recommend removing them; don't deliberate.
+
+PR shape:
+- **Docs and spec changes from one discussion go in one PR,** not a PR per answer.
+- **Stack a PR on another only when its code depends on the other.** Nearby edits in
+  the same file aren't a dependency: test-merge instead.
+
 ## Autonomy
 
 Make implementation decisions independently — don't ask permission for technical
