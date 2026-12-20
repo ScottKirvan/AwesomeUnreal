@@ -8,7 +8,12 @@ export function parsePrecacheUrls(swSource: string): string[] {
 export interface PrecacheHost {
   scope: string;
   files: ReadonlySet<string>;
+  /** Scope-relative path prefixes that must never be precached. */
+  excludedPrefixes?: readonly string[];
 }
+
+// Detail pages and README previews are cached at runtime when opened, never precached.
+export const APP_SHELL_EXCLUDED_PREFIXES = ['resources/', 'readmes/'] as const;
 
 // Static hosts (GitHub Pages, Workers Static Assets) answer 200 only for a file's own
 // path or for a directory path ending in "/" with an index.html. Anything else is a
@@ -33,6 +38,9 @@ export function findPrecacheProblems(urls: readonly string[], host: PrecacheHost
       continue;
     }
     if (!host.files.has(filePath)) problems.push(`not a file: ${url}`);
+    if (host.excludedPrefixes?.some((prefix) => filePath.startsWith(prefix))) {
+      problems.push(`not app shell: ${url}`);
+    }
     spellingsByPath.set(filePath, [...(spellingsByPath.get(filePath) ?? []), url]);
   }
 
@@ -69,5 +77,10 @@ export function auditBuild(distDir: string): BuildAudit {
   let bytes = 0;
   for (const file of precachedFiles) bytes += statSync(path.join(distDir, file)).size;
 
-  return { problems: findPrecacheProblems(urls, { scope, files }), entries: urls.length, bytes };
+  const problems = findPrecacheProblems(urls, {
+    scope,
+    files,
+    excludedPrefixes: APP_SHELL_EXCLUDED_PREFIXES,
+  });
+  return { problems, entries: urls.length, bytes };
 }

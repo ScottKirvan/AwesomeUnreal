@@ -18,6 +18,10 @@ const contentTypes: Record<string, string> = {
 export interface StaticServer {
   origin: string;
   base: string;
+  /** Paths under `base` the server was asked for, in order. */
+  requests: string[];
+  /** Bodies served instead of the built file, keyed by path under `base`, to stand in for a redeploy. */
+  overrides: Map<string, string>;
   close: () => Promise<void>;
 }
 
@@ -37,6 +41,8 @@ function isFile(file: string): boolean {
 export async function startStaticServer(options: StaticServerOptions): Promise<StaticServer> {
   const { distDir, base } = options;
   const failing = new Set(options.failingPaths ?? []);
+  const requests: string[] = [];
+  const overrides = new Map<string, string>();
 
   const server: Server = createServer((request, response) => {
     const { pathname } = new URL(request.url ?? '/', 'http://localhost');
@@ -59,9 +65,16 @@ export async function startStaticServer(options: StaticServerOptions): Promise<S
     }
 
     const relative = decodeURIComponent(pathname.slice(base.length));
+    requests.push(relative);
     if (failing.has(relative)) {
       response.writeHead(500);
       response.end();
+      return;
+    }
+    const override = overrides.get(relative);
+    if (override !== undefined) {
+      response.writeHead(200, { 'content-type': contentTypes['.html'] });
+      response.end(override);
       return;
     }
 
@@ -86,6 +99,8 @@ export async function startStaticServer(options: StaticServerOptions): Promise<S
   return {
     origin: `http://127.0.0.1:${port}`,
     base,
+    requests,
+    overrides,
     close: () => new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve()))),
   };
 }

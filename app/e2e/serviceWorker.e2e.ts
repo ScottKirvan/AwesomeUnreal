@@ -13,7 +13,6 @@ const catalog = JSON.parse(readFileSync(path.join(distDir, 'catalog.json'), 'utf
 
 const resource = catalog.resources[0];
 const readmePath = catalog.resources.find((r) => r.readmeHtmlPath)?.readmeHtmlPath;
-const feedSlug = catalog.categories[0]?.slug;
 
 async function waitForActiveServiceWorker(page: Page): Promise<string> {
   return page.evaluate(async () => {
@@ -33,7 +32,6 @@ let site: StaticServer;
 test.beforeAll(async () => {
   expect(resource, 'the build needs at least one catalog resource').toBeDefined();
   expect(readmePath, 'the build needs at least one README preview').toBeDefined();
-  expect(feedSlug, 'the build needs at least one category feed').toBeDefined();
   site = await startStaticServer({ distDir, base });
 });
 
@@ -50,44 +48,108 @@ test('given the built site is served, when a browser loads it, then the service 
   expect(new URL(scope).pathname).toBe(base);
 });
 
-test.describe('given the service worker is active and the device is offline', () => {
-  const offlineTargets = [
-    { name: 'the home page', path: () => '', contains: () => 'Awesome Unreal' },
-    {
-      name: 'a resource detail page that was never opened',
-      path: () => `resources/${resource.id}/`,
-      contains: () => resource.name,
-    },
-    { name: 'a README preview', path: () => readmePath!, contains: () => '<' },
-    { name: 'catalog.json', path: () => 'catalog.json', contains: () => '"resources"' },
-    { name: 'a category feed', path: () => `feeds/${feedSlug}.xml`, contains: () => '<rss' },
-  ];
+async function cachesHolding(page: Page, url: string): Promise<{ precache: boolean; runtime: boolean }> {
+  return page.evaluate(async (target) => {
+    const found = { precache: false, runtime: false };
+    for (const name of await caches.keys()) {
+      const cache = await caches.open(name);
+      const hit = await cache.match(target, { ignoreSearch: true });
+      if (hit && name.includes('precache')) found.precache = true;
+      if (hit && !name.includes('precache')) found.runtime = true;
+    }
+    return found;
+  }, url);
+}
 
-  for (const target of offlineTargets) {
-    test(`then ${target.name} loads`, async ({ page, context }) => {
+const openedBefore = [
+  {
+    name: 'a resource detail page',
+    path: () => `resources/${resource.id}/`,
+    contains: () => resource.name,
+  },
+  { name: 'a README preview', path: () => readmePath!, contains: () => '<' },
+];
+
+test.afterEach(() => {
+  site.overrides.clear();
+});
+
+test.describe('given the service worker is active and the device is offline', () => {
+  test('then the home page loads from the precache', async ({ page, context }) => {
+    await page.goto(site.origin + base);
+    await waitForActiveServiceWorker(page);
+    await context.setOffline(true);
+
+    const response = await page.goto(site.origin + base);
+
+    expect(response?.status()).toBe(200);
+    expect(response?.fromServiceWorker()).toBe(true);
+    expect(await response?.text()).toContain('Awesome Unreal');
+  });
+
+  for (const target of openedBefore) {
+    test(`when ${target.name} was opened before, then it loads from the cache it was saved to`, async ({
+      page,
+      context,
+    }) => {
+      const url = site.origin + base + target.path();
       await page.goto(site.origin + base);
       await waitForActiveServiceWorker(page);
+      await page.goto(url);
+      expect(await cachesHolding(page, url)).toEqual({ precache: false, runtime: true });
       await context.setOffline(true);
 
-      const response = await page.goto(site.origin + base + target.path());
+      const response = await page.goto(url);
 
       expect(response?.status()).toBe(200);
       expect(response?.fromServiceWorker()).toBe(true);
       expect(await response?.text()).toContain(target.contains());
     });
+
+    test(`when ${target.name} was never opened, then no cached copy exists and the browser shows its offline error`, async ({
+      page,
+      context,
+    }) => {
+      const url = site.origin + base + target.path();
+      await page.goto(site.origin + base);
+      await waitForActiveServiceWorker(page);
+      expect(await cachesHolding(page, url)).toEqual({ precache: false, runtime: false });
+      await context.setOffline(true);
+
+      await expect(page.goto(url)).rejects.toThrow(/ERR_INTERNET_DISCONNECTED|ERR_FAILED/);
+    });
   }
 });
 
 test.describe('given the service worker is active and the browser is online', () => {
-  test('when a precached page is opened, then it is served from the cache', async ({ page }) => {
+  test('when the home page is opened again, then it is served from the precache', async ({ page }) => {
     await page.goto(site.origin + base);
     await waitForActiveServiceWorker(page);
+    const requestsBefore = site.requests.length;
 
-    const response = await page.goto(`${site.origin}${base}resources/${resource.id}/`);
+    const response = await page.goto(site.origin + base);
 
     expect(response?.status()).toBe(200);
     expect(response?.fromServiceWorker()).toBe(true);
+    expect(site.requests.slice(requestsBefore)).not.toContain('');
   });
+
+  for (const target of openedBefore) {
+    test(`when ${target.name} that was opened before has changed on the server, then the new version is shown`, async ({
+      page,
+    }) => {
+      const url = site.origin + base + target.path();
+      await page.goto(site.origin + base);
+      await waitForActiveServiceWorker(page);
+      await page.goto(url);
+      site.overrides.set(target.path(), '<!doctype html><title>Redeployed</title><p>redeployed-marker</p>');
+
+      const response = await page.goto(url);
+
+      expect(response?.status()).toBe(200);
+      expect(await response?.text()).toContain('redeployed-marker');
+    });
+  }
 
   test('when a URL that does not exist is opened, then the server answers with the 404 page', async ({
     page,
@@ -98,7 +160,6 @@ test.describe('given the service worker is active and the browser is online', ()
     const response = await page.goto(`${site.origin}${base}resources/no-such-resource/`);
 
     expect(response?.status()).toBe(404);
-    expect(response?.fromServiceWorker()).toBe(false);
     await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
   });
 });

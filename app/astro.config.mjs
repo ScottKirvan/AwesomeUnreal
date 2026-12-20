@@ -45,7 +45,27 @@ export default defineConfig({
         // Multi-page site: unknown URLs must reach the server's 404 page, not the home
         // page. Left unset, @vite-pwa/astro defaults this to the base path.
         navigateFallback: null,
-        globPatterns: ['**/*.{css,js,html,svg,png,json,xml}'],
+        // App shell only. Offline use is not a goal, so detail pages, READMEs and data
+        // files are cached when opened (runtimeCaching), not downloaded up front.
+        globPatterns: ['index.html', '404.html', '_astro/**/*.{js,css}', '*.{svg,png}'],
+        runtimeCaching: [
+          {
+            // Serialized into sw.js, where self is the service worker's global scope.
+            urlPattern: ({ url, sameOrigin }) =>
+              sameOrigin && url.href.startsWith(self.registration.scope),
+            // No networkTimeoutSeconds: while online the network answer is always used.
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'opened-pages',
+              cacheableResponse: { statuses: [200] },
+              expiration: {
+                maxEntries: 50,
+                maxAgeSeconds: 30 * 24 * 60 * 60,
+                purgeOnQuotaError: true,
+              },
+            },
+          },
+        ],
         // An empty list stops @vite-pwa/astro adding its own transform, which strips
         // ".html" from every file as if each were a directory-format page: it collapses
         // readmes/<id>.html to "readmes" and leaves pages without a trailing slash.
