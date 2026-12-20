@@ -19,10 +19,22 @@ export default defineConfig({
         scope: '/AwesomeUnreal/app/',
         icons: [
           {
+            src: '/AwesomeUnreal/app/icon-192.png',
+            sizes: '192x192',
+            type: 'image/png',
+            purpose: 'any maskable',
+          },
+          {
+            src: '/AwesomeUnreal/app/icon-512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'any maskable',
+          },
+          {
             src: '/AwesomeUnreal/app/icon.svg',
             sizes: 'any',
             type: 'image/svg+xml',
-            purpose: 'any maskable',
+            purpose: 'any',
           },
         ],
       },
