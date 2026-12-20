@@ -409,7 +409,7 @@ For any agent implementing **Stage 2** before Stage 3 (`atproto` OAuth / Jetstre
      - the catalog load keeping images when rows are updated.
    - `cd app && npm run typecheck && npm test && npm run build` passes with zero errors, and the Worker's own tests pass in CI.
    - `wrangler dev` serves `app/dist/` and all Stage 2 endpoints locally.
-   - After deploy: the Stage 1 features (search, filters, detail pages, README previews, static feeds, offline browsing) work on the new address with no regressions.
+   - After deploy: the Stage 1 features (search, filters, detail pages, README previews, static feeds, installability) work on the new address with no regressions.
    - After cutover: an installed PWA from the old address loses its old service worker and lands on the new address, and old docs links reach `/docs/`.
 
 ---

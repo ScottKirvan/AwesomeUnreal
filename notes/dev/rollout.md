@@ -30,7 +30,7 @@ flowchart LR
   - **[TEMPORARY — Clean up in Stage 2/3] Admin "Refresh Now" (`/settings/`):** Saving a fine-grained PAT in browser `localStorage` on `/settings/` enables the Refresh button on resource pages to trigger `workflow_dispatch`. Replaced in Stage 2 by the Cloudflare Worker's `POST /api/admin/refresh`, gated by Cloudflare Access; Stage 3 moves the gate to `atproto` roles.
 
 ### Stage 1 "Done Looks Like"
-- Live public PWA on GitHub Pages with installability and offline browsing.
+- Live public PWA on GitHub Pages with installability. Offline use is not a design goal: the service worker precaches only the app shell, and pages opened before are available offline.
 - Daily automated sync from `insthync/awesome-unreal` working cleanly.
 - Developers can search, filter, inspect `.uplugin`/AI review data, and submit new resources via GitHub.
 
