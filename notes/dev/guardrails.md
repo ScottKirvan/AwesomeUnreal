@@ -30,7 +30,7 @@
     - For atproto OAuth the client ID *is* the public HTTPS URL of `client-metadata.json` (redirect URIs, scopes, JWKS), served by the Cloudflare Worker.
     - Changing that URL creates a new OAuth client: every user signs in again and existing sessions stop working. Don't count on a redirect; authorization servers match the client ID exactly.
     - Host it on a hostname that won't change, which can differ from where the app's pages are served.
-  - **App URL: can change.** Pages, API, RSS and MCP can move. Keep old hostnames as Cloudflare routes that send 301 redirects to the new one, so installed PWAs and subscribed feeds follow (`cloudflare.md` §8).
+  - **App URL: can change.** Pages, API, RSS and MCP can move. Keep old hostnames as Cloudflare routes that send 301 redirects to the new one, so installed PWAs and subscribed feeds follow (`cloudflare.md` §5).
 - **Namespace & DNS Lock:** Before allowing real users to write `atproto` records, lock the NSID domain and the OAuth client-ID hostname above, and publish the `_lexicon` DNS TXT record. The app's final URL doesn't need to be settled for this.
 
 ## 5. Day-1 "Zero Reviews" UX
