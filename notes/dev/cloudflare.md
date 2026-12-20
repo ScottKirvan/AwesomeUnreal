@@ -57,7 +57,7 @@ Stage 2 ships everything under **Public Read**, **Submission & GitHub Sync** and
 - `POST /mcp` — Read-only MCP (Model Context Protocol) endpoint querying D1 for UE 5.9 and IDE coding agents (search by category, UE version, license, runtime/editor, and compatibility matrix).
 - `GET /api/ratings-summary` — Lightweight JSON (`{ [resourceId]: { avgRating, reviewCount, ueMatrix } }`) merged client-side onto static Astro cards.
 - `GET /api/resources/:id` — Returns full D1 metadata, `atproto` reviews, compatibility matrix, code-review attestations, and the README preview path.
-- `GET /api/resources/:id/images` — The listing's images (R2 URLs, alt text, order). **[Proposed — unconfirmed]** Detail pages load this when viewed, so a newly added image appears right away without waiting for a rebuild.
+- `GET /api/resources/:id/images` — The listing's images (R2 URLs, alt text, order). Detail pages load this when viewed, so a newly added image appears right away without waiting for a rebuild.
 - `GET /api/news` *(Planned for after Stage 2)* — Returns ingested Unreal community newsfeed items from D1 (populated via scheduled Worker/bot from public RSS/approved Discord channels, optionally syndicated to an official `atproto` account).
 
 ### Submission & GitHub Sync Endpoints
@@ -68,7 +68,7 @@ Stage 2 ships everything under **Public Read**, **Submission & GitHub Sync** and
 ### Admin Endpoints (Stage 2, behind Cloudflare Access)
 Every admin request is checked twice: Access at the edge, and the Worker verifying the Access JWT (§7). Each change is recorded in `admin_actions`.
 - `GET /admin/` — Dashboard: enrichment failures (`resources.enrichment_status`, reason, last good refresh), recent submissions and their status, and listing images.
-- `POST /api/admin/images` / `DELETE /api/admin/images/:id` — Add or remove an image on any listing. It takes effect immediately; there's no approval step. **[Proposed — unconfirmed]** The browser compresses the image to WebP before upload; the Worker only validates type and size, keeping within the 10 ms CPU limit.
+- `POST /api/admin/images` / `DELETE /api/admin/images/:id` — Add or remove an image on any listing. It takes effect immediately; there's no approval step. The browser compresses the image to WebP before upload; the Worker only validates type and size, keeping within the 10 ms CPU limit.
 - `POST /api/admin/refresh` — Re-enriches one listing by starting the enrichment workflow in `single` mode. Replaces the Stage 1 `localStorage` PAT and its Refresh button. Which credential starts the workflow is still open (§8).
 
 ### `atproto` OAuth & Write Endpoints
@@ -347,7 +347,7 @@ CREATE TABLE did_moderation (
   - `TURNSTILE_SECRET_KEY`
   - *(Stage 3)* `ATPROTO_OAUTH_JWK` (confidential client key for ATProto OAuth)
 - **Deploy credentials (GitHub Actions secrets, not Worker secrets):** `CLOUDFLARE_API_TOKEN`, scoped to Workers, D1 and R2 edit on this account, and `CLOUDFLARE_ACCOUNT_ID`.
-- **Cron Trigger:** **[Proposed — unconfirmed]** none in Stage 2. Enrichment already runs in GitHub Actions: four sliced runs a day (`deploy-pages.yml`, `30 */6 * * *`, `enrich.ts --mode slice`), each refreshing the stalest quarter of the catalog, plus `repository_dispatch` from the fork. A Worker can't do the enrichment itself on the Free plan (see §7), so a Worker cron would only duplicate the Actions schedule. In Stage 3, add one cron for the Jetstream Durable Object health check.
+- **Cron Trigger:** none in Stage 2. Enrichment already runs in GitHub Actions: four sliced runs a day (`deploy-pages.yml`, `30 */6 * * *`, `enrich.ts --mode slice`), each refreshing the stalest quarter of the catalog, plus `repository_dispatch` from the fork. A Worker can't do the enrichment itself on the Free plan (see §7), so a Worker cron would only duplicate the Actions schedule. In Stage 3, add one cron for the Jetstream Durable Object health check.
 
 ---
 
@@ -459,9 +459,10 @@ Figures are Cloudflare's published limits as last known. Check the current pages
     - new `resource_images` and `admin_actions` tables;
     - `author_meta.media_json` is dropped in favor of `resource_images`.
     - No stored sort order: sorting is up to the user.
+12. **Images appear right away:** detail pages load their images from `GET /api/resources/:id/images` when viewed. The browser compresses uploads to WebP, and the Worker only validates them.
+13. **No Worker Cron Trigger in Stage 2.** Enrichment stays on the GitHub Actions schedule (§5).
 
 ### Still open
 1. **Lexicon (NSID) namespace and OAuth client-ID hostname for Stage 3.** `com.scottkirvan.awesomeunreal` is under consideration. Authority over it comes from DNS control of `awesomeunreal.scottkirvan.com` (a `_lexicon` TXT record), not from where the app is hosted. It ties the namespace to keeping `scottkirvan.com`. Both must not change once users write records (`guardrails.md` §4). Choose them before Stage 3 goes live; Stage 2 doesn't need them.
 2. **Credential for `POST /api/admin/refresh`.** Starting the enrichment workflow needs Actions write access on `ScottKirvan/AwesomeUnreal`, but the GitHub App is installed only on the fork. Installing it here too would also give it this repo's Contents and Pull requests permissions, since an App's permissions apply to every repo it's installed on.
 3. **Workers observability:** what logs to keep. `report-relay` turns logging off so submissions and IP addresses aren't stored.
-4. **Worker Cron Trigger:** none in Stage 2 is proposed (§5).
