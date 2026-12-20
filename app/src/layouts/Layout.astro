@@ -78,7 +78,9 @@ const lastUpdated = new Date(catalog.generatedAt).toLocaleDateString('en-US', {
     <script is:inline define:vars={{ swUrl: `${base}/sw.js`, swScope: `${base}/` }}>
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {
-          navigator.serviceWorker.register(swUrl, { scope: swScope }).catch(() => {});
+          navigator.serviceWorker
+            .register(swUrl, { scope: swScope })
+            .catch((error) => console.error('Service worker registration failed:', error));
         });
       }
     </script>
