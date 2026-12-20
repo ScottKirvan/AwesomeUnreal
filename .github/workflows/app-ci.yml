@@ -27,3 +27,33 @@ jobs:
           npm run typecheck
           npm test
           npm run build
+
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 'app/package-lock.json'
+
+      # The service worker tests need catalog pages, a README and a feed. Enrichment
+      # needs the network, so the build uses the small committed catalog instead.
+      - name: Install and Build App With Fixture Catalog
+        working-directory: app
+        run: |
+          cp -r ../worker/test/fixtures/app-public/. public/
+          npm ci
+          npm run build
+
+      - name: Install Chromium
+        working-directory: app
+        run: npx playwright install --with-deps chromium
+
+      - name: Service Worker Browser Tests
+        working-directory: app
+        run: npm run test:e2e

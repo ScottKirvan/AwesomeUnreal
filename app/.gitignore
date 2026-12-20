@@ -5,3 +5,5 @@ public/catalog.json
 public/llms.txt
 public/feeds/
 public/readmes/
+test-results/
+playwright-report/
