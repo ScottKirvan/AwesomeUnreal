@@ -7,7 +7,7 @@
 
 ## 1. Storage & Distribution
 
-- **Primary Store:** Scheduled ingest writes normalized news items to `news.json` (Stage 1) or **Cloudflare D1** (`GET /api/news`, Stage 2)—never client `localStorage`.
+- **Primary Store:** Scheduled ingest writes normalized news items to **Cloudflare D1** (`GET /api/news`), after Stage 2—never client `localStorage`.
 - **Optional `atproto` Syndication:** An official `@awesomeunreal...` `atproto` account can optionally cross-post curated/surfaced items so Bluesky/`atproto` users can follow, like, and reply natively while D1/`news.json` stays the reliable source of truth.
 
 ---

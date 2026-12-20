@@ -27,7 +27,7 @@ flowchart LR
   - `community.obsidian.md`-style app grid with instant client-side search and URL-driven filters (35 categories, UE4/UE5, license, runtime/editor, health).
   - Detail pages with sanitized `README.md` previews, `.uplugin` inspector, AI code-review summaries, and 1-click `git submodule add` / `.uproject` JSON snippets.
   - **"Submit a Resource" (No-Backend Flow):** Links to a pre-filled **GitHub Issue Form** on the Data Fork; a GitHub Action validates it and opens the `submit/<slug>` PR automatically.
-  - **[TEMPORARY — Clean up in Stage 2/3] Admin "Refresh Now" (`/settings/`):** Saving a fine-grained PAT in browser `localStorage` on `/settings/` enables the Refresh button on resource pages to trigger `workflow_dispatch`. Replace in Stage 2/3 with Cloudflare Worker `POST /api/admin/refresh` gated by maintainer `atproto` DID / repo-owner verification.
+  - **[TEMPORARY — Clean up in Stage 2/3] Admin "Refresh Now" (`/settings/`):** Saving a fine-grained PAT in browser `localStorage` on `/settings/` enables the Refresh button on resource pages to trigger `workflow_dispatch`. Replaced in Stage 2 by the Cloudflare Worker's `POST /api/admin/refresh`, gated by Cloudflare Access; Stage 3 moves the gate to `atproto` roles.
 
 ### Stage 1 "Done Looks Like"
 - Live public PWA on GitHub Pages with installability and offline browsing.
@@ -41,17 +41,19 @@ flowchart LR
 **Goal:** Move the exact same Astro static output onto Cloudflare to unlock dynamic search/RSS/MCP endpoints and seamless in-app submissions—without user-auth complexity yet.
 
 ### What Ships
-- **Hosting Migration:** Deploy Astro `dist/` onto **Cloudflare Workers with Static Assets** (`wrangler.jsonc`).
-- **Storage & Edge Services:** Enable **Cloudflare D1** (`resources` + `submissions` tables), **R2** (sanitized READMEs, `/catalog.json`, `/llms.txt`), the Workers **Rate Limiting** binding for write routes, and **Turnstile**. KV waits for Stage 3 OAuth sessions (see `cloudflare.md` §7).
+- **Hosting Migration:** Deploy the Astro app and the VitePress docs onto **Cloudflare Workers with Static Assets** (`wrangler.jsonc`) at `https://awesomeunreal.scottkirvan.com`, with the app at `/` and the docs at `/docs/`. `catalog.json`, `llms.txt` and README previews ship as static assets with the site.
+- **Storage & Edge Services:** Enable **Cloudflare D1** (`resources`, `submissions`, `resource_images`, `admin_actions`), **R2** (resource images), the Workers **Rate Limiting** binding for write routes, **Turnstile**, and **Cloudflare Access** for the admin routes. KV waits for Stage 3 OAuth sessions (see `cloudflare.md` §7).
 - **Automated Sync Upgrade:**
-  - The GitHub Actions enrichment job (as in Stage 1) pushes the updated catalog to D1 and READMEs/`catalog.json`/`llms.txt` to R2 with `wrangler`. Enrichment stays in Actions because a Worker on the Free plan is limited to 10 ms CPU and 50 subrequests per request (see `cloudflare.md` §7).
+  - The GitHub Actions enrichment job (four sliced runs a day; see `enrichment.md`) loads the updated catalog into D1 with `wrangler` and redeploys the site with the fresh data files. Enrichment stays in Actions because a Worker on the Free plan is limited to 10 ms CPU and 50 subrequests per request (see `cloudflare.md` §7).
   - `POST /api/webhooks/github` updates submission PR statuses and triggers syncs on `fork:main` pushes.
 - **New Dynamic Capabilities:**
-  - **In-App Submission Form:** Replaces the GitHub Issue Form link—Turnstile-protected `POST /api/submissions` opens `submit/<slug>` PRs directly via GitHub App/PAT.
+  - **In-App Submission Form:** Replaces the GitHub Issue Form link—Turnstile-protected `POST /api/submissions` opens `submit/<slug>` PRs directly via a GitHub App dedicated to AwesomeUnreal.
+  - **Admin Dashboard:** `/admin/` behind Cloudflare Access (one allow-list, same powers for everyone on it): enrichment failures, submissions, and image uploads for any listing that take effect immediately. It replaces the Stage 1 PAT-based Refresh button.
   - **Dynamic Custom-Query RSS Feeds:** `GET /feeds/rss.xml?...` turns any URL filter combination into an edge-cached custom RSS feed.
   - **Live API & MCP Server:** `GET /api/catalog` and read-only **`POST /mcp`** endpoint for UE 5.9 and IDE coding agents.
 
-- **Cutover:** move the app to its Cloudflare domain (decision open, `cloudflare.md` §8). Leave a last GitHub Pages build at `/AwesomeUnreal/app/` that unregisters the old service worker and redirects installed PWAs to the new address.
+- **Cutover:** move the app and docs to `awesomeunreal.scottkirvan.com`. Leave a final build at the old `www.scottkirvan.com/AwesomeUnreal/` addresses: it unregisters the old service worker and redirects installed PWAs and docs links to the new address. It's served from the public `ScottKirvan/ScottKirvan.github.io` repo so it survives this repo going private (`cloudflare.md` §6 item 3).
+- **Not in Stage 2:** the news feed (`news_aggregator.md`), which comes later.
 
 ### Stage 2 "Done Looks Like"
 - Zero regressions from Stage 1, now running on Cloudflare's edge.
