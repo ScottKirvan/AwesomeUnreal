@@ -1,0 +1,66 @@
+{
+  "lexicon": 1,
+  "id": "org.awesomeunreal.authorMeta",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "Verified author metadata overrides and media selections for an Unreal Engine listing.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["subjectUrl", "updatedAt"],
+        "properties": {
+          "subjectUrl": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 512
+          },
+          "tagline": {
+            "type": "string",
+            "maxLength": 300,
+            "maxGraphemes": 120
+          },
+          "docsUrl": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 512
+          },
+          "ueVersions": {
+            "type": "array",
+            "maxLength": 20,
+            "items": { "type": "string", "maxLength": 32 }
+          },
+          "media": {
+            "type": "array",
+            "maxLength": 5,
+            "items": {
+              "type": "ref",
+              "ref": "#mediaItem"
+            }
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    },
+    "mediaItem": {
+      "type": "object",
+      "required": ["url"],
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 512,
+          "description": "Existing repo/README image URL or optional R2-hosted WebP URL."
+        },
+        "alt": {
+          "type": "string",
+          "maxLength": 300,
+          "maxGraphemes": 100
+        }
+      }
+    }
+  }
+}

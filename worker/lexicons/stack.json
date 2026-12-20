@@ -1,0 +1,60 @@
+{
+  "lexicon": 1,
+  "id": "org.awesomeunreal.stack",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "A curated, shareable bundle of Unreal Engine plugins and tools.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["name", "items", "createdAt"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "maxGraphemes": 80
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000,
+            "maxGraphemes": 600
+          },
+          "targetUeVersion": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "Intended Unreal Engine version, e.g. '5.8' or '5.9'."
+          },
+          "items": {
+            "type": "array",
+            "maxLength": 100,
+            "items": {
+              "type": "ref",
+              "ref": "#stackItem"
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    },
+    "stackItem": {
+      "type": "object",
+      "required": ["subjectUrl"],
+      "properties": {
+        "subjectUrl": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 512
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 500,
+          "maxGraphemes": 160
+        }
+      }
+    }
+  }
+}
