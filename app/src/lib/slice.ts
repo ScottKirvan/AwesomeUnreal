@@ -92,5 +92,5 @@ export function resolveSlices(options: { slices?: string; schedule?: string }): 
   if (options.schedule) {
     return slicesPerDayFromCron(options.schedule);
   }
-  throw new Error('--mode slice needs --slices <n> or --schedule "<cron>"');
+  throw new Error('--mode slice needs --slices <n>, --schedule "<cron>" or --schedule-file <workflow.yml>');
 }
