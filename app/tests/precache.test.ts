@@ -92,6 +92,17 @@ describe('findPrecacheProblems', () => {
   it('flags an empty precache list', () => {
     expect(findPrecacheProblems([], { scope, files: distFiles })).toEqual(['precache list is empty']);
   });
+
+  it('flags urls under a prefix kept out of the precache, however they are spelled', () => {
+    const problems = findPrecacheProblems(
+      ['index.html', 'resources/foo-1/index.html', '/AwesomeUnreal/app/readmes/foo-1.html'],
+      { scope, files: distFiles, excludedPrefixes: ['resources/', 'readmes/'] },
+    );
+    expect(problems).toEqual([
+      'not app shell: resources/foo-1/index.html',
+      'not app shell: /AwesomeUnreal/app/readmes/foo-1.html',
+    ]);
+  });
 });
 
 describe('auditBuild', () => {
@@ -130,21 +141,40 @@ describe('auditBuild', () => {
       'not a file: readmes',
       'not a file: readmes',
       'not a file: resources/foo-1',
+      'not app shell: resources/foo-1',
       'outside scope: /AwesomeUnreal/app',
       'duplicate: readmes (2 entries)',
     ]);
   });
 
+  it('flags resource detail pages and README previews in the precache list', () => {
+    const sw =
+      'r([{url:`index.html`,revision:`a`},{url:`resources/foo-1/index.html`,revision:`b`},' +
+      '{url:`readmes/foo-1.html`,revision:`c`}]);';
+    const dist = makeDist({
+      'sw.js': sw,
+      'manifest.webmanifest': manifest,
+      'index.html': '<!doctype html>',
+      'resources/foo-1/index.html': '<!doctype html>',
+      'readmes/foo-1.html': '<p>a</p>',
+    });
+
+    expect(auditBuild(dist).problems).toEqual([
+      'not app shell: resources/foo-1/index.html',
+      'not app shell: readmes/foo-1.html',
+    ]);
+  });
+
   it('counts entries and the bytes of their files when the precache list is sound', () => {
     const sw =
-      'r([{url:`index.html`,revision:`a`},{url:`readmes/foo-1.html`,revision:`b`},' +
-      '{url:`catalog.json`,revision:`c`}]),t(new i(n(`index.html`)));';
+      'r([{url:`index.html`,revision:`a`},{url:`404.html`,revision:`b`},' +
+      '{url:`icon.svg`,revision:`c`}]);';
     const dist = makeDist({
       'sw.js': sw,
       'manifest.webmanifest': manifest,
       'index.html': '12345',
-      'readmes/foo-1.html': '123',
-      'catalog.json': '12',
+      '404.html': '123',
+      'icon.svg': '12',
     });
 
     expect(auditBuild(dist)).toEqual({ problems: [], entries: 3, bytes: 10 });
