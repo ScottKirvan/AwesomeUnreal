@@ -38,9 +38,19 @@ export default defineConfig({
           },
         ],
       },
+      // The icons are precached by globPatterns at their file paths; listing them again
+      // from the manifest would add a second spelling of each URL.
+      includeManifestIcons: false,
       generateSW: {
-        navigateFallback: '/AwesomeUnreal/app/',
-        globPatterns: ['**/*.{css,js,html,svg,json,xml}'],
+        // Relative precache URLs resolve against sw.js, which sits at the base path.
+        navigateFallback: 'index.html',
+        globPatterns: ['**/*.{css,js,html,svg,png,json,xml}'],
+        // An empty list stops @vite-pwa/astro adding its own transform, which strips
+        // ".html" from every file as if each were a directory-format page: it collapses
+        // readmes/<id>.html to "readmes" and leaves pages without a trailing slash.
+        // Keeping real file paths lets Workbox's directoryIndex match "/page/" to
+        // "page/index.html".
+        manifestTransforms: [],
       },
     }),
   ],
