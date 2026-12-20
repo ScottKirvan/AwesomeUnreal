@@ -49,9 +49,9 @@ The full list is `cloudflare.md` §6. In short:
 - **No user login and no KV in Stage 2.** Admin routes are gated by Cloudflare Access, and the Worker verifies the Access JWT. `atproto` OAuth, Jetstream and the Stage 3 tables wait.
 - **Secrets only via `wrangler secret` and GitHub Actions secrets,** never committed. Local values go in `.dev.vars`, which is git-ignored.
 
-## Decisions
+## Open questions
 
-Scott's Stage 2 decisions are in `cloudflare.md` §8 "Decided". Build to them. The items under "Still open" are his to decide; ask, don't pick. Keep the base URL a single config value, since the address may change again before v1. Mark anything you choose as `[Proposed — unconfirmed]`, as `CLAUDE.md` requires.
+`cloudflare.md` §8 lists the questions that are Scott's to answer; ask, don't pick. Everything else in the spec is settled: build to it. Keep the base URL a single config value, since the address may change again before v1. Mark anything you choose as `[Proposed — unconfirmed]`, as `CLAUDE.md` requires.
 
 ## Cloudflare gotchas already found
 

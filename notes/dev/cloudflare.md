@@ -1,6 +1,6 @@
 # Cloudflare Architecture & Backend Spec
 
-> **Status:** Draft Spec (Stage 2 decisions recorded 2026-12-19; see §8)  
+> **Status:** Draft Spec (updated for Stage 2 on 2026-12-19; open questions in §8)  
 > **Companion Docs:** [`design.md`](design.md) · [`atproto.md`](atproto.md) · [`permissions.md`](permissions.md) · [`rollout.md`](rollout.md) · [`guardrails.md`](guardrails.md) · [`news_aggregator.md`](news_aggregator.md)
 
 ---
@@ -69,7 +69,7 @@ Stage 2 ships everything under **Public Read**, **Submission & GitHub Sync** and
 Every admin request is checked twice: Access at the edge, and the Worker verifying the Access JWT (§7). Each change is recorded in `admin_actions`.
 - `GET /admin/` — Dashboard: enrichment failures (`resources.enrichment_status`, reason, last good refresh), recent submissions and their status, and listing images.
 - `POST /api/admin/images` / `DELETE /api/admin/images/:id` — Add or remove an image on any listing. It takes effect immediately; there's no approval step. The browser compresses the image to WebP before upload; the Worker only validates type and size, keeping within the 10 ms CPU limit.
-- `POST /api/admin/refresh` — Re-enriches one listing by starting the enrichment workflow in `single` mode. Replaces the Stage 1 `localStorage` PAT and its Refresh button. Which credential starts the workflow is still open (§8).
+- `POST /api/admin/refresh` — Re-enriches one listing by starting the enrichment workflow in `single` mode. Replaces the Stage 1 `localStorage` PAT and its Refresh button. The workflow is started by the refresh GitHub App (§5).
 
 ### `atproto` OAuth & Write Endpoints
 - `GET /oauth/login` & `GET /oauth/callback` — ATProto OAuth flow; stores session in `KV` (HTTP-only cookie).
@@ -338,11 +338,12 @@ CREATE TABLE did_moderation (
 ## 5. Secrets & Configuration (`wrangler.jsonc`)
 
 - **Account and plan:** the Cloudflare account that already holds the `scottkirvan.com` zone and `report-relay`, on the **Workers Free plan** (§7 limits apply).
-- **Address:** `https://awesomeunreal.scottkirvan.com`, as a Worker custom domain on the `scottkirvan.com` zone. The app is at `/` and the docs at `/docs/`. Keep the base URL a single config value feeding Astro `site`/`base`, the PWA manifest, the docs base, Turnstile hostnames, the webhook URL and absolute URLs in `llms.txt` and RSS, so a later move is one change.
+- **Address:** `https://awesomeunreal.scottkirvan.com`, as a Worker custom domain on the `scottkirvan.com` zone. The app is at `/` and the docs at `/docs/`. Keep the base URL a single config value feeding Astro `site`/`base`, the PWA manifest, the docs base, Turnstile hostnames, the webhook URL and absolute URLs in `llms.txt` and RSS, so a later move is one change. The address may change again before v1. When it does, keep the old hostname as a Cloudflare route that 301-redirects to the new one, so installed PWAs and feed subscribers follow.
 - **Bindings (Stage 2):** `ASSETS` (the combined app and docs build), `DB` (D1), `BUCKET` (R2, images), a `ratelimits` binding for write routes, and Turnstile (secret only, no binding). Cloudflare Access needs no binding, but the Worker needs the Access team domain and application audience tag as plain vars to verify Access JWTs. Stage 3 adds `KV` and `JETSTREAM_DO`.
-- **Plain vars:** `TURNSTILE_SITE_KEY` (public), the GitHub App's client ID (public), the Data Fork's `owner/repo`, the fork's live branch (`main`), and the Access team domain and audience tag.
+- **Plain vars:** `TURNSTILE_SITE_KEY` (public), both GitHub Apps' client IDs (public), the Data Fork's `owner/repo`, the fork's live branch (`main`), and the Access team domain and audience tag.
 - **Secrets (`wrangler secret put`; locally in `.dev.vars`, never committed):**
   - `GITHUB_APP_PRIVATE_KEY`: for a **new GitHub App just for AwesomeUnreal**, separate from `report-relay`'s. A GitHub App's permissions apply to every repo it's installed on, so sharing one would give `report-relay`'s App write access to code. It's installed only on `ScottKirvan/awesome-unreal`, with Contents and Pull requests read/write. Reuse `report-relay`'s GitHub App auth code (JWT signing, `pemToPkcs8`, installation-token exchange).
+  - `GITHUB_REFRESH_APP_PRIVATE_KEY`: for a second GitHub App, installed only on `ScottKirvan/AwesomeUnreal`, whose only permission is Actions read/write. `POST /api/admin/refresh` uses it to start the enrichment workflow. A separate App keeps the submission App from gaining write access to this repo's code, because an App's permissions apply to every repo it's installed on. Both Apps use the same auth module, with different keys and client IDs.
   - `GITHUB_WEBHOOK_SECRET`
   - `TURNSTILE_SECRET_KEY`
   - *(Stage 3)* `ATPROTO_OAUTH_JWK` (confidential client key for ATProto OAuth)
@@ -438,31 +439,7 @@ Figures are Cloudflare's published limits as last known. Check the current pages
 
 ---
 
-## 8. Decisions (Scott, 2026-12-19)
+## 8. Open Questions (Scott)
 
-### Decided
-1. **Address:** `https://awesomeunreal.scottkirvan.com`, on the existing `scottkirvan.com` zone. It may change again before v1, so it's one config value (§5). When it does change, keep the old hostname as a Cloudflare route that 301-redirects to the new one, so installed PWAs and feed subscribers follow.
-2. **Cloudflare account and plan:** the account that holds `scottkirvan.com` and `report-relay`, on the Workers Free plan.
-3. **Docs** move to Cloudflare at `/docs/` on the same address, in the same deploy.
-4. **Submission PRs** are opened by a new GitHub App just for AwesomeUnreal, separate from `report-relay`'s (§5).
-5. **No news feed in Stage 2.** Stage 2 is core functionality on Cloudflare; `/api/news` comes later.
-6. **Data files ship with the site.** `catalog.json`, `llms.txt` and README previews are static assets built in the same run as the pages, so they can't disagree. R2 holds images.
-7. **Images:** in Stage 2, admins and editors add images to any listing from the dashboard. They take effect immediately, with no approval step. In Stage 3, verified authors manage their own listings' images. Both use `resource_images`.
-8. **Admin dashboard** is in Stage 2, behind Cloudflare Access: one allow-list, and the same powers for everyone on it. Stage 2 is short-lived, so roles wait for Stage 3.
-9. **Always publish the best data available,** even when some entries fail to enrich (`enrichment.md`).
-10. **Repo visibility:** `ScottKirvan/AwesomeUnreal` will go private; it's public for now for convenience. Before it does, see `design.md` §"Repository Topology": GitHub Actions minutes become limited (a separate public data repo for the enriched data and its pipeline may be needed), and the old-address redirect pages need their public home in `ScottKirvan/ScottKirvan.github.io` (§6 item 3).
-11. **Schema changes** (§4):
-    - `readme_html_path` replaces `readme_r2_key`;
-    - CHECK constraints on fixed-value columns;
-    - `resources_fts` for search;
-    - `submissions` gains `name`, `description` and `subject_url`, with indexes for pending duplicates and webhook lookup;
-    - new `resource_images` and `admin_actions` tables;
-    - `author_meta.media_json` is dropped in favor of `resource_images`.
-    - No stored sort order: sorting is up to the user.
-12. **Images appear right away:** detail pages load their images from `GET /api/resources/:id/images` when viewed. The browser compresses uploads to WebP, and the Worker only validates them.
-13. **No Worker Cron Trigger in Stage 2.** Enrichment stays on the GitHub Actions schedule (§5).
-
-### Still open
 1. **Lexicon (NSID) namespace and OAuth client-ID hostname for Stage 3.** `com.scottkirvan.awesomeunreal` is under consideration. Authority over it comes from DNS control of `awesomeunreal.scottkirvan.com` (a `_lexicon` TXT record), not from where the app is hosted. It ties the namespace to keeping `scottkirvan.com`. Both must not change once users write records (`guardrails.md` §4). Choose them before Stage 3 goes live; Stage 2 doesn't need them.
-2. **Credential for `POST /api/admin/refresh`.** Starting the enrichment workflow needs Actions write access on `ScottKirvan/AwesomeUnreal`, but the GitHub App is installed only on the fork. Installing it here too would also give it this repo's Contents and Pull requests permissions, since an App's permissions apply to every repo it's installed on.
-3. **Workers observability:** what logs to keep. `report-relay` turns logging off so submissions and IP addresses aren't stored.
+2. **Workers observability:** what logs to keep. `report-relay` turns logging off so submissions and IP addresses aren't stored.
