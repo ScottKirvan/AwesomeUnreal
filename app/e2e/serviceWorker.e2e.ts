@@ -88,6 +88,19 @@ test.describe('given the service worker is active and the browser is online', ()
     expect(response?.status()).toBe(200);
     expect(response?.fromServiceWorker()).toBe(true);
   });
+
+  test('when a URL that does not exist is opened, then the server answers with the 404 page', async ({
+    page,
+  }) => {
+    await page.goto(site.origin + base);
+    await waitForActiveServiceWorker(page);
+
+    const response = await page.goto(`${site.origin}${base}resources/no-such-resource/`);
+
+    expect(response?.status()).toBe(404);
+    expect(response?.fromServiceWorker()).toBe(false);
+    await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+  });
 });
 
 test.describe('given registration fails', () => {

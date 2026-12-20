@@ -42,8 +42,9 @@ export default defineConfig({
       // from the manifest would add a second spelling of each URL.
       includeManifestIcons: false,
       generateSW: {
-        // Relative precache URLs resolve against sw.js, which sits at the base path.
-        navigateFallback: 'index.html',
+        // Multi-page site: unknown URLs must reach the server's 404 page, not the home
+        // page. Left unset, @vite-pwa/astro defaults this to the base path.
+        navigateFallback: null,
         globPatterns: ['**/*.{css,js,html,svg,png,json,xml}'],
         // An empty list stops @vite-pwa/astro adding its own transform, which strips
         // ".html" from every file as if each were a directory-format page: it collapses
