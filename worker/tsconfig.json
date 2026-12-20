@@ -9,5 +9,5 @@
     "noEmit": true,
     "types": ["./worker-configuration.d.ts"]
   },
-  "include": ["src/**/*.ts", "test/worker.test.ts"]
+  "include": ["src/**/*.ts", "test/worker.test.ts", "test/permissions.test.ts"]
 }
