@@ -1,0 +1,46 @@
+{
+  "generatedAt": "2026-12-18T15:10:51.075Z",
+  "sourceRepo": "ScottKirvan/awesome-unreal",
+  "totalCount": 1,
+  "categories": [{ "name": "Ability System", "slug": "ability-system", "count": 1 }],
+  "resources": [
+    {
+      "id": "remremremre-remabilityutility-1fd781",
+      "subjectUrl": "https://github.com/RemRemRemRe/RemAbilityUtility",
+      "name": "RemAbilityUtility",
+      "category": "Ability System",
+      "categorySlug": "ability-system",
+      "description": "Utilities for gameplay ability system",
+      "sourceType": "github",
+      "githubOwner": "RemRemRemRe",
+      "githubRepo": "RemAbilityUtility",
+      "githubStars": 4,
+      "githubForks": 0,
+      "lastPushedAt": "2026-11-18T19:09:44Z",
+      "repoCreatedAt": null,
+      "isArchived": false,
+      "license": "MIT",
+      "headSha": "49c0c4509024b915e2abcafd08b2cbba78c1bb17",
+      "topics": [],
+      "fundingLinks": [],
+      "ueVersions": ["UE5"],
+      "upluginMeta": {
+        "friendlyName": "RemAbilityUtility",
+        "modules": [{ "name": "RemAbilityUtility", "type": "Runtime" }],
+        "plugins": ["GameplayAbilities"],
+        "supportedTargetPlatforms": [],
+        "hasPrebuiltBinaries": false,
+        "upluginPath": "RemAbilityUtility.uplugin"
+      },
+      "moduleType": "runtime",
+      "hasBuildCs": true,
+      "aiReviewSummary": {
+        "status": "stub",
+        "commitSha": "49c0c4509024b915e2abcafd08b2cbba78c1bb17",
+        "summary": null
+      },
+      "readmeHtmlPath": "readmes/remremremre-remabilityutility-1fd781.html",
+      "updatedAt": "2026-12-18T15:10:49.913Z"
+    }
+  ]
+}

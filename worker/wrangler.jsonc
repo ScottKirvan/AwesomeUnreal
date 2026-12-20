@@ -1,0 +1,15 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "awesome-unreal",
+  "main": "./src/index.ts",
+  // The newest date the pinned workerd (1.20261216.1) supports.
+  "compatibility_date": "2026-12-16",
+  "assets": {
+    // Filled by `npm run stage` from app/dist, mounted at the app's base path.
+    "directory": "./.assets",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    // /api/*: no static file may shadow a Worker route. /*.html: see cleanHtmlUrl in src/index.ts.
+    "run_worker_first": ["/api/*", "/*.html"]
+  }
+}
