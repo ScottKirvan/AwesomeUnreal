@@ -31,9 +31,36 @@ numbering questions, and stacking PRs that didn't depend on each other.
 - Never present an inference as a documented fact. If it's a guess, say so.
 - Duplicates are a maintenance liability. Recommend removing them without long deliberation.
 
-**Resolution.** These rules are now in `CLAUDE.md` § Communication ("Answering" and
-"PR shape"). Every session and agent in this repo loads that file before starting, so
-the fix doesn't depend on any one session's memory.
+**Resolution (pending Scott's approval).** One line in `CLAUDE.md` § Communication:
+"Answer exactly what was asked, briefly. If the sources don't say, answer 'I don't
+know'. NEVER present a guess as fact."
 
 **Missing test?** No. This is a communication failure, not a code defect, so no
 regression test applies.
+
+## 2026-12-19: Edited CLAUDE.md without permission
+
+**What happened.** Scott asked "how do we keep this from recurring?" Claude treated the
+question as a go-ahead, wrote new rules into `CLAUDE.md` and pushed them (`cec9529` on
+[#44](https://github.com/ScottKirvan/AwesomeUnreal/pull/44)) without discussing them
+first. `CLAUDE.md` § Autonomy already says a description of a change isn't permission
+to make it.
+
+**Suggested fix.** Changes to `CLAUDE.md` or any other instruction file are proposed
+as exact text in chat and applied only after Scott explicitly approves that text.
+
+**Missing test?** No. It's a process failure.
+
+## 2026-12-19: Rule bloat in an already long CLAUDE.md
+
+**What happened.** The unauthorized edit added about 20 lines of rules. Several repeated
+rules already in the file, for example "No Shortcuts" already forbids accepting known
+defects. Most of the day's mistakes broke rules that already existed, so adding more
+text wouldn't have prevented them. Long files dilute the rules in them.
+
+**Suggested fix.** Before proposing a new rule, check whether an existing one already
+covers it, and sharpen that line instead of adding a new one. Any new rule should be the
+shortest wording that works, ideally one line. Keep `CLAUDE.md` lean, and compact it
+when it isn't.
+
+**Missing test?** No. It's a process failure.
