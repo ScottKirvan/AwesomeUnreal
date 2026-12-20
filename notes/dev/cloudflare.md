@@ -105,6 +105,7 @@ CREATE TABLE resources (
   has_build_cs INTEGER DEFAULT 0,
   ai_review_summary TEXT,           -- JSON stub or summary
   readme_r2_key TEXT,               -- pointer to sanitized HTML in R2 ('readmes/<id>.html')
+  enrichment_status TEXT NOT NULL DEFAULT 'ok', -- 'ok' | 'rate_limited' | 'not_found' | 'error' (CatalogResource.enrichmentStatus; absent = 'ok')
   updated_at TEXT NOT NULL
 );
 
