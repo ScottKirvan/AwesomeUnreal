@@ -212,7 +212,7 @@ When using sub-agents for implementation:
 
 ## Project Structure & Commands (Stage 1)
 
-- **Data Fork:** `ScottKirvan/awesome-unreal` (`main` branch, forked from `insthync/awesome-unreal`). `data-fork/.github/` is a mirror of the fork's `.github/` (workflows and Issue Form) so they can be reviewed here. `app/tests/dataFork.test.ts` checks the expected file set. **[Proposed — unconfirmed]** The live fork is the source of truth: change workflows on the fork, then copy the files here verbatim. Don't edit the mirror in place.
+- **Data Fork:** `ScottKirvan/awesome-unreal` (`main` branch, forked from `insthync/awesome-unreal`). `data-fork/.github/` is a mirror of the fork's `.github/` (workflows and Issue Form) so they can be reviewed here. `app/tests/dataFork.test.ts` checks the expected file set. The live fork is the source of truth: other people change it too. Change workflows on the fork, then copy the files here verbatim. Don't edit the mirror in place. The mirror can lag behind the fork, so re-check it against the fork before relying on it.
 - **Docs Site (`docs/`):** VitePress site deployed at `/AwesomeUnreal/`.
 - **PWA (`app/`):** Astro static PWA (`base: '/AwesomeUnreal/app'`) deployed at `/AwesomeUnreal/app/`.
   - `cd app && npm run typecheck` — TypeScript check (`tsc --noEmit`)
