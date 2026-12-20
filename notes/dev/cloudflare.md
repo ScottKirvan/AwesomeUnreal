@@ -304,7 +304,7 @@ For any agent implementing **Stage 2** before Stage 3 (`atproto` OAuth / Jetstre
 1. **Current Stage 1 Baseline:**
    - Frontend & enrichment live in `app/` (Astro static PWA, output `app/dist/`), configured with `site: 'https://scottkirvan.github.io'` and `base: '/AwesomeUnreal/app'` in `app/astro.config.mjs`. The PWA manifest's `start_url`, `scope`, icon path and `navigateFallback` repeat that base.
    - Enrichment (`app/scripts/enrich.ts`) runs in GitHub Actions and writes `app/public/catalog.json`, `llms.txt`, `feeds/*.xml` and `readmes/*.html`. These are build outputs, not committed.
-   - Data Fork is `ScottKirvan/awesome-unreal` (`main` branch; `master` mirrors upstream `insthync/awesome-unreal`). Its live workflows are `issue-to-pr.yml`, `vet-submission.yml`, `sync-upstream.yml`, `push-upstream.yml` and `notify-app.yml`, plus the `submit-resource.yml` Issue Form. The copy in this repo's `data-fork/.github/` is missing `issue-to-pr.yml`; resync it from the fork before relying on it.
+   - Data Fork is `ScottKirvan/awesome-unreal` (`main` branch; `master` mirrors upstream `insthync/awesome-unreal`). Its live workflows are `issue-to-pr.yml`, `vet-submission.yml`, `sync-upstream.yml`, `push-upstream.yml` and `notify-app.yml`, plus the `submit-resource.yml` Issue Form. They live only on the fork; this repo keeps no copy.
 2. **Stage 2-Only Scope (Defer Stage 3):**
    - **Include in Stage 2:**
      - `wrangler.jsonc` (`ASSETS`, `DB`, `BUCKET`, the rate-limit binding);
