@@ -8,7 +8,9 @@ on:
       - 'app/**'
       - '.github/workflows/deploy-pages.yml'
   schedule:
-    - cron: '30 4 * * *'
+    # Each run refreshes the stalest 1/N of the catalog, N being the runs per day of this
+    # cron (enrich.ts --schedule). Keep it to one line.
+    - cron: '30 */6 * * *'
   repository_dispatch:
     types: [data-fork-updated]
   workflow_dispatch:
@@ -20,9 +22,14 @@ on:
           - incremental
           - full
           - single
+          - slice
         default: incremental
       target:
         description: Resource ID or URL (when enrich_mode is single)
+        type: string
+        default: ''
+      slices:
+        description: Refresh the stalest 1/N of the GitHub entries, plus failed and new ones (N, when enrich_mode is slice)
         type: string
         default: ''
 
@@ -72,17 +79,23 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           ENRICH_MODE: ${{ inputs.enrich_mode }}
           ENRICH_TARGET: ${{ inputs.target }}
+          ENRICH_SLICES: ${{ inputs.slices }}
+          ENRICH_SCHEDULE: ${{ github.event.schedule }}
         run: |
           npm ci
           npm run typecheck
           npm test
-          if [[ ! -f public/catalog.json || "$EVENT_NAME" == "schedule" ]]; then
+          if [[ ! -f public/catalog.json ]]; then
             npm run enrich -- --mode full
+          elif [[ "$EVENT_NAME" == "schedule" ]]; then
+            npm run enrich -- --mode slice --schedule "$ENRICH_SCHEDULE"
           elif [[ "$EVENT_NAME" == "repository_dispatch" ]]; then
             npm run enrich -- --mode incremental
           elif [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
             if [[ "$ENRICH_MODE" == "single" ]]; then
               npm run enrich -- --mode single --target "$ENRICH_TARGET"
+            elif [[ "$ENRICH_MODE" == "slice" ]]; then
+              npm run enrich -- --mode slice --slices "$ENRICH_SLICES"
             else
               npm run enrich -- --mode "$ENRICH_MODE"
             fi

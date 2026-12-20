@@ -1,8 +1,9 @@
 import type { EnrichFailure } from './githubEnricher.js';
 import type { CatalogOutput, CatalogResource, EnrichmentStatus, ParsedEntry } from './types.js';
+import { pickStalest, type SliceOptions } from './slice.js';
 import { normalizeSubjectUrl } from './url.js';
 
-export type EnrichMode = 'incremental' | 'full' | 'single';
+export type EnrichMode = 'incremental' | 'full' | 'single' | 'slice';
 
 export interface EnrichPlan {
   toEnrich: ParsedEntry[];
@@ -14,6 +15,7 @@ export function planEnrich(
   existingCatalog: CatalogOutput | null,
   mode: EnrichMode,
   target?: string,
+  sliceOptions?: SliceOptions,
 ): EnrichPlan {
   const existingByUrl = new Map<string, CatalogResource>();
   for (const r of existingCatalog?.resources ?? []) {
@@ -49,13 +51,32 @@ export function planEnrich(
     return { toEnrich: [match], cachedToKeep };
   }
 
-  // mode === 'incremental'
+  const healthy = (entry: ParsedEntry): CatalogResource | null => {
+    const existing = existingByUrl.get(entry.subjectUrl);
+    return existing && !enrichmentFailed(existing) ? existing : null;
+  };
+
+  let refreshAnyway = new Set<string>();
+  if (mode === 'slice') {
+    if (!sliceOptions) {
+      throw new Error('slice mode needs a slice count');
+    }
+    const githubEntries = parsedEntries.filter((e) => e.sourceType === 'github');
+    // External entries cost no API calls, so they are refreshed on every run.
+    const cachedGithub = githubEntries.map(healthy).filter((r): r is CatalogResource => r !== null);
+    refreshAnyway = pickStalest(cachedGithub, githubEntries.length, sliceOptions);
+    for (const e of parsedEntries) {
+      if (e.sourceType !== 'github') refreshAnyway.add(e.subjectUrl);
+    }
+  }
+
+  // mode === 'incremental' | 'slice'
   const toEnrich: ParsedEntry[] = [];
   const cachedToKeep: CatalogResource[] = [];
 
   for (const entry of parsedEntries) {
-    const existing = existingByUrl.get(entry.subjectUrl);
-    if (existing && !enrichmentFailed(existing)) {
+    const existing = healthy(entry);
+    if (existing && !refreshAnyway.has(entry.subjectUrl)) {
       cachedToKeep.push({
         ...existing,
         name: entry.name,
