@@ -14,6 +14,7 @@ import {
   preserveLastGoodData,
   type EnrichMode,
 } from '../src/lib/incremental.js';
+import { resolveSlices } from '../src/lib/slice.js';
 import { parseAwesomeReadme } from '../src/lib/readmeParser.js';
 import type { CatalogOutput, CatalogResource, ParsedEntry } from '../src/lib/types.js';
 
@@ -26,6 +27,8 @@ interface CliArgs {
   concurrency: number;
   mode: EnrichMode;
   target?: string;
+  slices?: string;
+  schedule?: string;
 }
 
 function parseArgs(argv: string[]): CliArgs {
@@ -62,11 +65,20 @@ function parseArgs(argv: string[]): CliArgs {
       const parsed = Number.parseInt(next, 10);
       if (!Number.isNaN(parsed) && parsed > 0) args.concurrency = parsed;
       i += 1;
-    } else if (flag === '--mode' && (next === 'incremental' || next === 'full' || next === 'single')) {
+    } else if (
+      flag === '--mode' &&
+      (next === 'incremental' || next === 'full' || next === 'single' || next === 'slice')
+    ) {
       args.mode = next;
       i += 1;
     } else if (flag === '--target' && next) {
       args.target = next;
+      i += 1;
+    } else if (flag === '--slices' && next !== undefined) {
+      args.slices = next;
+      i += 1;
+    } else if (flag === '--schedule' && next) {
+      args.schedule = next;
       i += 1;
     }
   }
@@ -108,6 +120,7 @@ async function loadExistingCatalog(catalogPath: string): Promise<CatalogOutput |
 
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
+  const slices = args.mode === 'slice' ? resolveSlices(args) : undefined;
   const token = process.env.GITHUB_TOKEN || undefined;
   const readmeUrl = `https://raw.githubusercontent.com/${args.source}/${args.branch}/README.md`;
 
@@ -127,10 +140,18 @@ async function main(): Promise<void> {
 
   const catalogPath = path.join(args.outDir, 'catalog.json');
   const existingCatalog = await loadExistingCatalog(catalogPath);
-  const { toEnrich, cachedToKeep } = planEnrich(entries, existingCatalog, args.mode, args.target);
+  const sliceOptions = slices === undefined ? undefined : { slices, now: new Date() };
+  const { toEnrich, cachedToKeep } = planEnrich(
+    entries,
+    existingCatalog,
+    args.mode,
+    args.target,
+    sliceOptions,
+  );
 
+  const sliceNote = sliceOptions ? ` (1/${sliceOptions.slices} slice)` : '';
   console.log(
-    `Mode=${args.mode}: ${toEnrich.length} to enrich, ${cachedToKeep.length} cached (total README=${entries.length}).`,
+    `Mode=${args.mode}${sliceNote}: ${toEnrich.length} to enrich, ${cachedToKeep.length} cached (total README=${entries.length}).`,
   );
 
   const readmesDir = path.join(args.outDir, 'readmes');
