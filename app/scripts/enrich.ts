@@ -15,6 +15,7 @@ import {
   type EnrichMode,
 } from '../src/lib/incremental.js';
 import { resolveSlices } from '../src/lib/slice.js';
+import { cronFromWorkflow } from '../src/lib/workflowSchedule.js';
 import { parseAwesomeReadme } from '../src/lib/readmeParser.js';
 import type { CatalogOutput, CatalogResource, ParsedEntry } from '../src/lib/types.js';
 
@@ -29,6 +30,8 @@ interface CliArgs {
   target?: string;
   slices?: string;
   schedule?: string;
+  scheduleFile?: string;
+  checkArgs: boolean;
 }
 
 function parseArgs(argv: string[]): CliArgs {
@@ -40,6 +43,7 @@ function parseArgs(argv: string[]): CliArgs {
     limit: null,
     concurrency: 6,
     mode: 'full',
+    checkArgs: false,
   };
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -80,6 +84,11 @@ function parseArgs(argv: string[]): CliArgs {
     } else if (flag === '--schedule' && next) {
       args.schedule = next;
       i += 1;
+    } else if (flag === '--schedule-file' && next) {
+      args.scheduleFile = path.resolve(process.cwd(), next);
+      i += 1;
+    } else if (flag === '--check-args') {
+      args.checkArgs = true;
     }
   }
 
@@ -118,9 +127,22 @@ async function loadExistingCatalog(catalogPath: string): Promise<CatalogOutput |
   }
 }
 
+async function resolveSliceCount(args: CliArgs): Promise<number> {
+  const schedule =
+    args.schedule ??
+    (args.scheduleFile ? cronFromWorkflow(await readFile(args.scheduleFile, 'utf8')) : undefined);
+  return resolveSlices({ slices: args.slices, schedule });
+}
+
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
-  const slices = args.mode === 'slice' ? resolveSlices(args) : undefined;
+  const slices = args.mode === 'slice' ? await resolveSliceCount(args) : undefined;
+  if (args.checkArgs) {
+    console.log(
+      `Enrichment arguments OK: mode=${args.mode}${slices === undefined ? '' : `, slices=${slices}`}`,
+    );
+    return;
+  }
   const token = process.env.GITHUB_TOKEN || undefined;
   const readmeUrl = `https://raw.githubusercontent.com/${args.source}/${args.branch}/README.md`;
 
