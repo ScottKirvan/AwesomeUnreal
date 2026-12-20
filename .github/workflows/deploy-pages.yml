@@ -9,7 +9,8 @@ on:
       - '.github/workflows/deploy-pages.yml'
   schedule:
     # Each run refreshes the stalest 1/N of the catalog, N being the runs per day of this
-    # cron (enrich.ts --schedule). Keep it to one line.
+    # cron (enrich.ts --schedule, and --schedule-file for hand-started slice runs).
+    # Keep it to one line.
     - cron: '30 */6 * * *'
   repository_dispatch:
     types: [data-fork-updated]
@@ -54,12 +55,6 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Build VitePress Docs
-        working-directory: docs
-        run: |
-          npm ci
-          npm run docs:build
-
       - name: Restore Enriched Catalog Cache
         uses: actions/cache@v4
         with:
@@ -83,26 +78,42 @@ jobs:
           ENRICH_SCHEDULE: ${{ github.event.schedule }}
         run: |
           npm ci
+          enrich_args=()
+          if [[ "$EVENT_NAME" == "schedule" ]]; then
+            enrich_args=(--mode slice --schedule "$ENRICH_SCHEDULE")
+          elif [[ "$EVENT_NAME" == "repository_dispatch" ]]; then
+            enrich_args=(--mode incremental)
+          elif [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            if [[ "$ENRICH_MODE" == "single" ]]; then
+              enrich_args=(--mode single --target "$ENRICH_TARGET")
+            elif [[ "$ENRICH_MODE" == "slice" ]]; then
+              enrich_args=(--mode slice --schedule-file ../.github/workflows/deploy-pages.yml)
+              if [[ -n "$ENRICH_SLICES" ]]; then
+                enrich_args+=(--slices "$ENRICH_SLICES")
+              fi
+            else
+              enrich_args=(--mode "$ENRICH_MODE")
+            fi
+          fi
+          if (( ${#enrich_args[@]} > 0 )); then
+            npm run enrich -- "${enrich_args[@]}" --check-args
+          fi
           npm run typecheck
           npm test
           if [[ ! -f public/catalog.json ]]; then
             npm run enrich -- --mode full
-          elif [[ "$EVENT_NAME" == "schedule" ]]; then
-            npm run enrich -- --mode slice --schedule "$ENRICH_SCHEDULE"
-          elif [[ "$EVENT_NAME" == "repository_dispatch" ]]; then
-            npm run enrich -- --mode incremental
-          elif [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
-            if [[ "$ENRICH_MODE" == "single" ]]; then
-              npm run enrich -- --mode single --target "$ENRICH_TARGET"
-            elif [[ "$ENRICH_MODE" == "slice" ]]; then
-              npm run enrich -- --mode slice --slices "$ENRICH_SLICES"
-            else
-              npm run enrich -- --mode "$ENRICH_MODE"
-            fi
+          elif (( ${#enrich_args[@]} > 0 )); then
+            npm run enrich -- "${enrich_args[@]}"
           else
             echo "Using cached enriched catalog (0 GitHub API calls)."
           fi
           npm run build
+
+      - name: Build VitePress Docs
+        working-directory: docs
+        run: |
+          npm ci
+          npm run docs:build
 
       - name: Assemble GitHub Pages Artifact
         run: |
