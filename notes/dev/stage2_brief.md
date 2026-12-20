@@ -58,7 +58,7 @@ All of these are listed in `cloudflare.md` §8:
 - GitHub App or personal token;
 - whether `/api/news` is in Stage 2;
 - R2 or static assets for the data files;
-- the repo visibility mismatch in `design.md`.
+- ~~the repo visibility mismatch in `design.md`~~ (decided: the repo goes private later; see `design.md` §"Repository Topology" for what has to happen first).
 
 Until he answers, build so the choice is one config value: for example a single base-path setting that feeds Astro's `site` and `base` and the PWA manifest. Mark anything you choose as `[Proposed — unconfirmed]`, as `CLAUDE.md` requires.
 

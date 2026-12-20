@@ -51,7 +51,10 @@ Browsing and discovery remain **100% login-free**, while optional **AT Protocol 
 ### Repository Topology & Fork Relationship
 - **Two-Repo Split (Public Data / Private App):**
   1. **Data Fork (`<you>/awesome-unreal`) — Public:** Pure data/list repo (`README.md`, `LICENSE`, fork CI checks, upstream sync). Stays public (`Unlicense`) for unlimited GitHub Actions minutes and clean PRs to `insthync/awesome-unreal`.
-  2. **PWA Repo — Private:** Independent private repo containing the Astro PWA frontend, Cloudflare Workers/Pages config, sync/enrichment pipeline, community/review backend, and any optional monetization (e.g., dev-friendly sponsorships/ads).
+  2. **PWA Repo (`ScottKirvan/AwesomeUnreal`) — Private:** Independent private repo containing the Astro PWA frontend, Cloudflare Workers/Pages config, sync/enrichment pipeline, community/review backend, and any optional monetization (e.g., dev-friendly sponsorships/ads).
+     - **Public for now, for convenience; it will go private.** Before it does:
+       - **Actions minutes:** private repos have a monthly minutes allowance (2,000 on GitHub Free), while public repos are unlimited. The enrichment pipeline runs four times a day. Moving the enriched data and its pipeline into a separate **public** data repo may be needed, which would also give it its own GitHub API rate-limit budget. That data is already public (`catalog.json`, `llms.txt`).
+       - **Old-address redirects:** the redirect pages at `scottkirvan.github.io/AwesomeUnreal/` and `/AwesomeUnreal/app/` are served by GitHub Pages from this repo. Pages stops for private repos on GitHub Free, so those redirects must move to a public repo (or the account must have a paid plan) first. Otherwise installed PWAs and bookmarks lose their way to the new address.
   3. **Companion Unreal Editor Plugin *(when built)* — Public (Open Source):** Kept open-source (e.g., MIT) so developers can inspect and trust the C++ code running inside Unreal Editor.
 - **Fork as Superset:** The data fork will be kept in sync with `insthync/awesome-unreal`, but is expected to get ahead of upstream and **retain items that upstream does not accept** (or hasn't merged yet).
 - **Branch Workflow:** Submissions target feature branches on the data fork rather than committing directly to the main branch.
