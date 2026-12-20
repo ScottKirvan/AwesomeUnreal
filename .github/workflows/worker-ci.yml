@@ -1,0 +1,42 @@
+name: Worker CI
+
+on:
+  pull_request:
+    paths:
+      - 'worker/**'
+      - 'app/**'
+      - '.github/workflows/worker-ci.yml'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: |
+            app/package-lock.json
+            worker/package-lock.json
+
+      # The Worker's acceptance tests serve the real app build. Enrichment needs the
+      # network, so the build uses a small committed catalog instead.
+      - name: Build App With Fixture Catalog
+        working-directory: app
+        run: |
+          cp -r ../worker/test/fixtures/app-public/. public/
+          npm ci
+          npm run build
+
+      - name: Install, Typecheck, and Test Worker
+        working-directory: worker
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          npm ci
+          npm run typecheck
+          npm test

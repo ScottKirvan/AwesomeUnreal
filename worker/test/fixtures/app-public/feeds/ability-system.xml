@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Awesome Unreal — Ability System</title>
+    <link>https://scottkirvan.github.io/AwesomeUnreal/app</link>
+    <description>Unreal Engine resources in Ability System</description>
+    <lastBuildDate>Fri, 18 Dec 2026 15:10:51 GMT</lastBuildDate>
+    <atom:link href="https://scottkirvan.github.io/AwesomeUnreal/app/feeds/ability-system.xml" rel="self" type="application/rss+xml" />
+    <item>
+      <title>RemAbilityUtility</title>
+      <link>https://github.com/RemRemRemRe/RemAbilityUtility</link>
+      <guid isPermaLink="false">remremremre-remabilityutility-1fd781</guid>
+      <description>Utilities for gameplay ability system | License: MIT | Stars: 4 | UE: UE5</description>
+      <comments>https://scottkirvan.github.io/AwesomeUnreal/app/resources/remremremre-remabilityutility-1fd781</comments>
+      <pubDate>Wed, 18 Nov 2026 19:09:44 GMT</pubDate>
+    </item>
+  </channel>
+</rss>
