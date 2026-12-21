@@ -1,0 +1,545 @@
+---
+import Layout from '../../layouts/Layout.astro';
+
+const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
+---
+
+<Layout title="Engine Profile Prototype — Awesome Unreal">
+  <nav class="breadcrumb">
+    <a href={`${base}/preview/`}>← Prototypes</a>
+    <span>/</span>
+    <span>Engine Profile</span>
+  </nav>
+
+  <div class="proto-banner" role="note">
+    <span class="badge badge-amber">Stage 3 UI Prototype (Mock Data)</span>
+    <p>
+      Client-side mock of <code>org.awesomeunreal.profile</code> (<code>literal:self</code>) and
+      D1 GitHub <code>read:user read:org</code> linking. No network requests are made.
+    </p>
+  </div>
+
+  <header class="page-header">
+    <div>
+      <h1>My Engine Profile</h1>
+      <p class="muted">
+        Configure your public <code>org.awesomeunreal.profile</code> record, credits links (max 8),
+        and default Unreal Engine filters.
+      </p>
+    </div>
+    <a href={`${base}/preview/dashboard/`} class="btn">← Back to Dashboard</a>
+  </header>
+
+  <div class="profile-grid">
+    <form id="profile-form" class="panel">
+      <div class="section-row">
+        <div>
+          <h2>Profile Sync Source</h2>
+          <p class="muted small">
+            Local fields override synced values from Bluesky or GitHub.
+          </p>
+        </div>
+        <button type="button" id="resync-btn" class="btn">↻ Re-sync Profile</button>
+      </div>
+
+      <div class="source-group">
+        <label class="radio-card">
+          <input type="radio" name="profileSource" value="custom" checked />
+          <span><strong>custom</strong> <small>Handle + local overrides</small></span>
+        </label>
+        <label class="radio-card">
+          <input type="radio" name="profileSource" value="bsky" />
+          <span><strong>bsky</strong> <small>Sync from app.bsky.actor.profile</small></span>
+        </label>
+        <label class="radio-card">
+          <input type="radio" name="profileSource" value="github" />
+          <span><strong>github</strong> <small>Sync from linked GitHub</small></span>
+        </label>
+      </div>
+      <p id="sync-status" class="muted small status-line"></p>
+
+      <div class="field">
+        <label for="display-name">Display Name</label>
+        <input id="display-name" type="text" maxlength="200" value="Alex Mercer (UE Tools)" />
+      </div>
+
+      <div class="field">
+        <label for="bio">
+          Bio <span id="bio-count" class="muted small"></span>
+        </label>
+        <textarea id="bio" rows="3" maxlength="2000">Gameplay programmer &amp; open-source UE5 plugin maintainer. Focused on replication, GAS, and editor tooling.</textarea>
+      </div>
+
+      <div class="field">
+        <label for="website-url">Website URL</label>
+        <input id="website-url" type="url" value="https://unrealdev.example.com" />
+      </div>
+
+      <hr class="divider" />
+
+      <div class="section-row">
+        <div>
+          <h2>Social &amp; Credits Links (<span id="links-count">0</span>/8)</h2>
+          <p class="muted small">
+            Includes MobyGames, IMDb, IGDB, ArtStation, Fab, GitHub, and more.
+          </p>
+        </div>
+        <button type="button" id="add-link-btn" class="btn">+ Add Link</button>
+      </div>
+      <div id="links-list" class="links-list"></div>
+
+      <hr class="divider" />
+
+      <h2>Default Engine Filters</h2>
+      <div class="field">
+        <label for="ue-version">Target Unreal Engine Version</label>
+        <select id="ue-version">
+          <option value="5.7">UE 5.7</option>
+          <option value="5.6" selected>UE 5.6</option>
+          <option value="5.5">UE 5.5</option>
+          <option value="5.4">UE 5.4</option>
+          <option value="4.27">UE 4.27</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <span class="label-text">Target Platforms</span>
+        <div class="chip-grid" id="platforms-grid">
+          {['Win64', 'Linux', 'Mac', 'Android', 'IOS'].map((p) => (
+            <label class="chip">
+              <input type="checkbox" name="platforms" value={p} checked={p === 'Win64' || p === 'Linux'} />
+              <span>{p}</span>
+            </label>
+          ))}
+        </div>
+      </div>
+
+      <div class="field">
+        <span class="label-text">Allowed Licenses</span>
+        <div class="chip-grid" id="licenses-grid">
+          {['MIT', 'Apache-2.0', 'BSD-3-Clause', 'Unlicense', 'MPL-2.0', 'Zlib'].map((lic) => (
+            <label class="chip">
+              <input
+                type="checkbox"
+                name="allowedLicenses"
+                value={lic}
+                checked={lic === 'MIT' || lic === 'Apache-2.0' || lic === 'Unlicense'}
+              />
+              <span>{lic}</span>
+            </label>
+          ))}
+        </div>
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Save Profile (Mock PDS Write)</button>
+        <span id="save-status" class="muted small"></span>
+      </div>
+    </form>
+
+    <aside class="side-stack">
+      <section class="panel" id="github-card">
+        <div class="section-row">
+          <h2>GitHub Verification</h2>
+          <span id="gh-badge" class="badge badge-green">Linked</span>
+        </div>
+        <p class="muted small">
+          Stored privately in D1 (<code>github_links</code>). Uses least-privilege{' '}
+          <code>read:user read:org</code> scope—never <code>repo</code>.
+        </p>
+        <div id="gh-details" class="gh-details"></div>
+        <button type="button" id="gh-toggle-btn" class="btn">Unlink GitHub</button>
+      </section>
+
+      <section class="panel">
+        <h2>Resolved Record Preview</h2>
+        <p class="muted small"><code>org.awesomeunreal.profile</code> (<code>literal:self</code>)</p>
+        <pre id="record-preview" class="code-block"></pre>
+      </section>
+    </aside>
+  </div>
+</Layout>
+
+<script>
+  const PLATFORMS = [
+    'mobygames',
+    'imdb',
+    'igdb',
+    'artstation',
+    'epic',
+    'fab',
+    'github',
+    'youtube',
+    'vimeo',
+    'bluesky',
+    'mastodon',
+    'linkedin',
+    'x',
+    'discord',
+    'itch',
+    'website',
+    'other',
+  ];
+
+  interface ProfileLink {
+    platform: string;
+    label: string;
+    url: string;
+  }
+
+  let links: ProfileLink[] = [
+    { platform: 'github', label: 'GitHub', url: 'https://github.com/unrealdev' },
+    { platform: 'mobygames', label: 'MobyGames Credits', url: 'https://www.mobygames.com/person/12345/alex-mercer/' },
+    { platform: 'imdb', label: 'IMDb', url: 'https://www.imdb.com/name/nm0000000/' },
+    { platform: 'artstation', label: 'ArtStation', url: 'https://www.artstation.com/unrealdev' },
+    { platform: 'fab', label: 'Fab Listings', url: 'https://www.fab.com/sellers/unrealdev' },
+  ];
+
+  let githubLinked = true;
+
+  const form = document.getElementById('profile-form') as HTMLFormElement;
+  const displayNameInput = document.getElementById('display-name') as HTMLInputElement;
+  const bioInput = document.getElementById('bio') as HTMLTextAreaElement;
+  const websiteInput = document.getElementById('website-url') as HTMLInputElement;
+  const ueVersionSelect = document.getElementById('ue-version') as HTMLSelectElement;
+  const linksList = document.getElementById('links-list')!;
+  const addLinkBtn = document.getElementById('add-link-btn') as HTMLButtonElement;
+  const syncStatus = document.getElementById('sync-status')!;
+  const saveStatus = document.getElementById('save-status')!;
+
+  function updateBioCount() {
+    document.getElementById('bio-count')!.textContent = `(${bioInput.value.length}/300 graphemes)`;
+  }
+
+  function renderLinks() {
+    document.getElementById('links-count')!.textContent = String(links.length);
+    addLinkBtn.disabled = links.length >= 8;
+    linksList.innerHTML = links
+      .map(
+        (lnk, idx) => `
+      <div class="link-row">
+        <select data-link-platform="${idx}">
+          ${PLATFORMS.map((p) => `<option value="${p}" ${p === lnk.platform ? 'selected' : ''}>${p}</option>`).join('')}
+        </select>
+        <input type="text" placeholder="Label" value="${lnk.label}" data-link-label="${idx}" />
+        <input type="url" placeholder="https://..." value="${lnk.url}" data-link-url="${idx}" />
+        <button type="button" class="btn" data-link-remove="${idx}" aria-label="Remove link">✕</button>
+      </div>
+    `
+      )
+      .join('');
+
+    linksList.querySelectorAll<HTMLSelectElement>('[data-link-platform]').forEach((sel) => {
+      sel.addEventListener('change', () => {
+        links[Number(sel.dataset.linkPlatform)].platform = sel.value;
+        renderPreview();
+      });
+    });
+    linksList.querySelectorAll<HTMLInputElement>('[data-link-label]').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        links[Number(inp.dataset.linkLabel)].label = inp.value;
+        renderPreview();
+      });
+    });
+    linksList.querySelectorAll<HTMLInputElement>('[data-link-url]').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        links[Number(inp.dataset.linkUrl)].url = inp.value;
+        renderPreview();
+      });
+    });
+    linksList.querySelectorAll<HTMLButtonElement>('[data-link-remove]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        links.splice(Number(btn.dataset.linkRemove), 1);
+        renderLinks();
+        renderPreview();
+      });
+    });
+  }
+
+  addLinkBtn.addEventListener('click', () => {
+    if (links.length >= 8) return;
+    links.push({ platform: 'igdb', label: 'IGDB', url: 'https://www.igdb.com/' });
+    renderLinks();
+    renderPreview();
+  });
+
+  function renderGitHubCard() {
+    const badge = document.getElementById('gh-badge')!;
+    const details = document.getElementById('gh-details')!;
+    const toggleBtn = document.getElementById('gh-toggle-btn') as HTMLButtonElement;
+    if (githubLinked) {
+      badge.className = 'badge badge-green';
+      badge.textContent = 'Linked';
+      details.innerHTML = `
+        <div><strong>Login:</strong> <code>@unrealdev-gh</code> (id: <code>4829103</code>)</div>
+        <div><strong>Scopes:</strong> <code>read:user</code> <code>read:org</code></div>
+        <div><strong>Verified Orgs:</strong> <code>UnrealOpenTools</code></div>
+      `;
+      toggleBtn.textContent = 'Unlink GitHub';
+    } else {
+      badge.className = 'badge';
+      badge.textContent = 'Not Linked';
+      details.innerHTML = `<p class="muted small">Connect GitHub to verify repository ownership and org admin status.</p>`;
+      toggleBtn.textContent = 'Connect GitHub (read:user read:org)';
+    }
+  }
+
+  document.getElementById('gh-toggle-btn')!.addEventListener('click', () => {
+    githubLinked = !githubLinked;
+    renderGitHubCard();
+  });
+
+  document.getElementById('resync-btn')!.addEventListener('click', () => {
+    const source = (form.querySelector('input[name="profileSource"]:checked') as HTMLInputElement).value;
+    if (source === 'bsky') {
+      displayNameInput.value = 'Alex Mercer [Bluesky Synced]';
+      syncStatus.textContent = `Re-synced from app.bsky.actor.profile at ${new Date().toLocaleTimeString()} (local fields preserved).`;
+    } else if (source === 'github') {
+      if (!githubLinked) {
+        syncStatus.textContent = 'Link GitHub first to sync from GitHub.';
+        return;
+      }
+      displayNameInput.value = 'Alex Mercer (@unrealdev-gh)';
+      syncStatus.textContent = `Re-synced from GitHub profile at ${new Date().toLocaleTimeString()}.`;
+    } else {
+      syncStatus.textContent = `Using custom profile + @unrealdev.bsky.social handle fallback (${new Date().toLocaleTimeString()}).`;
+    }
+    renderPreview();
+  });
+
+  function renderPreview() {
+    const source = (form.querySelector('input[name="profileSource"]:checked') as HTMLInputElement).value;
+    const platforms = Array.from(form.querySelectorAll<HTMLInputElement>('input[name="platforms"]:checked')).map(
+      (c) => c.value
+    );
+    const allowedLicenses = Array.from(
+      form.querySelectorAll<HTMLInputElement>('input[name="allowedLicenses"]:checked')
+    ).map((c) => c.value);
+
+    const record = {
+      $type: 'org.awesomeunreal.profile',
+      profileSource: source,
+      displayName: displayNameInput.value.trim(),
+      bio: bioInput.value.trim(),
+      websiteUrl: websiteInput.value.trim(),
+      links: links.filter((l) => l.url.trim().length > 0),
+      ueVersion: ueVersionSelect.value,
+      platforms,
+      allowedLicenses,
+      updatedAt: new Date().toISOString(),
+    };
+    document.getElementById('record-preview')!.textContent = JSON.stringify(record, null, 2);
+  }
+
+  form.addEventListener('input', () => {
+    updateBioCount();
+    renderPreview();
+  });
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    renderPreview();
+    saveStatus.textContent = `Saved mock org.awesomeunreal.profile at ${new Date().toLocaleTimeString()}.`;
+  });
+
+  updateBioCount();
+  renderLinks();
+  renderGitHubCard();
+  renderPreview();
+</script>
+
+<style>
+  .breadcrumb {
+    display: flex;
+    gap: 0.5rem;
+    padding: 1.25rem 0 0.5rem;
+    font-size: 0.875rem;
+    color: var(--text-muted);
+  }
+  .proto-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin: 0.75rem 0 1.25rem;
+    padding: 0.75rem 1rem;
+    background: rgba(245, 158, 11, 0.08);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    border-radius: var(--radius);
+  }
+  .proto-banner p {
+    margin: 0;
+    font-size: 0.875rem;
+    color: var(--text-muted);
+  }
+  .page-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+  }
+  h1 {
+    margin: 0 0 0.3rem;
+    font-size: 1.65rem;
+  }
+  h2 {
+    margin: 0 0 0.25rem;
+    font-size: 1.1rem;
+  }
+  .muted {
+    color: var(--text-muted);
+    margin: 0;
+    font-size: 0.9rem;
+  }
+  .small {
+    font-size: 0.8rem;
+  }
+  .profile-grid {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+    gap: 1rem;
+    align-items: start;
+  }
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+  }
+  .side-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+  .section-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.6rem;
+  }
+  .source-group {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 0.5rem;
+  }
+  .radio-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 0.6rem 0.75rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 0.85rem;
+  }
+  .radio-card small {
+    display: block;
+    color: var(--text-muted);
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+  .field label,
+  .label-text {
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+  .field input,
+  .field textarea,
+  .field select {
+    padding: 0.55rem 0.75rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 0.9rem;
+    font-family: inherit;
+  }
+  .divider {
+    border: 0;
+    border-top: 1px solid var(--border);
+    margin: 0.25rem 0;
+  }
+  .links-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  .link-row {
+    display: grid;
+    grid-template-columns: 120px 1fr 1.4fr auto;
+    gap: 0.45rem;
+    align-items: center;
+  }
+  .link-row select,
+  .link-row input {
+    padding: 0.45rem 0.6rem;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 0.85rem;
+  }
+  .chip-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.3rem 0.65rem;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    font-size: 0.82rem;
+    cursor: pointer;
+  }
+  .form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .gh-details {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    font-size: 0.85rem;
+    padding: 0.75rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  .code-block {
+    margin: 0;
+    padding: 0.85rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 0.78rem;
+    overflow-x: auto;
+    max-height: 360px;
+  }
+  .status-line {
+    min-height: 1.1em;
+  }
+  @media (max-width: 900px) {
+    .profile-grid {
+      grid-template-columns: 1fr;
+    }
+    .link-row {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+</style>

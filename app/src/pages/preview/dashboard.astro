@@ -1,0 +1,819 @@
+---
+import Layout from '../../layouts/Layout.astro';
+
+const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
+---
+
+<Layout title="User Dashboard Prototype — Awesome Unreal">
+  <nav class="breadcrumb">
+    <a href={`${base}/preview/`}>← Prototypes</a>
+    <span>/</span>
+    <span>User Dashboard</span>
+  </nav>
+
+  <div class="proto-banner" role="note">
+    <span class="badge badge-amber">Stage 3 UI Prototype (Mock Data)</span>
+    <p>
+      Client-side mock of Saved Feeds, Project Stacks, Watchlist, and Submission Pipeline. No
+      network requests are made.
+    </p>
+  </div>
+
+  <header class="page-header">
+    <div>
+      <h1>User Dashboard</h1>
+      <p class="muted">
+        Signed in as <code>@unrealdev.bsky.social</code> · <code>did:plc:mock7x9k2m...</code>
+      </p>
+    </div>
+    <div class="header-links">
+      <a href={`${base}/preview/profile/`} class="btn">Edit Engine Profile</a>
+      <a href={`${base}/preview/review/`} class="btn btn-primary">Community Layer Demo</a>
+    </div>
+  </header>
+
+  <div class="tab-bar" role="tablist" aria-label="Dashboard sections">
+    <button type="button" class="tab-btn active" data-tab="feeds" role="tab" aria-selected="true">
+      Saved Feeds <span class="badge" id="count-feeds">3</span>
+    </button>
+    <button type="button" class="tab-btn" data-tab="stacks" role="tab" aria-selected="false">
+      Project Stacks <span class="badge" id="count-stacks">2</span>
+    </button>
+    <button type="button" class="tab-btn" data-tab="watchlist" role="tab" aria-selected="false">
+      Watchlist <span class="badge" id="count-watch">3</span>
+    </button>
+    <button type="button" class="tab-btn" data-tab="submissions" role="tab" aria-selected="false">
+      Submissions <span class="badge" id="count-subs">3</span>
+    </button>
+  </div>
+
+  <section id="panel-feeds" class="tab-panel">
+    <div class="panel-header">
+      <div>
+        <h2>Saved Feeds (<code>org.awesomeunreal.feed</code>)</h2>
+        <p class="muted">
+          Public search-filter feeds in your PDS. Discord webhooks are stored privately in D1 only.
+        </p>
+      </div>
+    </div>
+
+    <form id="new-feed-form" class="inline-form">
+      <input id="feed-name-input" type="text" placeholder="Feed name (e.g. UE 5.6 Niagara Tools)" required />
+      <input id="feed-query-input" type="text" placeholder="Query / tags (e.g. ue:5.6 license:MIT)" required />
+      <button type="submit" class="btn btn-primary">+ Save Feed</button>
+    </form>
+
+    <div id="feeds-list" class="card-stack"></div>
+  </section>
+
+  <section id="panel-stacks" class="tab-panel" hidden>
+    <div class="panel-header">
+      <div>
+        <h2>Project Stacks (<code>org.awesomeunreal.stack</code>)</h2>
+        <p class="muted">
+          Curated, shareable plugin bundles with <code>.uproject</code> and CLI install previews.
+        </p>
+      </div>
+    </div>
+
+    <div class="stacks-layout">
+      <div id="stacks-list" class="card-stack"></div>
+      <aside class="snippet-panel">
+        <div class="snippet-header">
+          <h3 id="snippet-title">Snippet Preview</h3>
+          <button type="button" id="copy-snippet-btn" class="btn">Copy Snippet</button>
+        </div>
+        <div class="snippet-tabs">
+          <button type="button" class="btn snippet-mode active" data-mode="uproject">.uproject</button>
+          <button type="button" class="btn snippet-mode" data-mode="cli">CLI / Submodule</button>
+        </div>
+        <pre id="snippet-code" class="code-block"></pre>
+        <p id="copy-status" class="muted status-line"></p>
+      </aside>
+    </div>
+  </section>
+
+  <section id="panel-watchlist" class="tab-panel" hidden>
+    <div class="panel-header">
+      <div>
+        <h2>Watchlist (<code>org.awesomeunreal.watch</code>)</h2>
+        <p class="muted">
+          Follow listings for new UE5 forks, compatibility reports, and code-review alerts.
+        </p>
+      </div>
+    </div>
+    <div id="watchlist-list" class="card-stack"></div>
+  </section>
+
+  <section id="panel-submissions" class="tab-panel" hidden>
+    <div class="panel-header">
+      <div>
+        <h2>Submission Pipeline</h2>
+        <p class="muted">
+          Track submitted resources through <code>opened</code> → <code>ci_passed</code> →{' '}
+          <code>merged</code> → <code>upstream_pr</code>.
+        </p>
+      </div>
+    </div>
+    <div id="submissions-list" class="card-stack"></div>
+  </section>
+</Layout>
+
+<script>
+  interface FeedItem {
+    id: string;
+    name: string;
+    description: string;
+    query: { q?: string; ueVersions: string[]; licenses: string[]; moduleType: string; minRating?: number };
+    discordEnabled: boolean;
+    webhookMasked: string;
+    lastPing?: string;
+  }
+
+  interface StackItem {
+    id: string;
+    name: string;
+    targetUeVersion: string;
+    description: string;
+    items: { name: string; pluginId: string; subjectUrl: string; note: string }[];
+  }
+
+  interface WatchItem {
+    id: string;
+    name: string;
+    subjectUrl: string;
+    alertType: 'fork' | 'compat' | 'code-review';
+    alertText: string;
+    watching: boolean;
+  }
+
+  type PipelineStage = 'opened' | 'ci_passed' | 'merged' | 'upstream_pr';
+  interface SubmissionItem {
+    id: string;
+    name: string;
+    subjectUrl: string;
+    prNumber: number;
+    stage: PipelineStage;
+    updatedAt: string;
+  }
+
+  const STAGES: PipelineStage[] = ['opened', 'ci_passed', 'merged', 'upstream_pr'];
+
+  const feeds: FeedItem[] = [
+    {
+      id: 'feed-1',
+      name: 'UE 5.6+ MIT Runtime Plugins',
+      description: 'Production-safe runtime modules with at least 4 stars.',
+      query: { ueVersions: ['5.6', '5.7'], licenses: ['MIT'], moduleType: 'runtime', minRating: 4 },
+      discordEnabled: true,
+      webhookMasked: 'https://discord.com/api/webhooks/1294...x8Qa',
+    },
+    {
+      id: 'feed-2',
+      name: 'Multiplayer & Replication',
+      description: 'Networking, Iris, and prediction tools.',
+      query: { q: 'replication', ueVersions: ['5.5', '5.6'], licenses: ['MIT', 'Apache-2.0'], moduleType: 'all' },
+      discordEnabled: false,
+      webhookMasked: '',
+    },
+    {
+      id: 'feed-3',
+      name: 'Editor Productivity Tools',
+      description: 'Asset validators, level utilities, and Slate helpers.',
+      query: { ueVersions: ['5.6'], licenses: ['MIT', 'Unlicense'], moduleType: 'editor' },
+      discordEnabled: false,
+      webhookMasked: '',
+    },
+  ];
+
+  const stacks: StackItem[] = [
+    {
+      id: 'stack-1',
+      name: 'Action RPG Core Stack',
+      targetUeVersion: '5.6',
+      description: 'Locomotion, GAS helpers, and CommonUI navigation.',
+      items: [
+        {
+          name: 'ALS-Refactored',
+          pluginId: 'ALS',
+          subjectUrl: 'https://github.com/Sixze/ALS-Refactored',
+          note: 'Base character locomotion',
+        },
+        {
+          name: 'GASCompanion-Lite',
+          pluginId: 'GASCompanionLite',
+          subjectUrl: 'https://github.com/example/gas-companion-lite',
+          note: 'AbilitySystemComponent boilerplate',
+        },
+        {
+          name: 'CommonLoadingScreen',
+          pluginId: 'CommonLoadingScreen',
+          subjectUrl: 'https://github.com/example/common-loading-screen',
+          note: 'Async level transition screen',
+        },
+      ],
+    },
+    {
+      id: 'stack-2',
+      name: 'Solo Dev Indie Kit',
+      targetUeVersion: '5.5',
+      description: 'Lightweight audio, savegame, and debug overlay tools.',
+      items: [
+        {
+          name: 'EasyMultiSave',
+          pluginId: 'EasyMultiSave',
+          subjectUrl: 'https://github.com/example/easy-multi-save',
+          note: 'Async slot serialization',
+        },
+        {
+          name: 'ImGui-Unreal',
+          pluginId: 'ImGui',
+          subjectUrl: 'https://github.com/segross/UnrealImGui',
+          note: 'In-game debug menus',
+        },
+      ],
+    },
+  ];
+
+  const watchlist: WatchItem[] = [
+    {
+      id: 'w-1',
+      name: 'ALS-Refactored',
+      subjectUrl: 'https://github.com/Sixze/ALS-Refactored',
+      alertType: 'compat',
+      alertText: 'New UE 5.6 compatibility report: needs-patch (Win64)',
+      watching: true,
+    },
+    {
+      id: 'w-2',
+      name: 'UnrealImGui',
+      subjectUrl: 'https://github.com/segross/UnrealImGui',
+      alertType: 'fork',
+      alertText: 'Active UE 5.6 community fork detected (+14 commits)',
+      watching: true,
+    },
+    {
+      id: 'w-3',
+      name: 'VRM4U',
+      subjectUrl: 'https://github.com/ruyo/VRM4U',
+      alertType: 'code-review',
+      alertText: 'Code review attested: clean (commit 8d41e2a)',
+      watching: true,
+    },
+  ];
+
+  const submissions: SubmissionItem[] = [
+    {
+      id: 'sub-1',
+      name: 'NiagaraUIRenderer',
+      subjectUrl: 'https://github.com/example/niagara-ui-renderer',
+      prNumber: 142,
+      stage: 'ci_passed',
+      updatedAt: '2 hours ago',
+    },
+    {
+      id: 'sub-2',
+      name: 'AsyncMixin',
+      subjectUrl: 'https://github.com/example/async-mixin',
+      prNumber: 138,
+      stage: 'merged',
+      updatedAt: '1 day ago',
+    },
+    {
+      id: 'sub-3',
+      name: 'EnhancedInputExtras',
+      subjectUrl: 'https://github.com/example/enhanced-input-extras',
+      prNumber: 129,
+      stage: 'upstream_pr',
+      updatedAt: '4 days ago',
+    },
+  ];
+
+  let selectedStackId = stacks[0].id;
+  let snippetMode: 'uproject' | 'cli' = 'uproject';
+
+  const tabBtns = document.querySelectorAll<HTMLButtonElement>('.tab-btn');
+  const panels: Record<string, HTMLElement> = {
+    feeds: document.getElementById('panel-feeds')!,
+    stacks: document.getElementById('panel-stacks')!,
+    watchlist: document.getElementById('panel-watchlist')!,
+    submissions: document.getElementById('panel-submissions')!,
+  };
+
+  tabBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.tab!;
+      tabBtns.forEach((b) => {
+        const active = b.dataset.tab === target;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-selected', String(active));
+      });
+      Object.entries(panels).forEach(([key, el]) => {
+        el.hidden = key !== target;
+      });
+    });
+  });
+
+  function renderFeeds() {
+    const container = document.getElementById('feeds-list')!;
+    document.getElementById('count-feeds')!.textContent = String(feeds.length);
+    container.innerHTML = feeds
+      .map((f) => {
+        const badges = [
+          ...f.query.ueVersions.map((v) => `<span class="badge badge-green">UE ${v}</span>`),
+          ...f.query.licenses.map((l) => `<span class="badge">${l}</span>`),
+          `<span class="badge badge-accent">${f.query.moduleType}</span>`,
+          f.query.minRating ? `<span class="badge">★ ${f.query.minRating}+</span>` : '',
+          f.query.q ? `<span class="badge">q: ${f.query.q}</span>` : '',
+        ].join(' ');
+
+        return `
+          <article class="item-card">
+            <div class="item-main">
+              <div class="item-title-row">
+                <h3>${f.name}</h3>
+                <span class="badge">org.awesomeunreal.feed</span>
+              </div>
+              <p class="muted">${f.description}</p>
+              <div class="badge-row">${badges}</div>
+            </div>
+            <div class="webhook-box">
+              <label class="toggle-row">
+                <input type="checkbox" data-feed-toggle="${f.id}" ${f.discordEnabled ? 'checked' : ''} />
+                <span>Discord Webhook (D1-only)</span>
+              </label>
+              <div class="webhook-controls" ${f.discordEnabled ? '' : 'hidden'}>
+                <input type="text" value="${f.webhookMasked || 'https://discord.com/api/webhooks/mock...'}" readonly />
+                <button type="button" class="btn" data-feed-ping="${f.id}">Test Ping</button>
+              </div>
+              ${f.lastPing ? `<span class="muted small">${f.lastPing}</span>` : ''}
+            </div>
+          </article>
+        `;
+      })
+      .join('');
+
+    container.querySelectorAll<HTMLInputElement>('[data-feed-toggle]').forEach((cb) => {
+      cb.addEventListener('change', () => {
+        const item = feeds.find((x) => x.id === cb.dataset.feedToggle);
+        if (item) {
+          item.discordEnabled = cb.checked;
+          if (!item.discordEnabled) item.lastPing = undefined;
+          renderFeeds();
+        }
+      });
+    });
+
+    container.querySelectorAll<HTMLButtonElement>('[data-feed-ping]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const item = feeds.find((x) => x.id === btn.dataset.feedPing);
+        if (item) {
+          item.lastPing = `Simulated Discord ping sent at ${new Date().toLocaleTimeString()}`;
+          renderFeeds();
+        }
+      });
+    });
+  }
+
+  document.getElementById('new-feed-form')!.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const nameEl = document.getElementById('feed-name-input') as HTMLInputElement;
+    const queryEl = document.getElementById('feed-query-input') as HTMLInputElement;
+    const name = nameEl.value.trim();
+    const q = queryEl.value.trim();
+    if (!name || !q) return;
+    feeds.unshift({
+      id: `feed-${Date.now()}`,
+      name,
+      description: 'Custom saved search-filter feed.',
+      query: { q, ueVersions: ['5.6'], licenses: ['MIT'], moduleType: 'all' },
+      discordEnabled: false,
+      webhookMasked: '',
+    });
+    nameEl.value = '';
+    queryEl.value = '';
+    renderFeeds();
+  });
+
+  function renderStacks() {
+    const container = document.getElementById('stacks-list')!;
+    document.getElementById('count-stacks')!.textContent = String(stacks.length);
+    container.innerHTML = stacks
+      .map(
+        (s) => `
+      <article class="item-card stack-card ${s.id === selectedStackId ? 'selected' : ''}" data-stack-id="${s.id}">
+        <div class="item-main">
+          <div class="item-title-row">
+            <h3>${s.name}</h3>
+            <span class="badge badge-green">UE ${s.targetUeVersion}</span>
+          </div>
+          <p class="muted">${s.description}</p>
+          <ul class="stack-items">
+            ${s.items.map((it) => `<li><strong>${it.name}</strong> <span class="muted">— ${it.note}</span></li>`).join('')}
+          </ul>
+        </div>
+        <div class="stack-actions">
+          <button type="button" class="btn ${s.id === selectedStackId ? 'btn-primary' : ''}" data-select-stack="${s.id}">
+            ${s.id === selectedStackId ? 'Previewing Snippet' : 'Preview Snippet'}
+          </button>
+        </div>
+      </article>
+    `
+      )
+      .join('');
+
+    container.querySelectorAll<HTMLButtonElement>('[data-select-stack]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selectedStackId = btn.dataset.selectStack!;
+        renderStacks();
+        renderSnippet();
+      });
+    });
+  }
+
+  function renderSnippet() {
+    const stack = stacks.find((s) => s.id === selectedStackId) ?? stacks[0];
+    document.getElementById('snippet-title')!.textContent = `${stack.name} (${snippetMode})`;
+    const codeEl = document.getElementById('snippet-code')!;
+    if (snippetMode === 'uproject') {
+      const json = {
+        EngineAssociation: stack.targetUeVersion,
+        Plugins: stack.items.map((it) => ({ Name: it.pluginId, Enabled: true })),
+      };
+      codeEl.textContent = JSON.stringify(json, null, 2);
+    } else {
+      const lines = [
+        `# Install ${stack.name} into Plugins/`,
+        ...stack.items.map(
+          (it) => `git submodule add ${it.subjectUrl}.git Plugins/${it.pluginId}`
+        ),
+      ];
+      codeEl.textContent = lines.join('\n');
+    }
+  }
+
+  document.querySelectorAll<HTMLButtonElement>('.snippet-mode').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      snippetMode = btn.dataset.mode as 'uproject' | 'cli';
+      document.querySelectorAll('.snippet-mode').forEach((b) => {
+        b.classList.toggle('active', b === btn);
+      });
+      renderSnippet();
+    });
+  });
+
+  document.getElementById('copy-snippet-btn')!.addEventListener('click', async () => {
+    const text = document.getElementById('snippet-code')!.textContent ?? '';
+    const status = document.getElementById('copy-status')!;
+    try {
+      await navigator.clipboard.writeText(text);
+      status.textContent = 'Copied snippet to clipboard.';
+    } catch {
+      status.textContent = 'Clipboard unavailable in this context.';
+    }
+  });
+
+  function renderWatchlist() {
+    const container = document.getElementById('watchlist-list')!;
+    const activeCount = watchlist.filter((w) => w.watching).length;
+    document.getElementById('count-watch')!.textContent = String(activeCount);
+    container.innerHTML = watchlist
+      .map((w) => {
+        const badgeClass =
+          w.alertType === 'compat'
+            ? 'badge-amber'
+            : w.alertType === 'code-review'
+              ? 'badge-green'
+              : 'badge-accent';
+        return `
+        <article class="item-card">
+          <div class="item-main">
+            <div class="item-title-row">
+              <h3>${w.name}</h3>
+              <span class="badge ${badgeClass}">${w.alertType}</span>
+            </div>
+            <p class="muted">${w.alertText}</p>
+            <code class="small">${w.subjectUrl}</code>
+          </div>
+          <div>
+            <button type="button" class="btn" data-watch-id="${w.id}">
+              ${w.watching ? 'Watching ✓' : 'Re-watch'}
+            </button>
+          </div>
+        </article>
+      `;
+      })
+      .join('');
+
+    container.querySelectorAll<HTMLButtonElement>('[data-watch-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const item = watchlist.find((w) => w.id === btn.dataset.watchId);
+        if (item) {
+          item.watching = !item.watching;
+          renderWatchlist();
+        }
+      });
+    });
+  }
+
+  function renderSubmissions() {
+    const container = document.getElementById('submissions-list')!;
+    document.getElementById('count-subs')!.textContent = String(submissions.length);
+    container.innerHTML = submissions
+      .map((sub) => {
+        const idx = STAGES.indexOf(sub.stage);
+        const steps = STAGES.map((st, i) => {
+          const cls = i < idx ? 'done' : i === idx ? 'current' : '';
+          return `<span class="pipe-step ${cls}">${st}</span>`;
+        }).join('<span class="pipe-arrow">→</span>');
+
+        return `
+        <article class="item-card">
+          <div class="item-main">
+            <div class="item-title-row">
+              <h3>${sub.name}</h3>
+              <span class="badge">PR #${sub.prNumber}</span>
+              <span class="muted small">Updated ${sub.updatedAt}</span>
+            </div>
+            <div class="pipeline">${steps}</div>
+          </div>
+          <div>
+            <button type="button" class="btn" data-advance-sub="${sub.id}" ${idx >= STAGES.length - 1 ? 'disabled' : ''}>
+              ${idx >= STAGES.length - 1 ? 'Completed' : 'Simulate Next Stage'}
+            </button>
+          </div>
+        </article>
+      `;
+      })
+      .join('');
+
+    container.querySelectorAll<HTMLButtonElement>('[data-advance-sub]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const sub = submissions.find((s) => s.id === btn.dataset.advanceSub);
+        if (sub) {
+          const idx = STAGES.indexOf(sub.stage);
+          if (idx < STAGES.length - 1) {
+            sub.stage = STAGES[idx + 1];
+            sub.updatedAt = 'just now';
+            renderSubmissions();
+          }
+        }
+      });
+    });
+  }
+
+  renderFeeds();
+  renderStacks();
+  renderSnippet();
+  renderWatchlist();
+  renderSubmissions();
+</script>
+
+<style>
+  .breadcrumb {
+    display: flex;
+    gap: 0.5rem;
+    padding: 1.25rem 0 0.5rem;
+    font-size: 0.875rem;
+    color: var(--text-muted);
+  }
+  .proto-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin: 0.75rem 0 1.25rem;
+    padding: 0.75rem 1rem;
+    background: rgba(245, 158, 11, 0.08);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    border-radius: var(--radius);
+  }
+  .proto-banner p {
+    margin: 0;
+    font-size: 0.875rem;
+    color: var(--text-muted);
+  }
+  .page-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+  }
+  h1 {
+    margin: 0 0 0.3rem;
+    font-size: 1.65rem;
+  }
+  h2 {
+    margin: 0 0 0.25rem;
+    font-size: 1.2rem;
+  }
+  h3 {
+    margin: 0;
+    font-size: 1.05rem;
+  }
+  .header-links {
+    display: flex;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+  }
+  .muted {
+    color: var(--text-muted);
+    margin: 0;
+    font-size: 0.9rem;
+  }
+  .small {
+    font-size: 0.8rem;
+  }
+  .tab-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 0.75rem;
+    margin-bottom: 1.25rem;
+  }
+  .tab-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.5rem 0.9rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-muted);
+    font-weight: 600;
+    font-size: 0.875rem;
+    cursor: pointer;
+  }
+  .tab-btn.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--text);
+  }
+  .panel-header {
+    margin-bottom: 1rem;
+  }
+  .inline-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    margin-bottom: 1rem;
+  }
+  .inline-form input {
+    flex: 1 1 220px;
+    padding: 0.55rem 0.75rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 0.9rem;
+  }
+  .card-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+  }
+  .item-card {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+    padding: 1rem 1.15rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .item-card.selected {
+    border-color: var(--accent);
+  }
+  .item-main {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    flex: 1 1 320px;
+  }
+  .item-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .badge-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+  .webhook-box {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    min-width: 260px;
+  }
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .webhook-controls {
+    display: flex;
+    gap: 0.45rem;
+  }
+  .webhook-controls input {
+    flex: 1;
+    padding: 0.4rem 0.6rem;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text-muted);
+    font-size: 0.8rem;
+  }
+  .stacks-layout {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 1rem;
+    align-items: start;
+  }
+  .stack-items {
+    margin: 0.25rem 0 0;
+    padding-left: 1.15rem;
+    font-size: 0.875rem;
+  }
+  .snippet-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1rem;
+  }
+  .snippet-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.65rem;
+  }
+  .snippet-tabs {
+    display: flex;
+    gap: 0.45rem;
+    margin-bottom: 0.75rem;
+  }
+  .snippet-mode.active {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .code-block {
+    margin: 0;
+    padding: 0.85rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 0.8rem;
+    overflow-x: auto;
+    color: var(--text);
+  }
+  .status-line {
+    margin-top: 0.5rem;
+    min-height: 1.2em;
+    font-size: 0.8rem;
+  }
+  .pipeline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    margin-top: 0.35rem;
+  }
+  .pipe-step {
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text-muted);
+  }
+  .pipe-step.done {
+    background: rgba(34, 197, 94, 0.12);
+    border-color: rgba(34, 197, 94, 0.35);
+    color: #86efac;
+  }
+  .pipe-step.current {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: #93c5fd;
+  }
+  .pipe-arrow {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+  }
+  @media (max-width: 860px) {
+    .stacks-layout {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

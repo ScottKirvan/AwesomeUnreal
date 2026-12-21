@@ -1,0 +1,542 @@
+---
+import Layout from '../../layouts/Layout.astro';
+
+const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
+---
+
+<Layout title="Resource Community Layer Prototype — Awesome Unreal">
+  <nav class="breadcrumb">
+    <a href={`${base}/preview/`}>← Prototypes</a>
+    <span>/</span>
+    <span>Resource Community Layer</span>
+  </nav>
+
+  <div class="proto-banner" role="note">
+    <span class="badge badge-amber">Stage 3 UI Prototype (Mock Data)</span>
+    <p>
+      Client-side mock of Letterboxd-style quick actions, <code>org.awesomeunreal.review</code>,
+      <code>org.awesomeunreal.codeReview</code>, and <code>org.awesomeunreal.authorMeta</code>.
+    </p>
+  </div>
+
+  <header class="resource-hero panel">
+    <div class="hero-top">
+      <div>
+        <div class="badge-row">
+          <span class="badge badge-accent">Animation</span>
+          <span class="badge badge-green">MIT</span>
+          <span class="badge">HEAD: <code>a94f21c</code></span>
+        </div>
+        <h1 id="hero-title">ALS-Refactored</h1>
+        <p id="hero-tagline" class="muted">
+          Completely reworked C++ Advanced Locomotion System for Unreal Engine 5.
+        </p>
+        <p class="small muted">
+          <code>https://github.com/Sixze/ALS-Refactored</code> ·{' '}
+          <a id="hero-docs" href="#author-panel">Docs: Wiki &amp; Setup Guide</a>
+        </p>
+      </div>
+      <div class="rating-summary">
+        <span class="rating-big" id="avg-rating">4.5</span>
+        <span class="muted small" id="rating-count">2 community ratings</span>
+      </div>
+    </div>
+
+    <div class="quick-bar" aria-label="Quick actions">
+      <div class="star-picker" role="group" aria-label="Rate this resource">
+        <span class="small muted">Your Rating:</span>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button type="button" class="star-btn" data-star={n} aria-label={`${n} stars`}>
+            ★
+          </button>
+        ))}
+      </div>
+      <button type="button" id="watch-btn" class="btn">Watch</button>
+      <div class="stack-picker">
+        <select id="stack-select" aria-label="Select stack">
+          <option value="Action RPG Core Stack">Action RPG Core Stack</option>
+          <option value="Solo Dev Indie Kit">Solo Dev Indie Kit</option>
+        </select>
+        <button type="button" id="add-stack-btn" class="btn btn-primary">+ Add to Stack</button>
+      </div>
+      <span id="quick-status" class="small muted"></span>
+    </div>
+  </header>
+
+  <div class="community-grid">
+    <section class="panel">
+      <h2>UE Compatibility Matrix (<code>org.awesomeunreal.review</code>)</h2>
+      <p class="muted small">
+        Live compatibility reports submitted by the community. Submitting a review updates the table
+        below.
+      </p>
+
+      <div class="table-wrap">
+        <table class="matrix-table">
+          <thead>
+            <tr>
+              <th>UE Version</th>
+              <th>Platform</th>
+              <th>Status</th>
+              <th>Notes</th>
+              <th>Reviewer</th>
+            </tr>
+          </thead>
+          <tbody id="matrix-body"></tbody>
+        </table>
+      </div>
+
+      <hr class="divider" />
+
+      <h3>Submit Review &amp; Compatibility Report</h3>
+      <form id="review-form" class="review-form">
+        <div class="form-row">
+          <label>
+            Rating (1–5)
+            <select id="rev-rating">
+              <option value="5">5 ★ — Excellent</option>
+              <option value="4" selected>4 ★ — Solid</option>
+              <option value="3">3 ★ — Mixed</option>
+              <option value="2">2 ★ — Rough</option>
+              <option value="1">1 ★ — Broken</option>
+            </select>
+          </label>
+          <label>
+            UE Version
+            <select id="rev-ue">
+              <option value="5.7">5.7</option>
+              <option value="5.6" selected>5.6</option>
+              <option value="5.5">5.5</option>
+              <option value="5.4">5.4</option>
+            </select>
+          </label>
+          <label>
+            Platform
+            <select id="rev-platform">
+              <option value="Win64" selected>Win64</option>
+              <option value="Linux">Linux</option>
+              <option value="Mac">Mac</option>
+              <option value="Android">Android</option>
+              <option value="IOS">IOS</option>
+            </select>
+          </label>
+          <label>
+            Status
+            <select id="rev-status">
+              <option value="works">works</option>
+              <option value="needs-patch">needs-patch</option>
+              <option value="broken">broken</option>
+            </select>
+          </label>
+        </div>
+        <input id="rev-title" type="text" placeholder="Review title (optional)" />
+        <textarea id="rev-notes" rows="2" placeholder="Compatibility notes (e.g. minor IWYU include fix needed on 5.6)" required></textarea>
+        <button type="submit" class="btn btn-primary">Post Review &amp; Update Matrix</button>
+      </form>
+    </section>
+
+    <aside class="side-stack">
+      <section class="panel">
+        <div class="section-row">
+          <h2>Code Review (<code>org.awesomeunreal.codeReview</code>)</h2>
+          <span class="badge badge-green">clean</span>
+        </div>
+        <div id="drift-banner" class="drift-box"></div>
+        <div class="badge-row">
+          <span class="badge">runtime-module</span>
+          <span class="badge">no-prebuilt-binaries</span>
+        </div>
+        <p class="small muted">
+          Clean C++ module structure, no external network calls, proper <code>Build.cs</code>
+          dependencies.
+        </p>
+        <button type="button" id="toggle-drift-btn" class="btn">
+          Simulate Re-review at HEAD (a94f21c)
+        </button>
+      </section>
+
+      <section class="panel" id="author-panel">
+        <div class="section-row">
+          <h2>Verified Author (<code>org.awesomeunreal.authorMeta</code>)</h2>
+          <span class="badge badge-accent">Owner Verified</span>
+        </div>
+        <p class="muted small">
+          Only indexed when <code>github_links.github_login</code> matches the repository owner.
+        </p>
+        <form id="author-form" class="review-form">
+          <label>
+            Tagline
+            <input id="author-tagline" type="text" value="Completely reworked C++ Advanced Locomotion System for Unreal Engine 5." />
+          </label>
+          <label>
+            Docs URL
+            <input id="author-docs" type="url" value="https://github.com/Sixze/ALS-Refactored/wiki" />
+          </label>
+          <label>
+            UE Version Tags (comma-separated)
+            <input id="author-ue" type="text" value="5.4, 5.5, 5.6" />
+          </label>
+          <button type="submit" class="btn btn-primary">Apply Author Override</button>
+          <span id="author-status" class="small muted"></span>
+        </form>
+      </section>
+    </aside>
+  </div>
+</Layout>
+
+<script>
+  type CompatStatus = 'works' | 'needs-patch' | 'broken';
+
+  interface ReviewEntry {
+    reviewer: string;
+    rating: number;
+    ueVersion: string;
+    platform: string;
+    status: CompatStatus;
+    notes: string;
+  }
+
+  const HEAD_SHA = 'a94f21c';
+  let reviewedSha = '7c3e10b';
+  let userRating = 0;
+  let watching = false;
+
+  const reviews: ReviewEntry[] = [
+    {
+      reviewer: '@techart.bsky.social',
+      rating: 5,
+      ueVersion: '5.5',
+      platform: 'Win64',
+      status: 'works',
+      notes: 'Compiles cleanly out of the box with UE 5.5.4.',
+    },
+    {
+      reviewer: '@linuxdev.bsky.social',
+      rating: 4,
+      ueVersion: '5.6',
+      platform: 'Linux',
+      status: 'needs-patch',
+      notes: 'Case-sensitive include fix required in ALSCameraComponent.cpp.',
+    },
+  ];
+
+  function renderMatrixAndSummary() {
+    const body = document.getElementById('matrix-body')!;
+    body.innerHTML = reviews
+      .map((r) => {
+        const badgeCls =
+          r.status === 'works'
+            ? 'badge-green'
+            : r.status === 'needs-patch'
+              ? 'badge-amber'
+              : 'badge-red';
+        return `
+        <tr>
+          <td><strong>UE ${r.ueVersion}</strong></td>
+          <td>${r.platform}</td>
+          <td><span class="badge ${badgeCls}">${r.status}</span></td>
+          <td>${r.notes}</td>
+          <td><code>${r.reviewer}</code></td>
+        </tr>
+      `;
+      })
+      .join('');
+
+    const total = reviews.reduce((acc, r) => acc + r.rating, 0);
+    const avg = (total / reviews.length).toFixed(1);
+    document.getElementById('avg-rating')!.textContent = avg;
+    document.getElementById('rating-count')!.textContent = `${reviews.length} community ratings`;
+  }
+
+  function renderStars() {
+    document.querySelectorAll<HTMLButtonElement>('.star-btn').forEach((btn) => {
+      const val = Number(btn.dataset.star);
+      btn.classList.toggle('active', val <= userRating);
+    });
+  }
+
+  document.querySelectorAll<HTMLButtonElement>('.star-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      userRating = Number(btn.dataset.star);
+      (document.getElementById('rev-rating') as HTMLSelectElement).value = String(userRating);
+      renderStars();
+      document.getElementById('quick-status')!.textContent = `Rated ${userRating}/5 stars (mock).`;
+    });
+  });
+
+  const watchBtn = document.getElementById('watch-btn')!;
+  watchBtn.addEventListener('click', () => {
+    watching = !watching;
+    watchBtn.textContent = watching ? 'Watching ✓' : 'Watch';
+    document.getElementById('quick-status')!.textContent = watching
+      ? 'Added to org.awesomeunreal.watch.'
+      : 'Removed from watchlist.';
+  });
+
+  document.getElementById('add-stack-btn')!.addEventListener('click', () => {
+    const stackName = (document.getElementById('stack-select') as HTMLSelectElement).value;
+    document.getElementById('quick-status')!.textContent = `Added ALS-Refactored to "${stackName}".`;
+  });
+
+  document.getElementById('review-form')!.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const rating = Number((document.getElementById('rev-rating') as HTMLSelectElement).value);
+    const ueVersion = (document.getElementById('rev-ue') as HTMLSelectElement).value;
+    const platform = (document.getElementById('rev-platform') as HTMLSelectElement).value;
+    const status = (document.getElementById('rev-status') as HTMLSelectElement).value as CompatStatus;
+    const notesEl = document.getElementById('rev-notes') as HTMLTextAreaElement;
+    const notes = notesEl.value.trim();
+    if (!notes) return;
+
+    reviews.unshift({
+      reviewer: '@unrealdev.bsky.social',
+      rating,
+      ueVersion,
+      platform,
+      status,
+      notes,
+    });
+    userRating = rating;
+    notesEl.value = '';
+    renderStars();
+    renderMatrixAndSummary();
+  });
+
+  function renderDrift() {
+    const box = document.getElementById('drift-banner')!;
+    const btn = document.getElementById('toggle-drift-btn')!;
+    if (reviewedSha !== HEAD_SHA) {
+      box.innerHTML = `<span class="badge badge-amber">Reviewed at earlier commit</span> <span class="small">Attested <code>${reviewedSha}</code> ≠ HEAD <code>${HEAD_SHA}</code></span>`;
+      btn.textContent = `Simulate Re-review at HEAD (${HEAD_SHA})`;
+    } else {
+      box.innerHTML = `<span class="badge badge-green">Up to date with HEAD</span> <span class="small">Attested at <code>${HEAD_SHA}</code></span>`;
+      btn.textContent = 'Simulate Commit Drift (7c3e10b)';
+    }
+  }
+
+  document.getElementById('toggle-drift-btn')!.addEventListener('click', () => {
+    reviewedSha = reviewedSha === HEAD_SHA ? '7c3e10b' : HEAD_SHA;
+    renderDrift();
+  });
+
+  document.getElementById('author-form')!.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const tagline = (document.getElementById('author-tagline') as HTMLInputElement).value.trim();
+    const docs = (document.getElementById('author-docs') as HTMLInputElement).value.trim();
+    if (tagline) document.getElementById('hero-tagline')!.textContent = tagline;
+    if (docs) {
+      const link = document.getElementById('hero-docs') as HTMLAnchorElement;
+      link.href = docs;
+      link.textContent = `Docs: ${docs}`;
+    }
+    document.getElementById('author-status')!.textContent = 'Applied mock authorMeta override.';
+  });
+
+  renderStars();
+  renderMatrixAndSummary();
+  renderDrift();
+</script>
+
+<style>
+  .breadcrumb {
+    display: flex;
+    gap: 0.5rem;
+    padding: 1.25rem 0 0.5rem;
+    font-size: 0.875rem;
+    color: var(--text-muted);
+  }
+  .proto-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin: 0.75rem 0 1.25rem;
+    padding: 0.75rem 1rem;
+    background: rgba(245, 158, 11, 0.08);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    border-radius: var(--radius);
+  }
+  .proto-banner p {
+    margin: 0;
+    font-size: 0.875rem;
+    color: var(--text-muted);
+  }
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+  }
+  .resource-hero {
+    margin-bottom: 1rem;
+  }
+  .hero-top {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+  h1 {
+    margin: 0.4rem 0 0.25rem;
+    font-size: 1.65rem;
+  }
+  h2 {
+    margin: 0;
+    font-size: 1.1rem;
+  }
+  h3 {
+    margin: 0;
+    font-size: 1rem;
+  }
+  .muted {
+    color: var(--text-muted);
+    margin: 0;
+  }
+  .small {
+    font-size: 0.82rem;
+  }
+  .badge-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+  .rating-summary {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 0.5rem 0.9rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  .rating-big {
+    font-size: 1.75rem;
+    font-weight: 700;
+    color: var(--amber);
+    line-height: 1.1;
+  }
+  .quick-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--border);
+  }
+  .star-picker {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+  .star-btn {
+    background: transparent;
+    border: 0;
+    color: var(--text-muted);
+    font-size: 1.25rem;
+    cursor: pointer;
+    padding: 0.1rem 0.2rem;
+  }
+  .star-btn.active {
+    color: var(--amber);
+  }
+  .stack-picker {
+    display: flex;
+    gap: 0.4rem;
+  }
+  .stack-picker select {
+    padding: 0.4rem 0.6rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 0.85rem;
+  }
+  .community-grid {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+    gap: 1rem;
+    align-items: start;
+  }
+  .side-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+  .table-wrap {
+    overflow-x: auto;
+  }
+  .matrix-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+  }
+  .matrix-table th,
+  .matrix-table td {
+    text-align: left;
+    padding: 0.55rem 0.65rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .matrix-table th {
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+  .divider {
+    border: 0;
+    border-top: 1px solid var(--border);
+    margin: 0.25rem 0;
+  }
+  .review-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+  .form-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 0.5rem;
+  }
+  .review-form label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    font-size: 0.82rem;
+    font-weight: 600;
+  }
+  .review-form input,
+  .review-form select,
+  .review-form textarea {
+    padding: 0.5rem 0.65rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 0.875rem;
+    font-family: inherit;
+  }
+  .section-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .drift-box {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.6rem 0.75rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  @media (max-width: 900px) {
+    .community-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

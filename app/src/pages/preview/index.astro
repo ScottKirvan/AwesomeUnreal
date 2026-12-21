@@ -1,0 +1,190 @@
+---
+import Layout from '../../layouts/Layout.astro';
+
+const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
+---
+
+<Layout title="Stage 3 UI Prototypes — Awesome Unreal">
+  <nav class="breadcrumb">
+    <a href={`${base}/`}>← Back to Catalog</a>
+  </nav>
+
+  <div class="proto-banner" role="note">
+    <span class="badge badge-amber">Stage 3 UI Prototype (Mock Data)</span>
+    <p>
+      Interactive client-side prototypes for Stage 3 (AT Protocol Lexicons + D1 AppView). All
+      records, identities, and actions below use local mock data with no network calls.
+    </p>
+  </div>
+
+  <header class="hub-header">
+    <div>
+      <h1>Stage 3 Community &amp; Profile Prototypes</h1>
+      <p class="lead">
+        Explore the planned user-owned <code>org.awesomeunreal.*</code> workflows while keeping
+        catalog browsing 100% login-free.
+      </p>
+    </div>
+    <div class="mock-session">
+      <span class="badge badge-accent">Mock Session</span>
+      <code>@unrealdev.bsky.social</code>
+      <span class="muted">did:plc:mock7x9k2m...</span>
+    </div>
+  </header>
+
+  <section class="proto-grid">
+    <a href={`${base}/preview/dashboard/`} class="proto-card">
+      <div class="card-top">
+        <span class="badge badge-accent">Dashboard</span>
+        <span class="badge">4 Tabs</span>
+      </div>
+      <h2>User Dashboard</h2>
+      <p>
+        Manage Saved Feeds (<code>org.awesomeunreal.feed</code>) with D1-only Discord webhook
+        toggles, Project Stacks (<code>org.awesomeunreal.stack</code>) with <code>.uproject</code>
+        and CLI snippet previews, Watchlist alerts (<code>org.awesomeunreal.watch</code>), and the
+        Submission pipeline.
+      </p>
+      <span class="card-cta">Open Dashboard Prototype →</span>
+    </a>
+
+    <a href={`${base}/preview/profile/`} class="proto-card">
+      <div class="card-top">
+        <span class="badge badge-accent">Profile</span>
+        <span class="badge">literal:self</span>
+      </div>
+      <h2>Engine Profile Editor</h2>
+      <p>
+        Edit <code>org.awesomeunreal.profile</code> with <code>profileSource</code> sync
+        (<code>custom</code> / <code>bsky</code> / <code>github</code>), Re-sync Profile, up to 8
+        credits &amp; portfolio <code>links[]</code>, UE defaults, and GitHub{' '}
+        <code>read:user read:org</code> linking status.
+      </p>
+      <span class="card-cta">Open Profile Prototype →</span>
+    </a>
+
+    <a href={`${base}/preview/review/`} class="proto-card">
+      <div class="card-top">
+        <span class="badge badge-accent">Community Layer</span>
+        <span class="badge">Reviews &amp; Matrix</span>
+      </div>
+      <h2>Resource Community Layer</h2>
+      <p>
+        Letterboxd-style quick action bar (stars, watchlist, stack), Review + live UE Compatibility
+        Matrix (<code>org.awesomeunreal.review</code>), Code Review attestation with commit-drift
+        badge (<code>org.awesomeunreal.codeReview</code>), and Verified Author customization
+        (<code>org.awesomeunreal.authorMeta</code>).
+      </p>
+      <span class="card-cta">Open Community Layer Prototype →</span>
+    </a>
+  </section>
+</Layout>
+
+<style>
+  .breadcrumb {
+    padding: 1.25rem 0 0.5rem;
+    font-size: 0.875rem;
+  }
+  .proto-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin: 0.75rem 0 1.5rem;
+    padding: 0.85rem 1rem;
+    background: rgba(245, 158, 11, 0.08);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    border-radius: var(--radius);
+  }
+  .proto-banner p {
+    margin: 0;
+    font-size: 0.875rem;
+    color: var(--text-muted);
+  }
+  .hub-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1.75rem;
+  }
+  h1 {
+    margin: 0 0 0.4rem;
+    font-size: 1.75rem;
+  }
+  .lead {
+    margin: 0;
+    color: var(--text-muted);
+    max-width: 68ch;
+  }
+  .mock-session {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.25rem;
+    padding: 0.75rem 1rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-size: 0.82rem;
+  }
+  .muted {
+    color: var(--text-muted);
+  }
+  .proto-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+    gap: 1rem;
+  }
+  .proto-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 1.25rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text);
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  .proto-card:hover {
+    text-decoration: none;
+    background: var(--surface-hover);
+    border-color: var(--accent);
+  }
+  .card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .proto-card h2 {
+    margin: 0;
+    font-size: 1.2rem;
+  }
+  .proto-card p {
+    margin: 0;
+    font-size: 0.9rem;
+    color: var(--text-muted);
+    flex: 1;
+  }
+  .card-cta {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--accent);
+  }
+  code {
+    font-size: 0.85em;
+    background: var(--bg);
+    padding: 0.1rem 0.35rem;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+  }
+  @media (max-width: 640px) {
+    .mock-session {
+      align-items: flex-start;
+      width: 100%;
+    }
+  }
+</style>
