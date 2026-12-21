@@ -2,11 +2,19 @@
 import Layout from '../../layouts/Layout.astro';
 import { loadCatalog } from '../../lib/catalog.js';
 import { sortUeVersionsDesc } from '../../lib/sort.js';
-import type { CatalogResource } from '../../lib/types.js';
+import type { AuthorProfile, CatalogResource, FundingLink } from '../../lib/types.js';
 
 export function getStaticPaths() {
   const catalog = loadCatalog();
-  const byOwner = new Map<string, { owner: string; displayName: string; resources: CatalogResource[] }>();
+  const byOwner = new Map<
+    string,
+    {
+      owner: string;
+      displayName: string;
+      authorProfile: AuthorProfile | null;
+      resources: CatalogResource[];
+    }
+  >();
 
   for (const r of catalog.resources) {
     if (!r.githubOwner) continue;
@@ -15,47 +23,111 @@ export function getStaticPaths() {
     const createdBy = r.upluginMeta?.createdBy;
     if (existing) {
       existing.resources.push(r);
-      if (!existing.displayName && createdBy) existing.displayName = createdBy;
+      if (!existing.authorProfile && r.authorProfile) existing.authorProfile = r.authorProfile;
+      if (r.authorProfile?.name) existing.displayName = r.authorProfile.name;
+      else if (!existing.displayName && createdBy) existing.displayName = createdBy;
     } else {
       byOwner.set(key, {
         owner: r.githubOwner,
-        displayName: createdBy || r.githubOwner,
+        displayName: r.authorProfile?.name || createdBy || r.githubOwner,
+        authorProfile: r.authorProfile ?? null,
         resources: [r],
       });
     }
   }
 
-  return Array.from(byOwner.entries()).map(([ownerSlug, data]) => ({
-    params: { owner: ownerSlug },
-    props: {
-      owner: data.owner,
-      displayName: data.displayName,
-      resources: data.resources.sort((a, b) => b.githubStars - a.githubStars),
-    },
+  const allOwners = Array.from(byOwner.entries()).map(([slug, data]) => ({
+    slug,
+    owner: data.owner,
+    displayName: data.displayName,
+    pluginCount: data.resources.length,
+    stars: data.resources.reduce((s, r) => s + (r.githubStars ?? 0), 0),
+    topTopic: data.resources.flatMap((r) => r.topics ?? [])[0] ?? 'Unreal Engine',
   }));
+
+  return Array.from(byOwner.entries()).map(([ownerSlug, data]) => {
+    const otherMembers = allOwners
+      .filter((o) => o.slug !== ownerSlug)
+      .sort((a, b) => b.stars - a.stars)
+      .slice(0, 3);
+    return {
+      params: { owner: ownerSlug },
+      props: {
+        owner: data.owner,
+        displayName: data.displayName,
+        authorProfile: data.authorProfile,
+        resources: data.resources.sort((a, b) => b.githubStars - a.githubStars),
+        otherMembers,
+      },
+    };
+  });
+}
+
+interface OtherMember {
+  slug: string;
+  owner: string;
+  displayName: string;
+  pluginCount: number;
+  stars: number;
+  topTopic: string;
 }
 
 interface Props {
   owner: string;
   displayName: string;
+  authorProfile: AuthorProfile | null;
   resources: CatalogResource[];
+  otherMembers: OtherMember[];
 }
 
-const { owner, displayName, resources } = Astro.props;
+const { owner, displayName, authorProfile, resources, otherMembers } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 const totalStars = resources.reduce((sum, r) => sum + (r.githubStars ?? 0), 0);
+const totalForks = resources.reduce((sum, r) => sum + (r.githubForks ?? 0), 0);
 const allTopics = Array.from(new Set(resources.flatMap((r) => r.topics ?? []))).slice(0, 12);
 const allUeVersions = sortUeVersionsDesc(Array.from(new Set(resources.flatMap((r) => r.ueVersions))));
+
+const fundingMap = new Map<string, FundingLink>();
+for (const r of resources) {
+  for (const f of r.fundingLinks ?? []) {
+    if (!fundingMap.has(f.url)) fundingMap.set(f.url, f);
+  }
+}
+const sponsorLinks = Array.from(fundingMap.values());
+if (authorProfile?.hasSponsorsListing && !sponsorLinks.some((l) => l.platform === 'github')) {
+  sponsorLinks.unshift({ platform: 'github', url: `https://github.com/sponsors/${owner}` });
+}
+
+function formatSocialLabel(provider: string, url: string): string {
+  if (provider !== 'GENERIC') {
+    return provider.charAt(0) + provider.slice(1).toLowerCase();
+  }
+  try {
+    const host = new URL(url).hostname.replace(/^www\./, '');
+    const name = host.split('.')[0] ?? host;
+    return name.charAt(0).toUpperCase() + name.slice(1);
+  } catch {
+    return 'Link';
+  }
+}
+
+const websiteHref = authorProfile?.websiteUrl
+  ? authorProfile.websiteUrl.startsWith('http')
+    ? authorProfile.websiteUrl
+    : `https://${authorProfile.websiteUrl}`
+  : null;
 ---
 
 <Layout
   title={`${displayName} (@${owner}) — Awesome Unreal`}
   description={`Unreal Engine plugins and tools maintained by ${owner}.`}
 >
-  <nav class="breadcrumb">
-    <a href={`${base}/`}>← Back to Catalog</a>
-  </nav>
+  <div class="preview-bar">
+    <a href={`${base}/`} class="back-link">&larr; Back to Catalog</a>
+    <span class="badge">Unclaimed GitHub Profile</span>
+  </div>
 
+  <!-- Banner Hero Card -->
   <section class="profile-hero" aria-label="Maintainer profile header">
     <div class="hero-banner">
       <div class="banner-grid" aria-hidden="true"></div>
@@ -64,11 +136,11 @@ const allUeVersions = sortUeVersionsDesc(Array.from(new Set(resources.flatMap((r
       <div class="hero-identity">
         <div class="avatar-ring">
           <img
-            src={`https://github.com/${owner}.png?size=160`}
+            src={authorProfile?.avatarUrl || `https://github.com/${owner}.png?size=160`}
             alt={`${displayName} avatar`}
             class="avatar-img"
-            width="104"
-            height="104"
+            width="112"
+            height="112"
           />
         </div>
 
@@ -78,74 +150,318 @@ const allUeVersions = sortUeVersionsDesc(Array.from(new Set(resources.flatMap((r
             <span class="handle">@{owner}</span>
           </div>
           <div class="badge-row">
-            <span class="badge">Unclaimed GitHub Profile</span>
-            <span class="badge badge-accent">{resources.length} {resources.length === 1 ? 'listing' : 'listings'}</span>
-            <span class="badge">★ {totalStars.toLocaleString()} total stars</span>
+            <span class="badge badge-green">Maintainer</span>
+            <span class="badge">Unclaimed</span>
+            {sponsorLinks.length > 0 && <span class="badge badge-amber">Sponsorable</span>}
           </div>
-          <div class="hero-actions">
-            <a
-              href={`https://github.com/${owner}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              class="btn btn-primary"
-            >
-              GitHub Profile ↗
-            </a>
-            <a href={`${base}/?q=${encodeURIComponent(owner)}`} class="btn">
-              Filter in Catalog
-            </a>
-          </div>
+          {authorProfile?.bio && <p class="tagline">{authorProfile.bio}</p>}
         </div>
+      </div>
+
+      <div class="social-pills" aria-label="Social and sponsor links">
+        <a
+          href={`https://github.com/${owner}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="social-pill"
+          title="GitHub"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.14 0 1.55-.01 2.79-.01 3.17 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z" />
+          </svg>
+          <span>GitHub</span>
+        </a>
+
+        {(authorProfile?.socialAccounts ?? []).map((soc) => (
+          <a
+            href={soc.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="social-pill"
+            title={soc.displayName}
+          >
+            <span>{formatSocialLabel(soc.provider, soc.url)}</span>
+          </a>
+        ))}
+
+        {sponsorLinks.map((f) => (
+          <a
+            href={f.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="social-pill social-pill-sponsor"
+            title={`Sponsor via ${f.platform}`}
+          >
+            <span>♥ Sponsor ({f.platform})</span>
+          </a>
+        ))}
       </div>
     </div>
 
-    {(allUeVersions.length > 0 || allTopics.length > 0) && (
-      <div class="hero-meta-strip">
-        {allUeVersions.map((v) => (
-          <a href={`${base}/?ue=${encodeURIComponent(v)}`} class="badge badge-green badge-link">
-            {v}
+    <!-- Tabs directly below banner (only Maintained Plugins active on unclaimed profiles) -->
+    <div class="profile-tabs" role="tablist" aria-label="Profile sections">
+      <button type="button" role="tab" class="tab-btn" disabled title="Available once profile is claimed">
+        Reviews <span class="tab-count">0</span>
+      </button>
+      <button type="button" role="tab" class="tab-btn" disabled title="Available once profile is claimed">
+        Project Stacks <span class="tab-count">0</span>
+      </button>
+      <button type="button" role="tab" class="tab-btn" disabled title="Available once profile is claimed">
+        Tech Stack
+      </button>
+      <button type="button" role="tab" class="tab-btn is-active" aria-selected="true">
+        Maintained Plugins <span class="tab-count">{resources.length}</span>
+      </button>
+    </div>
+
+    <!-- Metadata strip -->
+    {(authorProfile?.company || authorProfile?.location || websiteHref) && (
+      <div class="metadata-strip">
+        {authorProfile?.company && (
+          <span class="meta-item headline-item">{authorProfile.company}</span>
+        )}
+        {authorProfile?.company && authorProfile?.location && <span class="meta-sep" aria-hidden="true">·</span>}
+        {authorProfile?.location && (
+          <span class="meta-item">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 1 1 18 0z" />
+              <circle cx="12" cy="10" r="3" />
+            </svg>
+            {authorProfile.location}
+          </span>
+        )}
+        {(authorProfile?.company || authorProfile?.location) && websiteHref && (
+          <span class="meta-sep" aria-hidden="true">·</span>
+        )}
+        {websiteHref && (
+          <a href={websiteHref} target="_blank" rel="noopener noreferrer" class="meta-item meta-link">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="12" cy="12" r="10" />
+              <line x1="2" y1="12" x2="22" y2="12" />
+              <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+            </svg>
+            {authorProfile?.websiteUrl}
           </a>
-        ))}
-        {allTopics.map((t) => (
-          <a href={`${base}/?q=${encodeURIComponent(t)}`} class="badge badge-link">
-            {t}
-          </a>
-        ))}
+        )}
       </div>
     )}
   </section>
 
-  <section class="author-listings">
-    <h2>Catalog Listings ({resources.length})</h2>
-    <div class="grid">
-      {resources.map((r) => (
-        <article class="card">
-          <div class="card-top">
-            <a href={`${base}/resources/${r.id}/`} class="card-title">
-              {r.name}
+  <!-- 2-Column Body -->
+  <div class="profile-body">
+    <aside class="sidebar-col" aria-label="Member summary and tech snapshot">
+      <div class="card sidebar-card">
+        <h2 class="sidebar-title">Community Stats</h2>
+        <dl class="stats-list">
+          <div class="stat-row">
+            <dt>Maintained Plugins</dt>
+            <dd>{resources.length}</dd>
+          </div>
+          <div class="stat-row">
+            <dt>Total Stars</dt>
+            <dd>★ {totalStars.toLocaleString()}</dd>
+          </div>
+          <div class="stat-row">
+            <dt>Total Forks</dt>
+            <dd>{totalForks.toLocaleString()}</dd>
+          </div>
+        </dl>
+      </div>
+
+      {(allUeVersions.length > 0 || allTopics.length > 0) && (
+        <div class="card sidebar-card">
+          <h2 class="sidebar-title">Tech Stack &amp; Focus</h2>
+          {allUeVersions.length > 0 && (
+            <div class="snapshot-group">
+              <span class="snapshot-label">Engine Versions</span>
+              <div class="chip-row">
+                {allUeVersions.map((v) => (
+                  <a href={`${base}/?ue=${encodeURIComponent(v)}`} class="chip chip-teal">
+                    {v}
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
+          {allTopics.length > 0 && (
+            <div class="snapshot-group">
+              <span class="snapshot-label">Topics</span>
+              <div class="chip-row">
+                {allTopics.map((t) => (
+                  <a href={`${base}/?q=${encodeURIComponent(t)}`} class="chip">
+                    {t}
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </aside>
+
+    <section class="main-col" aria-label="Maintained plugins">
+      <div class="panel-header">
+        <h2>Maintained Plugins</h2>
+        <span class="muted-note">Public repositories in the catalog</span>
+      </div>
+
+      <div class="plugins-grid">
+        {resources.map((r) => (
+          <article class="card">
+            <div class="card-header">
+              <div class="card-top">
+                <a href={`${base}/resources/${r.id}/`} class="card-title">
+                  {r.name}
+                </a>
+                {r.sourceType === 'github' && (
+                  <span class="badge" title="GitHub Stars">
+                    ★ {r.githubStars.toLocaleString()}
+                  </span>
+                )}
+              </div>
+              {(r.latestRelease?.tagName || r.defaultBranchCommittedAt || r.lastPushedAt) && (
+                <div class="card-subline">
+                  {r.latestRelease?.tagName && `Version ${r.latestRelease.tagName}`}
+                  {r.latestRelease?.tagName && (r.defaultBranchCommittedAt || r.lastPushedAt) && ' · '}
+                  {(r.defaultBranchCommittedAt || r.lastPushedAt) &&
+                    `${r.latestRelease?.tagName ? '' : 'Updated '}${new Date(
+                      r.defaultBranchCommittedAt || r.lastPushedAt || '',
+                    ).toLocaleDateString('en-US', { dateStyle: 'medium' })}`}
+                </div>
+              )}
+            </div>
+
+            <a href={`${base}/resources/${r.id}/`} class="card-thumb-link" tabindex="-1">
+              {r.imageUrl ? (
+                <>
+                  <img
+                    src={r.imageUrl}
+                    alt=""
+                    class="card-thumb"
+                    loading="lazy"
+                    decoding="async"
+                    onerror="this.hidden=true; var p=this.nextElementSibling; if(p) p.hidden=false;"
+                  />
+                  <div class="card-thumb card-thumb-placeholder" aria-hidden="true" hidden>
+                    <div class="banner-grid"></div>
+                    <div class="banner-glow"></div>
+                  </div>
+                </>
+              ) : (
+                <div class="card-thumb card-thumb-placeholder" aria-hidden="true">
+                  <div class="banner-grid"></div>
+                  <div class="banner-glow"></div>
+                </div>
+              )}
             </a>
-            <span class="badge">★ {r.githubStars.toLocaleString()}</span>
-          </div>
-          <p class="card-desc">{r.description || 'No description provided.'}</p>
-          <div class="card-badges">
-            <span class="badge badge-accent">{r.category}</span>
-            {sortUeVersionsDesc(r.ueVersions).map((v) => (
-              <span class="badge badge-green">{v}</span>
-            ))}
-          </div>
-        </article>
-      ))}
-    </div>
-  </section>
+
+            <p class="card-desc">{r.description || 'No description provided.'}</p>
+
+            <div class="card-badges">
+              <a href={`${base}/?category=${encodeURIComponent(r.categorySlug)}`} class="badge badge-accent badge-link">
+                {r.category}
+              </a>
+              {sortUeVersionsDesc(r.ueVersions).map((v) => (
+                <a href={`${base}/?ue=${encodeURIComponent(v)}`} class="badge badge-green badge-link">
+                  {v}
+                </a>
+              ))}
+              {r.moduleType !== 'unknown' && (
+                <a href={`${base}/?moduleType=${encodeURIComponent(r.moduleType)}`} class="badge badge-link">
+                  {r.moduleType}
+                </a>
+              )}
+              {r.license && (
+                <a href={`${base}/?license=${encodeURIComponent(r.license)}`} class="badge badge-link">
+                  {r.license}
+                </a>
+              )}
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+  </div>
+
+  <!-- Other Members You Should Know (stubbed recommendations) -->
+  {otherMembers.length > 0 && (
+    <section class="directory-preview-section" aria-label="Other members you should know">
+      <div class="section-heading">
+        <div>
+          <h2>Other Members You Should Know</h2>
+          <p class="muted-note">
+            Developers, technical artists, and maintainers working in Unreal Engine.
+          </p>
+        </div>
+      </div>
+
+      <div class="directory-grid">
+        {otherMembers.map((m) => (
+          <article class="dir-card">
+            <div class="dir-banner">
+              <div class="banner-grid" aria-hidden="true"></div>
+            </div>
+            <div class="dir-body">
+              <div class="dir-avatar-wrap">
+                <a href={`${base}/authors/${encodeURIComponent(m.slug)}/`} class="dir-avatar-link">
+                  <img
+                    src={`https://github.com/${m.owner}.png?size=88`}
+                    alt={m.displayName}
+                    class="dir-avatar"
+                    width="56"
+                    height="56"
+                    loading="lazy"
+                  />
+                </a>
+                <button type="button" class="btn dir-follow-btn" data-follow-btn aria-pressed="false">
+                  Follow
+                </button>
+              </div>
+              <div class="dir-identity">
+                <div class="dir-handle">@{m.owner}</div>
+                <h3 class="dir-name">
+                  <a href={`${base}/authors/${encodeURIComponent(m.slug)}/`}>{m.displayName}</a>
+                </h3>
+              </div>
+              <p class="dir-headline">{m.topTopic}</p>
+              <div class="dir-stats">
+                <span><strong>{m.pluginCount}</strong> {m.pluginCount === 1 ? 'Plugin' : 'Plugins'}</span>
+                <span>·</span>
+                <span><strong>★ {m.stars.toLocaleString()}</strong> Stars</span>
+              </div>
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+  )}
 </Layout>
 
+<script>
+  document.querySelectorAll('[data-follow-btn]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const next = btn.getAttribute('aria-pressed') !== 'true';
+      btn.setAttribute('aria-pressed', String(next));
+      btn.classList.toggle('is-following', next);
+      btn.textContent = next ? 'Following' : 'Follow';
+    });
+  });
+</script>
+
 <style>
-  .breadcrumb {
+  .preview-bar {
     display: flex;
-    gap: 0.5rem;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
     padding: 1.25rem 0 0.75rem;
-    font-size: 0.875rem;
+  }
+  .back-link {
+    font-size: 0.9rem;
     color: var(--text-muted);
+  }
+  .back-link:hover {
+    color: var(--text);
   }
   .profile-hero {
     background: var(--surface);
@@ -155,11 +471,16 @@ const allUeVersions = sortUeVersionsDesc(Array.from(new Set(resources.flatMap((r
   }
   .hero-banner {
     position: relative;
-    padding: 2rem 1.5rem;
+    min-height: 200px;
+    padding: 2rem 1.5rem 2.75rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
     background:
       radial-gradient(circle at 18% 22%, rgba(20, 184, 166, 0.28), transparent 48%),
       radial-gradient(circle at 82% 28%, rgba(59, 130, 246, 0.26), transparent 50%),
       linear-gradient(135deg, #0b1c24 0%, #0f2533 48%, #10192b 100%);
+    border-bottom: 1px solid var(--border);
   }
   .banner-grid {
     position: absolute;
@@ -182,12 +503,12 @@ const allUeVersions = sortUeVersionsDesc(Array.from(new Set(resources.flatMap((r
     display: flex;
     align-items: center;
     gap: 1.4rem;
-    flex-wrap: wrap;
+    padding-right: 14rem;
   }
   .avatar-ring {
     flex-shrink: 0;
-    width: 104px;
-    height: 104px;
+    width: 112px;
+    height: 112px;
     border-radius: 50%;
     padding: 3px;
     background: linear-gradient(135deg, #14b8a6, #3b82f6);
@@ -203,14 +524,12 @@ const allUeVersions = sortUeVersionsDesc(Array.from(new Set(resources.flatMap((r
   }
   .identity-text {
     min-width: 0;
-    flex: 1;
   }
   .name-row {
     display: flex;
     align-items: baseline;
     flex-wrap: wrap;
     gap: 0.6rem;
-    margin-bottom: 0.45rem;
   }
   .display-name {
     margin: 0;
@@ -223,29 +542,183 @@ const allUeVersions = sortUeVersionsDesc(Array.from(new Set(resources.flatMap((r
   .badge-row {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.45rem;
-    margin-bottom: 0.85rem;
-  }
-  .hero-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-  }
-  .hero-meta-strip {
-    display: flex;
-    flex-wrap: wrap;
     gap: 0.4rem;
-    padding: 0.85rem 1.5rem;
-    border-top: 1px solid var(--border);
+    margin-top: 0.45rem;
   }
-  .author-listings {
+  .tagline {
+    margin: 0.55rem 0 0;
+    color: var(--text-muted);
+    font-size: 0.92rem;
+    max-width: 62ch;
+  }
+  .social-pills {
+    position: absolute;
+    right: 1.5rem;
+    bottom: 1rem;
+    z-index: 2;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.4rem;
+    max-width: 48%;
+  }
+  .social-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.28rem 0.65rem;
+    border-radius: 999px;
+    background: rgba(15, 17, 23, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    color: var(--text);
+    font-size: 0.78rem;
+    backdrop-filter: blur(8px);
+  }
+  .social-pill:hover {
+    border-color: var(--accent);
+  }
+  .social-pill-sponsor {
+    border-color: rgba(245, 158, 11, 0.45);
+  }
+  .profile-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    padding: 0 1.25rem;
+    border-bottom: 1px solid var(--border);
+    background: rgba(15, 17, 23, 0.35);
+  }
+  .tab-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.75rem 0.9rem;
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--text-muted);
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .tab-btn.is-active {
+    color: var(--text);
+    border-bottom-color: var(--accent);
+  }
+  .tab-btn:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+  .tab-count {
+    padding: 0.05rem 0.4rem;
+    border-radius: 999px;
+    background: var(--border);
+    font-size: 0.72rem;
+  }
+  .metadata-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.75rem 1.5rem;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+  }
+  .meta-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+  .headline-item {
+    color: var(--text);
+    font-weight: 500;
+  }
+  .meta-link {
+    color: var(--accent);
+  }
+  .profile-body {
+    display: grid;
+    grid-template-columns: 270px 1fr;
+    gap: 1.5rem;
+    align-items: start;
     margin-top: 1.5rem;
   }
-  .author-listings h2 {
-    margin: 0 0 0.9rem;
+  .sidebar-col {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+  .sidebar-card {
+    padding: 1rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .sidebar-title {
+    margin: 0 0 0.75rem;
+    font-size: 0.95rem;
+  }
+  .stats-list {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+  .stat-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.85rem;
+  }
+  .stat-row dt {
+    color: var(--text-muted);
+  }
+  .stat-row dd {
+    margin: 0;
+    font-weight: 600;
+  }
+  .snapshot-group + .snapshot-group {
+    margin-top: 0.85rem;
+  }
+  .snapshot-label {
+    display: block;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin-bottom: 0.4rem;
+  }
+  .chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+  .chip {
+    display: inline-block;
+    padding: 0.18rem 0.55rem;
+    border-radius: 999px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    font-size: 0.75rem;
+  }
+  .chip-teal {
+    border-color: rgba(20, 184, 166, 0.4);
+    color: #5eead4;
+  }
+  .panel-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+  .panel-header h2 {
+    margin: 0;
     font-size: 1.15rem;
   }
-  .grid {
+  .muted-note {
+    font-size: 0.82rem;
+    color: var(--text-muted);
+  }
+  .plugins-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
     gap: 1rem;
@@ -253,11 +726,16 @@ const allUeVersions = sortUeVersionsDesc(Array.from(new Set(resources.flatMap((r
   .card {
     display: flex;
     flex-direction: column;
-    gap: 0.6rem;
+    gap: 0.65rem;
     padding: 1rem;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius);
+  }
+  .card-header {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
   }
   .card-top {
     display: flex;
@@ -269,11 +747,37 @@ const allUeVersions = sortUeVersionsDesc(Array.from(new Set(resources.flatMap((r
     flex-shrink: 0;
     white-space: nowrap;
   }
+  .card-subline {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+  }
   .card-title {
     font-weight: 700;
+    font-size: 1rem;
     color: var(--text);
     min-width: 0;
     overflow-wrap: anywhere;
+  }
+  .card-thumb-link {
+    display: block;
+    border-radius: 6px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: var(--bg);
+  }
+  .card-thumb {
+    width: 100%;
+    aspect-ratio: 2 / 1;
+    object-fit: cover;
+    display: block;
+  }
+  .card-thumb-placeholder {
+    position: relative;
+    overflow: hidden;
+    background:
+      radial-gradient(circle at 18% 22%, rgba(20, 184, 166, 0.28), transparent 48%),
+      radial-gradient(circle at 82% 28%, rgba(59, 130, 246, 0.26), transparent 50%),
+      linear-gradient(135deg, #0b1c24 0%, #0f2533 48%, #10192b 100%);
   }
   .card-desc {
     margin: 0;
@@ -285,5 +789,99 @@ const allUeVersions = sortUeVersionsDesc(Array.from(new Set(resources.flatMap((r
     display: flex;
     flex-wrap: wrap;
     gap: 0.4rem;
+  }
+  .directory-preview-section {
+    margin-top: 2.25rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--border);
+  }
+  .section-heading h2 {
+    margin: 0 0 0.25rem;
+    font-size: 1.15rem;
+  }
+  .directory-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+    gap: 1rem;
+    margin-top: 1rem;
+  }
+  .dir-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .dir-banner {
+    position: relative;
+    height: 64px;
+    background:
+      radial-gradient(circle at 20% 30%, rgba(20, 184, 166, 0.28), transparent 55%),
+      linear-gradient(135deg, #0b1c24 0%, #10192b 100%);
+  }
+  .dir-body {
+    padding: 0 1rem 1rem;
+  }
+  .dir-avatar-wrap {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    margin-top: -28px;
+    margin-bottom: 0.6rem;
+    position: relative;
+    z-index: 2;
+  }
+  .dir-avatar {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    border: 3px solid var(--surface);
+    background: var(--bg);
+    object-fit: cover;
+    display: block;
+  }
+  .dir-follow-btn {
+    padding: 0.25rem 0.7rem;
+    font-size: 0.78rem;
+  }
+  .dir-follow-btn.is-following {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+  .dir-handle {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+  }
+  .dir-name {
+    margin: 0.1rem 0 0.25rem;
+    font-size: 1rem;
+  }
+  .dir-name a {
+    color: var(--text);
+  }
+  .dir-headline {
+    margin: 0 0 0.6rem;
+    font-size: 0.82rem;
+    color: var(--text-muted);
+  }
+  .dir-stats {
+    display: flex;
+    gap: 0.45rem;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+  }
+  @media (max-width: 900px) {
+    .hero-identity {
+      padding-right: 0;
+    }
+    .social-pills {
+      position: static;
+      max-width: none;
+      justify-content: flex-start;
+      margin-top: 1rem;
+    }
+    .profile-body {
+      grid-template-columns: 1fr;
+    }
   }
 </style>
