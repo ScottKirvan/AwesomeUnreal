@@ -71,6 +71,7 @@ export interface CatalogResource extends ParsedEntry {
   hasBuildCs: boolean;
   aiReviewSummary: AiReviewStub;
   readmeHtmlPath: string | null;
+  imageUrl?: string | null;
   updatedAt: string;
   // Optional so catalogs written before this field existed still load; absent means "assume ok".
   enrichmentStatus?: EnrichmentStatus;

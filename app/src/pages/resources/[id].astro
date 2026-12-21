@@ -121,6 +121,14 @@ const { submoduleCmd, uprojectJson } = buildIntegrationSnippets(resource);
     </div>
   </header>
 
+  {
+    resource.imageUrl && (
+      <div class="hero-banner">
+        <img src={resource.imageUrl} alt={`${resource.name} preview`} loading="lazy" />
+      </div>
+    )
+  }
+
   <div class="detail-grid">
     <section class="panel">
       <h2>.uplugin Inspector</h2>
@@ -394,6 +402,20 @@ const { submoduleCmd, uprojectJson } = buildIntegrationSnippets(resource);
   .stat {
     font-size: 0.85rem;
     color: var(--text-muted);
+  }
+  .hero-banner {
+    margin-top: 1.25rem;
+    border-radius: var(--radius);
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    max-height: 360px;
+  }
+  .hero-banner img {
+    width: 100%;
+    max-height: 360px;
+    object-fit: cover;
+    display: block;
   }
   .detail-grid {
     display: grid;

@@ -217,6 +217,57 @@ describe('enrichEntry', () => {
     ]);
   });
 
+  it('captures custom GraphQL openGraphImageUrl when usesCustomOpenGraphImage is true', async () => {
+    const entry: ParsedEntry = {
+      id: 'pafuhana1213-kawaiiphysics-111111',
+      subjectUrl: 'https://github.com/pafuhana1213/KawaiiPhysics',
+      name: 'KawaiiPhysics',
+      category: 'Physics',
+      categorySlug: 'physics',
+      description: 'Simple bone physics',
+      sourceType: 'github',
+      githubOwner: 'pafuhana1213',
+      githubRepo: 'KawaiiPhysics',
+    };
+
+    const mockFetch: FetchLike = async (input) => {
+      const url = String(input);
+      if (url === 'https://api.github.com/repos/pafuhana1213/KawaiiPhysics') {
+        return new Response(JSON.stringify({ stargazers_count: 3498, default_branch: 'master' }), {
+          status: 200,
+        });
+      }
+      if (
+        url ===
+        'https://api.github.com/repos/pafuhana1213/KawaiiPhysics/git/trees/master?recursive=1'
+      ) {
+        return new Response(JSON.stringify({ sha: 'abc', tree: [] }), { status: 200 });
+      }
+      if (url === 'https://api.github.com/graphql') {
+        return new Response(
+          JSON.stringify({
+            data: {
+              repository: {
+                usesCustomOpenGraphImage: true,
+                openGraphImageUrl:
+                  'https://repository-images.githubusercontent.com/194710038/80677126-5bcc-4e0c-879a-40a510a764dd',
+                fundingLinks: [],
+                owner: { hasSponsorsListing: false },
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('Not Found', { status: 404 });
+    };
+
+    const { resource } = await enrichEntry(entry, { fetchFn: mockFetch, token: 'test-token' });
+    expect(resource.imageUrl).toBe(
+      'https://repository-images.githubusercontent.com/194710038/80677126-5bcc-4e0c-879a-40a510a764dd',
+    );
+  });
+
   it('passes through external URLs without GitHub requests', async () => {
     const entry: ParsedEntry = {
       id: 'ue-docs-abcdef',

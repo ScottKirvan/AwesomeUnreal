@@ -56,6 +56,33 @@ export function rewriteRelativeReadmeUrls(
   );
 }
 
+const BADGE_URL_RE =
+  /(?:img\.shields\.io|shields\.io|badgen\.net|codecov\.io|travis-ci\.(?:org|com)|starline\.svg|\/badge(?:\.svg)?(?:\?|$)|actions\/workflows\/.*\/badge\.svg)/i;
+
+export function extractFirstReadmeImage(
+  markdown: string,
+  owner: string,
+  repo: string,
+  branch: string,
+): string | null {
+  const rewritten = rewriteRelativeReadmeUrls(markdown, owner, repo, branch);
+  const candidates: string[] = [];
+
+  for (const m of rewritten.matchAll(/!\[[^\]]*\]\((https?:\/\/[^)\s]+)(?:\s+"[^"]*")?\)/gi)) {
+    candidates.push(m[1]);
+  }
+  for (const m of rewritten.matchAll(/<img\b[^>]*\bsrc=["'](https?:\/\/[^"']+)["'][^>]*>/gi)) {
+    candidates.push(m[1]);
+  }
+
+  for (const url of candidates) {
+    if (!BADGE_URL_RE.test(url)) {
+      return url;
+    }
+  }
+  return null;
+}
+
 export function renderSanitizedReadme(
   markdown: string,
   owner: string,
