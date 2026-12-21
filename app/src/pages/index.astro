@@ -1,9 +1,11 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import { loadCatalog } from '../lib/catalog.js';
+import { groupCategories } from '../lib/categories.js';
 
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 const catalog = loadCatalog();
+const categoryGroups = groupCategories(catalog.categories);
 
 const licenses = Array.from(
   new Set(catalog.resources.map((r) => r.license).filter((l): l is string => Boolean(l))),
@@ -26,41 +28,65 @@ const ueVersions = Array.from(
   <div class="catalog-layout">
     <aside id="filter-sidebar" class="filter-sidebar" aria-label="Filters">
       <div class="sidebar-head">
-        <h2>Filters</h2>
+        <h2>Categories</h2>
         <button id="clear-filters-btn" type="button" class="btn btn-sm">Clear</button>
       </div>
 
-      <details class="filter-section" open>
-        <summary>Categories</summary>
-        <select id="filter-category" class="sr-only" aria-label="Filter by category">
-          <option value="">All Categories ({catalog.totalCount})</option>
-          {
-            catalog.categories.map((cat) => (
-              <option value={cat.slug}>
-                {cat.name} ({cat.count})
-              </option>
-            ))
-          }
-        </select>
-        <ul id="category-list" class="category-list">
-          <li>
-            <button type="button" class="cat-item is-active" data-cat="">
-              <span>All Categories</span>
-              <span class="cat-count">{catalog.totalCount}</span>
-            </button>
-          </li>
-          {
-            catalog.categories.map((cat) => (
-              <li>
-                <button type="button" class="cat-item" data-cat={cat.slug}>
-                  <span>{cat.name}</span>
-                  <span class="cat-count">{cat.count}</span>
-                </button>
-              </li>
-            ))
-          }
-        </ul>
-      </details>
+      <select id="filter-category" class="sr-only" aria-label="Filter by category">
+        <option value="">All Categories ({catalog.totalCount})</option>
+        {
+          catalog.categories.map((cat) => (
+            <option value={cat.slug}>
+              {cat.name} ({cat.count})
+            </option>
+          ))
+        }
+      </select>
+
+      <div id="category-list" class="tree-nav">
+        <button type="button" class="tree-row is-active" data-cat="" data-group="">
+          <span class="tree-label">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+              <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+              <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+              <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+            </svg>
+            <span>All resources</span>
+          </span>
+          <span class="pill-count">{catalog.totalCount}</span>
+        </button>
+
+        {
+          categoryGroups.map((group) => (
+            <details class="tree-group" data-group-id={group.id}>
+              <summary class="tree-row tree-group-summary">
+                <span class="tree-label">
+                  <span class="chevron" aria-hidden="true">›</span>
+                  <span
+                    class="group-name"
+                    data-group={group.id}
+                    data-slugs={group.categories.map((c) => c.slug).join(',')}
+                  >
+                    {group.label}
+                  </span>
+                </span>
+                <span class="pill-count">{group.totalCount}</span>
+              </summary>
+              <ul class="tree-children">
+                {group.categories.map((cat) => (
+                  <li>
+                    <button type="button" class="tree-row tree-subrow" data-cat={cat.slug}>
+                      <span>{cat.name}</span>
+                      <span class="pill-count">{cat.count}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ))
+        }
+      </div>
 
       <details class="filter-section" open>
         <summary>UE Version</summary>
@@ -297,7 +323,7 @@ const ueVersions = Array.from(
   const countEl = document.getElementById('result-count') as HTMLSpanElement;
   const rssEl = document.getElementById('rss-link') as HTMLAnchorElement;
   const emptyEl = document.getElementById('empty-state') as HTMLParagraphElement;
-  const categoryListEl = document.getElementById('category-list') as HTMLUListElement;
+  const categoryListEl = document.getElementById('category-list') as HTMLElement;
   const clearFiltersBtn = document.getElementById('clear-filters-btn') as HTMLButtonElement;
   const sidebarEl = document.getElementById('filter-sidebar') as HTMLElement;
   const mobileFiltersBtn = document.getElementById('mobile-filters-btn') as HTMLButtonElement;
@@ -440,8 +466,15 @@ const ueVersions = Array.from(
     countEl.textContent = `${visible} resource${visible === 1 ? '' : 's'}`;
     emptyEl.hidden = visible > 0;
 
-    categoryListEl.querySelectorAll('.cat-item').forEach((btn) => {
-      btn.classList.toggle('is-active', btn.getAttribute('data-cat') === cat);
+    categoryListEl.querySelectorAll('.tree-row[data-cat]').forEach((btn) => {
+      const isMatch = btn.getAttribute('data-cat') === cat;
+      btn.classList.toggle('is-active', isMatch);
+      if (isMatch && cat) {
+        const parentGroup = btn.closest('details.tree-group');
+        if (parentGroup instanceof HTMLDetailsElement) {
+          parentGroup.open = true;
+        }
+      }
     });
   }
 
@@ -455,7 +488,7 @@ const ueVersions = Array.from(
   });
 
   categoryListEl.addEventListener('click', (e) => {
-    const btn = (e.target as HTMLElement)?.closest('.cat-item');
+    const btn = (e.target as HTMLElement)?.closest('.tree-row[data-cat]');
     if (!btn) return;
     catEl.value = btn.getAttribute('data-cat') ?? '';
     applyFilters();
@@ -599,43 +632,87 @@ const ueVersions = Array.from(
     clip: rect(0, 0, 0, 0);
     white-space: nowrap;
   }
-  .category-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    max-height: 280px;
-    overflow-y: auto;
+  .tree-nav {
     display: flex;
     flex-direction: column;
     gap: 0.15rem;
+    margin-bottom: 0.75rem;
   }
-  .cat-item {
+  .tree-group {
+    border-top: 1px solid rgba(38, 43, 56, 0.7);
+    padding: 0.2rem 0;
+  }
+  .tree-group summary {
+    list-style: none;
+  }
+  .tree-group summary::-webkit-details-marker {
+    display: none;
+  }
+  .tree-row {
     width: 100%;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
-    padding: 0.35rem 0.55rem;
-    border-radius: 6px;
-    border: none;
+    padding: 0.42rem 0.55rem;
+    border-radius: 7px;
+    border: 1px solid transparent;
     background: transparent;
     color: var(--text-muted);
-    font-size: 0.84rem;
+    font-size: 0.85rem;
     text-align: left;
     cursor: pointer;
   }
-  .cat-item:hover {
+  .tree-row:hover {
     background: var(--surface-hover);
     color: var(--text);
   }
-  .cat-item.is-active {
-    background: var(--accent-soft);
-    color: #93c5fd;
+  .tree-row.is-active {
+    background: var(--surface-hover);
+    border-color: var(--border);
+    color: var(--text);
     font-weight: 600;
   }
-  .cat-count {
-    font-size: 0.75rem;
-    opacity: 0.75;
+  .tree-group-summary {
+    color: var(--text);
+    font-weight: 600;
+  }
+  .tree-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-width: 0;
+  }
+  .chevron {
+    display: inline-block;
+    width: 14px;
+    text-align: center;
+    color: var(--text-muted);
+    transition: transform 0.15s ease;
+  }
+  .tree-group[open] .chevron {
+    transform: rotate(90deg);
+  }
+  .tree-children {
+    list-style: none;
+    margin: 0.15rem 0 0.25rem;
+    padding: 0 0 0 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+  }
+  .tree-subrow {
+    padding: 0.32rem 0.55rem;
+    font-size: 0.82rem;
+  }
+  .pill-count {
+    flex-shrink: 0;
+    padding: 0.08rem 0.45rem;
+    border-radius: 999px;
+    background: var(--border);
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    font-weight: 600;
   }
   .catalog-main {
     min-width: 0;
