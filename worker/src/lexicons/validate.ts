@@ -203,10 +203,11 @@ function validateValue(
         });
       }
     }
-    if (def.knownValues !== undefined && !def.knownValues.includes(value)) {
+    // In ATProto Lexicon v1, `knownValues` is advisory/open; only `enum` is closed.
+    if (def.enum !== undefined && !def.enum.includes(value)) {
       errors.push({
         path,
-        message: `Value "${value}" is not one of knownValues: ${def.knownValues.join(', ')}`,
+        message: `Value "${value}" is not one of enum: ${def.enum.join(', ')}`,
       });
     }
     if (def.format === 'uri' && !isValidUri(value)) {

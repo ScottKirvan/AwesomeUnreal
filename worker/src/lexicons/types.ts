@@ -151,6 +151,7 @@ export interface LexiconStringDef {
   format?: 'uri' | 'datetime';
   maxLength?: number;
   maxGraphemes?: number;
+  enum?: readonly string[];
   knownValues?: readonly string[];
 }
 
