@@ -19,6 +19,8 @@ const { resource } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 const readmeHtml = loadReadmeHtml(resource.readmeHtmlPath);
 const { submoduleCmd, uprojectJson } = buildIntegrationSnippets(resource);
+const enrichStatus = resource.enrichmentStatus ?? 'ok';
+const isEnrichFailed = enrichStatus !== 'ok';
 ---
 
 <Layout title={`${resource.name} — Awesome Unreal`} description={resource.description}>
@@ -89,9 +91,20 @@ const { submoduleCmd, uprojectJson } = buildIntegrationSnippets(resource);
         type="button"
         class="btn"
         data-resource-id={resource.id}
+        data-enrich-status={enrichStatus}
+        title={
+          isEnrichFailed
+            ? `Showing cached copy (last enrich: ${enrichStatus})`
+            : 'Enrichment data healthy'
+        }
         hidden
       >
-        Refresh Now (Admin)
+        <span
+          id="admin-refresh-dot"
+          class={`status-dot ${isEnrichFailed ? 'status-red' : 'status-green'}`}
+          aria-hidden="true"
+        ></span>
+        <span id="admin-refresh-label">Refresh Now (Admin)</span>
       </button>
       {
         (resource.fundingLinks ?? []).length > 0 && (
@@ -344,17 +357,37 @@ const { submoduleCmd, uprojectJson } = buildIntegrationSnippets(resource);
   const PAT_STORAGE_KEY = 'awesomeue_gh_pat';
   const storedToken = localStorage.getItem(PAT_STORAGE_KEY);
   const refreshBtn = document.getElementById('admin-refresh-btn') as HTMLButtonElement | null;
+  const refreshDot = document.getElementById('admin-refresh-dot') as HTMLSpanElement | null;
+  const refreshLabel = document.getElementById('admin-refresh-label') as HTMLSpanElement | null;
+
+  function setDotState(state: 'green' | 'yellow' | 'red', text: string) {
+    if (refreshDot) {
+      refreshDot.className = `status-dot status-${state}`;
+    }
+    if (refreshLabel) {
+      refreshLabel.textContent = text;
+    }
+  }
+
+  let readyToReload = false;
 
   if (storedToken && refreshBtn) {
     refreshBtn.hidden = false;
 
     refreshBtn.addEventListener('click', async () => {
+      if (readyToReload) {
+        window.location.reload();
+        return;
+      }
+
       const id = refreshBtn.getAttribute('data-resource-id');
       const token = localStorage.getItem(PAT_STORAGE_KEY);
       if (!id || !token) return;
 
+      const startedMs = Date.now() - 10_000;
       refreshBtn.disabled = true;
-      refreshBtn.textContent = 'Queueing...';
+      setDotState('yellow', 'Queueing...');
+
       try {
         const res = await fetch(
           'https://api.github.com/repos/ScottKirvan/AwesomeUnreal/actions/workflows/deploy-pages.yml/dispatches',
@@ -370,14 +403,61 @@ const { submoduleCmd, uprojectJson } = buildIntegrationSnippets(resource);
             }),
           },
         );
-        refreshBtn.textContent = res.ok ? 'Refresh Queued!' : `Error (${res.status})`;
-      } catch {
-        refreshBtn.textContent = 'Network Error';
-      }
-      setTimeout(() => {
+
+        if (!res.ok) {
+          setDotState('red', `Error (${res.status})`);
+          refreshBtn.disabled = false;
+          return;
+        }
+
+        setDotState('yellow', 'Refreshing...');
+
+        const maxAttempts = 48;
+        for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+          await new Promise((r) => setTimeout(r, 5000));
+          const runsRes = await fetch(
+            'https://api.github.com/repos/ScottKirvan/AwesomeUnreal/actions/workflows/deploy-pages.yml/runs?event=workflow_dispatch&per_page=5',
+            {
+              headers: {
+                Accept: 'application/vnd.github+json',
+                Authorization: `Bearer ${token}`,
+              },
+            },
+          );
+          if (!runsRes.ok) continue;
+
+          const data = (await runsRes.json()) as {
+            workflow_runs?: Array<{
+              status?: string;
+              conclusion?: string | null;
+              created_at?: string;
+            }>;
+          };
+          const run = (data.workflow_runs ?? []).find(
+            (r) => r.created_at && Date.parse(r.created_at) >= startedMs,
+          );
+          if (!run) continue;
+
+          if (run.status === 'completed') {
+            if (run.conclusion === 'success') {
+              readyToReload = true;
+              refreshBtn.disabled = false;
+              setDotState('green', 'Updated! Reload');
+            } else {
+              refreshBtn.disabled = false;
+              setDotState('red', `Failed (${run.conclusion ?? 'error'})`);
+            }
+            return;
+          }
+          setDotState('yellow', run.status === 'queued' ? 'Queued...' : 'Building...');
+        }
+
         refreshBtn.disabled = false;
-        refreshBtn.textContent = 'Refresh Now (Admin)';
-      }, 3000);
+        setDotState('yellow', 'Still running...');
+      } catch {
+        refreshBtn.disabled = false;
+        setDotState('red', 'Network Error');
+      }
     });
   }
 </script>
@@ -468,6 +548,31 @@ const { submoduleCmd, uprojectJson } = buildIntegrationSnippets(resource);
   .stat {
     font-size: 0.85rem;
     color: var(--text-muted);
+  }
+  .status-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 999px;
+    display: inline-block;
+    flex-shrink: 0;
+  }
+  .status-green {
+    background: var(--green);
+  }
+  .status-yellow {
+    background: var(--amber);
+    animation: pulse-dot 1.1s ease-in-out infinite;
+  }
+  .status-red {
+    background: var(--red);
+  }
+  @keyframes pulse-dot {
+    0%, 100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.35;
+    }
   }
   .hero-banner {
     margin-top: 1.25rem;
