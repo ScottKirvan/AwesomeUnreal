@@ -38,7 +38,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
             <span class="handle" id="profile-handle">@FragMagnet</span>
           </div>
           <div class="badge-row">
-            <span class="badge badge-green">Verified Author</span>
+            <span class="badge badge-green">Maintainer</span>
             <span class="badge badge-amber">Patron</span>
             <span class="badge badge-accent">Staff</span>
           </div>
@@ -97,9 +97,6 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
       </button>
       <button type="button" role="tab" class="tab-btn" data-tab="plugins" aria-selected="false" id="tab-plugins">
         Maintained Plugins <span class="tab-count">6</span>
-      </button>
-      <button type="button" role="tab" class="tab-btn" data-tab="codereviews" aria-selected="false" id="tab-codereviews">
-        Code Reviews <span class="tab-count">9</span>
       </button>
     </div>
 
@@ -436,41 +433,6 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
             </div>
             <p class="item-desc">
               Flags unbaked Virtual Textures, oversized lightmaps, and missing Nanite fallback meshes before shoot day.
-            </p>
-          </article>
-        </div>
-      </div>
-
-      <!-- Tab: Code Reviews -->
-      <div class="tab-panel" data-panel="codereviews" role="tabpanel" aria-labelledby="tab-codereviews" hidden>
-        <div class="panel-header">
-          <h2>Technical Code Reviews</h2>
-          <span class="muted-note">Architecture, memory safety &amp; thread discipline</span>
-        </div>
-        <div class="card-stack">
-          <article class="card item-card">
-            <div class="item-top">
-              <div>
-                <h3 class="item-title">AsyncAssetStreamer</h3>
-                <p class="item-sub">Reviewed v2.4.1 · C++ Runtime Module</p>
-              </div>
-              <span class="badge badge-green">Approved</span>
-            </div>
-            <p class="item-desc">
-              Properly guards `TWeakObjectPtr` across background task boundaries and avoids `LoadSynchronous()` on the game thread.
-            </p>
-          </article>
-
-          <article class="card item-card">
-            <div class="item-top">
-              <div>
-                <h3 class="item-title">LiveCaptureOSC</h3>
-                <p class="item-sub">Reviewed v1.2.0 · Editor + Runtime</p>
-              </div>
-              <span class="badge badge-amber">Needs Caution</span>
-            </div>
-            <p class="item-desc">
-              Socket listener allocates per-packet `TArray` on the tick thread; recommended switching to a pre-allocated ring buffer for 60fps stage runs.
             </p>
           </article>
         </div>
