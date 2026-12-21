@@ -21,6 +21,7 @@ const readmeHtml = loadReadmeHtml(resource.readmeHtmlPath);
 const { submoduleCmd, uprojectJson } = buildIntegrationSnippets(resource);
 const enrichStatus = resource.enrichmentStatus ?? 'ok';
 const isEnrichFailed = enrichStatus !== 'ok';
+const deployRef = process.env.GITHUB_REF_NAME || 'main';
 ---
 
 <Layout title={`${resource.name} — Awesome Unreal`} description={resource.description}>
@@ -102,6 +103,7 @@ const isEnrichFailed = enrichStatus !== 'ok';
             class="btn"
             data-resource-id={resource.id}
             data-enrich-status={enrichStatus}
+            data-deploy-ref={deployRef}
             title={
               isEnrichFailed
                 ? `Showing cached copy (last enrich: ${enrichStatus})`
@@ -455,6 +457,7 @@ const isEnrichFailed = enrichStatus !== 'ok';
       }
 
       const id = refreshBtn.getAttribute('data-resource-id');
+      const deployRef = refreshBtn.getAttribute('data-deploy-ref') || 'main';
       const token = localStorage.getItem(PAT_STORAGE_KEY);
       if (!id || !token) return;
 
@@ -472,7 +475,7 @@ const isEnrichFailed = enrichStatus !== 'ok';
               Authorization: `Bearer ${token}`,
             },
             body: JSON.stringify({
-              ref: 'main',
+              ref: deployRef,
               inputs: { enrich_mode: 'single', target: id },
             }),
           },

@@ -13,6 +13,7 @@ describe('admin refresh status dot', () => {
     expect(detail).toContain('status-yellow');
     expect(detail).toContain('status-red');
     expect(detail).toContain('data-enrich-status');
+    expect(detail).toContain('data-deploy-ref');
     expect(detail).toContain('deploy-pages.yml/runs');
   });
 });
