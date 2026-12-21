@@ -108,36 +108,8 @@ const moduleScopes = [
           <button id="clear-filters-btn" type="button" class="btn btn-sm">Clear</button>
         </div>
 
-        <select id="filter-category" class="sr-only" aria-label="Filter by category">
-          <option value="">All Categories ({catalog.totalCount})</option>
-          {
-            catalog.categories.map((cat) => (
-              <option value={cat.slug}>
-                {cat.name} ({cat.count})
-              </option>
-            ))
-          }
-        </select>
-
-        <select id="filter-ue" class="sr-only" aria-label="Filter by Unreal Engine version">
-          <option value="">All UE Versions</option>
-          {ueVersions.map((v) => <option value={v}>{v}</option>)}
-        </select>
-
-        <select id="filter-module" class="sr-only" aria-label="Filter by module type">
-          <option value="">Runtime &amp; Editor</option>
-          <option value="runtime">Runtime</option>
-          <option value="editor">Editor</option>
-          <option value="both">Both</option>
-        </select>
-
-        <select id="filter-license" class="sr-only" aria-label="Filter by license">
-          <option value="">All Licenses</option>
-          {licenses.map((lic) => <option value={lic}>{lic}</option>)}
-        </select>
-
         <div id="category-list" class="tree-nav">
-          <button type="button" class="tree-row is-active" data-cat="" data-group="">
+          <button type="button" class="tree-row is-active" id="all-plugins-btn">
             <span class="tree-label">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <rect x="3" y="3" width="7" height="7" rx="1"></rect>
@@ -169,10 +141,13 @@ const moduleScopes = [
                 <ul class="tree-children">
                   {group.categories.map((cat) => (
                     <li>
-                      <button type="button" class="tree-row tree-subrow" data-cat={cat.slug}>
-                        <span>{cat.name}</span>
+                      <label class="tree-row tree-subrow checkbox-row">
+                        <span class="tree-label">
+                          <input type="checkbox" name="filter-cat" value={cat.slug} />
+                          <span>{cat.name}</span>
+                        </span>
                         <span class="pill-count">{cat.count}</span>
-                      </button>
+                      </label>
                     </li>
                   ))}
                 </ul>
@@ -189,19 +164,16 @@ const moduleScopes = [
               <span class="pill-count">{ueVersions.length}</span>
             </summary>
             <ul class="tree-children" id="ue-filter-list">
-              <li>
-                <button type="button" class="tree-row tree-subrow is-active" data-ue="">
-                  <span>All Versions</span>
-                  <span class="pill-count">{catalog.totalCount}</span>
-                </button>
-              </li>
               {
                 ueVersions.map((v) => (
                   <li>
-                    <button type="button" class="tree-row tree-subrow" data-ue={v}>
-                      <span>{v}</span>
+                    <label class="tree-row tree-subrow checkbox-row">
+                      <span class="tree-label">
+                        <input type="checkbox" name="filter-ue" value={v} />
+                        <span>{v}</span>
+                      </span>
                       <span class="pill-count">{ueVersionCounts.get(v) ?? 0}</span>
-                    </button>
+                    </label>
                   </li>
                 ))
               }
@@ -217,19 +189,16 @@ const moduleScopes = [
               <span class="pill-count">{moduleScopes.length}</span>
             </summary>
             <ul class="tree-children" id="module-filter-list">
-              <li>
-                <button type="button" class="tree-row tree-subrow is-active" data-module="">
-                  <span>Runtime &amp; Editor</span>
-                  <span class="pill-count">{catalog.totalCount}</span>
-                </button>
-              </li>
               {
                 moduleScopes.map((m) => (
                   <li>
-                    <button type="button" class="tree-row tree-subrow" data-module={m.value}>
-                      <span>{m.label}</span>
+                    <label class="tree-row tree-subrow checkbox-row">
+                      <span class="tree-label">
+                        <input type="checkbox" name="filter-module" value={m.value} />
+                        <span>{m.label}</span>
+                      </span>
                       <span class="pill-count">{moduleCounts.get(m.value) ?? 0}</span>
-                    </button>
+                    </label>
                   </li>
                 ))
               }
@@ -245,19 +214,16 @@ const moduleScopes = [
               <span class="pill-count">{licenses.length}</span>
             </summary>
             <ul class="tree-children" id="license-filter-list">
-              <li>
-                <button type="button" class="tree-row tree-subrow is-active" data-license="">
-                  <span>All Licenses</span>
-                  <span class="pill-count">{catalog.totalCount}</span>
-                </button>
-              </li>
               {
                 licenses.map((lic) => (
                   <li>
-                    <button type="button" class="tree-row tree-subrow" data-license={lic}>
-                      <span>{lic}</span>
+                    <label class="tree-row tree-subrow checkbox-row">
+                      <span class="tree-label">
+                        <input type="checkbox" name="filter-license" value={lic} />
+                        <span>{lic}</span>
+                      </span>
                       <span class="pill-count">{licenseCounts.get(lic) ?? 0}</span>
-                    </button>
+                    </label>
                   </li>
                 ))
               }
@@ -281,6 +247,72 @@ const moduleScopes = [
                 <span class="pill-count">{archivedCount}</span>
               </label>
             </div>
+          </details>
+
+          <details class="tree-group" data-filter-group="sort">
+            <summary class="tree-row tree-group-summary">
+              <span class="tree-label">
+                <span class="chevron" aria-hidden="true">›</span>
+                <span>Sort by</span>
+              </span>
+              <span id="sidebar-sort-pill" class="pill-count">README ↑</span>
+            </summary>
+            <ul class="tree-children" id="sidebar-sort-list">
+              <li>
+                <button type="button" class="tree-row tree-subrow is-active" data-sort-key="readme">
+                  <span>README Order</span>
+                  <span class="pill-count sort-dir-pill">↑</span>
+                </button>
+              </li>
+              <li>
+                <button type="button" class="tree-row tree-subrow" data-sort-key="stars">
+                  <span>Stars</span>
+                  <span class="pill-count sort-dir-pill" hidden></span>
+                </button>
+              </li>
+              <li>
+                <button type="button" class="tree-row tree-subrow" data-sort-key="updated">
+                  <span>Recently Updated</span>
+                  <span class="pill-count sort-dir-pill" hidden></span>
+                </button>
+              </li>
+              <li>
+                <button type="button" class="tree-row tree-subrow" data-sort-key="name">
+                  <span>Name</span>
+                  <span class="pill-count sort-dir-pill" hidden></span>
+                </button>
+              </li>
+              <li>
+                <button type="button" class="tree-row tree-subrow" data-sort-key="author">
+                  <span>Author / Owner</span>
+                  <span class="pill-count sort-dir-pill" hidden></span>
+                </button>
+              </li>
+              <li>
+                <button type="button" class="tree-row tree-subrow" data-sort-key="sponsorable">
+                  <span>Sponsorable</span>
+                  <span class="pill-count sort-dir-pill" hidden></span>
+                </button>
+              </li>
+              <li>
+                <button type="button" class="tree-row tree-subrow" data-sort-key="forks">
+                  <span>Forks</span>
+                  <span class="pill-count sort-dir-pill" hidden></span>
+                </button>
+              </li>
+              <li>
+                <button type="button" class="tree-row tree-subrow" data-sort-key="created">
+                  <span>Newest Repos</span>
+                  <span class="pill-count sort-dir-pill" hidden></span>
+                </button>
+              </li>
+              <li>
+                <button type="button" class="tree-row tree-subrow" data-sort-key="ue">
+                  <span>UE Version</span>
+                  <span class="pill-count sort-dir-pill" hidden></span>
+                </button>
+              </li>
+            </ul>
           </details>
         </div>
       </div>
@@ -525,11 +557,10 @@ const moduleScopes = [
   const activeSearchChip = document.getElementById('active-search-chip') as HTMLElement;
   const activeSearchText = document.getElementById('active-search-text') as HTMLElement;
   const clearSearchBtn = document.getElementById('clear-search-btn') as HTMLButtonElement;
-  const catEl = document.getElementById('filter-category') as HTMLSelectElement;
-  const ueEl = document.getElementById('filter-ue') as HTMLSelectElement;
-  const licEl = document.getElementById('filter-license') as HTMLSelectElement;
-  const modEl = document.getElementById('filter-module') as HTMLSelectElement;
   const archEl = document.getElementById('filter-show-archived') as HTMLInputElement;
+  const allPluginsBtn = document.getElementById('all-plugins-btn') as HTMLButtonElement;
+  const sidebarSortPill = document.getElementById('sidebar-sort-pill') as HTMLSpanElement;
+  const sidebarSortList = document.getElementById('sidebar-sort-list') as HTMLElement;
   const countEl = document.getElementById('result-count') as HTMLSpanElement;
   const rssEl = document.getElementById('rss-link') as HTMLAnchorElement;
   const emptyEl = document.getElementById('empty-state') as HTMLParagraphElement;
@@ -586,6 +617,16 @@ const moduleScopes = [
     const arrow = activeDir === 'asc' ? '↑' : '↓';
     const thenPart = activeThen ? ` + ${SORT_LABELS[activeThen]}` : '';
     openSortBtn.textContent = `Sort: ${SORT_LABELS[activeSort]} ${arrow}${thenPart}`;
+    sidebarSortPill.textContent = `${SORT_LABELS[activeSort]} ${arrow}`;
+    sidebarSortList.querySelectorAll('.tree-row[data-sort-key]').forEach((btn) => {
+      const isMatch = btn.getAttribute('data-sort-key') === activeSort;
+      btn.classList.toggle('is-active', isMatch);
+      const dirEl = btn.querySelector('.sort-dir-pill') as HTMLElement | null;
+      if (dirEl) {
+        dirEl.hidden = !isMatch;
+        dirEl.textContent = isMatch ? arrow : '';
+      }
+    });
   }
 
   function applySortOrder() {
@@ -598,13 +639,46 @@ const moduleScopes = [
     updateSortButtonLabel();
   }
 
+  function getCheckedValues(name: string): Set<string> {
+    return new Set(
+      Array.from(categoryListEl.querySelectorAll(`input[name="${name}"]:checked`)).map(
+        (el) => (el as HTMLInputElement).value,
+      ),
+    );
+  }
+
+  function setCheckedValues(name: string, values: Set<string>) {
+    categoryListEl.querySelectorAll(`input[name="${name}"]`).forEach((el) => {
+      const input = el as HTMLInputElement;
+      input.checked = values.has(input.value);
+      const row = input.closest('.checkbox-row');
+      if (row) row.classList.toggle('is-active', input.checked);
+      if (input.checked) {
+        const parentGroup = input.closest('details.tree-group');
+        if (parentGroup instanceof HTMLDetailsElement) {
+          parentGroup.open = true;
+        }
+      }
+    });
+  }
+
+  function parseMultiParam(params: URLSearchParams, key: string): Set<string> {
+    return new Set(
+      params
+        .getAll(key)
+        .flatMap((v) => v.split(','))
+        .map((v) => v.trim())
+        .filter(Boolean),
+    );
+  }
+
   function syncFromUrl() {
     const params = new URLSearchParams(window.location.search);
     qEl.value = params.get('q') ?? '';
-    catEl.value = params.get('category') ?? '';
-    ueEl.value = params.get('ue') ?? '';
-    licEl.value = params.get('license') ?? '';
-    modEl.value = params.get('moduleType') ?? '';
+    setCheckedValues('filter-cat', parseMultiParam(params, 'category'));
+    setCheckedValues('filter-ue', parseMultiParam(params, 'ue'));
+    setCheckedValues('filter-license', parseMultiParam(params, 'license'));
+    setCheckedValues('filter-module', parseMultiParam(params, 'moduleType'));
     archEl.checked = params.get('showArchived') === '1';
 
     const sortParam = params.get('sort') as SortKey | null;
@@ -628,18 +702,18 @@ const moduleScopes = [
 
   function applyFilters() {
     const q = qEl.value.trim().toLowerCase();
-    const cat = catEl.value;
-    const ue = ueEl.value;
-    const lic = licEl.value;
-    const mod = modEl.value;
+    const selectedCats = getCheckedValues('filter-cat');
+    const selectedUes = getCheckedValues('filter-ue');
+    const selectedLics = getCheckedValues('filter-license');
+    const selectedMods = getCheckedValues('filter-module');
     const showArchived = archEl.checked;
 
     const params = new URLSearchParams();
     if (q) params.set('q', q);
-    if (cat) params.set('category', cat);
-    if (ue) params.set('ue', ue);
-    if (lic) params.set('license', lic);
-    if (mod) params.set('moduleType', mod);
+    if (selectedCats.size > 0) params.set('category', Array.from(selectedCats).join(','));
+    if (selectedUes.size > 0) params.set('ue', Array.from(selectedUes).join(','));
+    if (selectedLics.size > 0) params.set('license', Array.from(selectedLics).join(','));
+    if (selectedMods.size > 0) params.set('moduleType', Array.from(selectedMods).join(','));
     if (showArchived) params.set('showArchived', '1');
     if (activeSort !== 'readme' || activeDir !== 'asc') {
       params.set('sort', activeSort);
@@ -659,8 +733,9 @@ const moduleScopes = [
       // Ignore storage errors
     }
 
-    if (cat) {
-      rssEl.href = `${base}/feeds/${cat}.xml`;
+    if (selectedCats.size === 1) {
+      const [onlyCat] = Array.from(selectedCats);
+      rssEl.href = `${base}/feeds/${onlyCat}.xml`;
       rssEl.hidden = false;
     } else {
       rssEl.hidden = true;
@@ -675,10 +750,12 @@ const moduleScopes = [
         (ds.desc ?? '').includes(q) ||
         (ds.owner ?? '').includes(q) ||
         (ds.topics ?? '').includes(q);
-      const matchesCat = !cat || ds.category === cat;
-      const matchesUe = !ue || (ds.ue ?? '').split(',').includes(ue);
-      const matchesLic = !lic || ds.license === lic;
-      const matchesMod = !mod || ds.module === mod;
+      const matchesCat = selectedCats.size === 0 || selectedCats.has(ds.category ?? '');
+      const matchesUe =
+        selectedUes.size === 0 ||
+        (ds.ue ?? '').split(',').some((v) => selectedUes.has(v));
+      const matchesLic = selectedLics.size === 0 || selectedLics.has(ds.license ?? '');
+      const matchesMod = selectedMods.size === 0 || selectedMods.has(ds.module ?? '');
       const matchesArch = showArchived || ds.archived !== '1';
 
       const show = matchesQ && matchesCat && matchesUe && matchesLic && matchesMod && matchesArch;
@@ -695,32 +772,12 @@ const moduleScopes = [
       activeSearchChip.hidden = true;
     }
 
-    categoryListEl.querySelectorAll('.tree-row[data-cat]').forEach((btn) => {
-      const isMatch = btn.getAttribute('data-cat') === cat;
-      btn.classList.toggle('is-active', isMatch);
-      if (isMatch && cat) {
-        const parentGroup = btn.closest('details.tree-group');
-        if (parentGroup instanceof HTMLDetailsElement) {
-          parentGroup.open = true;
-        }
-      }
+    allPluginsBtn.classList.toggle('is-active', selectedCats.size === 0);
+    categoryListEl.querySelectorAll('.checkbox-row input[type="checkbox"]').forEach((el) => {
+      const input = el as HTMLInputElement;
+      const row = input.closest('.checkbox-row');
+      if (row) row.classList.toggle('is-active', input.checked);
     });
-
-    const syncTreeAttr = (attr: string, val: string) => {
-      categoryListEl.querySelectorAll(`.tree-row[${attr}]`).forEach((btn) => {
-        const isMatch = btn.getAttribute(attr) === val;
-        btn.classList.toggle('is-active', isMatch);
-        if (isMatch && val) {
-          const parentGroup = btn.closest('details.tree-group');
-          if (parentGroup instanceof HTMLDetailsElement) {
-            parentGroup.open = true;
-          }
-        }
-      });
-    };
-    syncTreeAttr('data-ue', ue);
-    syncTreeAttr('data-module', mod);
-    syncTreeAttr('data-license', lic);
   }
 
   function setTopSection(section: string) {
@@ -759,36 +816,36 @@ const moduleScopes = [
   applySortOrder();
   applyFilters();
 
-  [qEl, catEl, ueEl, licEl, modEl, archEl].forEach((el) => {
+  [qEl, archEl].forEach((el) => {
     el.addEventListener('input', applyFilters);
     el.addEventListener('change', applyFilters);
   });
 
-  categoryListEl.addEventListener('click', (e) => {
+  categoryListEl.addEventListener('change', (e) => {
     const target = e.target as HTMLElement;
-    const catBtn = target?.closest('.tree-row[data-cat]');
-    if (catBtn) {
-      catEl.value = catBtn.getAttribute('data-cat') ?? '';
-      applyFilters();
-      return;
-    }
-    const ueBtn = target?.closest('.tree-row[data-ue]');
-    if (ueBtn) {
-      ueEl.value = ueBtn.getAttribute('data-ue') ?? '';
-      applyFilters();
-      return;
-    }
-    const modBtn = target?.closest('.tree-row[data-module]');
-    if (modBtn) {
-      modEl.value = modBtn.getAttribute('data-module') ?? '';
-      applyFilters();
-      return;
-    }
-    const licBtn = target?.closest('.tree-row[data-license]');
-    if (licBtn) {
-      licEl.value = licBtn.getAttribute('data-license') ?? '';
+    if (target instanceof HTMLInputElement && target.type === 'checkbox') {
       applyFilters();
     }
+  });
+
+  allPluginsBtn.addEventListener('click', () => {
+    setCheckedValues('filter-cat', new Set());
+    applyFilters();
+  });
+
+  sidebarSortList.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement)?.closest('.tree-row[data-sort-key]') as HTMLElement | null;
+    if (!btn) return;
+    const key = btn.getAttribute('data-sort-key') as SortKey | null;
+    if (!key || !(key in SORT_LABELS)) return;
+    if (activeSort === key) {
+      activeDir = activeDir === 'asc' ? 'desc' : 'asc';
+    } else {
+      activeSort = key;
+      activeDir = defaultDirForKey(key);
+    }
+    applySortOrder();
+    applyFilters();
   });
 
   topSectionButtons.forEach((btn) => {
@@ -808,10 +865,10 @@ const moduleScopes = [
 
   clearFiltersBtn.addEventListener('click', () => {
     qEl.value = '';
-    catEl.value = '';
-    ueEl.value = '';
-    licEl.value = '';
-    modEl.value = '';
+    setCheckedValues('filter-cat', new Set());
+    setCheckedValues('filter-ue', new Set());
+    setCheckedValues('filter-module', new Set());
+    setCheckedValues('filter-license', new Set());
     archEl.checked = false;
     applyFilters();
   });

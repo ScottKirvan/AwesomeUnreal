@@ -15,21 +15,22 @@ describe('Sidebar filters and search-preserving Back button', () => {
     expect(indexHtml).toContain('data-section="members"');
   });
 
-  it('uses expandable text sections instead of visible dropdowns in the sidebar', () => {
+  it('uses expandable checkbox filter groups and a Sort by section in the sidebar', () => {
     const sidebarMatch = indexHtml.match(/<aside id="filter-sidebar"[\s\S]*?<\/aside>/);
     expect(sidebarMatch).not.toBeNull();
     const sidebar = sidebarMatch![0];
 
-    const selects = sidebar.match(/<select\b[^>]*>/g) ?? [];
-    expect(selects.length).toBeGreaterThan(0);
-    for (const tag of selects) {
-      expect(tag).toContain('sr-only');
-    }
-
+    expect(sidebar).not.toContain('<select');
+    expect(sidebar).toContain('name="filter-cat"');
+    expect(sidebar).toContain('name="filter-ue"');
+    expect(sidebar).toContain('name="filter-module"');
+    expect(sidebar).toContain('name="filter-license"');
     expect(sidebar).toContain('data-filter-group="ue"');
     expect(sidebar).toContain('data-filter-group="module"');
     expect(sidebar).toContain('data-filter-group="license"');
     expect(sidebar).toContain('data-filter-group="status"');
+    expect(sidebar).toContain('data-filter-group="sort"');
+    expect(sidebar).toContain('id="sidebar-sort-list"');
   });
 
   it('preserves search query URL on the Back link', () => {
