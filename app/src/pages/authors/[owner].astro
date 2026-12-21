@@ -1,0 +1,289 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { loadCatalog } from '../../lib/catalog.js';
+import { sortUeVersionsDesc } from '../../lib/sort.js';
+import type { CatalogResource } from '../../lib/types.js';
+
+export function getStaticPaths() {
+  const catalog = loadCatalog();
+  const byOwner = new Map<string, { owner: string; displayName: string; resources: CatalogResource[] }>();
+
+  for (const r of catalog.resources) {
+    if (!r.githubOwner) continue;
+    const key = r.githubOwner.toLowerCase();
+    const existing = byOwner.get(key);
+    const createdBy = r.upluginMeta?.createdBy;
+    if (existing) {
+      existing.resources.push(r);
+      if (!existing.displayName && createdBy) existing.displayName = createdBy;
+    } else {
+      byOwner.set(key, {
+        owner: r.githubOwner,
+        displayName: createdBy || r.githubOwner,
+        resources: [r],
+      });
+    }
+  }
+
+  return Array.from(byOwner.entries()).map(([ownerSlug, data]) => ({
+    params: { owner: ownerSlug },
+    props: {
+      owner: data.owner,
+      displayName: data.displayName,
+      resources: data.resources.sort((a, b) => b.githubStars - a.githubStars),
+    },
+  }));
+}
+
+interface Props {
+  owner: string;
+  displayName: string;
+  resources: CatalogResource[];
+}
+
+const { owner, displayName, resources } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
+const totalStars = resources.reduce((sum, r) => sum + (r.githubStars ?? 0), 0);
+const allTopics = Array.from(new Set(resources.flatMap((r) => r.topics ?? []))).slice(0, 12);
+const allUeVersions = sortUeVersionsDesc(Array.from(new Set(resources.flatMap((r) => r.ueVersions))));
+---
+
+<Layout
+  title={`${displayName} (@${owner}) — Awesome Unreal`}
+  description={`Unreal Engine plugins and tools maintained by ${owner}.`}
+>
+  <nav class="breadcrumb">
+    <a href={`${base}/`}>← Back to Catalog</a>
+  </nav>
+
+  <section class="profile-hero" aria-label="Maintainer profile header">
+    <div class="hero-banner">
+      <div class="banner-grid" aria-hidden="true"></div>
+      <div class="banner-glow" aria-hidden="true"></div>
+
+      <div class="hero-identity">
+        <div class="avatar-ring">
+          <img
+            src={`https://github.com/${owner}.png?size=160`}
+            alt={`${displayName} avatar`}
+            class="avatar-img"
+            width="104"
+            height="104"
+          />
+        </div>
+
+        <div class="identity-text">
+          <div class="name-row">
+            <h1 class="display-name">{displayName}</h1>
+            <span class="handle">@{owner}</span>
+          </div>
+          <div class="badge-row">
+            <span class="badge">Unclaimed GitHub Profile</span>
+            <span class="badge badge-accent">{resources.length} {resources.length === 1 ? 'listing' : 'listings'}</span>
+            <span class="badge">★ {totalStars.toLocaleString()} total stars</span>
+          </div>
+          <div class="hero-actions">
+            <a
+              href={`https://github.com/${owner}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn btn-primary"
+            >
+              GitHub Profile ↗
+            </a>
+            <a href={`${base}/?q=${encodeURIComponent(owner)}`} class="btn">
+              Filter in Catalog
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    {(allUeVersions.length > 0 || allTopics.length > 0) && (
+      <div class="hero-meta-strip">
+        {allUeVersions.map((v) => (
+          <a href={`${base}/?ue=${encodeURIComponent(v)}`} class="badge badge-green badge-link">
+            {v}
+          </a>
+        ))}
+        {allTopics.map((t) => (
+          <a href={`${base}/?q=${encodeURIComponent(t)}`} class="badge badge-link">
+            {t}
+          </a>
+        ))}
+      </div>
+    )}
+  </section>
+
+  <section class="author-listings">
+    <h2>Catalog Listings ({resources.length})</h2>
+    <div class="grid">
+      {resources.map((r) => (
+        <article class="card">
+          <div class="card-top">
+            <a href={`${base}/resources/${r.id}/`} class="card-title">
+              {r.name}
+            </a>
+            <span class="badge">★ {r.githubStars.toLocaleString()}</span>
+          </div>
+          <p class="card-desc">{r.description || 'No description provided.'}</p>
+          <div class="card-badges">
+            <span class="badge badge-accent">{r.category}</span>
+            {sortUeVersionsDesc(r.ueVersions).map((v) => (
+              <span class="badge badge-green">{v}</span>
+            ))}
+          </div>
+        </article>
+      ))}
+    </div>
+  </section>
+</Layout>
+
+<style>
+  .breadcrumb {
+    display: flex;
+    gap: 0.5rem;
+    padding: 1.25rem 0 0.75rem;
+    font-size: 0.875rem;
+    color: var(--text-muted);
+  }
+  .profile-hero {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .hero-banner {
+    position: relative;
+    padding: 2rem 1.5rem;
+    background:
+      radial-gradient(circle at 18% 22%, rgba(20, 184, 166, 0.28), transparent 48%),
+      radial-gradient(circle at 82% 28%, rgba(59, 130, 246, 0.26), transparent 50%),
+      linear-gradient(135deg, #0b1c24 0%, #0f2533 48%, #10192b 100%);
+  }
+  .banner-grid {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+    background-size: 28px 28px;
+    pointer-events: none;
+  }
+  .banner-glow {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, transparent 35%, rgba(15, 17, 23, 0.72) 100%);
+    pointer-events: none;
+  }
+  .hero-identity {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 1.4rem;
+    flex-wrap: wrap;
+  }
+  .avatar-ring {
+    flex-shrink: 0;
+    width: 104px;
+    height: 104px;
+    border-radius: 50%;
+    padding: 3px;
+    background: linear-gradient(135deg, #14b8a6, #3b82f6);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  }
+  .avatar-img {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+    background: var(--bg);
+  }
+  .identity-text {
+    min-width: 0;
+    flex: 1;
+  }
+  .name-row {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    margin-bottom: 0.45rem;
+  }
+  .display-name {
+    margin: 0;
+    font-size: 1.65rem;
+  }
+  .handle {
+    color: var(--text-muted);
+    font-size: 0.95rem;
+  }
+  .badge-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin-bottom: 0.85rem;
+  }
+  .hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .hero-meta-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    padding: 0.85rem 1.5rem;
+    border-top: 1px solid var(--border);
+  }
+  .author-listings {
+    margin-top: 1.5rem;
+  }
+  .author-listings h2 {
+    margin: 0 0 0.9rem;
+    font-size: 1.15rem;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+    gap: 1rem;
+  }
+  .card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    padding: 1rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .card-top .badge {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  .card-title {
+    font-weight: 700;
+    color: var(--text);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .card-desc {
+    margin: 0;
+    font-size: 0.875rem;
+    color: var(--text-muted);
+    flex: 1;
+  }
+  .card-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+</style>

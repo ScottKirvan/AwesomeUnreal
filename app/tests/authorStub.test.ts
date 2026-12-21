@@ -17,5 +17,13 @@ describe('unclaimed GitHub author stubs', () => {
     expect(detail).toContain('author-stub');
     expect(detail).toContain('Unclaimed GitHub Profile');
     expect(detail).toContain('github.com/${resource.githubOwner}.png');
+    expect(detail).toContain('/authors/${encodeURIComponent(resource.githubOwner.toLowerCase())}/');
+
+    const authorPage = readFileSync(
+      path.resolve(process.cwd(), 'src/pages/authors/[owner].astro'),
+      'utf8',
+    );
+    expect(authorPage).toContain('Unclaimed GitHub Profile');
+    expect(authorPage).toContain('Catalog Listings');
   });
 });

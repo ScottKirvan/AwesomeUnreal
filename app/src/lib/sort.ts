@@ -55,6 +55,14 @@ export function ueVersionScore(ueVersions: string[]): number {
   return best;
 }
 
+export function sortUeVersionsDesc(versions: string[]): string[] {
+  return [...versions].sort((a, b) => {
+    const diff = ueVersionScore([b]) - ueVersionScore([a]);
+    if (diff !== 0) return diff;
+    return b.localeCompare(a);
+  });
+}
+
 export function defaultDirForKey(key: SortKey): SortDir {
   if (key === 'readme' || key === 'name' || key === 'author') return 'asc';
   return 'desc';

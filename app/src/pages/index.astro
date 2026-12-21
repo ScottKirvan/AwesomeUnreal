@@ -2,6 +2,7 @@
 import Layout from '../layouts/Layout.astro';
 import { loadCatalog } from '../lib/catalog.js';
 import { groupCategories } from '../lib/categories.js';
+import { sortUeVersionsDesc } from '../lib/sort.js';
 
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 const catalog = loadCatalog();
@@ -24,7 +25,7 @@ for (const r of catalog.resources) {
 }
 
 const licenses = Array.from(licenseCounts.keys()).sort();
-const ueVersions = Array.from(ueVersionCounts.keys()).sort();
+const ueVersions = sortUeVersionsDesc(Array.from(ueVersionCounts.keys()));
 const moduleScopes = [
   { value: 'runtime', label: 'Runtime' },
   { value: 'editor', label: 'Editor' },
@@ -467,7 +468,7 @@ const moduleScopes = [
             >
               {r.category}
             </a>
-            {r.ueVersions.map((v) => (
+            {sortUeVersionsDesc(r.ueVersions).map((v) => (
               <a
                 href={`${base}/?ue=${encodeURIComponent(v)}`}
                 class="badge badge-green badge-link"
@@ -1315,9 +1316,13 @@ const moduleScopes = [
   }
   .card-top {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
+  }
+  .card-top .badge {
+    flex-shrink: 0;
+    white-space: nowrap;
   }
   .card-subline {
     font-size: 0.72rem;
@@ -1328,6 +1333,8 @@ const moduleScopes = [
     font-weight: 700;
     font-size: 1rem;
     color: var(--text);
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .card-thumb-wrap {
     position: relative;
