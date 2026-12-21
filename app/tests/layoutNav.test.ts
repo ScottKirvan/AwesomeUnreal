@@ -7,6 +7,8 @@ describe('header navigation and left filter sidebar', () => {
     const layout = readFileSync(path.resolve(process.cwd(), 'src/layouts/Layout.astro'), 'utf8');
     expect(layout).toContain('Awesome Unreal');
     expect(layout).toContain('id="auth-nav-link"');
+    expect(layout).toContain('nav-avatar');
+    expect(layout).toContain('awesomeue_avatar_url');
     expect(layout).toContain('id="search-toggle-btn"');
     expect(layout).toContain('id="header-search-bar"');
     expect(layout).toContain('id="hamburger-btn"');
