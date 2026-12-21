@@ -104,8 +104,20 @@ const moduleScopes = [
 
       <div id="plugin-filters">
         <div class="sidebar-head">
-          <h2>Filters</h2>
-          <button id="clear-filters-btn" type="button" class="btn btn-sm">Clear</button>
+          <div class="sidebar-title-wrap">
+            <h2>Filters</h2>
+            <span id="result-count" class="pill-count">{catalog.totalCount}</span>
+          </div>
+          <div class="sidebar-head-actions">
+            <a id="rss-link" href={`${base}/feeds/ai.xml`} class="badge" hidden>
+              RSS
+            </a>
+            <button id="clear-filters-btn" type="button" class="btn btn-sm">Clear</button>
+          </div>
+        </div>
+        <div id="active-search-chip" class="active-search-chip" hidden>
+          <span>Search: <strong id="active-search-text"></strong></span>
+          <button id="clear-search-btn" type="button" class="chip-clear" aria-label="Clear search">✕</button>
         </div>
 
         <div id="category-list" class="tree-nav">
@@ -319,24 +331,9 @@ const moduleScopes = [
     </aside>
 
     <div class="catalog-main">
-      <div class="main-toolbar">
-        <button id="mobile-filters-btn" type="button" class="btn mobile-filters-btn">
-          Filters
-        </button>
-        <div id="active-search-chip" class="active-search-chip" hidden>
-          <span>Search: <strong id="active-search-text"></strong></span>
-          <button id="clear-search-btn" type="button" class="chip-clear" aria-label="Clear search">✕</button>
-        </div>
-        <div class="meta-right">
-          <button id="open-sort-btn" type="button" class="btn sort-trigger" title="Toggle sort direction">
-            Sort: README ↑
-          </button>
-          <span id="result-count">{catalog.totalCount} resources</span>
-          <a id="rss-link" href={`${base}/feeds/ai.xml`} class="badge" hidden>
-            Category RSS
-          </a>
-        </div>
-      </div>
+      <button id="mobile-filters-btn" type="button" class="btn mobile-filters-btn">
+        Filters &amp; Sort
+      </button>
 
   <section id="card-grid" class="grid" data-base={base} aria-label="Resource catalog">
     {
@@ -518,15 +515,12 @@ const moduleScopes = [
   const sidebarEl = document.getElementById('filter-sidebar') as HTMLElement;
   const mobileFiltersBtn = document.getElementById('mobile-filters-btn') as HTMLButtonElement;
   const pluginFiltersEl = document.getElementById('plugin-filters') as HTMLElement;
-  const toolbarEl = document.querySelector('.main-toolbar') as HTMLElement;
   const sectionPlaceholderEl = document.getElementById('section-placeholder') as HTMLElement;
   const sectionPlaceholderTitle = document.getElementById('section-placeholder-title') as HTMLElement;
   const sectionPlaceholderDesc = document.getElementById('section-placeholder-desc') as HTMLElement;
   const sectionPlaceholderLink = document.getElementById('section-placeholder-link') as HTMLAnchorElement;
   const backToPluginsBtn = document.getElementById('back-to-plugins-btn') as HTMLButtonElement;
   const topSectionButtons = Array.from(sidebarEl.querySelectorAll('.top-section-row')) as HTMLButtonElement[];
-
-  const openSortBtn = document.getElementById('open-sort-btn') as HTMLButtonElement;
 
   interface CardNode extends SortableItem {
     el: HTMLElement;
@@ -554,7 +548,6 @@ const moduleScopes = [
 
   function updateSortButtonLabel() {
     const arrow = activeDir === 'asc' ? '↑' : '↓';
-    openSortBtn.textContent = `Sort: ${SORT_LABELS[activeSort]} ${arrow}`;
     sidebarSortPill.textContent = `${SORT_LABELS[activeSort]} ${arrow}`;
     sidebarSortList.querySelectorAll('.tree-row[data-sort-key]').forEach((btn) => {
       const isMatch = btn.getAttribute('data-sort-key') === activeSort;
@@ -688,7 +681,7 @@ const moduleScopes = [
       if (show) visible += 1;
     }
 
-    countEl.textContent = `${visible} resource${visible === 1 ? '' : 's'}`;
+    countEl.textContent = String(visible);
     emptyEl.hidden = visible > 0;
     if (q) {
       activeSearchText.textContent = qEl.value.trim();
@@ -714,7 +707,6 @@ const moduleScopes = [
 
     const isPlugins = section === 'plugins';
     pluginFiltersEl.hidden = !isPlugins;
-    toolbarEl.hidden = !isPlugins;
     gridEl.hidden = !isPlugins;
     sectionPlaceholderEl.hidden = isPlugins;
 
@@ -800,12 +792,6 @@ const moduleScopes = [
 
   mobileFiltersBtn.addEventListener('click', () => {
     sidebarEl.classList.toggle('is-open');
-  });
-
-  openSortBtn.addEventListener('click', () => {
-    activeDir = activeDir === 'asc' ? 'desc' : 'asc';
-    applySortOrder();
-    applyFilters();
   });
 
   const filterInputNames: Record<string, string> = {
@@ -1060,24 +1046,21 @@ const moduleScopes = [
   .catalog-main {
     min-width: 0;
   }
-  .main-toolbar {
-    display: flex;
-    flex-wrap: wrap;
+  .sidebar-title-wrap,
+  .sidebar-head-actions {
+    display: inline-flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 0.65rem;
-    margin-bottom: 1rem;
-    padding: 0.65rem 0.75rem;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
+    gap: 0.4rem;
   }
   .active-search-chip {
     display: inline-flex;
     align-items: center;
+    justify-content: space-between;
+    width: 100%;
     gap: 0.45rem;
-    padding: 0.25rem 0.6rem;
-    border-radius: 999px;
+    margin-bottom: 0.65rem;
+    padding: 0.35rem 0.6rem;
+    border-radius: 8px;
     background: var(--bg);
     border: 1px solid var(--border);
     font-size: 0.82rem;
@@ -1100,6 +1083,7 @@ const moduleScopes = [
   }
   .mobile-filters-btn {
     display: none;
+    margin-bottom: 0.85rem;
   }
   @media (max-width: 900px) {
     .catalog-layout {
