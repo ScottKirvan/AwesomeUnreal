@@ -624,6 +624,24 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
     object-fit: cover;
     display: block;
   }
+  @media (max-width: 640px) {
+    .hero-banner {
+      padding: 1.25rem 1rem 2rem;
+    }
+    .detail-header {
+      flex-direction: column;
+      gap: 1rem;
+    }
+    .header-actions {
+      align-items: flex-start;
+    }
+    .funding-links {
+      justify-content: flex-start;
+    }
+    .maintainer-avatar-hang {
+      left: 1rem;
+    }
+  }
   h1 {
     margin: 0 0 0.4rem;
     font-size: 1.9rem;

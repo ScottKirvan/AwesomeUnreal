@@ -34,7 +34,12 @@ const moduleScopes = [
 
 <Layout title="Awesome Unreal">
   <div class="catalog-layout">
+    <div id="mobile-sidebar-backdrop" class="mobile-sidebar-backdrop" hidden></div>
     <aside id="filter-sidebar" class="filter-sidebar" aria-label="Filters">
+      <div class="mobile-drawer-head">
+        <span>Browse &amp; Filter</span>
+        <button id="mobile-close-sidebar-btn" type="button" class="btn btn-sm" aria-label="Close filters">✕</button>
+      </div>
       <div class="top-sections" role="tablist" aria-label="Catalog sections">
         <button
           type="button"
@@ -557,6 +562,8 @@ const moduleScopes = [
   const categoryListEl = document.getElementById('category-list') as HTMLElement;
   const clearFiltersBtn = document.getElementById('clear-filters-btn') as HTMLButtonElement;
   const sidebarEl = document.getElementById('filter-sidebar') as HTMLElement;
+  const mobileBackdropEl = document.getElementById('mobile-sidebar-backdrop') as HTMLElement;
+  const mobileCloseBtn = document.getElementById('mobile-close-sidebar-btn') as HTMLButtonElement;
   const mobileFiltersBtn = document.getElementById('mobile-filters-btn') as HTMLButtonElement;
   const pluginFiltersEl = document.getElementById('plugin-filters') as HTMLElement;
   const toolbarEl = document.querySelector('.main-toolbar') as HTMLElement;
@@ -839,9 +846,22 @@ const moduleScopes = [
     applyFilters();
   });
 
+  function setMobileSidebarOpen(open: boolean) {
+    sidebarEl.classList.toggle('is-open', open);
+    mobileBackdropEl.hidden = !open;
+    mobileFiltersBtn.setAttribute('aria-expanded', String(open));
+  }
+
   mobileFiltersBtn.addEventListener('click', () => {
-    const isOpen = sidebarEl.classList.toggle('is-open');
-    mobileFiltersBtn.setAttribute('aria-expanded', String(isOpen));
+    setMobileSidebarOpen(!sidebarEl.classList.contains('is-open'));
+  });
+
+  mobileCloseBtn.addEventListener('click', () => setMobileSidebarOpen(false));
+  mobileBackdropEl.addEventListener('click', () => setMobileSidebarOpen(false));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && sidebarEl.classList.contains('is-open')) {
+      setMobileSidebarOpen(false);
+    }
   });
 
   const filterInputNames: Record<string, string> = {
@@ -1140,20 +1160,52 @@ const moduleScopes = [
     align-items: center;
     justify-content: center;
   }
+  .mobile-drawer-head {
+    display: none;
+  }
+  .mobile-sidebar-backdrop {
+    display: none;
+  }
   @media (max-width: 900px) {
     .catalog-layout {
       grid-template-columns: 1fr;
     }
+    .mobile-sidebar-backdrop:not([hidden]) {
+      display: block;
+      position: fixed;
+      inset: 0;
+      z-index: 55;
+      background: rgba(0, 0, 0, 0.6);
+      backdrop-filter: blur(2px);
+    }
     .filter-sidebar {
       display: none;
-      position: static;
-      max-height: none;
+      position: fixed;
+      inset: 0 auto 0 0;
+      width: min(320px, 86vw);
+      max-height: 100dvh;
+      z-index: 60;
+      border-radius: 0 var(--radius) var(--radius) 0;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.65);
     }
     .filter-sidebar.is-open {
       display: block;
     }
+    .mobile-drawer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 0.75rem;
+      padding-bottom: 0.6rem;
+      border-bottom: 1px solid var(--border);
+      font-weight: 700;
+      font-size: 0.92rem;
+    }
     .mobile-filters-btn {
       display: inline-flex;
+    }
+    .main-toolbar {
+      padding: 0.5rem 0.65rem;
     }
   }
   input[type='search'],
@@ -1238,7 +1290,7 @@ const moduleScopes = [
   }
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
     gap: 1rem;
   }
   .card {
