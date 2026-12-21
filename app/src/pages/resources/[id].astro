@@ -25,7 +25,7 @@ const isEnrichFailed = enrichStatus !== 'ok';
 
 <Layout title={`${resource.name} — Awesome Unreal`} description={resource.description}>
   <nav class="breadcrumb">
-    <a href={`${base}/`}>← Back</a>
+    <a id="back-to-catalog" href={`${base}/`} data-base={base}>← Back</a>
     <span>/</span>
     <a href={`${base}/?category=${resource.categorySlug}`}>{resource.category}</a>
   </nav>
@@ -340,6 +340,43 @@ const isEnrichFailed = enrichStatus !== 'ok';
 </Layout>
 
 <script>
+  const backLink = document.getElementById('back-to-catalog') as HTMLAnchorElement | null;
+  if (backLink) {
+    const base = backLink.dataset.base ?? '';
+    const rootPath = `${base}/`;
+    let targetHref = '';
+
+    try {
+      if (document.referrer) {
+        const refUrl = new URL(document.referrer);
+        if (
+          refUrl.origin === window.location.origin &&
+          (refUrl.pathname === rootPath || refUrl.pathname === base) &&
+          refUrl.search
+        ) {
+          targetHref = refUrl.pathname + refUrl.search;
+        }
+      }
+    } catch {
+      // Ignore invalid referrer URLs
+    }
+
+    if (!targetHref) {
+      try {
+        const saved = sessionStorage.getItem('awesomeue_last_catalog_url');
+        if (saved && (saved.startsWith(`${rootPath}?`) || saved.startsWith(`${base}?`))) {
+          targetHref = saved;
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
+    if (targetHref) {
+      backLink.href = targetHref;
+    }
+  }
+
   document.querySelectorAll('.copy-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const text = btn.getAttribute('data-copy');
