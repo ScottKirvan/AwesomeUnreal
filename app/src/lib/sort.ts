@@ -27,12 +27,14 @@ export interface SortableItem {
 }
 
 export function popularScore(item: SortableItem, nowMs = Date.now()): number {
-  const effectiveStars = item.starsLastYear ?? item.stars;
-  const starBase = Math.log10(Math.max(0, effectiveStars) + 1) + 0.3 * Math.log10(Math.max(0, item.forks) + 1);
+  const effectiveStars = Math.min(Math.max(0, item.starsLastYear ?? item.stars), 1500);
+  const effectiveForks = Math.min(Math.max(0, item.forks), 300);
+  const starBase = Math.log10(effectiveStars + 1) + 0.3 * Math.log10(effectiveForks + 1);
   const daysSinceUpdate = item.pushedAt > 0 ? Math.max(0, (nowMs - item.pushedAt) / 86_400_000) : 3650;
   const recency = Math.pow(0.5, daysSinceUpdate / 45);
+  const ue5Bonus = item.ueScore >= 500 ? 1.2 : 1;
   const archivedPenalty = item.isArchived ? 0.1 : 1;
-  return starBase * recency * archivedPenalty;
+  return starBase * recency * ue5Bonus * archivedPenalty;
 }
 
 export function ueVersionScore(ueVersions: string[]): number {
