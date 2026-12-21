@@ -187,26 +187,22 @@ describe('Lexicon v1 constraint enforcement', () => {
     ).toBe(true);
   });
 
-  it('enforces knownValues on scalar fields and array items', () => {
-    const badVerdict = validateRecord('codeReview', {
+  it('treats knownValues as advisory so new platforms or link types do not break validation', () => {
+    const customPlatformReview = validateRecord('review', {
       subjectUrl: VALID_URL,
-      verdict: 'unknown',
-      summary: 'Looks fine.',
+      compatibility: {
+        ueVersion: '5.9',
+        status: 'works',
+        platform: 'VisionOS',
+      },
       createdAt: NOW,
     });
-    expect(badVerdict.ok).toBe(false);
+    expect(customPlatformReview.ok).toBe(true);
 
-    const badFlag = validateRecord('codeReview', {
-      subjectUrl: VALID_URL,
-      verdict: 'caution',
-      flags: ['network-calls', 'not-a-valid-flag'],
-      summary: 'Makes HTTP calls.',
-      createdAt: NOW,
+    const customLinkProfile = validateRecord('profile', {
+      links: [{ platform: 'patreon', url: 'https://patreon.com/example' }],
     });
-    expect(badFlag.ok).toBe(false);
-    if (!badFlag.ok) {
-      expect(badFlag.errors[0].path).toBe('flags[1]');
-    }
+    expect(customLinkProfile.ok).toBe(true);
   });
 
   it('enforces array maxLength', () => {
