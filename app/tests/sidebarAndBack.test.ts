@@ -38,4 +38,10 @@ describe('Sidebar filters and search-preserving Back button', () => {
     expect(detailHtml).toContain('document.referrer');
     expect(indexHtml).toContain('awesomeue_last_catalog_url');
   });
+
+  it('uses the topbar search input instead of a hero or inline search bar', () => {
+    expect(indexHtml).not.toContain('class="hero"');
+    expect(indexHtml).not.toContain('id="filter-q"');
+    expect(indexHtml).toContain("getElementById('header-search-input')");
+  });
 });
