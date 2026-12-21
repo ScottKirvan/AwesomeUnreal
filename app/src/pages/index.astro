@@ -104,20 +104,8 @@ const moduleScopes = [
 
       <div id="plugin-filters">
         <div class="sidebar-head">
-          <div class="sidebar-title-wrap">
-            <h2>Filters</h2>
-            <span id="result-count" class="pill-count">{catalog.totalCount}</span>
-          </div>
-          <div class="sidebar-head-actions">
-            <a id="rss-link" href={`${base}/feeds/ai.xml`} class="badge" hidden>
-              RSS
-            </a>
-            <button id="clear-filters-btn" type="button" class="btn btn-sm">Clear</button>
-          </div>
-        </div>
-        <div id="active-search-chip" class="active-search-chip" hidden>
-          <span>Search: <strong id="active-search-text"></strong></span>
-          <button id="clear-search-btn" type="button" class="chip-clear" aria-label="Clear search">✕</button>
+          <h2>Filters</h2>
+          <button id="clear-filters-btn" type="button" class="btn btn-sm">Clear</button>
         </div>
 
         <div id="category-list" class="tree-nav">
@@ -331,9 +319,21 @@ const moduleScopes = [
     </aside>
 
     <div class="catalog-main">
-      <button id="mobile-filters-btn" type="button" class="btn mobile-filters-btn">
-        Filters &amp; Sort
-      </button>
+      <div class="main-toolbar">
+        <button id="mobile-filters-btn" type="button" class="btn mobile-filters-btn">
+          Filters &amp; Sort
+        </button>
+        <div id="active-search-chip" class="active-search-chip" hidden>
+          <span>Search: <strong id="active-search-text"></strong></span>
+          <button id="clear-search-btn" type="button" class="chip-clear" aria-label="Clear search">✕</button>
+        </div>
+        <div class="meta-right">
+          <span id="result-count">{catalog.totalCount} resources</span>
+          <a id="rss-link" href={`${base}/feeds/ai.xml`} class="badge" hidden>
+            Category RSS
+          </a>
+        </div>
+      </div>
 
   <section id="card-grid" class="grid" data-base={base} aria-label="Resource catalog">
     {
@@ -515,6 +515,7 @@ const moduleScopes = [
   const sidebarEl = document.getElementById('filter-sidebar') as HTMLElement;
   const mobileFiltersBtn = document.getElementById('mobile-filters-btn') as HTMLButtonElement;
   const pluginFiltersEl = document.getElementById('plugin-filters') as HTMLElement;
+  const toolbarEl = document.querySelector('.main-toolbar') as HTMLElement;
   const sectionPlaceholderEl = document.getElementById('section-placeholder') as HTMLElement;
   const sectionPlaceholderTitle = document.getElementById('section-placeholder-title') as HTMLElement;
   const sectionPlaceholderDesc = document.getElementById('section-placeholder-desc') as HTMLElement;
@@ -681,7 +682,7 @@ const moduleScopes = [
       if (show) visible += 1;
     }
 
-    countEl.textContent = String(visible);
+    countEl.textContent = `${visible} resource${visible === 1 ? '' : 's'}`;
     emptyEl.hidden = visible > 0;
     if (q) {
       activeSearchText.textContent = qEl.value.trim();
@@ -707,6 +708,7 @@ const moduleScopes = [
 
     const isPlugins = section === 'plugins';
     pluginFiltersEl.hidden = !isPlugins;
+    toolbarEl.hidden = !isPlugins;
     gridEl.hidden = !isPlugins;
     sectionPlaceholderEl.hidden = isPlugins;
 
@@ -1046,21 +1048,24 @@ const moduleScopes = [
   .catalog-main {
     min-width: 0;
   }
-  .sidebar-title-wrap,
-  .sidebar-head-actions {
-    display: inline-flex;
+  .main-toolbar {
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.4rem;
+    justify-content: space-between;
+    gap: 0.65rem;
+    margin-bottom: 1rem;
+    padding: 0.65rem 0.75rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
   }
   .active-search-chip {
     display: inline-flex;
     align-items: center;
-    justify-content: space-between;
-    width: 100%;
     gap: 0.45rem;
-    margin-bottom: 0.65rem;
-    padding: 0.35rem 0.6rem;
-    border-radius: 8px;
+    padding: 0.25rem 0.6rem;
+    border-radius: 999px;
     background: var(--bg);
     border: 1px solid var(--border);
     font-size: 0.82rem;
@@ -1083,7 +1088,6 @@ const moduleScopes = [
   }
   .mobile-filters-btn {
     display: none;
-    margin-bottom: 0.85rem;
   }
   @media (max-width: 900px) {
     .catalog-layout {

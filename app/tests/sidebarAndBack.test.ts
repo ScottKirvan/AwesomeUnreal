@@ -40,9 +40,9 @@ describe('Sidebar filters and search-preserving Back button', () => {
     expect(indexHtml).toContain('awesomeue_last_catalog_url');
   });
 
-  it('uses the topbar search input and single-level sorting without a main toolbar', () => {
+  it('uses the topbar search input and single-level sorting without toolbar sort controls', () => {
     expect(indexHtml).not.toContain('class="hero"');
-    expect(indexHtml).not.toContain('class="main-toolbar"');
+    expect(indexHtml).toContain('class="main-toolbar"');
     expect(indexHtml).not.toContain('id="open-sort-btn"');
     expect(indexHtml).not.toContain('id="filter-q"');
     expect(indexHtml).not.toContain('id="sort-modal"');
