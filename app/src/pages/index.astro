@@ -33,14 +33,6 @@ const moduleScopes = [
 ---
 
 <Layout title="Awesome Unreal">
-  <section class="hero">
-    <h1>Awesome Unreal</h1>
-    <p class="subtitle">
-      Open-source Unreal Engine plugins, tools, and libraries — enriched with
-      <code>.uplugin</code> metadata, license info, and sanitized README previews.
-    </p>
-  </section>
-
   <div class="catalog-layout">
     <aside id="filter-sidebar" class="filter-sidebar" aria-label="Filters">
       <div class="top-sections" role="tablist" aria-label="Catalog sections">
@@ -299,12 +291,10 @@ const moduleScopes = [
         <button id="mobile-filters-btn" type="button" class="btn mobile-filters-btn">
           Filters
         </button>
-        <input
-          id="filter-q"
-          type="search"
-          placeholder="Filter by name, description, owner, topic..."
-          aria-label="Search resources"
-        />
+        <div id="active-search-chip" class="active-search-chip" hidden>
+          <span>Search: <strong id="active-search-text"></strong></span>
+          <button id="clear-search-btn" type="button" class="chip-clear" aria-label="Clear search">✕</button>
+        </div>
         <div class="meta-right">
           <button id="open-sort-btn" type="button" class="btn sort-trigger">
             Sort: README ↑
@@ -531,7 +521,10 @@ const moduleScopes = [
 
   const gridEl = document.getElementById('card-grid') as HTMLElement;
   const base = gridEl.dataset.base ?? '';
-  const qEl = document.getElementById('filter-q') as HTMLInputElement;
+  const qEl = document.getElementById('header-search-input') as HTMLInputElement;
+  const activeSearchChip = document.getElementById('active-search-chip') as HTMLElement;
+  const activeSearchText = document.getElementById('active-search-text') as HTMLElement;
+  const clearSearchBtn = document.getElementById('clear-search-btn') as HTMLButtonElement;
   const catEl = document.getElementById('filter-category') as HTMLSelectElement;
   const ueEl = document.getElementById('filter-ue') as HTMLSelectElement;
   const licEl = document.getElementById('filter-license') as HTMLSelectElement;
@@ -695,6 +688,12 @@ const moduleScopes = [
 
     countEl.textContent = `${visible} resource${visible === 1 ? '' : 's'}`;
     emptyEl.hidden = visible > 0;
+    if (q) {
+      activeSearchText.textContent = qEl.value.trim();
+      activeSearchChip.hidden = false;
+    } else {
+      activeSearchChip.hidden = true;
+    }
 
     categoryListEl.querySelectorAll('.tree-row[data-cat]').forEach((btn) => {
       const isMatch = btn.getAttribute('data-cat') === cat;
@@ -800,6 +799,11 @@ const moduleScopes = [
 
   backToPluginsBtn.addEventListener('click', () => {
     setTopSection('plugins');
+  });
+
+  clearSearchBtn.addEventListener('click', () => {
+    qEl.value = '';
+    applyFilters();
   });
 
   clearFiltersBtn.addEventListener('click', () => {
@@ -1111,16 +1115,39 @@ const moduleScopes = [
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    justify-content: space-between;
     gap: 0.65rem;
     margin-bottom: 1rem;
-    padding: 0.75rem;
+    padding: 0.65rem 0.75rem;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius);
   }
-  .main-toolbar input[type='search'] {
-    flex: 1;
-    min-width: 200px;
+  .active-search-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.25rem 0.6rem;
+    border-radius: 999px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    font-size: 0.82rem;
+    color: var(--text-muted);
+  }
+  .active-search-chip strong {
+    color: var(--text);
+  }
+  .chip-clear {
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    padding: 0;
+    font-size: 0.8rem;
+    line-height: 1;
+  }
+  .chip-clear:hover {
+    color: var(--text);
   }
   .mobile-filters-btn {
     display: none;
@@ -1162,6 +1189,7 @@ const moduleScopes = [
     display: flex;
     align-items: center;
     gap: 0.75rem;
+    margin-left: auto;
   }
   .sort-trigger {
     padding: 0.3rem 0.65rem;

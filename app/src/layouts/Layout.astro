@@ -180,10 +180,8 @@ const lastUpdated = new Date(catalog.generatedAt).toLocaleDateString('en-US', {
           searchForm.addEventListener('submit', (e) => {
             e.preventDefault();
             const q = searchInput.value.trim();
-            const pageSearch = document.getElementById('filter-q');
-            if (pageSearch instanceof HTMLInputElement) {
-              pageSearch.value = q;
-              pageSearch.dispatchEvent(new Event('input', { bubbles: true }));
+            if (document.getElementById('card-grid')) {
+              searchInput.dispatchEvent(new Event('input', { bubbles: true }));
               return;
             }
             const base = searchForm.getAttribute('data-base') || '';
