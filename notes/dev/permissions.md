@@ -57,8 +57,8 @@ Every request is evaluated across four independent axes rather than combined rol
   - No catalog-editing authority; cannot destroy source records in a user's `atproto` repo.
 
 - **Editor (`editor`)** *(separate from Mod)*
-  - Catalog layer authority: curate catalog metadata, tags, categories, and featured placements; review and approve/reject unregistered item suggestions.
-  - No moderation, user-suspension, or billing authority.
+  - Catalog layer authority: curate catalog metadata, tags, categories, and featured placements; review and approve/reject unregistered item suggestions; apply a **popularity nerf** (`popularityMultiplier`) to flagged/reported catalog items.
+  - No user-suspension or billing authority.
 
 - **Ops (`ops`) — Scoped / Deny-by-Default**
   - Baseline authority: Zero permissions by default.
@@ -115,7 +115,7 @@ All paid capabilities operate on the AppView, curation, convenience, and recogni
 | Patron / supporter badge & cosmetic perks (proposed) | No | tier_2 | tier_2 | tier_2 | tier_2 | tier_2 | Yes |
 | Access alpha / beta features | No | Cohort flag | Cohort flag | Cohort flag | Cohort flag | Cohort flag | Yes |
 | Hide/filter/label content & suspend (AppView) | No | No | No | Yes | No | `mod` scope | Yes |
-| Curate catalog & approve item suggestions | No | No | No | No | Yes | `edit` scope | Yes |
+| Curate catalog, nerf item popularity & approve suggestions | No | No | No | No | Yes | `edit` scope | Yes |
 | Resolve Org & replacement-repo petitions | No | No | No | No | No | `petitions` scope | Yes |
 | Backend ops, reports, user edits, data mgmt | No | No | No | No | No | Explicit scope | Yes |
 | Assign staff roles, ops scopes & manage plans | No | No | No | No | No | No | Yes |

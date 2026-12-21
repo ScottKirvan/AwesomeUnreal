@@ -112,6 +112,10 @@ describe('sortItems', () => {
 
     expect(popularScore(megaUe4, now)).toBeCloseTo(popularScore(cappedClone, now), 6);
     expect(popularScore(nativeUe5, now)).toBeGreaterThan(popularScore(megaUe4, now));
+    expect(popularScore({ ...nativeUe5, popularityMultiplier: 0.25 }, now)).toBeCloseTo(
+      popularScore(nativeUe5, now) * 0.25,
+      6,
+    );
   });
 
   it('sorts UE versions descending with 5.9 on top', () => {
