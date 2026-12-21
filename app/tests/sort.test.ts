@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { defaultDirForKey, sortItems, ueVersionScore, type SortableItem } from '../src/lib/sort.js';
+import {
+  defaultDirForKey,
+  popularScore,
+  sortItems,
+  ueVersionScore,
+  type SortableItem,
+} from '../src/lib/sort.js';
 
 const items: SortableItem[] = [
   {
@@ -70,9 +76,40 @@ describe('sortItems', () => {
   });
 
   it('provides sensible default directions', () => {
+    expect(defaultDirForKey('popular')).toBe('desc');
     expect(defaultDirForKey('readme')).toBe('asc');
     expect(defaultDirForKey('name')).toBe('asc');
     expect(defaultDirForKey('stars')).toBe('desc');
     expect(defaultDirForKey('sponsorable')).toBe('desc');
+  });
+
+  it('caps mega-repo stars and gives UE5 entries a 1.2x bonus in popularScore', () => {
+    const now = Date.UTC(2026, 11, 21);
+    const megaUe4: SortableItem = {
+      order: 0,
+      stars: 6284,
+      forks: 872,
+      pushedAt: now,
+      createdAt: 0,
+      ueScore: 422,
+      name: 'puerts',
+      author: 'tencent',
+      sponsorable: 0,
+    };
+    const nativeUe5: SortableItem = {
+      order: 1,
+      stars: 800,
+      forks: 100,
+      pushedAt: now,
+      createdAt: 0,
+      ueScore: 505,
+      name: 'native',
+      author: 'dev',
+      sponsorable: 0,
+    };
+    const cappedClone: SortableItem = { ...megaUe4, stars: 1500, forks: 300 };
+
+    expect(popularScore(megaUe4, now)).toBeCloseTo(popularScore(cappedClone, now), 6);
+    expect(popularScore(nativeUe5, now)).toBeGreaterThan(popularScore(megaUe4, now));
   });
 });
