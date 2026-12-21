@@ -23,56 +23,101 @@ const ueVersions = Array.from(
     </p>
   </section>
 
-  <section class="controls" aria-label="Search and filters">
-    <div class="search-row">
-      <input
-        id="filter-q"
-        type="search"
-        placeholder="Search plugins, descriptions, owners..."
-        aria-label="Search resources"
-      />
-      <select id="filter-category" aria-label="Filter by category">
-        <option value="">All Categories ({catalog.totalCount})</option>
-        {
-          catalog.categories.map((cat) => (
-            <option value={cat.slug}>
-              {cat.name} ({cat.count})
-            </option>
-          ))
-        }
-      </select>
-      <select id="filter-ue" aria-label="Filter by Unreal Engine version">
-        <option value="">All UE Versions</option>
-        {ueVersions.map((v) => <option value={v}>{v}</option>)}
-      </select>
-      <select id="filter-license" aria-label="Filter by license">
-        <option value="">All Licenses</option>
-        {licenses.map((lic) => <option value={lic}>{lic}</option>)}
-      </select>
-      <select id="filter-module" aria-label="Filter by module type">
-        <option value="">Runtime &amp; Editor</option>
-        <option value="runtime">Runtime</option>
-        <option value="editor">Editor</option>
-        <option value="both">Both</option>
-      </select>
-    </div>
-
-    <div class="meta-row">
-      <label class="checkbox-label">
-        <input id="filter-show-archived" type="checkbox" />
-        Show archived repos
-      </label>
-      <div class="meta-right">
-        <button id="open-sort-btn" type="button" class="btn sort-trigger">
-          Sort: README ↑
-        </button>
-        <span id="result-count">{catalog.totalCount} resources</span>
-        <a id="rss-link" href={`${base}/feeds/ai.xml`} class="badge" hidden>
-          Category RSS
-        </a>
+  <div class="catalog-layout">
+    <aside id="filter-sidebar" class="filter-sidebar" aria-label="Filters">
+      <div class="sidebar-head">
+        <h2>Filters</h2>
+        <button id="clear-filters-btn" type="button" class="btn btn-sm">Clear</button>
       </div>
-    </div>
-  </section>
+
+      <details class="filter-section" open>
+        <summary>Categories</summary>
+        <select id="filter-category" class="sr-only" aria-label="Filter by category">
+          <option value="">All Categories ({catalog.totalCount})</option>
+          {
+            catalog.categories.map((cat) => (
+              <option value={cat.slug}>
+                {cat.name} ({cat.count})
+              </option>
+            ))
+          }
+        </select>
+        <ul id="category-list" class="category-list">
+          <li>
+            <button type="button" class="cat-item is-active" data-cat="">
+              <span>All Categories</span>
+              <span class="cat-count">{catalog.totalCount}</span>
+            </button>
+          </li>
+          {
+            catalog.categories.map((cat) => (
+              <li>
+                <button type="button" class="cat-item" data-cat={cat.slug}>
+                  <span>{cat.name}</span>
+                  <span class="cat-count">{cat.count}</span>
+                </button>
+              </li>
+            ))
+          }
+        </ul>
+      </details>
+
+      <details class="filter-section" open>
+        <summary>UE Version</summary>
+        <select id="filter-ue" aria-label="Filter by Unreal Engine version">
+          <option value="">All UE Versions</option>
+          {ueVersions.map((v) => <option value={v}>{v}</option>)}
+        </select>
+      </details>
+
+      <details class="filter-section" open>
+        <summary>Module Scope</summary>
+        <select id="filter-module" aria-label="Filter by module type">
+          <option value="">Runtime &amp; Editor</option>
+          <option value="runtime">Runtime</option>
+          <option value="editor">Editor</option>
+          <option value="both">Both</option>
+        </select>
+      </details>
+
+      <details class="filter-section" open>
+        <summary>License</summary>
+        <select id="filter-license" aria-label="Filter by license">
+          <option value="">All Licenses</option>
+          {licenses.map((lic) => <option value={lic}>{lic}</option>)}
+        </select>
+      </details>
+
+      <details class="filter-section" open>
+        <summary>Status</summary>
+        <label class="checkbox-label">
+          <input id="filter-show-archived" type="checkbox" />
+          Show archived repos
+        </label>
+      </details>
+    </aside>
+
+    <div class="catalog-main">
+      <div class="main-toolbar">
+        <button id="mobile-filters-btn" type="button" class="btn mobile-filters-btn">
+          Filters
+        </button>
+        <input
+          id="filter-q"
+          type="search"
+          placeholder="Filter by name, description, owner, topic..."
+          aria-label="Search resources"
+        />
+        <div class="meta-right">
+          <button id="open-sort-btn" type="button" class="btn sort-trigger">
+            Sort: README ↑
+          </button>
+          <span id="result-count">{catalog.totalCount} resources</span>
+          <a id="rss-link" href={`${base}/feeds/ai.xml`} class="badge" hidden>
+            Category RSS
+          </a>
+        </div>
+      </div>
 
   <dialog id="sort-modal" class="sort-modal" aria-labelledby="sort-modal-title">
     <form id="sort-form" method="dialog" class="sort-modal-body">
@@ -215,6 +260,8 @@ const ueVersions = Array.from(
   <p id="empty-state" class="empty" hidden>
     No resources match your current filters.
   </p>
+    </div>
+  </div>
 </Layout>
 
 <script>
@@ -250,6 +297,10 @@ const ueVersions = Array.from(
   const countEl = document.getElementById('result-count') as HTMLSpanElement;
   const rssEl = document.getElementById('rss-link') as HTMLAnchorElement;
   const emptyEl = document.getElementById('empty-state') as HTMLParagraphElement;
+  const categoryListEl = document.getElementById('category-list') as HTMLUListElement;
+  const clearFiltersBtn = document.getElementById('clear-filters-btn') as HTMLButtonElement;
+  const sidebarEl = document.getElementById('filter-sidebar') as HTMLElement;
+  const mobileFiltersBtn = document.getElementById('mobile-filters-btn') as HTMLButtonElement;
 
   const openSortBtn = document.getElementById('open-sort-btn') as HTMLButtonElement;
   const sortModal = document.getElementById('sort-modal') as HTMLDialogElement;
@@ -388,6 +439,10 @@ const ueVersions = Array.from(
 
     countEl.textContent = `${visible} resource${visible === 1 ? '' : 's'}`;
     emptyEl.hidden = visible > 0;
+
+    categoryListEl.querySelectorAll('.cat-item').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.getAttribute('data-cat') === cat);
+    });
   }
 
   syncFromUrl();
@@ -397,6 +452,27 @@ const ueVersions = Array.from(
   [qEl, catEl, ueEl, licEl, modEl, archEl].forEach((el) => {
     el.addEventListener('input', applyFilters);
     el.addEventListener('change', applyFilters);
+  });
+
+  categoryListEl.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement)?.closest('.cat-item');
+    if (!btn) return;
+    catEl.value = btn.getAttribute('data-cat') ?? '';
+    applyFilters();
+  });
+
+  clearFiltersBtn.addEventListener('click', () => {
+    qEl.value = '';
+    catEl.value = '';
+    ueEl.value = '';
+    licEl.value = '';
+    modEl.value = '';
+    archEl.checked = false;
+    applyFilters();
+  });
+
+  mobileFiltersBtn.addEventListener('click', () => {
+    sidebarEl.classList.toggle('is-open');
   });
 
   openSortBtn.addEventListener('click', () => {
@@ -472,27 +548,130 @@ const ueVersions = Array.from(
     color: var(--text-muted);
     max-width: 68ch;
   }
-  .controls {
+  .catalog-layout {
+    display: grid;
+    grid-template-columns: 260px 1fr;
+    gap: 1.5rem;
+    align-items: start;
+    margin-top: 1rem;
+  }
+  .filter-sidebar {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1rem;
+    position: sticky;
+    top: 76px;
+    max-height: calc(100vh - 96px);
+    overflow-y: auto;
+  }
+  .sidebar-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.75rem;
+  }
+  .sidebar-head h2 {
+    margin: 0;
+    font-size: 1rem;
+  }
+  .btn-sm {
+    padding: 0.25rem 0.6rem;
+    font-size: 0.78rem;
+  }
+  .filter-section {
+    border-top: 1px solid var(--border);
+    padding: 0.75rem 0;
+  }
+  .filter-section summary {
+    cursor: pointer;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin-bottom: 0.5rem;
+    user-select: none;
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+  .category-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-height: 280px;
+    overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
-    margin: 1.25rem 0 1.5rem;
-    padding: 1rem;
+    gap: 0.15rem;
+  }
+  .cat-item {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.35rem 0.55rem;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 0.84rem;
+    text-align: left;
+    cursor: pointer;
+  }
+  .cat-item:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+  .cat-item.is-active {
+    background: var(--accent-soft);
+    color: #93c5fd;
+    font-weight: 600;
+  }
+  .cat-count {
+    font-size: 0.75rem;
+    opacity: 0.75;
+  }
+  .catalog-main {
+    min-width: 0;
+  }
+  .main-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+    margin-bottom: 1rem;
+    padding: 0.75rem;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius);
   }
-  .search-row {
-    display: grid;
-    grid-template-columns: 2fr repeat(4, 1fr);
-    gap: 0.65rem;
+  .main-toolbar input[type='search'] {
+    flex: 1;
+    min-width: 200px;
+  }
+  .mobile-filters-btn {
+    display: none;
   }
   @media (max-width: 900px) {
-    .search-row {
-      grid-template-columns: 1fr 1fr;
+    .catalog-layout {
+      grid-template-columns: 1fr;
     }
-    .search-row input {
-      grid-column: 1 / -1;
+    .filter-sidebar {
+      display: none;
+      position: static;
+      max-height: none;
+    }
+    .filter-sidebar.is-open {
+      display: block;
+    }
+    .mobile-filters-btn {
+      display: inline-flex;
     }
   }
   input[type='search'],
