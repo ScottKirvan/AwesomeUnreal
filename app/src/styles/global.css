@@ -95,6 +95,35 @@ a:hover {
   text-decoration: none;
 }
 
+.nav-avatar-link {
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+}
+
+.nav-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  display: block;
+}
+
+.nav-avatar-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.nav-avatar:hover {
+  border-color: var(--accent);
+}
+
 .icon-btn {
   display: inline-flex;
   align-items: center;
