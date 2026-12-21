@@ -55,7 +55,16 @@
 
 - **Format:** Strictly **text-only** (no images, no heavy media embeds) for fast scanning and minimal friction.
 - **Contributors:** Supports **anonymous submissions** (protected by Turnstile / rate-limiting) as well as signed-in `atproto` members.
-- **Discussion & Voting:** Supports comments and **up/down votes**.
+- **Discussion & Voting:** Supports comments, **hearts** (appreciation / Popular signal), and **up/down votes**.
 - **Sort Order:** **Temporal (chronological) by default**—newest first rather than popularity-driven ranking.
-- **Moderation:** Community **user flagging and up/down votes** act as the primary moderation metric (with `mod` AppView hide/label fallback in D1 when needed).
+- **Moderation:** Community **user flagging/reporting and up/down votes** act as the primary moderation metric (with `mod` AppView hide/label and `editor` popularity-nerf fallback in D1 when needed).
+
+---
+
+## 5. Ratings, Hearts, Flagging & Popularity
+
+- **Plugins:** Ranked using **1–5 star ratings** (`org.awesomeunreal.review`), combined with log-scaled GitHub stars/forks (capped at `1,500` / `300`), 45-day recency decay on default-branch commits, and a `1.2×` UE 5.x bonus.
+- **Reviews, News & Unreal Underground:** Use a **heart** system for appreciation and `Popular` ranking (time-decayed by age).
+- **Flagging & Reporting:** Users can **flag or report** any item (plugins, reviews, news, or underground posts) into the moderation/curation queue.
+- **Hide or Popularity Nerf:** From the queue, an `editor` (or `mod` for AppView content) can either **hide** the item or apply a **popularity nerf** (`popularityMultiplier` in D1, e.g., `0.0–1.0`, defaulting to `1.0`), which multiplies directly into `popularScore` so low-signal, gaming, or off-topic items sink without deleting user data.
 

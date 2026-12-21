@@ -24,6 +24,7 @@ export interface SortableItem {
   author: string;
   sponsorable: number;
   isArchived?: boolean;
+  popularityMultiplier?: number;
 }
 
 export function popularScore(item: SortableItem, nowMs = Date.now()): number {
@@ -34,7 +35,8 @@ export function popularScore(item: SortableItem, nowMs = Date.now()): number {
   const recency = Math.pow(0.5, daysSinceUpdate / 45);
   const ue5Bonus = item.ueScore >= 500 ? 1.2 : 1;
   const archivedPenalty = item.isArchived ? 0.1 : 1;
-  return starBase * recency * ue5Bonus * archivedPenalty;
+  const nerf = item.popularityMultiplier !== undefined ? Math.max(0, item.popularityMultiplier) : 1;
+  return starBase * recency * ue5Bonus * archivedPenalty * nerf;
 }
 
 export function ueVersionScore(ueVersions: string[]): number {
