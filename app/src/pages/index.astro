@@ -237,6 +237,26 @@ const ueVersions = Array.from(
 
           <p class="card-desc">{r.description || 'No description provided.'}</p>
 
+          {
+            r.githubOwner && (
+              <a
+                href={`${base}/?q=${encodeURIComponent(r.githubOwner)}`}
+                class="card-author"
+                title={`Filter by ${r.githubOwner}`}
+              >
+                <img
+                  src={`https://github.com/${r.githubOwner}.png?size=40`}
+                  alt=""
+                  width="20"
+                  height="20"
+                  loading="lazy"
+                  decoding="async"
+                />
+                <span>{r.upluginMeta?.createdBy || r.githubOwner}</span>
+              </a>
+            )
+          }
+
           <div class="card-badges">
             <a
               href={`${base}/?category=${encodeURIComponent(r.categorySlug)}`}
@@ -865,6 +885,23 @@ const ueVersions = Array.from(
     font-size: 0.875rem;
     color: var(--text-muted);
     flex: 1;
+  }
+  .card-author {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    width: fit-content;
+  }
+  .card-author img {
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    object-fit: cover;
+    display: block;
+  }
+  .card-author:hover {
+    color: var(--text);
   }
   .card-badges {
     display: flex;
