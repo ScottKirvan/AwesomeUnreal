@@ -328,7 +328,7 @@ const moduleScopes = [
           <button id="clear-search-btn" type="button" class="chip-clear" aria-label="Clear search">✕</button>
         </div>
         <div class="meta-right">
-          <button id="open-sort-btn" type="button" class="btn sort-trigger">
+          <button id="open-sort-btn" type="button" class="btn sort-trigger" title="Toggle sort direction">
             Sort: README ↑
           </button>
           <span id="result-count">{catalog.totalCount} resources</span>
@@ -337,62 +337,6 @@ const moduleScopes = [
           </a>
         </div>
       </div>
-
-  <dialog id="sort-modal" class="sort-modal" aria-labelledby="sort-modal-title">
-    <form id="sort-form" method="dialog" class="sort-modal-body">
-      <div class="sort-modal-head">
-        <h2 id="sort-modal-title">Sort Results</h2>
-        <button id="close-sort-btn" type="button" class="btn" aria-label="Close">✕</button>
-      </div>
-
-      <div class="sort-group">
-        <label for="sort-primary">Sort by</label>
-        <div class="sort-row">
-          <select id="sort-primary">
-            <option value="readme">README Order</option>
-            <option value="stars">Stars</option>
-            <option value="updated">Recently Updated</option>
-            <option value="name">Name</option>
-            <option value="author">Author / Owner</option>
-            <option value="sponsorable">Sponsorable</option>
-            <option value="forks">Forks</option>
-            <option value="created">Newest Repos</option>
-            <option value="ue">UE Version</option>
-          </select>
-          <select id="sort-primary-dir" aria-label="Primary sort direction">
-            <option value="desc">↓ Desc</option>
-            <option value="asc">↑ Asc</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="sort-group">
-        <label for="sort-then">Then by (tie-breaker)</label>
-        <div class="sort-row">
-          <select id="sort-then">
-            <option value="">None</option>
-            <option value="stars">Stars</option>
-            <option value="updated">Recently Updated</option>
-            <option value="name">Name</option>
-            <option value="author">Author / Owner</option>
-            <option value="sponsorable">Sponsorable</option>
-            <option value="forks">Forks</option>
-            <option value="created">Newest Repos</option>
-            <option value="ue">UE Version</option>
-          </select>
-          <select id="sort-then-dir" aria-label="Secondary sort direction">
-            <option value="desc">↓ Desc</option>
-            <option value="asc">↑ Asc</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="sort-modal-actions">
-        <button id="reset-sort-btn" type="button" class="btn">Reset</button>
-        <button type="submit" class="btn btn-primary">Apply</button>
-      </div>
-    </form>
-  </dialog>
 
   <section id="card-grid" class="grid" data-base={base} aria-label="Resource catalog">
     {
@@ -578,14 +522,6 @@ const moduleScopes = [
   const topSectionButtons = Array.from(sidebarEl.querySelectorAll('.top-section-row')) as HTMLButtonElement[];
 
   const openSortBtn = document.getElementById('open-sort-btn') as HTMLButtonElement;
-  const sortModal = document.getElementById('sort-modal') as HTMLDialogElement;
-  const closeSortBtn = document.getElementById('close-sort-btn') as HTMLButtonElement;
-  const resetSortBtn = document.getElementById('reset-sort-btn') as HTMLButtonElement;
-  const sortForm = document.getElementById('sort-form') as HTMLFormElement;
-  const sortPrimaryEl = document.getElementById('sort-primary') as HTMLSelectElement;
-  const sortPrimaryDirEl = document.getElementById('sort-primary-dir') as HTMLSelectElement;
-  const sortThenEl = document.getElementById('sort-then') as HTMLSelectElement;
-  const sortThenDirEl = document.getElementById('sort-then-dir') as HTMLSelectElement;
 
   interface CardNode extends SortableItem {
     el: HTMLElement;
@@ -610,13 +546,10 @@ const moduleScopes = [
 
   let activeSort: SortKey = 'readme';
   let activeDir: SortDir = 'asc';
-  let activeThen: SortKey | '' = '';
-  let activeThenDir: SortDir = 'desc';
 
   function updateSortButtonLabel() {
     const arrow = activeDir === 'asc' ? '↑' : '↓';
-    const thenPart = activeThen ? ` + ${SORT_LABELS[activeThen]}` : '';
-    openSortBtn.textContent = `Sort: ${SORT_LABELS[activeSort]} ${arrow}${thenPart}`;
+    openSortBtn.textContent = `Sort: ${SORT_LABELS[activeSort]} ${arrow}`;
     sidebarSortPill.textContent = `${SORT_LABELS[activeSort]} ${arrow}`;
     sidebarSortList.querySelectorAll('.tree-row[data-sort-key]').forEach((btn) => {
       const isMatch = btn.getAttribute('data-sort-key') === activeSort;
@@ -630,7 +563,7 @@ const moduleScopes = [
   }
 
   function applySortOrder() {
-    const sorted = sortItems(cards, activeSort, activeDir, activeThen, activeThenDir);
+    const sorted = sortItems(cards, activeSort, activeDir);
     const frag = document.createDocumentFragment();
     for (const item of sorted) {
       frag.appendChild(item.el);
@@ -689,15 +622,6 @@ const moduleScopes = [
           ? (params.get('dir') as SortDir)
           : defaultDirForKey(sortParam);
     }
-
-    const thenParam = params.get('then') as SortKey | null;
-    if (thenParam && thenParam in SORT_LABELS) {
-      activeThen = thenParam;
-      activeThenDir =
-        params.get('thenDir') === 'asc' || params.get('thenDir') === 'desc'
-          ? (params.get('thenDir') as SortDir)
-          : defaultDirForKey(thenParam);
-    }
   }
 
   function applyFilters() {
@@ -718,10 +642,6 @@ const moduleScopes = [
     if (activeSort !== 'readme' || activeDir !== 'asc') {
       params.set('sort', activeSort);
       params.set('dir', activeDir);
-    }
-    if (activeThen) {
-      params.set('then', activeThen);
-      params.set('thenDir', activeThenDir);
     }
 
     const qs = params.toString();
@@ -878,49 +798,16 @@ const moduleScopes = [
   });
 
   openSortBtn.addEventListener('click', () => {
-    sortPrimaryEl.value = activeSort;
-    sortPrimaryDirEl.value = activeDir;
-    sortThenEl.value = activeThen;
-    sortThenDirEl.value = activeThenDir;
-    sortModal.showModal();
-  });
-
-  sortPrimaryEl.addEventListener('change', () => {
-    sortPrimaryDirEl.value = defaultDirForKey(sortPrimaryEl.value as SortKey);
-  });
-
-  sortThenEl.addEventListener('change', () => {
-    if (sortThenEl.value) {
-      sortThenDirEl.value = defaultDirForKey(sortThenEl.value as SortKey);
-    }
-  });
-
-  closeSortBtn.addEventListener('click', () => sortModal.close());
-
-  resetSortBtn.addEventListener('click', () => {
-    activeSort = 'readme';
-    activeDir = 'asc';
-    activeThen = '';
-    activeThenDir = 'desc';
-    sortModal.close();
+    activeDir = activeDir === 'asc' ? 'desc' : 'asc';
     applySortOrder();
     applyFilters();
   });
 
-  sortForm.addEventListener('submit', () => {
-    activeSort = sortPrimaryEl.value as SortKey;
-    activeDir = sortPrimaryDirEl.value as SortDir;
-    activeThen = (sortThenEl.value as SortKey) || '';
-    activeThenDir = sortThenDirEl.value as SortDir;
-    applySortOrder();
-    applyFilters();
-  });
-
-  const filterSelects: Record<string, HTMLSelectElement> = {
-    category: catEl,
-    ue: ueEl,
-    license: licEl,
-    moduleType: modEl,
+  const filterInputNames: Record<string, string> = {
+    category: 'filter-cat',
+    ue: 'filter-ue',
+    license: 'filter-license',
+    moduleType: 'filter-module',
   };
 
   gridEl.addEventListener('click', (e) => {
@@ -931,8 +818,8 @@ const moduleScopes = [
     e.preventDefault();
     const key = link.getAttribute('data-filter-key');
     const val = link.getAttribute('data-filter-val');
-    if (!key || !val || !Object.prototype.hasOwnProperty.call(filterSelects, key)) return;
-    filterSelects[key].value = val;
+    if (!key || !val || !Object.prototype.hasOwnProperty.call(filterInputNames, key)) return;
+    setCheckedValues(filterInputNames[key], new Set([val]));
     applyFilters();
   });
 </script>

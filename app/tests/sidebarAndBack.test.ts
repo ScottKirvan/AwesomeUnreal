@@ -40,9 +40,11 @@ describe('Sidebar filters and search-preserving Back button', () => {
     expect(indexHtml).toContain('awesomeue_last_catalog_url');
   });
 
-  it('uses the topbar search input instead of a hero or inline search bar', () => {
+  it('uses the topbar search input and single-level sorting', () => {
     expect(indexHtml).not.toContain('class="hero"');
     expect(indexHtml).not.toContain('id="filter-q"');
+    expect(indexHtml).not.toContain('id="sort-modal"');
+    expect(indexHtml).not.toContain('id="sort-then"');
     expect(indexHtml).toContain("getElementById('header-search-input')");
   });
 });
