@@ -440,49 +440,49 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     </section>
   </div>
 
-  <!-- Directory Card Preview Section -->
-  <section class="directory-preview-section" aria-label="Member Directory Card preview">
+  <!-- Other Members You Should Know -->
+  <section class="directory-preview-section" aria-label="Other members you should know">
     <div class="section-heading">
       <div>
-        <h2>Member Directory Card Preview</h2>
+        <h2>Other Members You Should Know</h2>
         <p class="muted-note">
-          Compact card layout used in the community member directory — comparing a custom banner profile with a default banner fallback.
+          Developers, technical artists, and maintainers working in similar Unreal Engine pipelines.
         </p>
       </div>
     </div>
 
     <div class="directory-grid">
-      <!-- Custom Banner Directory Card (synced with current profile) -->
       <article class="dir-card">
         <div class="dir-banner dir-banner-custom">
           <div class="banner-grid" aria-hidden="true"></div>
         </div>
         <div class="dir-body">
           <div class="dir-avatar-wrap">
-            <div class="dir-avatar">SK</div>
+            <div class="dir-avatar">MV</div>
+            <button type="button" class="btn dir-follow-btn" data-follow-btn aria-pressed="false">Follow</button>
           </div>
           <div class="dir-identity">
-            <div class="dir-handle" id="dir-handle">@FragMagnet</div>
-            <h3 class="dir-name" id="dir-display-name">Scott Kirvan</h3>
+            <div class="dir-handle">@mayavance</div>
+            <h3 class="dir-name">Maya Vance</h3>
           </div>
-          <p class="dir-meta" id="dir-meta">Los Angeles, CA · Joined Jan 2025</p>
-          <p class="dir-headline" id="dir-headline">Virtual Production / VFX Supervisor</p>
+          <p class="dir-meta">Seattle, WA · Joined Feb 2025</p>
+          <p class="dir-headline">Gameplay Systems · GAS &amp; Replication</p>
           <div class="dir-stats">
-            <span><strong>14</strong> Reviews</span>
+            <span><strong>18</strong> Reviews</span>
             <span>·</span>
             <span><strong>4</strong> Stacks</span>
             <span>·</span>
-            <span><strong>6</strong> Plugins</span>
+            <span><strong>3</strong> Plugins</span>
           </div>
         </div>
       </article>
 
-      <!-- Default Banner Directory Card -->
       <article class="dir-card">
         <div class="dir-banner dir-banner-default"></div>
         <div class="dir-body">
           <div class="dir-avatar-wrap">
             <div class="dir-avatar dir-avatar-alt">AR</div>
+            <button type="button" class="btn dir-follow-btn is-following" data-follow-btn aria-pressed="true">Following</button>
           </div>
           <div class="dir-identity">
             <div class="dir-handle">@alexrivera</div>
@@ -496,6 +496,31 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
             <span><strong>2</strong> Stacks</span>
             <span>·</span>
             <span><strong>3</strong> Plugins</span>
+          </div>
+        </div>
+      </article>
+
+      <article class="dir-card">
+        <div class="dir-banner dir-banner-custom dir-banner-indigo">
+          <div class="banner-grid" aria-hidden="true"></div>
+        </div>
+        <div class="dir-body">
+          <div class="dir-avatar-wrap">
+            <div class="dir-avatar">KS</div>
+            <button type="button" class="btn dir-follow-btn" data-follow-btn aria-pressed="false">Follow</button>
+          </div>
+          <div class="dir-identity">
+            <div class="dir-handle">@kenjisato</div>
+            <h3 class="dir-name">Kenji Sato</h3>
+          </div>
+          <p class="dir-meta">Tokyo, JP · Joined Apr 2025</p>
+          <p class="dir-headline">Real-Time VFX &amp; HLSL · Niagara / PCG</p>
+          <div class="dir-stats">
+            <span><strong>11</strong> Reviews</span>
+            <span>·</span>
+            <span><strong>5</strong> Stacks</span>
+            <span>·</span>
+            <span><strong>2</strong> Plugins</span>
           </div>
         </div>
       </article>
@@ -665,12 +690,6 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
         webEl.href = website.startsWith('http') ? website : `https://${website}`;
       }
 
-      // Sync Directory Card preview
-      setText('dir-display-name', displayName);
-      setText('dir-handle', handle);
-      setText('dir-headline', headline);
-      setText('dir-meta', `${location} · Joined Jan 2025`);
-
       // Sync Tech Stack chips
       renderChips('sidebar-engines', document.getElementById('input-engines')?.value || '', 'chip-teal');
       renderChips('sidebar-tools', document.getElementById('input-tools')?.value || '');
@@ -678,6 +697,15 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
       renderChips('sidebar-focus', document.getElementById('input-focus')?.value || '', 'chip-accent');
 
       setModalOpen(false);
+    });
+
+    document.querySelectorAll('[data-follow-btn]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const next = btn.getAttribute('aria-pressed') !== 'true';
+        btn.setAttribute('aria-pressed', String(next));
+        btn.classList.toggle('is-following', next);
+        btn.textContent = next ? 'Following' : 'Follow';
+      });
     });
   })();
 </script>
@@ -1133,7 +1161,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 
   .directory-grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 360px));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 1.25rem;
   }
 
@@ -1156,6 +1184,12 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
       linear-gradient(135deg, #0b1c24 0%, #0f2533 55%, #10192b 100%);
   }
 
+  .dir-banner-indigo {
+    background:
+      radial-gradient(circle at 80% 25%, rgba(99, 102, 241, 0.32), transparent 55%),
+      linear-gradient(135deg, #13152a 0%, #1b2140 55%, #10192b 100%);
+  }
+
   .dir-banner-default {
     background: linear-gradient(135deg, #1b2232 0%, #232b3e 100%);
   }
@@ -1169,6 +1203,20 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     margin-bottom: 0.55rem;
     position: relative;
     z-index: 1;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+  }
+
+  .dir-follow-btn {
+    padding: 0.28rem 0.7rem;
+    font-size: 0.78rem;
+  }
+
+  .dir-follow-btn.is-following {
+    background: rgba(59, 130, 246, 0.16);
+    border-color: rgba(59, 130, 246, 0.45);
+    color: #93c5fd;
   }
 
   .dir-avatar {
