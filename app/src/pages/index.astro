@@ -371,9 +371,9 @@ const moduleScopes = [
               </span>
             )}
           </div>
-          {
-            r.imageUrl && (
-              <a href={`${base}/resources/${r.id}/`} class="card-thumb-link" tabindex="-1">
+          <a href={`${base}/resources/${r.id}/`} class="card-thumb-link" tabindex="-1">
+            {
+              r.imageUrl ? (
                 <img
                   src={r.imageUrl}
                   alt=""
@@ -381,9 +381,14 @@ const moduleScopes = [
                   loading="lazy"
                   decoding="async"
                 />
-              </a>
-            )
-          }
+              ) : (
+                <div class="card-thumb card-thumb-placeholder" aria-hidden="true">
+                  <div class="banner-grid"></div>
+                  <div class="banner-glow"></div>
+                </div>
+              )
+            }
+          </a>
 
           <p class="card-desc">{r.description || 'No description provided.'}</p>
 
@@ -1234,6 +1239,29 @@ const moduleScopes = [
     aspect-ratio: 2 / 1;
     object-fit: cover;
     display: block;
+  }
+  .card-thumb-placeholder {
+    position: relative;
+    overflow: hidden;
+    background:
+      radial-gradient(circle at 18% 22%, rgba(20, 184, 166, 0.28), transparent 48%),
+      radial-gradient(circle at 82% 28%, rgba(59, 130, 246, 0.26), transparent 50%),
+      linear-gradient(135deg, #0b1c24 0%, #0f2533 48%, #10192b 100%);
+  }
+  .banner-grid {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+    background-size: 28px 28px;
+    pointer-events: none;
+  }
+  .banner-glow {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, transparent 35%, rgba(15, 17, 23, 0.72) 100%);
+    pointer-events: none;
   }
   .card-desc {
     margin: 0;

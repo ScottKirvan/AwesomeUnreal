@@ -47,4 +47,10 @@ describe('Sidebar filters and search-preserving Back button', () => {
     expect(indexHtml).not.toContain('id="sort-then"');
     expect(indexHtml).toContain("getElementById('header-search-input')");
   });
+
+  it('renders placeholder thumbnails and overlapping hero layout on detail pages', () => {
+    expect(indexHtml).toContain('card-thumb-placeholder');
+    expect(detailHtml).toContain('class="plugin-hero"');
+    expect(detailHtml).toContain('maintainer-avatar-hang');
+  });
 });

@@ -30,117 +30,140 @@ const isEnrichFailed = enrichStatus !== 'ok';
     <a href={`${base}/?category=${resource.categorySlug}`}>{resource.category}</a>
   </nav>
 
-  <header class="detail-header">
-    <div>
-      <h1>{resource.name}</h1>
-      <p class="lead">{resource.description || 'No description provided.'}</p>
-      <div class="badges">
-        <a
-          href={`${base}/?category=${encodeURIComponent(resource.categorySlug)}`}
-          class="badge badge-accent badge-link"
-        >
-          {resource.category}
-        </a>
-        {resource.ueVersions.map((v) => (
-          <a href={`${base}/?ue=${encodeURIComponent(v)}`} class="badge badge-green badge-link">
-            {v}
-          </a>
-        ))}
-        {resource.moduleType !== 'unknown' && (
-          <a
-            href={`${base}/?moduleType=${encodeURIComponent(resource.moduleType)}`}
-            class="badge badge-link"
-          >
-            {resource.moduleType}
-          </a>
-        )}
-        {resource.license && (
-          <a
-            href={`${base}/?license=${encodeURIComponent(resource.license)}`}
-            class="badge badge-link"
-          >
-            {resource.license}
-          </a>
-        )}
-        {resource.hasBuildCs && <span class="badge">C++ (Build.cs)</span>}
-        {resource.upluginMeta?.isBetaVersion && <span class="badge badge-amber">Beta</span>}
-        {resource.upluginMeta?.isExperimentalVersion && (
-          <span class="badge badge-amber">Experimental</span>
-        )}
-        {resource.isArchived && <span class="badge badge-red">Archived</span>}
-      </div>
+  <section class="plugin-hero" aria-label="Resource overview">
+    <div class="hero-banner">
       {
-        (resource.topics ?? []).length > 0 && (
-          <div class="badges repo-topics">
-            {(resource.topics ?? []).slice(0, 6).map((t) => (
-              <a href={`${base}/?q=${encodeURIComponent(t)}`} class="badge badge-link">
-                {t}
-              </a>
-            ))}
-          </div>
+        resource.imageUrl && (
+          <img src={resource.imageUrl} alt={`${resource.name} preview`} class="hero-bg-img" loading="lazy" />
         )
       }
-    </div>
+      <div class="banner-grid" aria-hidden="true"></div>
+      <div class="banner-glow" aria-hidden="true"></div>
 
-    <div class="header-actions">
-      <a href={resource.subjectUrl} target="_blank" rel="noopener noreferrer" class="btn btn-primary">
-        Open Repository ↗
-      </a>
-      <button
-        id="admin-refresh-btn"
-        type="button"
-        class="btn"
-        data-resource-id={resource.id}
-        data-enrich-status={enrichStatus}
-        title={
-          isEnrichFailed
-            ? `Showing cached copy (last enrich: ${enrichStatus})`
-            : 'Enrichment data healthy'
-        }
-        hidden
-      >
-        <span
-          id="admin-refresh-dot"
-          class={`status-dot ${isEnrichFailed ? 'status-red' : 'status-green'}`}
-          aria-hidden="true"
-        ></span>
-        <span id="admin-refresh-label">Refresh Now (Admin)</span>
-      </button>
-      {
-        (resource.fundingLinks ?? []).length > 0 && (
-          <div class="funding-links">
-            {(resource.fundingLinks ?? []).map((f) => (
+      <header class="detail-header hero-content">
+        <div class="hero-main">
+          <h1>{resource.name}</h1>
+          <p class="lead">{resource.description || 'No description provided.'}</p>
+          <div class="badges">
+            <a
+              href={`${base}/?category=${encodeURIComponent(resource.categorySlug)}`}
+              class="badge badge-accent badge-link"
+            >
+              {resource.category}
+            </a>
+            {resource.ueVersions.map((v) => (
+              <a href={`${base}/?ue=${encodeURIComponent(v)}`} class="badge badge-green badge-link">
+                {v}
+              </a>
+            ))}
+            {resource.moduleType !== 'unknown' && (
               <a
-                href={f.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                class="btn"
-                title={`Sponsor via ${f.platform}`}
+                href={`${base}/?moduleType=${encodeURIComponent(resource.moduleType)}`}
+                class="badge badge-link"
               >
-                ♥ Sponsor ({f.platform})
+                {resource.moduleType}
               </a>
-            ))}
+            )}
+            {resource.license && (
+              <a
+                href={`${base}/?license=${encodeURIComponent(resource.license)}`}
+                class="badge badge-link"
+              >
+                {resource.license}
+              </a>
+            )}
+            {resource.hasBuildCs && <span class="badge">C++ (Build.cs)</span>}
+            {resource.upluginMeta?.isBetaVersion && <span class="badge badge-amber">Beta</span>}
+            {resource.upluginMeta?.isExperimentalVersion && (
+              <span class="badge badge-amber">Experimental</span>
+            )}
+            {resource.isArchived && <span class="badge badge-red">Archived</span>}
           </div>
+          {
+            (resource.topics ?? []).length > 0 && (
+              <div class="badges repo-topics">
+                {(resource.topics ?? []).slice(0, 6).map((t) => (
+                  <a href={`${base}/?q=${encodeURIComponent(t)}`} class="badge badge-link">
+                    {t}
+                  </a>
+                ))}
+              </div>
+            )
+          }
+        </div>
+
+        <div class="header-actions">
+          <a href={resource.subjectUrl} target="_blank" rel="noopener noreferrer" class="btn btn-primary">
+            Open Repository ↗
+          </a>
+          <button
+            id="admin-refresh-btn"
+            type="button"
+            class="btn"
+            data-resource-id={resource.id}
+            data-enrich-status={enrichStatus}
+            title={
+              isEnrichFailed
+                ? `Showing cached copy (last enrich: ${enrichStatus})`
+                : 'Enrichment data healthy'
+            }
+            hidden
+          >
+            <span
+              id="admin-refresh-dot"
+              class={`status-dot ${isEnrichFailed ? 'status-red' : 'status-green'}`}
+              aria-hidden="true"
+            ></span>
+            <span id="admin-refresh-label">Refresh Now (Admin)</span>
+          </button>
+          {
+            (resource.fundingLinks ?? []).length > 0 && (
+              <div class="funding-links">
+                {(resource.fundingLinks ?? []).map((f) => (
+                  <a
+                    href={f.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="btn"
+                    title={`Sponsor via ${f.platform}`}
+                  >
+                    ♥ Sponsor ({f.platform})
+                  </a>
+                ))}
+              </div>
+            )
+          }
+          {resource.sourceType === 'github' && (
+            <span class="stat">★ {resource.githubStars.toLocaleString()} stars</span>
+          )}
+          {resource.lastPushedAt && (
+            <span class="stat">
+              Updated {new Date(resource.lastPushedAt).toLocaleDateString('en-US', { dateStyle: 'medium' })}
+            </span>
+          )}
+        </div>
+      </header>
+
+      {
+        resource.githubOwner && (
+          <a
+            href={`${base}/?q=${encodeURIComponent(resource.githubOwner)}`}
+            class="maintainer-avatar-hang"
+            title={`Maintainer: ${resource.upluginMeta?.createdBy || resource.githubOwner}`}
+            aria-label={`Maintainer: ${resource.upluginMeta?.createdBy || resource.githubOwner}`}
+          >
+            <img
+              src={`https://github.com/${resource.githubOwner}.png?size=88`}
+              alt={resource.upluginMeta?.createdBy || resource.githubOwner}
+              width="44"
+              height="44"
+              loading="lazy"
+            />
+          </a>
         )
       }
-      {resource.sourceType === 'github' && (
-        <span class="stat">★ {resource.githubStars.toLocaleString()} stars</span>
-      )}
-      {resource.lastPushedAt && (
-        <span class="stat">
-          Updated {new Date(resource.lastPushedAt).toLocaleDateString('en-US', { dateStyle: 'medium' })}
-        </span>
-      )}
     </div>
-  </header>
-
-  {
-    resource.imageUrl && (
-      <div class="hero-banner">
-        <img src={resource.imageUrl} alt={`${resource.name} preview`} loading="lazy" />
-      </div>
-    )
-  }
+  </section>
 
   <div class="detail-grid">
     <section class="panel">
@@ -507,13 +530,82 @@ const isEnrichFailed = enrichStatus !== 'ok';
     font-size: 0.875rem;
     color: var(--text-muted);
   }
+  .plugin-hero {
+    margin-top: 0.75rem;
+    margin-bottom: 1.75rem;
+  }
+  .hero-banner {
+    position: relative;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    background:
+      radial-gradient(circle at 18% 22%, rgba(20, 184, 166, 0.28), transparent 48%),
+      radial-gradient(circle at 82% 28%, rgba(59, 130, 246, 0.26), transparent 50%),
+      linear-gradient(135deg, #0b1c24 0%, #0f2533 48%, #10192b 100%);
+    padding: 1.75rem 1.5rem 2.25rem;
+  }
+  .hero-bg-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: calc(var(--radius) - 1px);
+    opacity: 0.36;
+    pointer-events: none;
+  }
+  .banner-grid {
+    position: absolute;
+    inset: 0;
+    border-radius: calc(var(--radius) - 1px);
+    background-image:
+      linear-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+    background-size: 28px 28px;
+    pointer-events: none;
+  }
+  .banner-glow {
+    position: absolute;
+    inset: 0;
+    border-radius: calc(var(--radius) - 1px);
+    background: linear-gradient(180deg, rgba(11, 14, 20, 0.2) 0%, rgba(11, 14, 20, 0.78) 100%);
+    pointer-events: none;
+  }
   .detail-header {
+    position: relative;
+    z-index: 2;
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
     gap: 1.5rem;
-    padding: 1rem 0 1.5rem;
-    border-bottom: 1px solid var(--border);
+  }
+  .hero-main {
+    min-width: 0;
+    flex: 1;
+  }
+  .maintainer-avatar-hang {
+    position: absolute;
+    left: 1.5rem;
+    bottom: -22px;
+    z-index: 3;
+    width: 44px;
+    height: 44px;
+    border-radius: 999px;
+    border: 2px solid var(--bg);
+    background: var(--surface);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+    overflow: hidden;
+    display: block;
+    transition: transform 0.15s ease;
+  }
+  .maintainer-avatar-hang:hover {
+    transform: translateY(-2px);
+  }
+  .maintainer-avatar-hang img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
   }
   h1 {
     margin: 0 0 0.4rem;
@@ -611,20 +703,7 @@ const isEnrichFailed = enrichStatus !== 'ok';
       opacity: 0.35;
     }
   }
-  .hero-banner {
-    margin-top: 1.25rem;
-    border-radius: var(--radius);
-    overflow: hidden;
-    border: 1px solid var(--border);
-    background: var(--surface);
-    max-height: 360px;
-  }
-  .hero-banner img {
-    width: 100%;
-    max-height: 360px;
-    object-fit: cover;
-    display: block;
-  }
+  /* Detail grid below hero */
   .detail-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
