@@ -51,4 +51,11 @@ describe('extractFirstReadmeImage', () => {
       'https://raw.githubusercontent.com/Foo/Bar/main/docs/preview.png',
     );
   });
+
+  it('rewrites GitHub /blob/ image URLs to raw.githubusercontent.com', () => {
+    const md = '![](https://github.com/ncsoft/Unreal.js/blob/master/doc/images/UnrealJs_JavascriptConsole.gif)';
+    expect(extractFirstReadmeImage(md, 'ncsoft', 'Unreal.js', 'master')).toBe(
+      'https://raw.githubusercontent.com/ncsoft/Unreal.js/master/doc/images/UnrealJs_JavascriptConsole.gif',
+    );
+  });
 });

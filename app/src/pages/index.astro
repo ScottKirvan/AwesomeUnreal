@@ -399,13 +399,20 @@ const moduleScopes = [
             <a href={`${base}/resources/${r.id}/`} class="card-thumb-link" tabindex="-1">
               {
                 r.imageUrl ? (
-                  <img
-                    src={r.imageUrl}
-                    alt=""
-                    class="card-thumb"
-                    loading="lazy"
-                    decoding="async"
-                  />
+                  <>
+                    <img
+                      src={r.imageUrl}
+                      alt=""
+                      class="card-thumb"
+                      loading="lazy"
+                      decoding="async"
+                      onerror="this.hidden=true; var p=this.nextElementSibling; if(p) p.hidden=false;"
+                    />
+                    <div class="card-thumb card-thumb-placeholder" aria-hidden="true" hidden>
+                      <div class="banner-grid"></div>
+                      <div class="banner-glow"></div>
+                    </div>
+                  </>
                 ) : (
                   <div class="card-thumb card-thumb-placeholder" aria-hidden="true">
                     <div class="banner-grid"></div>
