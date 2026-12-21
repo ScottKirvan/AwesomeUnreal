@@ -7,13 +7,29 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 const catalog = loadCatalog();
 const categoryGroups = groupCategories(catalog.categories);
 
-const licenses = Array.from(
-  new Set(catalog.resources.map((r) => r.license).filter((l): l is string => Boolean(l))),
-).sort();
+const ueVersionCounts = new Map<string, number>();
+const moduleCounts = new Map<string, number>();
+const licenseCounts = new Map<string, number>();
+let archivedCount = 0;
 
-const ueVersions = Array.from(
-  new Set(catalog.resources.flatMap((r) => r.ueVersions)),
-).sort();
+for (const r of catalog.resources) {
+  for (const v of r.ueVersions) {
+    ueVersionCounts.set(v, (ueVersionCounts.get(v) ?? 0) + 1);
+  }
+  moduleCounts.set(r.moduleType, (moduleCounts.get(r.moduleType) ?? 0) + 1);
+  if (r.license) {
+    licenseCounts.set(r.license, (licenseCounts.get(r.license) ?? 0) + 1);
+  }
+  if (r.isArchived) archivedCount += 1;
+}
+
+const licenses = Array.from(licenseCounts.keys()).sort();
+const ueVersions = Array.from(ueVersionCounts.keys()).sort();
+const moduleScopes = [
+  { value: 'runtime', label: 'Runtime' },
+  { value: 'editor', label: 'Editor' },
+  { value: 'both', label: 'Both' },
+];
 ---
 
 <Layout title="Awesome Unreal">
@@ -27,100 +43,255 @@ const ueVersions = Array.from(
 
   <div class="catalog-layout">
     <aside id="filter-sidebar" class="filter-sidebar" aria-label="Filters">
-      <div class="sidebar-head">
-        <h2>Categories</h2>
-        <button id="clear-filters-btn" type="button" class="btn btn-sm">Clear</button>
-      </div>
-
-      <select id="filter-category" class="sr-only" aria-label="Filter by category">
-        <option value="">All Categories ({catalog.totalCount})</option>
-        {
-          catalog.categories.map((cat) => (
-            <option value={cat.slug}>
-              {cat.name} ({cat.count})
-            </option>
-          ))
-        }
-      </select>
-
-      <div id="category-list" class="tree-nav">
-        <button type="button" class="tree-row is-active" data-cat="" data-group="">
+      <div class="top-sections" role="tablist" aria-label="Catalog sections">
+        <button
+          type="button"
+          class="top-section-row is-active"
+          data-section="plugins"
+          role="tab"
+          aria-selected="true"
+        >
           <span class="tree-label">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <rect x="3" y="3" width="7" height="7" rx="1"></rect>
-              <rect x="14" y="3" width="7" height="7" rx="1"></rect>
-              <rect x="3" y="14" width="7" height="7" rx="1"></rect>
-              <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M12 2L2 7l10 5 10-5-10-5z"></path>
+              <path d="M2 17l10 5 10-5"></path>
+              <path d="M2 12l10 5 10-5"></path>
             </svg>
-            <span>All resources</span>
+            <span>Plugins</span>
           </span>
-          <span class="pill-count">{catalog.totalCount}</span>
+          <span class="top-section-right">
+            <span class="check-badge" aria-hidden="true">✓</span>
+            <span class="pill-count">{catalog.totalCount}</span>
+          </span>
         </button>
 
-        {
-          categoryGroups.map((group) => (
-            <details class="tree-group" data-group-id={group.id}>
-              <summary class="tree-row tree-group-summary">
-                <span class="tree-label">
-                  <span class="chevron" aria-hidden="true">›</span>
-                  <span
-                    class="group-name"
-                    data-group={group.id}
-                    data-slugs={group.categories.map((c) => c.slug).join(',')}
-                  >
-                    {group.label}
-                  </span>
-                </span>
-                <span class="pill-count">{group.totalCount}</span>
-              </summary>
-              <ul class="tree-children">
-                {group.categories.map((cat) => (
-                  <li>
-                    <button type="button" class="tree-row tree-subrow" data-cat={cat.slug}>
-                      <span>{cat.name}</span>
-                      <span class="pill-count">{cat.count}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          ))
-        }
+        <button
+          type="button"
+          class="top-section-row"
+          data-section="news"
+          role="tab"
+          aria-selected="false"
+        >
+          <span class="tree-label">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"></path>
+              <path d="M18 14h-8"></path>
+              <path d="M15 18h-5"></path>
+              <path d="M10 6h8v4h-8V6Z"></path>
+            </svg>
+            <span>News</span>
+          </span>
+          <span class="top-section-right">
+            <span class="check-badge" aria-hidden="true">✓</span>
+            <span class="pill-count">Soon</span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          class="top-section-row"
+          data-section="members"
+          role="tab"
+          aria-selected="false"
+        >
+          <span class="tree-label">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+              <circle cx="9" cy="7" r="4"></circle>
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+              <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+            </svg>
+            <span>Members</span>
+          </span>
+          <span class="top-section-right">
+            <span class="check-badge" aria-hidden="true">✓</span>
+            <span class="pill-count">Preview</span>
+          </span>
+        </button>
       </div>
 
-      <details class="filter-section" open>
-        <summary>UE Version</summary>
-        <select id="filter-ue" aria-label="Filter by Unreal Engine version">
+      <div id="plugin-filters">
+        <div class="sidebar-head">
+          <h2>Filters</h2>
+          <button id="clear-filters-btn" type="button" class="btn btn-sm">Clear</button>
+        </div>
+
+        <select id="filter-category" class="sr-only" aria-label="Filter by category">
+          <option value="">All Categories ({catalog.totalCount})</option>
+          {
+            catalog.categories.map((cat) => (
+              <option value={cat.slug}>
+                {cat.name} ({cat.count})
+              </option>
+            ))
+          }
+        </select>
+
+        <select id="filter-ue" class="sr-only" aria-label="Filter by Unreal Engine version">
           <option value="">All UE Versions</option>
           {ueVersions.map((v) => <option value={v}>{v}</option>)}
         </select>
-      </details>
 
-      <details class="filter-section" open>
-        <summary>Module Scope</summary>
-        <select id="filter-module" aria-label="Filter by module type">
+        <select id="filter-module" class="sr-only" aria-label="Filter by module type">
           <option value="">Runtime &amp; Editor</option>
           <option value="runtime">Runtime</option>
           <option value="editor">Editor</option>
           <option value="both">Both</option>
         </select>
-      </details>
 
-      <details class="filter-section" open>
-        <summary>License</summary>
-        <select id="filter-license" aria-label="Filter by license">
+        <select id="filter-license" class="sr-only" aria-label="Filter by license">
           <option value="">All Licenses</option>
           {licenses.map((lic) => <option value={lic}>{lic}</option>)}
         </select>
-      </details>
 
-      <details class="filter-section" open>
-        <summary>Status</summary>
-        <label class="checkbox-label">
-          <input id="filter-show-archived" type="checkbox" />
-          Show archived repos
-        </label>
-      </details>
+        <div id="category-list" class="tree-nav">
+          <button type="button" class="tree-row is-active" data-cat="" data-group="">
+            <span class="tree-label">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+                <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+              </svg>
+              <span>All plugins</span>
+            </span>
+            <span class="pill-count">{catalog.totalCount}</span>
+          </button>
+
+          {
+            categoryGroups.map((group) => (
+              <details class="tree-group" data-group-id={group.id}>
+                <summary class="tree-row tree-group-summary">
+                  <span class="tree-label">
+                    <span class="chevron" aria-hidden="true">›</span>
+                    <span
+                      class="group-name"
+                      data-group={group.id}
+                      data-slugs={group.categories.map((c) => c.slug).join(',')}
+                    >
+                      {group.label}
+                    </span>
+                  </span>
+                  <span class="pill-count">{group.totalCount}</span>
+                </summary>
+                <ul class="tree-children">
+                  {group.categories.map((cat) => (
+                    <li>
+                      <button type="button" class="tree-row tree-subrow" data-cat={cat.slug}>
+                        <span>{cat.name}</span>
+                        <span class="pill-count">{cat.count}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ))
+          }
+
+          <details class="tree-group" data-filter-group="ue">
+            <summary class="tree-row tree-group-summary">
+              <span class="tree-label">
+                <span class="chevron" aria-hidden="true">›</span>
+                <span>UE Version</span>
+              </span>
+              <span class="pill-count">{ueVersions.length}</span>
+            </summary>
+            <ul class="tree-children" id="ue-filter-list">
+              <li>
+                <button type="button" class="tree-row tree-subrow is-active" data-ue="">
+                  <span>All Versions</span>
+                  <span class="pill-count">{catalog.totalCount}</span>
+                </button>
+              </li>
+              {
+                ueVersions.map((v) => (
+                  <li>
+                    <button type="button" class="tree-row tree-subrow" data-ue={v}>
+                      <span>{v}</span>
+                      <span class="pill-count">{ueVersionCounts.get(v) ?? 0}</span>
+                    </button>
+                  </li>
+                ))
+              }
+            </ul>
+          </details>
+
+          <details class="tree-group" data-filter-group="module">
+            <summary class="tree-row tree-group-summary">
+              <span class="tree-label">
+                <span class="chevron" aria-hidden="true">›</span>
+                <span>Module Scope</span>
+              </span>
+              <span class="pill-count">{moduleScopes.length}</span>
+            </summary>
+            <ul class="tree-children" id="module-filter-list">
+              <li>
+                <button type="button" class="tree-row tree-subrow is-active" data-module="">
+                  <span>Runtime &amp; Editor</span>
+                  <span class="pill-count">{catalog.totalCount}</span>
+                </button>
+              </li>
+              {
+                moduleScopes.map((m) => (
+                  <li>
+                    <button type="button" class="tree-row tree-subrow" data-module={m.value}>
+                      <span>{m.label}</span>
+                      <span class="pill-count">{moduleCounts.get(m.value) ?? 0}</span>
+                    </button>
+                  </li>
+                ))
+              }
+            </ul>
+          </details>
+
+          <details class="tree-group" data-filter-group="license">
+            <summary class="tree-row tree-group-summary">
+              <span class="tree-label">
+                <span class="chevron" aria-hidden="true">›</span>
+                <span>License</span>
+              </span>
+              <span class="pill-count">{licenses.length}</span>
+            </summary>
+            <ul class="tree-children" id="license-filter-list">
+              <li>
+                <button type="button" class="tree-row tree-subrow is-active" data-license="">
+                  <span>All Licenses</span>
+                  <span class="pill-count">{catalog.totalCount}</span>
+                </button>
+              </li>
+              {
+                licenses.map((lic) => (
+                  <li>
+                    <button type="button" class="tree-row tree-subrow" data-license={lic}>
+                      <span>{lic}</span>
+                      <span class="pill-count">{licenseCounts.get(lic) ?? 0}</span>
+                    </button>
+                  </li>
+                ))
+              }
+            </ul>
+          </details>
+
+          <details class="tree-group" data-filter-group="status">
+            <summary class="tree-row tree-group-summary">
+              <span class="tree-label">
+                <span class="chevron" aria-hidden="true">›</span>
+                <span>Status</span>
+              </span>
+              <span class="pill-count">{archivedCount}</span>
+            </summary>
+            <div class="tree-children status-children">
+              <label class="tree-row tree-subrow checkbox-row">
+                <span class="tree-label">
+                  <input id="filter-show-archived" type="checkbox" />
+                  <span>Show archived</span>
+                </span>
+                <span class="pill-count">{archivedCount}</span>
+              </label>
+            </div>
+          </details>
+        </div>
+      </div>
     </aside>
 
     <div class="catalog-main">
@@ -319,6 +490,19 @@ const ueVersions = Array.from(
   <p id="empty-state" class="empty" hidden>
     No resources match your current filters.
   </p>
+
+  <section id="section-placeholder" class="section-placeholder" hidden>
+    <h2 id="section-placeholder-title">Coming Soon</h2>
+    <p id="section-placeholder-desc" class="muted"></p>
+    <div class="section-placeholder-actions">
+      <button id="back-to-plugins-btn" type="button" class="btn btn-primary">
+        Browse Plugins
+      </button>
+      <a id="section-placeholder-link" href={`${base}/preview/profile/`} class="btn" hidden>
+        Open Profile Preview
+      </a>
+    </div>
+  </section>
     </div>
   </div>
 </Layout>
@@ -360,6 +544,14 @@ const ueVersions = Array.from(
   const clearFiltersBtn = document.getElementById('clear-filters-btn') as HTMLButtonElement;
   const sidebarEl = document.getElementById('filter-sidebar') as HTMLElement;
   const mobileFiltersBtn = document.getElementById('mobile-filters-btn') as HTMLButtonElement;
+  const pluginFiltersEl = document.getElementById('plugin-filters') as HTMLElement;
+  const toolbarEl = document.querySelector('.main-toolbar') as HTMLElement;
+  const sectionPlaceholderEl = document.getElementById('section-placeholder') as HTMLElement;
+  const sectionPlaceholderTitle = document.getElementById('section-placeholder-title') as HTMLElement;
+  const sectionPlaceholderDesc = document.getElementById('section-placeholder-desc') as HTMLElement;
+  const sectionPlaceholderLink = document.getElementById('section-placeholder-link') as HTMLAnchorElement;
+  const backToPluginsBtn = document.getElementById('back-to-plugins-btn') as HTMLButtonElement;
+  const topSectionButtons = Array.from(sidebarEl.querySelectorAll('.top-section-row')) as HTMLButtonElement[];
 
   const openSortBtn = document.getElementById('open-sort-btn') as HTMLButtonElement;
   const sortModal = document.getElementById('sort-modal') as HTMLDialogElement;
@@ -468,6 +660,11 @@ const ueVersions = Array.from(
     const qs = params.toString();
     const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
     window.history.replaceState(null, '', nextUrl);
+    try {
+      sessionStorage.setItem('awesomeue_last_catalog_url', nextUrl);
+    } catch {
+      // Ignore storage errors
+    }
 
     if (cat) {
       rssEl.href = `${base}/feeds/${cat}.xml`;
@@ -509,6 +706,54 @@ const ueVersions = Array.from(
         }
       }
     });
+
+    const syncTreeAttr = (attr: string, val: string) => {
+      categoryListEl.querySelectorAll(`.tree-row[${attr}]`).forEach((btn) => {
+        const isMatch = btn.getAttribute(attr) === val;
+        btn.classList.toggle('is-active', isMatch);
+        if (isMatch && val) {
+          const parentGroup = btn.closest('details.tree-group');
+          if (parentGroup instanceof HTMLDetailsElement) {
+            parentGroup.open = true;
+          }
+        }
+      });
+    };
+    syncTreeAttr('data-ue', ue);
+    syncTreeAttr('data-module', mod);
+    syncTreeAttr('data-license', lic);
+  }
+
+  function setTopSection(section: string) {
+    topSectionButtons.forEach((btn) => {
+      const active = btn.dataset.section === section;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+
+    const isPlugins = section === 'plugins';
+    pluginFiltersEl.hidden = !isPlugins;
+    toolbarEl.hidden = !isPlugins;
+    gridEl.hidden = !isPlugins;
+    sectionPlaceholderEl.hidden = isPlugins;
+
+    if (isPlugins) {
+      emptyEl.hidden = Array.from(gridEl.querySelectorAll('.card')).some((c) => !(c as HTMLElement).hidden);
+      return;
+    }
+
+    emptyEl.hidden = true;
+    if (section === 'news') {
+      sectionPlaceholderTitle.textContent = 'Unreal News Aggregator';
+      sectionPlaceholderDesc.textContent =
+        'Curated Unreal Engine release notes, community feeds, and Unreal Underground updates are coming soon.';
+      sectionPlaceholderLink.hidden = true;
+    } else if (section === 'members') {
+      sectionPlaceholderTitle.textContent = 'Members Directory';
+      sectionPlaceholderDesc.textContent =
+        'Browse plugin authors, contributors, and community stacks here soon. You can preview the member profile layout now.';
+      sectionPlaceholderLink.hidden = false;
+    }
   }
 
   syncFromUrl();
@@ -521,10 +766,40 @@ const ueVersions = Array.from(
   });
 
   categoryListEl.addEventListener('click', (e) => {
-    const btn = (e.target as HTMLElement)?.closest('.tree-row[data-cat]');
-    if (!btn) return;
-    catEl.value = btn.getAttribute('data-cat') ?? '';
-    applyFilters();
+    const target = e.target as HTMLElement;
+    const catBtn = target?.closest('.tree-row[data-cat]');
+    if (catBtn) {
+      catEl.value = catBtn.getAttribute('data-cat') ?? '';
+      applyFilters();
+      return;
+    }
+    const ueBtn = target?.closest('.tree-row[data-ue]');
+    if (ueBtn) {
+      ueEl.value = ueBtn.getAttribute('data-ue') ?? '';
+      applyFilters();
+      return;
+    }
+    const modBtn = target?.closest('.tree-row[data-module]');
+    if (modBtn) {
+      modEl.value = modBtn.getAttribute('data-module') ?? '';
+      applyFilters();
+      return;
+    }
+    const licBtn = target?.closest('.tree-row[data-license]');
+    if (licBtn) {
+      licEl.value = licBtn.getAttribute('data-license') ?? '';
+      applyFilters();
+    }
+  });
+
+  topSectionButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setTopSection(btn.dataset.section ?? 'plugins');
+    });
+  });
+
+  backToPluginsBtn.addEventListener('click', () => {
+    setTopSection('plugins');
   });
 
   clearFiltersBtn.addEventListener('click', () => {
@@ -635,11 +910,93 @@ const ueVersions = Array.from(
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 0.75rem;
+    margin-bottom: 0.6rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--border);
   }
   .sidebar-head h2 {
     margin: 0;
-    font-size: 1rem;
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .top-sections {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    margin-bottom: 0.85rem;
+  }
+  .top-section-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.48rem 0.6rem;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 0.88rem;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.12s ease, color 0.12s ease;
+  }
+  .top-section-row:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+  .top-section-row.is-active {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.08);
+    color: var(--text);
+    font-weight: 600;
+  }
+  .top-section-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .check-badge {
+    display: none;
+    width: 18px;
+    height: 18px;
+    border-radius: 999px;
+    background: var(--text);
+    color: var(--bg);
+    font-size: 0.7rem;
+    font-weight: 800;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+  }
+  .top-section-row.is-active .check-badge {
+    display: inline-flex;
+  }
+  .status-children {
+    padding-left: 1.25rem;
+  }
+  .checkbox-row input[type='checkbox'] {
+    accent-color: var(--accent);
+    margin: 0;
+  }
+  .section-placeholder {
+    padding: 2.5rem 1.5rem;
+    text-align: center;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .section-placeholder h2 {
+    margin: 0 0 0.5rem;
+  }
+  .section-placeholder-actions {
+    display: flex;
+    justify-content: center;
+    gap: 0.75rem;
+    margin-top: 1.25rem;
+    flex-wrap: wrap;
   }
   .btn-sm {
     padding: 0.25rem 0.6rem;
