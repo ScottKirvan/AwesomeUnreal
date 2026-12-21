@@ -385,15 +385,29 @@ const moduleScopes = [
           data-module={r.moduleType}
           data-archived={r.isArchived ? '1' : '0'}
         >
-          <div class="card-top">
-            <a href={`${base}/resources/${r.id}/`} class="card-title">
-              {r.name}
-            </a>
-            {r.sourceType === 'github' && (
-              <span class="badge" title="GitHub Stars">
-                ★ {r.githubStars.toLocaleString()}
-              </span>
-            )}
+          <div class="card-header">
+            <div class="card-top">
+              <a href={`${base}/resources/${r.id}/`} class="card-title">
+                {r.name}
+              </a>
+              {r.sourceType === 'github' && (
+                <span class="badge" title="GitHub Stars">
+                  ★ {r.githubStars.toLocaleString()}
+                </span>
+              )}
+            </div>
+            {
+              (r.latestRelease?.tagName || r.defaultBranchCommittedAt || r.lastPushedAt) && (
+                <div class="card-subline">
+                  {r.latestRelease?.tagName && `Version ${r.latestRelease.tagName}`}
+                  {r.latestRelease?.tagName && (r.defaultBranchCommittedAt || r.lastPushedAt) && ' · '}
+                  {(r.defaultBranchCommittedAt || r.lastPushedAt) &&
+                    `${r.latestRelease?.tagName ? '' : 'Updated '}${new Date(
+                      r.defaultBranchCommittedAt || r.lastPushedAt || '',
+                    ).toLocaleDateString('en-US', { dateStyle: 'medium' })}`}
+                </div>
+              )
+            }
           </div>
           <div class="card-thumb-wrap">
             <a href={`${base}/resources/${r.id}/`} class="card-thumb-link" tabindex="-1">
@@ -443,26 +457,6 @@ const moduleScopes = [
           </div>
 
           <p class="card-desc">{r.description || 'No description provided.'}</p>
-
-          {
-            (r.latestRelease?.tagName || r.defaultBranchCommittedAt || r.lastPushedAt) && (
-              <div class="card-meta">
-                {r.latestRelease?.tagName && (
-                  <span class="badge badge-green" title="Latest release">
-                    {r.latestRelease.tagName}
-                  </span>
-                )}
-                {(r.defaultBranchCommittedAt || r.lastPushedAt) && (
-                  <span class="card-updated">
-                    Updated{' '}
-                    {new Date(
-                      r.defaultBranchCommittedAt || r.lastPushedAt || '',
-                    ).toLocaleDateString('en-US', { dateStyle: 'medium' })}
-                  </span>
-                )}
-              </div>
-            )
-          }
 
           <div class="card-badges">
             <a
@@ -1314,11 +1308,21 @@ const moduleScopes = [
     border-color: var(--accent);
     background: var(--surface-hover);
   }
+  .card-header {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
   .card-top {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
     gap: 0.5rem;
+  }
+  .card-subline {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    line-height: 1.2;
   }
   .card-title {
     font-weight: 700;
@@ -1394,17 +1398,6 @@ const moduleScopes = [
     font-size: 0.875rem;
     color: var(--text-muted);
     flex: 1;
-  }
-  .card-meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
-    font-size: 0.78rem;
-    color: var(--text-muted);
-  }
-  .card-updated {
-    color: var(--text-muted);
   }
   .card-badges {
     display: flex;
