@@ -50,8 +50,11 @@ describe('Sidebar filters and search-preserving Back button', () => {
     expect(indexHtml).toContain("getElementById('header-search-input')");
   });
 
-  it('renders placeholder thumbnails and overlapping hero layout on detail pages', () => {
+  it('renders placeholder thumbnails, hanging card avatars, release/date meta, and mobile hamburger', () => {
     expect(indexHtml).toContain('card-thumb-placeholder');
+    expect(indexHtml).toContain('card-avatar-hang');
+    expect(indexHtml).not.toContain('class="card-author"');
+    expect(indexHtml).toContain('aria-controls="filter-sidebar"');
     expect(indexHtml).toContain('data-sort-key="popular"');
     expect(detailHtml).toContain('class="plugin-hero"');
     expect(detailHtml).toContain('maintainer-avatar-hang');
