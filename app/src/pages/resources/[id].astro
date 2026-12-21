@@ -246,6 +246,43 @@ const { submoduleCmd, uprojectJson } = buildIntegrationSnippets(resource);
     </section>
   </div>
 
+  {
+    resource.githubOwner && (
+      <section class="panel author-stub">
+        <div class="author-stub-left">
+          <img
+            src={`https://github.com/${resource.githubOwner}.png?size=88`}
+            alt={resource.githubOwner}
+            width="44"
+            height="44"
+            class="author-stub-avatar"
+            loading="lazy"
+          />
+          <div>
+            <div class="author-stub-name">
+              <strong>{resource.upluginMeta?.createdBy || resource.githubOwner}</strong>
+              <span class="badge">Unclaimed GitHub Profile</span>
+            </div>
+            <div class="muted">@{resource.githubOwner}</div>
+          </div>
+        </div>
+        <div class="author-stub-actions">
+          <a
+            href={`https://github.com/${resource.githubOwner}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn"
+          >
+            GitHub Profile ↗
+          </a>
+          <a href={`${base}/?q=${encodeURIComponent(resource.githubOwner)}`} class="btn">
+            More by {resource.githubOwner}
+          </a>
+        </div>
+      </section>
+    )
+  }
+
   <section class="panel snippets">
     <h2>Project Integration</h2>
     {
@@ -398,6 +435,35 @@ const { submoduleCmd, uprojectJson } = buildIntegrationSnippets(resource);
     display: flex;
     flex-wrap: wrap;
     gap: 0.75rem;
+  }
+  .author-stub {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+  .author-stub-left {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+  }
+  .author-stub-avatar {
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    object-fit: cover;
+    display: block;
+  }
+  .author-stub-name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .author-stub-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
   }
   .stat {
     font-size: 0.85rem;
