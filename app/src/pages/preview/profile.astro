@@ -30,7 +30,27 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 
       <div class="hero-identity">
         <div class="avatar-ring">
-          <div class="avatar-monogram" aria-hidden="true">SK</div>
+          <svg class="avatar-img" viewBox="0 0 120 120" role="img" aria-label="Scott Kirvan avatar">
+            <defs>
+              <linearGradient id="av-bg" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#0f293a" />
+                <stop offset="100%" stop-color="#172554" />
+              </linearGradient>
+              <linearGradient id="av-accent" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#2dd4bf" />
+                <stop offset="100%" stop-color="#60a5fa" />
+              </linearGradient>
+            </defs>
+            <rect width="120" height="120" fill="url(#av-bg)" />
+            <circle cx="92" cy="28" r="18" fill="#14b8a6" opacity="0.22" />
+            <path d="M18 112 C24 80, 96 80, 102 112 Z" fill="#0b1324" />
+            <path d="M44 46 C44 33, 76 33, 76 46 C76 58, 70 67, 60 67 C50 67, 44 58, 44 46 Z" fill="#e2e8f0" />
+            <path d="M42 44 C43 28, 77 28, 78 44 C73 36, 47 36, 42 44 Z" fill="#1e293b" />
+            <rect x="46" y="45" width="12" height="7" rx="3" fill="#0f172a" stroke="url(#av-accent)" stroke-width="1.6" />
+            <rect x="62" y="45" width="12" height="7" rx="3" fill="#0f172a" stroke="url(#av-accent)" stroke-width="1.6" />
+            <line x1="58" y1="48" x2="62" y2="48" stroke="#2dd4bf" stroke-width="1.6" />
+            <path d="M32 108 L46 76 L60 88 L74 76 L88 108 Z" fill="url(#av-accent)" opacity="0.88" />
+          </svg>
         </div>
         <div class="identity-text">
           <div class="name-row">
@@ -190,23 +210,22 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
       <!-- Tab: Reviews -->
       <div class="tab-panel" data-panel="reviews" role="tabpanel" aria-labelledby="tab-reviews">
         <div class="panel-header">
-          <h2>Compatibility-Tagged Reviews</h2>
-          <span class="muted-note">Verified against local engine builds</span>
+          <h2>Reviews</h2>
+          <span class="muted-note">Impressions &amp; favorite finds</span>
         </div>
         <div class="card-stack">
           <article class="card item-card">
             <div class="item-top">
               <div>
                 <h3 class="item-title">OpenColorIO / nDisplay Calibration Helper</h3>
-                <p class="item-sub">Reviewed 3 days ago · Win64 · Production Stage</p>
+                <p class="item-sub">Reviewed 3 days ago · Virtual Production</p>
               </div>
               <div class="item-badges">
                 <span class="badge badge-teal">UE 5.4</span>
-                <span class="badge badge-green">Works</span>
               </div>
             </div>
             <p class="item-desc">
-              Zero frame-time regression on multi-node nDisplay clusters. OCIO config hot-reload works cleanly without restarting the render node.
+              Huge time-saver on LED volume shoots—being able to hot-reload OCIO looks across the wall without restarting nDisplay makes lookdev sessions fly.
             </p>
             <div class="item-footer">
               <span class="rating-pill">★★★★★ 5/5</span>
@@ -218,15 +237,14 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
             <div class="item-top">
               <div>
                 <h3 class="item-title">LiveLink DMX &amp; Fixture Sync</h3>
-                <p class="item-sub">Reviewed 2 weeks ago · Win64 / Linux</p>
+                <p class="item-sub">Reviewed 2 weeks ago · Stage Lighting</p>
               </div>
               <div class="item-badges">
                 <span class="badge badge-teal">UE 5.8</span>
-                <span class="badge badge-amber">Partial</span>
               </div>
             </div>
             <p class="item-desc">
-              sACN universe routing is rock solid, though fixture patch import expects UTF-8 without BOM. Included a quick patch in our studio fork.
+              Super intuitive universe routing for practical fixtures and pixel mapping. Wish the patch importer handled BOM files out of the box, otherwise awesome.
             </p>
             <div class="item-footer">
               <span class="rating-pill">★★★★☆ 4/5</span>
@@ -238,15 +256,11 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
             <div class="item-top">
               <div>
                 <h3 class="item-title">USD Scene Assembly &amp; Variant Switcher</h3>
-                <p class="item-sub">Reviewed last month · Win64</p>
-              </div>
-              <div class="item-badges">
-                <span class="badge badge-teal">UE 5.9</span>
-                <span class="badge badge-green">Works</span>
+                <p class="item-sub">Reviewed last month · Lookdev</p>
               </div>
             </div>
             <p class="item-desc">
-              Cleanly resolves layered lookdev variants from Blender/USD exports without duplicating material instances in Content Browser.
+              Love how cleanly this brings Blender/USD lookdev variants straight into Sequencer without cluttering the Content Browser with duplicate materials.
             </p>
             <div class="item-footer">
               <span class="rating-pill">★★★★★ 5/5</span>
@@ -739,10 +753,10 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   .hero-banner {
     position: relative;
     min-height: 220px;
-    padding: 1.5rem;
+    padding: 2rem 1.5rem 2.75rem;
     display: flex;
     flex-direction: column;
-    justify-content: flex-end;
+    justify-content: center;
     background:
       radial-gradient(circle at 18% 22%, rgba(20, 184, 166, 0.28), transparent 48%),
       radial-gradient(circle at 82% 28%, rgba(59, 130, 246, 0.26), transparent 50%),
@@ -784,32 +798,27 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     position: relative;
     z-index: 2;
     display: flex;
-    align-items: flex-end;
-    gap: 1.25rem;
+    align-items: center;
+    gap: 1.4rem;
     padding-right: 14rem;
   }
 
   .avatar-ring {
     flex-shrink: 0;
-    width: 88px;
-    height: 88px;
+    width: 112px;
+    height: 112px;
     border-radius: 50%;
     padding: 3px;
     background: linear-gradient(135deg, #14b8a6, #3b82f6);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
   }
 
-  .avatar-monogram {
+  .avatar-img {
     width: 100%;
     height: 100%;
     border-radius: 50%;
-    background: #0e1726;
-    color: #e2e8f0;
-    display: grid;
-    place-items: center;
-    font-size: 1.6rem;
-    font-weight: 800;
-    letter-spacing: 0.04em;
+    display: block;
+    overflow: hidden;
   }
 
   .identity-text {
@@ -1394,6 +1403,23 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     .directory-grid,
     .form-grid {
       grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .hero-banner {
+      padding: 3.25rem 1.25rem 1.5rem;
+    }
+
+    .hero-identity {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.9rem;
+    }
+
+    .avatar-ring {
+      width: 96px;
+      height: 96px;
     }
   }
 </style>
