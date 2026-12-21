@@ -1,5 +1,5 @@
 import { parseFundingYaml } from './funding.js';
-import { renderSanitizedReadme } from './readmeHtml.js';
+import { extractFirstReadmeImage, renderSanitizedReadme } from './readmeHtml.js';
 import type {
   CatalogResource,
   EnrichmentFailureReason,
@@ -101,9 +101,11 @@ async function fetchTextIfOk(url: string, fetchFn: FetchLike): Promise<string | 
 
 const GRAPHQL_URL = 'https://api.github.com/graphql';
 
-const FUNDING_GRAPHQL_QUERY = `
+const REPO_GRAPHQL_QUERY = `
 query ($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
+    usesCustomOpenGraphImage
+    openGraphImageUrl
     fundingLinks { platform url }
     owner {
       ... on User { hasSponsorsListing }
@@ -112,9 +114,11 @@ query ($owner: String!, $name: String!) {
   }
 }`;
 
-interface GraphQLFundingResponse {
+interface GraphQLRepoResponse {
   data?: {
     repository?: {
+      usesCustomOpenGraphImage?: boolean;
+      openGraphImageUrl?: string | null;
       fundingLinks?: Array<{ platform?: string; url?: string }>;
       owner?: { hasSponsorsListing?: boolean };
     };
@@ -122,12 +126,12 @@ interface GraphQLFundingResponse {
   errors?: Array<{ type?: string; message?: string }>;
 }
 
-async function fetchGraphQLFundingLinks(
+async function fetchGraphQLRepoExtras(
   owner: string,
   repo: string,
   token: string,
   fetchFn: FetchLike,
-): Promise<{ links: FundingLink[]; failure: EnrichFailure | null }> {
+): Promise<{ links: FundingLink[]; customImageUrl: string | null; failure: EnrichFailure | null }> {
   try {
     const res = await fetchFn(GRAPHQL_URL, {
       method: 'POST',
@@ -136,7 +140,7 @@ async function fetchGraphQLFundingLinks(
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        query: FUNDING_GRAPHQL_QUERY,
+        query: REPO_GRAPHQL_QUERY,
         variables: { owner, name: repo },
       }),
     });
@@ -144,13 +148,14 @@ async function fetchGraphQLFundingLinks(
       const failure = await describeFailedResponse(res, GRAPHQL_URL, 'funding');
       // The REST call already proved the repo exists, so a 404 here is an endpoint error.
       if (failure.reason === 'not_found') failure.reason = 'error';
-      return { links: [], failure };
+      return { links: [], customImageUrl: null, failure };
     }
-    const payload = (await res.json()) as GraphQLFundingResponse;
+    const payload = (await res.json()) as GraphQLRepoResponse;
     const rateLimitError = payload.errors?.find((e) => e.type === 'RATE_LIMITED');
     if (rateLimitError) {
       return {
         links: [],
+        customImageUrl: null,
         failure: {
           reason: 'rate_limited',
           stage: 'funding',
@@ -171,9 +176,17 @@ async function fetchGraphQLFundingLinks(
     ) {
       links.unshift({ platform: 'github', url: `https://github.com/sponsors/${owner}` });
     }
-    return { links, failure: null };
+    const customImageUrl =
+      repoNode?.usesCustomOpenGraphImage && repoNode.openGraphImageUrl
+        ? repoNode.openGraphImageUrl
+        : null;
+    return { links, customImageUrl, failure: null };
   } catch (err) {
-    return { links: [], failure: describeThrownError(err, GRAPHQL_URL, 'funding') };
+    return {
+      links: [],
+      customImageUrl: null,
+      failure: describeThrownError(err, GRAPHQL_URL, 'funding'),
+    };
   }
 }
 
@@ -316,10 +329,14 @@ export async function enrichEntry(
   }
 
   let failure: EnrichFailure | null = null;
-  if (fundingLinks.length === 0 && options.token) {
-    const graphql = await fetchGraphQLFundingLinks(owner, repo, options.token, fetchFn);
-    fundingLinks = graphql.links;
-    failure = graphql.failure;
+  let customImageUrl: string | null = null;
+  if (options.token) {
+    const graphql = await fetchGraphQLRepoExtras(owner, repo, options.token, fetchFn);
+    customImageUrl = graphql.customImageUrl;
+    if (fundingLinks.length === 0) {
+      fundingLinks = graphql.links;
+      failure = graphql.failure;
+    }
   }
   const readmePath =
     treePaths.find((p) => /^readme\.(?:md|markdown)$/i.test(p)) ??
@@ -351,6 +368,9 @@ export async function enrichEntry(
   const readmeHtml = rawReadme
     ? renderSanitizedReadme(rawReadme, owner, repo, defaultBranch)
     : null;
+  const imageUrl =
+    customImageUrl ??
+    (rawReadme ? extractFirstReadmeImage(rawReadme, owner, repo, defaultBranch) : null);
 
   return {
     resource: {
@@ -367,6 +387,7 @@ export async function enrichEntry(
         summary: null,
       },
       readmeHtmlPath: readmeHtml ? `readmes/${entry.id}.html` : null,
+      imageUrl,
       updatedAt: now,
       enrichmentStatus: failure ? failure.reason : 'ok',
     },

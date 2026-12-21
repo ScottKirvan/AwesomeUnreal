@@ -234,6 +234,19 @@ const ueVersions = Array.from(
               </span>
             )}
           </div>
+          {
+            r.imageUrl && (
+              <a href={`${base}/resources/${r.id}/`} class="card-thumb-link" tabindex="-1">
+                <img
+                  src={r.imageUrl}
+                  alt=""
+                  class="card-thumb"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </a>
+            )
+          }
 
           <p class="card-desc">{r.description || 'No description provided.'}</p>
 
@@ -859,6 +872,19 @@ const ueVersions = Array.from(
     font-weight: 700;
     font-size: 1rem;
     color: var(--text);
+  }
+  .card-thumb-link {
+    display: block;
+    border-radius: 6px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: var(--bg);
+  }
+  .card-thumb {
+    width: 100%;
+    aspect-ratio: 2 / 1;
+    object-fit: cover;
+    display: block;
   }
   .card-desc {
     margin: 0;

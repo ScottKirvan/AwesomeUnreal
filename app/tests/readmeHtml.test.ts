@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { renderSanitizedReadme, rewriteRelativeReadmeUrls } from '../src/lib/readmeHtml.js';
+import {
+  extractFirstReadmeImage,
+  renderSanitizedReadme,
+  rewriteRelativeReadmeUrls,
+} from '../src/lib/readmeHtml.js';
 
 describe('rewriteRelativeReadmeUrls', () => {
   it('rewrites relative markdown and html image URLs to raw.githubusercontent.com', () => {
@@ -33,5 +37,18 @@ describe('renderSanitizedReadme', () => {
     expect(html).not.toContain('<script');
     expect(html).not.toContain('onerror');
     expect(html).not.toContain('javascript:');
+  });
+});
+
+describe('extractFirstReadmeImage', () => {
+  it('skips shield/starline badges and resolves the first real relative image', () => {
+    const md = `
+[![Build](https://img.shields.io/badge/build-passing-green)](https://example.com)
+![Stars](https://raw.githubusercontent.com/Foo/Bar/refs/heads/starlines/Foo/Bar/starline.svg)
+![Preview](./docs/preview.png)
+`;
+    expect(extractFirstReadmeImage(md, 'Foo', 'Bar', 'main')).toBe(
+      'https://raw.githubusercontent.com/Foo/Bar/main/docs/preview.png',
+    );
   });
 });
