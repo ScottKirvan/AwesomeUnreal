@@ -10,6 +10,9 @@ describe('header navigation and left filter sidebar', () => {
     expect(layout).toContain('nav-avatar');
     expect(layout).toContain('awesomeue_avatar_url');
     expect(layout).toContain('id="search-toggle-btn"');
+    expect(layout).toContain('id="about-btn"');
+    expect(layout).toContain('id="about-dialog"');
+    expect(layout).toContain('class="dev-banner"');
     expect(layout).toContain('id="header-search-bar"');
     expect(layout).toContain('id="hamburger-btn"');
     expect(layout).toContain('>Home</a>');
