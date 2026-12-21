@@ -255,13 +255,19 @@ const moduleScopes = [
                 <span class="chevron" aria-hidden="true">›</span>
                 <span>Sort by</span>
               </span>
-              <span id="sidebar-sort-pill" class="pill-count">README ↑</span>
+              <span id="sidebar-sort-pill" class="pill-count">Popular ↓</span>
             </summary>
             <ul class="tree-children" id="sidebar-sort-list">
               <li>
-                <button type="button" class="tree-row tree-subrow is-active" data-sort-key="readme">
+                <button type="button" class="tree-row tree-subrow is-active" data-sort-key="popular">
+                  <span>Popular</span>
+                  <span class="pill-count sort-dir-pill">↓</span>
+                </button>
+              </li>
+              <li>
+                <button type="button" class="tree-row tree-subrow" data-sort-key="readme">
                   <span>README Order</span>
-                  <span class="pill-count sort-dir-pill">↑</span>
+                  <span class="pill-count sort-dir-pill" hidden></span>
                 </button>
               </li>
               <li>
@@ -342,8 +348,13 @@ const moduleScopes = [
           class="card"
           data-order={String(idx)}
           data-stars={String(r.githubStars)}
+          data-stars-year={r.starsLastYear !== undefined ? String(r.starsLastYear) : ''}
           data-forks={String(r.githubForks ?? 0)}
-          data-pushed={String(r.lastPushedAt ? Date.parse(r.lastPushedAt) || 0 : 0)}
+          data-pushed={String(
+            (r.defaultBranchCommittedAt || r.lastPushedAt)
+              ? Date.parse(r.defaultBranchCommittedAt || r.lastPushedAt || '') || 0
+              : 0,
+          )}
           data-created={String(r.repoCreatedAt ? Date.parse(r.repoCreatedAt) || 0 : 0)}
           data-ue-list={r.ueVersions.join(',')}
           data-author={(r.upluginMeta?.createdBy || r.githubOwner || '').toLowerCase()}
@@ -486,6 +497,7 @@ const moduleScopes = [
   } from '../lib/sort.js';
 
   const SORT_LABELS: Record<SortKey, string> = {
+    popular: 'Popular',
     readme: 'README',
     stars: 'Stars',
     updated: 'Updated',
@@ -534,6 +546,8 @@ const moduleScopes = [
       el: htmlEl,
       order: Number(ds.order ?? 0),
       stars: Number(ds.stars ?? 0),
+      starsLastYear:
+        ds.starsYear !== undefined && ds.starsYear !== '' ? Number(ds.starsYear) : undefined,
       forks: Number(ds.forks ?? 0),
       pushedAt: Number(ds.pushed ?? 0),
       createdAt: Number(ds.created ?? 0),
@@ -541,11 +555,12 @@ const moduleScopes = [
       name: ds.name ?? '',
       author: ds.author ?? '',
       sponsorable: Number(ds.sponsorable ?? 0),
+      isArchived: ds.archived === '1',
     };
   });
 
-  let activeSort: SortKey = 'readme';
-  let activeDir: SortDir = 'asc';
+  let activeSort: SortKey = 'popular';
+  let activeDir: SortDir = 'desc';
 
   function updateSortButtonLabel() {
     const arrow = activeDir === 'asc' ? '↑' : '↓';
@@ -638,7 +653,7 @@ const moduleScopes = [
     if (selectedLics.size > 0) params.set('license', Array.from(selectedLics).join(','));
     if (selectedMods.size > 0) params.set('moduleType', Array.from(selectedMods).join(','));
     if (showArchived) params.set('showArchived', '1');
-    if (activeSort !== 'readme' || activeDir !== 'asc') {
+    if (activeSort !== 'popular' || activeDir !== 'desc') {
       params.set('sort', activeSort);
       params.set('dir', activeDir);
     }

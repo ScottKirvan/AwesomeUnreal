@@ -106,6 +106,20 @@ query ($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
     usesCustomOpenGraphImage
     openGraphImageUrl
+    defaultBranchRef {
+      target {
+        ... on Commit { committedDate }
+      }
+    }
+    latestRelease {
+      tagName
+      name
+      publishedAt
+      url
+    }
+    stargazers(first: 100, orderBy: { field: STARRED_AT, direction: DESC }) {
+      edges { starredAt }
+    }
     fundingLinks { platform url }
     owner {
       ... on User { hasSponsorsListing }
@@ -119,6 +133,18 @@ interface GraphQLRepoResponse {
     repository?: {
       usesCustomOpenGraphImage?: boolean;
       openGraphImageUrl?: string | null;
+      defaultBranchRef?: {
+        target?: { committedDate?: string | null };
+      } | null;
+      latestRelease?: {
+        tagName?: string;
+        name?: string | null;
+        publishedAt?: string | null;
+        url?: string;
+      } | null;
+      stargazers?: {
+        edges?: Array<{ starredAt?: string }>;
+      } | null;
       fundingLinks?: Array<{ platform?: string; url?: string }>;
       owner?: { hasSponsorsListing?: boolean };
     };
@@ -126,12 +152,22 @@ interface GraphQLRepoResponse {
   errors?: Array<{ type?: string; message?: string }>;
 }
 
+interface GraphQLRepoExtras {
+  links: FundingLink[];
+  customImageUrl: string | null;
+  defaultBranchCommittedAt: string | null;
+  latestRelease: CatalogResource['latestRelease'];
+  starsLastYear: number | undefined;
+  failure: EnrichFailure | null;
+}
+
 async function fetchGraphQLRepoExtras(
   owner: string,
   repo: string,
   token: string,
   fetchFn: FetchLike,
-): Promise<{ links: FundingLink[]; customImageUrl: string | null; failure: EnrichFailure | null }> {
+  nowMs: number,
+): Promise<GraphQLRepoExtras> {
   try {
     const res = await fetchFn(GRAPHQL_URL, {
       method: 'POST',
@@ -148,7 +184,14 @@ async function fetchGraphQLRepoExtras(
       const failure = await describeFailedResponse(res, GRAPHQL_URL, 'funding');
       // The REST call already proved the repo exists, so a 404 here is an endpoint error.
       if (failure.reason === 'not_found') failure.reason = 'error';
-      return { links: [], customImageUrl: null, failure };
+      return {
+        links: [],
+        customImageUrl: null,
+        defaultBranchCommittedAt: null,
+        latestRelease: null,
+        starsLastYear: undefined,
+        failure,
+      };
     }
     const payload = (await res.json()) as GraphQLRepoResponse;
     const rateLimitError = payload.errors?.find((e) => e.type === 'RATE_LIMITED');
@@ -156,6 +199,9 @@ async function fetchGraphQLRepoExtras(
       return {
         links: [],
         customImageUrl: null,
+        defaultBranchCommittedAt: null,
+        latestRelease: null,
+        starsLastYear: undefined,
         failure: {
           reason: 'rate_limited',
           stage: 'funding',
@@ -180,11 +226,37 @@ async function fetchGraphQLRepoExtras(
       repoNode?.usesCustomOpenGraphImage && repoNode.openGraphImageUrl
         ? repoNode.openGraphImageUrl
         : null;
-    return { links, customImageUrl, failure: null };
+    const defaultBranchCommittedAt = repoNode?.defaultBranchRef?.target?.committedDate ?? null;
+    const rel = repoNode?.latestRelease;
+    const latestRelease =
+      rel?.tagName && rel?.url
+        ? {
+            tagName: rel.tagName,
+            name: rel.name ?? null,
+            publishedAt: rel.publishedAt ?? null,
+            url: rel.url,
+          }
+        : null;
+    const yearCutoffMs = nowMs - 365 * 24 * 60 * 60 * 1000;
+    const starEdges = repoNode?.stargazers?.edges;
+    const starsLastYear = Array.isArray(starEdges)
+      ? starEdges.filter((e) => e.starredAt && Date.parse(e.starredAt) >= yearCutoffMs).length
+      : undefined;
+    return {
+      links,
+      customImageUrl,
+      defaultBranchCommittedAt,
+      latestRelease,
+      starsLastYear,
+      failure: null,
+    };
   } catch (err) {
     return {
       links: [],
       customImageUrl: null,
+      defaultBranchCommittedAt: null,
+      latestRelease: null,
+      starsLastYear: undefined,
       failure: describeThrownError(err, GRAPHQL_URL, 'funding'),
     };
   }
@@ -330,9 +402,15 @@ export async function enrichEntry(
 
   let failure: EnrichFailure | null = null;
   let customImageUrl: string | null = null;
+  let defaultBranchCommittedAt: string | null = null;
+  let latestRelease: CatalogResource['latestRelease'] = null;
+  let starsLastYear: number | undefined;
   if (options.token) {
-    const graphql = await fetchGraphQLRepoExtras(owner, repo, options.token, fetchFn);
+    const graphql = await fetchGraphQLRepoExtras(owner, repo, options.token, fetchFn, Date.parse(now));
     customImageUrl = graphql.customImageUrl;
+    defaultBranchCommittedAt = graphql.defaultBranchCommittedAt;
+    latestRelease = graphql.latestRelease;
+    starsLastYear = graphql.starsLastYear;
     if (fundingLinks.length === 0) {
       fundingLinks = graphql.links;
       failure = graphql.failure;
@@ -375,6 +453,9 @@ export async function enrichEntry(
   return {
     resource: {
       ...repoMetadata,
+      ...(starsLastYear !== undefined ? { starsLastYear } : {}),
+      defaultBranchCommittedAt,
+      latestRelease,
       headSha,
       fundingLinks,
       ueVersions,

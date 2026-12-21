@@ -1,4 +1,5 @@
 export type SortKey =
+  | 'popular'
   | 'readme'
   | 'stars'
   | 'updated'
@@ -14,6 +15,7 @@ export type SortDir = 'asc' | 'desc';
 export interface SortableItem {
   order: number;
   stars: number;
+  starsLastYear?: number;
   forks: number;
   pushedAt: number;
   createdAt: number;
@@ -21,6 +23,16 @@ export interface SortableItem {
   name: string;
   author: string;
   sponsorable: number;
+  isArchived?: boolean;
+}
+
+export function popularScore(item: SortableItem, nowMs = Date.now()): number {
+  const effectiveStars = item.starsLastYear ?? item.stars;
+  const starBase = Math.log10(Math.max(0, effectiveStars) + 1) + 0.3 * Math.log10(Math.max(0, item.forks) + 1);
+  const daysSinceUpdate = item.pushedAt > 0 ? Math.max(0, (nowMs - item.pushedAt) / 86_400_000) : 3650;
+  const recency = Math.pow(0.5, daysSinceUpdate / 45);
+  const archivedPenalty = item.isArchived ? 0.1 : 1;
+  return starBase * recency * archivedPenalty;
 }
 
 export function ueVersionScore(ueVersions: string[]): number {
@@ -49,6 +61,8 @@ export function defaultDirForKey(key: SortKey): SortDir {
 export function compareByKey(a: SortableItem, b: SortableItem, key: SortKey, dir: SortDir): number {
   const mult = dir === 'asc' ? 1 : -1;
   switch (key) {
+    case 'popular':
+      return (popularScore(a) - popularScore(b)) * mult;
     case 'readme':
       return (a.order - b.order) * mult;
     case 'stars':

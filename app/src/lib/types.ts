@@ -55,16 +55,26 @@ export type EnrichmentFailureReason = 'rate_limited' | 'not_found' | 'error';
 
 export type EnrichmentStatus = 'ok' | EnrichmentFailureReason;
 
+export interface ReleaseInfo {
+  tagName: string;
+  name: string | null;
+  publishedAt: string | null;
+  url: string;
+}
+
 export interface CatalogResource extends ParsedEntry {
   githubStars: number;
+  starsLastYear?: number;
   githubForks: number;
   lastPushedAt: string | null;
+  defaultBranchCommittedAt?: string | null;
   repoCreatedAt: string | null;
   isArchived: boolean;
   license: string | null;
   headSha: string | null;
   topics: string[];
   fundingLinks: FundingLink[];
+  latestRelease?: ReleaseInfo | null;
   ueVersions: string[];
   upluginMeta: UpluginMeta | null;
   moduleType: ModuleScope;
