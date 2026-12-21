@@ -274,6 +274,7 @@ Singleton (`literal:self`) storing the user's **"My Engine Profile"** default fi
   - **Source Sync (`bsky` / `github`):** Users may choose `bsky` (if `app.bsky.actor.profile` exists on their PDS) or `github` (if linked in `github_links`) as their sync source. Any fields explicitly set in `org.awesomeunreal.profile` act as local overrides on top of the synced source.
   - **When Sync Runs:** The AppView re-syncs the chosen source into D1 automatically **on login**, and provides a **manual "Re-sync Profile" button** on the user's profile/dashboard.
   - **Social & Credits Links:** Supports up to 8 links (`links[]`), including Unreal/portfolio sites (`artstation`, `epic`, `fab`, `github`, `youtube`, `itch`, `discord`) and game/film credits databases (**MobyGames**, **IGDB**, **IMDb**).
+  - **`[Proposed — unconfirmed]` Optional Rich Profile Fields:** Extend `org.awesomeunreal.profile` with optional `bannerUrl` (URI), `headline` (1-line role/title), `location`, and `techStack` (structured object or arrays for engine versions, DCC/tools, languages/workflows, and specializations) to support rich public profiles and compact member directory cards.
 
 ```json
 {

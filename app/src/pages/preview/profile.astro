@@ -4,542 +4,1386 @@ import Layout from '../../layouts/Layout.astro';
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 ---
 
-<Layout title="Engine Profile Prototype — Awesome Unreal">
-  <nav class="breadcrumb">
-    <a href={`${base}/preview/`}>← Prototypes</a>
-    <span>/</span>
-    <span>Engine Profile</span>
-  </nav>
-
-  <div class="proto-banner" role="note">
-    <span class="badge badge-amber">Stage 3 UI Prototype (Mock Data)</span>
-    <p>
-      Client-side mock of <code>org.awesomeunreal.profile</code> (<code>literal:self</code>) and
-      D1 GitHub <code>read:user read:org</code> linking. No network requests are made.
-    </p>
+<Layout
+  title="Scott Kirvan (@FragMagnet) — Member Profile Preview · Awesome Unreal"
+  description="Hybrid public user profile and member directory card prototype."
+>
+  <div class="preview-bar">
+    <a href={`${base}/`} class="back-link">&larr; Back to Catalog</a>
+    <span class="badge badge-accent">UI Prototype · Client-Side Mock Data</span>
   </div>
 
-  <header class="page-header">
-    <div>
-      <h1>My Engine Profile</h1>
-      <p class="muted">
-        Configure your public <code>org.awesomeunreal.profile</code> record, credits links (max 8),
-        and default Unreal Engine filters.
-      </p>
+  <!-- Banner Hero Card -->
+  <section class="profile-hero" aria-label="Member profile header">
+    <div class="hero-banner" id="hero-banner">
+      <div class="banner-grid" aria-hidden="true"></div>
+      <div class="banner-glow" aria-hidden="true"></div>
+      <div class="hero-top-actions">
+        <button type="button" class="btn btn-edit" id="open-edit-modal">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M12 20h9" />
+            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+          </svg>
+          Edit Profile
+        </button>
+      </div>
+
+      <div class="hero-identity">
+        <div class="avatar-ring">
+          <div class="avatar-monogram" aria-hidden="true">SK</div>
+        </div>
+        <div class="identity-text">
+          <div class="name-row">
+            <h1 class="display-name" id="profile-display-name">Scott Kirvan</h1>
+            <span class="handle" id="profile-handle">@FragMagnet</span>
+          </div>
+          <div class="badge-row">
+            <span class="badge badge-green">Verified Author</span>
+            <span class="badge badge-amber">Patron</span>
+            <span class="badge badge-accent">Staff</span>
+          </div>
+          <p class="tagline" id="profile-tagline">
+            Building real-time virtual production pipelines, lookdev tools, and open-source UE utilities.
+          </p>
+        </div>
+      </div>
+
+      <div class="social-pills" aria-label="Social and credits links">
+        <a href="https://github.com/ScottKirvan" target="_blank" rel="noopener noreferrer" class="social-pill" title="GitHub">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.14 0 1.55-.01 2.79-.01 3.17 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>
+          <span>GitHub</span>
+        </a>
+        <a href="https://www.fab.com" target="_blank" rel="noopener noreferrer" class="social-pill" title="Fab">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+          <span>Fab</span>
+        </a>
+        <a href="https://www.artstation.com" target="_blank" rel="noopener noreferrer" class="social-pill" title="ArtStation">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 17l6-11 6 11"/><path d="M5.5 13h7"/><path d="M16 17h5l-2.5-4.5"/></svg>
+          <span>ArtStation</span>
+        </a>
+        <a href="https://www.mobygames.com" target="_blank" rel="noopener noreferrer" class="social-pill" title="MobyGames">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M7 10v4M5 12h4"/><circle cx="16" cy="11" r="1"/><circle cx="18" cy="13" r="1"/></svg>
+          <span>MobyGames</span>
+        </a>
+        <a href="https://www.imdb.com" target="_blank" rel="noopener noreferrer" class="social-pill" title="IMDb">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v14M17 5v14M3 9h4M17 9h4M3 15h4M17 15h4"/></svg>
+          <span>IMDb</span>
+        </a>
+        <a href="https://www.igdb.com" target="_blank" rel="noopener noreferrer" class="social-pill" title="IGDB">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12h8M12 8v8"/></svg>
+          <span>IGDB</span>
+        </a>
+        <a href="https://www.youtube.com" target="_blank" rel="noopener noreferrer" class="social-pill" title="YouTube">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="3"/><polygon points="10 9 16 12 10 15 10 9" fill="currentColor" stroke="none"/></svg>
+          <span>YouTube</span>
+        </a>
+        <a href="https://discord.com" target="_blank" rel="noopener noreferrer" class="social-pill" title="Discord">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 9c1.5-.8 6.5-.8 8 0"/><path d="M7 16c2 1.2 8 1.2 10 0"/><path d="M5 7c2-1.5 12-1.5 14 0l1.5 9c-2 2-5.5 2.5-8.5 2.5S5.5 18 3.5 16L5 7z"/></svg>
+          <span>Discord</span>
+        </a>
+      </div>
     </div>
-    <a href={`${base}/preview/dashboard/`} class="btn">← Back to Dashboard</a>
-  </header>
 
-  <div class="profile-grid">
-    <form id="profile-form" class="panel">
-      <div class="section-row">
-        <div>
-          <h2>Profile Sync Source</h2>
-          <p class="muted small">
-            Local fields override synced values from Bluesky or GitHub.
-          </p>
+    <!-- Tabs directly below banner -->
+    <div class="profile-tabs" role="tablist" aria-label="Profile sections">
+      <button type="button" role="tab" class="tab-btn is-active" data-tab="reviews" aria-selected="true" id="tab-reviews">
+        Reviews <span class="tab-count">14</span>
+      </button>
+      <button type="button" role="tab" class="tab-btn" data-tab="stacks" aria-selected="false" id="tab-stacks">
+        Project Stacks <span class="tab-count">4</span>
+      </button>
+      <button type="button" role="tab" class="tab-btn" data-tab="tech" aria-selected="false" id="tab-tech">
+        Tech Stack
+      </button>
+      <button type="button" role="tab" class="tab-btn" data-tab="plugins" aria-selected="false" id="tab-plugins">
+        Maintained Plugins <span class="tab-count">6</span>
+      </button>
+      <button type="button" role="tab" class="tab-btn" data-tab="codereviews" aria-selected="false" id="tab-codereviews">
+        Code Reviews <span class="tab-count">9</span>
+      </button>
+    </div>
+
+    <!-- Metadata strip -->
+    <div class="metadata-strip">
+      <span class="meta-item headline-item" id="profile-headline">Virtual Production / VFX Supervisor</span>
+      <span class="meta-sep" aria-hidden="true">·</span>
+      <span class="meta-item" id="profile-location">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 1 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+        Los Angeles, CA
+      </span>
+      <span class="meta-sep" aria-hidden="true">·</span>
+      <span class="meta-item">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+        Joined Jan 2025
+      </span>
+      <span class="meta-sep" aria-hidden="true">·</span>
+      <a href="https://scottkirvan.com" target="_blank" rel="noopener noreferrer" class="meta-item meta-link" id="profile-website">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+        scottkirvan.com
+      </a>
+    </div>
+  </section>
+
+  <!-- 2-Column Body (Desktop) / Stacked (Mobile) -->
+  <div class="profile-body">
+    <aside class="sidebar-col" aria-label="Member summary and tech snapshot">
+      <div class="card sidebar-card">
+        <h2 class="card-title">Community Stats</h2>
+        <dl class="stats-list">
+          <div class="stat-row">
+            <dt>Reviews</dt>
+            <dd>14</dd>
+          </div>
+          <div class="stat-row">
+            <dt>Compat Reports</dt>
+            <dd>27</dd>
+          </div>
+          <div class="stat-row">
+            <dt>Project Stacks</dt>
+            <dd>4</dd>
+          </div>
+          <div class="stat-row">
+            <dt>Maintained Plugins</dt>
+            <dd>6</dd>
+          </div>
+        </dl>
+      </div>
+
+      <div class="card sidebar-card">
+        <h2 class="card-title">Tech Stack &amp; Focus</h2>
+        <div class="snapshot-group">
+          <span class="snapshot-label">Engine Versions</span>
+          <div class="chip-row" id="sidebar-engines">
+            <span class="chip chip-teal">UE 5.4</span>
+            <span class="chip chip-teal">UE 5.8</span>
+            <span class="chip chip-teal">UE 5.9</span>
+          </div>
         </div>
-        <button type="button" id="resync-btn" class="btn">↻ Re-sync Profile</button>
-      </div>
-
-      <div class="source-group">
-        <label class="radio-card">
-          <input type="radio" name="profileSource" value="custom" checked />
-          <span><strong>custom</strong> <small>Handle + local overrides</small></span>
-        </label>
-        <label class="radio-card">
-          <input type="radio" name="profileSource" value="bsky" />
-          <span><strong>bsky</strong> <small>Sync from app.bsky.actor.profile</small></span>
-        </label>
-        <label class="radio-card">
-          <input type="radio" name="profileSource" value="github" />
-          <span><strong>github</strong> <small>Sync from linked GitHub</small></span>
-        </label>
-      </div>
-      <p id="sync-status" class="muted small status-line"></p>
-
-      <div class="field">
-        <label for="display-name">Display Name</label>
-        <input id="display-name" type="text" maxlength="200" value="Alex Mercer (UE Tools)" />
-      </div>
-
-      <div class="field">
-        <label for="bio">
-          Bio <span id="bio-count" class="muted small"></span>
-        </label>
-        <textarea id="bio" rows="3" maxlength="2000">Gameplay programmer &amp; open-source UE5 plugin maintainer. Focused on replication, GAS, and editor tooling.</textarea>
-      </div>
-
-      <div class="field">
-        <label for="website-url">Website URL</label>
-        <input id="website-url" type="url" value="https://unrealdev.example.com" />
-      </div>
-
-      <hr class="divider" />
-
-      <div class="section-row">
-        <div>
-          <h2>Social &amp; Credits Links (<span id="links-count">0</span>/8)</h2>
-          <p class="muted small">
-            Includes MobyGames, IMDb, IGDB, ArtStation, Fab, GitHub, and more.
-          </p>
+        <div class="snapshot-group">
+          <span class="snapshot-label">DCC &amp; Tools</span>
+          <div class="chip-row" id="sidebar-tools">
+            <span class="chip">Blender</span>
+            <span class="chip">DaVinci</span>
+          </div>
         </div>
-        <button type="button" id="add-link-btn" class="btn">+ Add Link</button>
-      </div>
-      <div id="links-list" class="links-list"></div>
-
-      <hr class="divider" />
-
-      <h2>Default Engine Filters</h2>
-      <div class="field">
-        <label for="ue-version">Target Unreal Engine Version</label>
-        <select id="ue-version">
-          <option value="5.7">UE 5.7</option>
-          <option value="5.6" selected>UE 5.6</option>
-          <option value="5.5">UE 5.5</option>
-          <option value="5.4">UE 5.4</option>
-          <option value="4.27">UE 4.27</option>
-        </select>
-      </div>
-
-      <div class="field">
-        <span class="label-text">Target Platforms</span>
-        <div class="chip-grid" id="platforms-grid">
-          {['Win64', 'Linux', 'Mac', 'Android', 'IOS'].map((p) => (
-            <label class="chip">
-              <input type="checkbox" name="platforms" value={p} checked={p === 'Win64' || p === 'Linux'} />
-              <span>{p}</span>
-            </label>
-          ))}
+        <div class="snapshot-group">
+          <span class="snapshot-label">Languages &amp; Workflows</span>
+          <div class="chip-row" id="sidebar-languages">
+            <span class="chip">C++</span>
+            <span class="chip">C#</span>
+            <span class="chip">Blueprints</span>
+            <span class="chip">Materials</span>
+            <span class="chip">HLSL</span>
+            <span class="chip">Pipeline</span>
+          </div>
+        </div>
+        <div class="snapshot-group">
+          <span class="snapshot-label">Specializations</span>
+          <div class="chip-row" id="sidebar-focus">
+            <span class="chip chip-accent">VP</span>
+            <span class="chip chip-accent">Lookdev</span>
+            <span class="chip chip-accent">Scene Assembly</span>
+            <span class="chip chip-accent">VFX</span>
+          </div>
         </div>
       </div>
-
-      <div class="field">
-        <span class="label-text">Allowed Licenses</span>
-        <div class="chip-grid" id="licenses-grid">
-          {['MIT', 'Apache-2.0', 'BSD-3-Clause', 'Unlicense', 'MPL-2.0', 'Zlib'].map((lic) => (
-            <label class="chip">
-              <input
-                type="checkbox"
-                name="allowedLicenses"
-                value={lic}
-                checked={lic === 'MIT' || lic === 'Apache-2.0' || lic === 'Unlicense'}
-              />
-              <span>{lic}</span>
-            </label>
-          ))}
-        </div>
-      </div>
-
-      <div class="form-actions">
-        <button type="submit" class="btn btn-primary">Save Profile (Mock PDS Write)</button>
-        <span id="save-status" class="muted small"></span>
-      </div>
-    </form>
-
-    <aside class="side-stack">
-      <section class="panel" id="github-card">
-        <div class="section-row">
-          <h2>GitHub Verification</h2>
-          <span id="gh-badge" class="badge badge-green">Linked</span>
-        </div>
-        <p class="muted small">
-          Stored privately in D1 (<code>github_links</code>). Uses least-privilege{' '}
-          <code>read:user read:org</code> scope—never <code>repo</code>.
-        </p>
-        <div id="gh-details" class="gh-details"></div>
-        <button type="button" id="gh-toggle-btn" class="btn">Unlink GitHub</button>
-      </section>
-
-      <section class="panel">
-        <h2>Resolved Record Preview</h2>
-        <p class="muted small"><code>org.awesomeunreal.profile</code> (<code>literal:self</code>)</p>
-        <pre id="record-preview" class="code-block"></pre>
-      </section>
     </aside>
+
+    <section class="main-col" aria-label="Profile activity and details">
+      <!-- Tab: Reviews -->
+      <div class="tab-panel" data-panel="reviews" role="tabpanel" aria-labelledby="tab-reviews">
+        <div class="panel-header">
+          <h2>Compatibility-Tagged Reviews</h2>
+          <span class="muted-note">Verified against local engine builds</span>
+        </div>
+        <div class="card-stack">
+          <article class="card item-card">
+            <div class="item-top">
+              <div>
+                <h3 class="item-title">OpenColorIO / nDisplay Calibration Helper</h3>
+                <p class="item-sub">Reviewed 3 days ago · Win64 · Production Stage</p>
+              </div>
+              <div class="item-badges">
+                <span class="badge badge-teal">UE 5.4</span>
+                <span class="badge badge-green">Works</span>
+              </div>
+            </div>
+            <p class="item-desc">
+              Zero frame-time regression on multi-node nDisplay clusters. OCIO config hot-reload works cleanly without restarting the render node.
+            </p>
+            <div class="item-footer">
+              <span class="rating-pill">★★★★★ 5/5</span>
+              <span class="muted-note">12 helpful votes</span>
+            </div>
+          </article>
+
+          <article class="card item-card">
+            <div class="item-top">
+              <div>
+                <h3 class="item-title">LiveLink DMX &amp; Fixture Sync</h3>
+                <p class="item-sub">Reviewed 2 weeks ago · Win64 / Linux</p>
+              </div>
+              <div class="item-badges">
+                <span class="badge badge-teal">UE 5.8</span>
+                <span class="badge badge-amber">Partial</span>
+              </div>
+            </div>
+            <p class="item-desc">
+              sACN universe routing is rock solid, though fixture patch import expects UTF-8 without BOM. Included a quick patch in our studio fork.
+            </p>
+            <div class="item-footer">
+              <span class="rating-pill">★★★★☆ 4/5</span>
+              <span class="muted-note">8 helpful votes</span>
+            </div>
+          </article>
+
+          <article class="card item-card">
+            <div class="item-top">
+              <div>
+                <h3 class="item-title">USD Scene Assembly &amp; Variant Switcher</h3>
+                <p class="item-sub">Reviewed last month · Win64</p>
+              </div>
+              <div class="item-badges">
+                <span class="badge badge-teal">UE 5.9</span>
+                <span class="badge badge-green">Works</span>
+              </div>
+            </div>
+            <p class="item-desc">
+              Cleanly resolves layered lookdev variants from Blender/USD exports without duplicating material instances in Content Browser.
+            </p>
+            <div class="item-footer">
+              <span class="rating-pill">★★★★★ 5/5</span>
+              <span class="muted-note">19 helpful votes</span>
+            </div>
+          </article>
+        </div>
+      </div>
+
+      <!-- Tab: Project Stacks -->
+      <div class="tab-panel" data-panel="stacks" role="tabpanel" aria-labelledby="tab-stacks" hidden>
+        <div class="panel-header">
+          <h2>Curated Project Stacks</h2>
+          <span class="muted-note">Reusable plugin &amp; tool bundles</span>
+        </div>
+        <div class="grid-2">
+          <article class="card item-card">
+            <div class="item-top">
+              <h3 class="item-title">LED Volume Virtual Production Kit</h3>
+              <span class="badge badge-teal">UE 5.4+</span>
+            </div>
+            <p class="item-desc">
+              Core plugins for genlocked camera tracking, nDisplay color calibration, and live DMX stage lighting sync.
+            </p>
+            <div class="chip-row">
+              <span class="chip">9 plugins</span>
+              <span class="chip">MIT / BSD</span>
+              <span class="chip">Win64 / Linux</span>
+            </div>
+          </article>
+
+          <article class="card item-card">
+            <div class="item-top">
+              <h3 class="item-title">Lookdev &amp; Material Pipeline</h3>
+              <span class="badge badge-teal">UE 5.8</span>
+            </div>
+            <p class="item-desc">
+              Turntable automation, ACEScg LUT inspection, HLSL custom node helpers, and Blender-to-Unreal bridge tools.
+            </p>
+            <div class="chip-row">
+              <span class="chip">6 plugins</span>
+              <span class="chip">MIT</span>
+              <span class="chip">Win64</span>
+            </div>
+          </article>
+
+          <article class="card item-card">
+            <div class="item-top">
+              <h3 class="item-title">Scene Assembly &amp; USD Automation</h3>
+              <span class="badge badge-teal">UE 5.9</span>
+            </div>
+            <p class="item-desc">
+              Python/C# asset validation, batch LOD generation, and deterministic level sequence packaging for dailies.
+            </p>
+            <div class="chip-row">
+              <span class="chip">7 plugins</span>
+              <span class="chip">Apache-2.0</span>
+              <span class="chip">Cross-platform</span>
+            </div>
+          </article>
+
+          <article class="card item-card">
+            <div class="item-top">
+              <h3 class="item-title">Real-Time VFX &amp; Niagara Utilities</h3>
+              <span class="badge badge-teal">UE 5.4+</span>
+            </div>
+            <p class="item-desc">
+              Fluid sim cache importers, optical flow vector field exporters, and GPU profiler overlays for stage operators.
+            </p>
+            <div class="chip-row">
+              <span class="chip">5 plugins</span>
+              <span class="chip">MIT</span>
+              <span class="chip">Win64</span>
+            </div>
+          </article>
+        </div>
+      </div>
+
+      <!-- Tab: Tech Stack -->
+      <div class="tab-panel" data-panel="tech" role="tabpanel" aria-labelledby="tab-tech" hidden>
+        <div class="panel-header">
+          <h2>Full Tech Stack &amp; Environment</h2>
+          <span class="muted-note">Default compatibility &amp; workflow profile</span>
+        </div>
+        <div class="grid-2">
+          <div class="card item-card">
+            <h3 class="item-title">Unreal Engine Versions</h3>
+            <p class="item-desc">Primary production and R&amp;D branches targeted for plugin testing.</p>
+            <div class="chip-row">
+              <span class="chip chip-teal">UE 5.4 (LTS Stage)</span>
+              <span class="chip chip-teal">UE 5.8 (Lookdev)</span>
+              <span class="chip chip-teal">UE 5.9 (Preview)</span>
+            </div>
+          </div>
+
+          <div class="card item-card">
+            <h3 class="item-title">DCC &amp; Finishing Tools</h3>
+            <p class="item-desc">External content creation and color grading tools in daily pipeline.</p>
+            <div class="chip-row">
+              <span class="chip">Blender</span>
+              <span class="chip">DaVinci Resolve</span>
+              <span class="chip">OpenColorIO</span>
+              <span class="chip">USD</span>
+            </div>
+          </div>
+
+          <div class="card item-card">
+            <h3 class="item-title">Languages &amp; Workflows</h3>
+            <p class="item-desc">Core engineering, shader authoring, and automation languages.</p>
+            <div class="chip-row">
+              <span class="chip">C++</span>
+              <span class="chip">C#</span>
+              <span class="chip">Blueprints</span>
+              <span class="chip">Materials</span>
+              <span class="chip">HLSL</span>
+              <span class="chip">Pipeline</span>
+            </div>
+          </div>
+
+          <div class="card item-card">
+            <h3 class="item-title">Specializations &amp; Targets</h3>
+            <p class="item-desc">Primary production domains, platforms, and preferred open-source licenses.</p>
+            <div class="chip-row">
+              <span class="chip chip-accent">Virtual Production</span>
+              <span class="chip chip-accent">Lookdev</span>
+              <span class="chip chip-accent">Scene Assembly</span>
+              <span class="chip chip-accent">VFX</span>
+              <span class="chip">Win64 / Linux</span>
+              <span class="chip">MIT / Apache-2.0</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab: Maintained Plugins -->
+      <div class="tab-panel" data-panel="plugins" role="tabpanel" aria-labelledby="tab-plugins" hidden>
+        <div class="panel-header">
+          <h2>Maintained Open-Source Plugins</h2>
+          <span class="muted-note">Public repositories in the catalog</span>
+        </div>
+        <div class="card-stack">
+          <article class="card item-card">
+            <div class="item-top">
+              <div>
+                <h3 class="item-title">StageSlateSync</h3>
+                <p class="item-sub">Timecode &amp; take metadata bridge for Movie Render Queue</p>
+              </div>
+              <div class="item-badges">
+                <span class="badge badge-teal">UE 5.4 · 5.8</span>
+                <span class="badge">MIT</span>
+              </div>
+            </div>
+            <p class="item-desc">
+              Embeds SMPTE timecode, lens encoder metadata, and slate notes directly into EXR headers and DaVinci Resolve EDLs.
+            </p>
+          </article>
+
+          <article class="card item-card">
+            <div class="item-top">
+              <div>
+                <h3 class="item-title">HLSLMaterialLab</h3>
+                <p class="item-sub">Reusable custom HLSL shader include library for UE Materials</p>
+              </div>
+              <div class="item-badges">
+                <span class="badge badge-teal">UE 5.4 · 5.8 · 5.9</span>
+                <span class="badge">MIT</span>
+              </div>
+            </div>
+            <p class="item-desc">
+              Provides clean `.ush` helpers for procedural triplanar blending, anamorphic bokeh kernels, and spectral dispersion.
+            </p>
+          </article>
+
+          <article class="card item-card">
+            <div class="item-top">
+              <div>
+                <h3 class="item-title">SceneAuditCLI</h3>
+                <p class="item-sub">Commandlet &amp; Editor utility for pre-stage scene validation</p>
+              </div>
+              <div class="item-badges">
+                <span class="badge badge-teal">UE 5.8 · 5.9</span>
+                <span class="badge">Apache-2.0</span>
+              </div>
+            </div>
+            <p class="item-desc">
+              Flags unbaked Virtual Textures, oversized lightmaps, and missing Nanite fallback meshes before shoot day.
+            </p>
+          </article>
+        </div>
+      </div>
+
+      <!-- Tab: Code Reviews -->
+      <div class="tab-panel" data-panel="codereviews" role="tabpanel" aria-labelledby="tab-codereviews" hidden>
+        <div class="panel-header">
+          <h2>Technical Code Reviews</h2>
+          <span class="muted-note">Architecture, memory safety &amp; thread discipline</span>
+        </div>
+        <div class="card-stack">
+          <article class="card item-card">
+            <div class="item-top">
+              <div>
+                <h3 class="item-title">AsyncAssetStreamer</h3>
+                <p class="item-sub">Reviewed v2.4.1 · C++ Runtime Module</p>
+              </div>
+              <span class="badge badge-green">Approved</span>
+            </div>
+            <p class="item-desc">
+              Properly guards `TWeakObjectPtr` across background task boundaries and avoids `LoadSynchronous()` on the game thread.
+            </p>
+          </article>
+
+          <article class="card item-card">
+            <div class="item-top">
+              <div>
+                <h3 class="item-title">LiveCaptureOSC</h3>
+                <p class="item-sub">Reviewed v1.2.0 · Editor + Runtime</p>
+              </div>
+              <span class="badge badge-amber">Needs Caution</span>
+            </div>
+            <p class="item-desc">
+              Socket listener allocates per-packet `TArray` on the tick thread; recommended switching to a pre-allocated ring buffer for 60fps stage runs.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Directory Card Preview Section -->
+  <section class="directory-preview-section" aria-label="Member Directory Card preview">
+    <div class="section-heading">
+      <div>
+        <h2>Member Directory Card Preview</h2>
+        <p class="muted-note">
+          Compact card layout used in the community member directory — comparing a custom banner profile with a default banner fallback.
+        </p>
+      </div>
+    </div>
+
+    <div class="directory-grid">
+      <!-- Custom Banner Directory Card (synced with current profile) -->
+      <article class="dir-card">
+        <div class="dir-banner dir-banner-custom">
+          <div class="banner-grid" aria-hidden="true"></div>
+        </div>
+        <div class="dir-body">
+          <div class="dir-avatar-wrap">
+            <div class="dir-avatar">SK</div>
+          </div>
+          <div class="dir-identity">
+            <div class="dir-handle" id="dir-handle">@FragMagnet</div>
+            <h3 class="dir-name" id="dir-display-name">Scott Kirvan</h3>
+          </div>
+          <p class="dir-meta" id="dir-meta">Los Angeles, CA · Joined Jan 2025</p>
+          <p class="dir-headline" id="dir-headline">Virtual Production / VFX Supervisor</p>
+          <div class="dir-stats">
+            <span><strong>14</strong> Reviews</span>
+            <span>·</span>
+            <span><strong>4</strong> Stacks</span>
+            <span>·</span>
+            <span><strong>6</strong> Plugins</span>
+          </div>
+        </div>
+      </article>
+
+      <!-- Default Banner Directory Card -->
+      <article class="dir-card">
+        <div class="dir-banner dir-banner-default"></div>
+        <div class="dir-body">
+          <div class="dir-avatar-wrap">
+            <div class="dir-avatar dir-avatar-alt">AR</div>
+          </div>
+          <div class="dir-identity">
+            <div class="dir-handle">@alexrivera</div>
+            <h3 class="dir-name">Alex Rivera</h3>
+          </div>
+          <p class="dir-meta">Montreal, QC · Joined Mar 2025</p>
+          <p class="dir-headline">Tools Programmer · C++ / Editor Scripting</p>
+          <div class="dir-stats">
+            <span><strong>8</strong> Reviews</span>
+            <span>·</span>
+            <span><strong>2</strong> Stacks</span>
+            <span>·</span>
+            <span><strong>3</strong> Plugins</span>
+          </div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- Client-side Edit My Profile Modal -->
+  <div class="modal-backdrop" id="edit-modal" hidden role="dialog" aria-modal="true" aria-labelledby="edit-modal-title">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2 id="edit-modal-title">Edit My Profile</h2>
+        <button type="button" class="btn-icon" id="close-edit-modal" aria-label="Close modal">&times;</button>
+      </div>
+      <form id="edit-profile-form" class="modal-form">
+        <div class="form-grid">
+          <label class="field">
+            <span>Display Name</span>
+            <input type="text" id="input-display-name" value="Scott Kirvan" maxlength="64" required />
+          </label>
+          <label class="field">
+            <span>Handle</span>
+            <input type="text" id="input-handle" value="@FragMagnet" maxlength="40" required />
+          </label>
+          <label class="field field-full">
+            <span>Headline (1-line role)</span>
+            <input type="text" id="input-headline" value="Virtual Production / VFX Supervisor" maxlength="100" />
+          </label>
+          <label class="field field-full">
+            <span>Tagline</span>
+            <textarea id="input-tagline" rows="2" maxlength="200">Building real-time virtual production pipelines, lookdev tools, and open-source UE utilities.</textarea>
+          </label>
+          <label class="field">
+            <span>Location</span>
+            <input type="text" id="input-location" value="Los Angeles, CA" maxlength="64" />
+          </label>
+          <label class="field">
+            <span>Website</span>
+            <input type="text" id="input-website" value="scottkirvan.com" maxlength="100" />
+          </label>
+          <label class="field">
+            <span>Engine Versions (comma-separated)</span>
+            <input type="text" id="input-engines" value="UE 5.4, UE 5.8, UE 5.9" />
+          </label>
+          <label class="field">
+            <span>DCC &amp; Tools (comma-separated)</span>
+            <input type="text" id="input-tools" value="Blender, DaVinci" />
+          </label>
+          <label class="field field-full">
+            <span>Languages &amp; Workflows (comma-separated)</span>
+            <input type="text" id="input-languages" value="C++, C#, Blueprints, Materials, HLSL, Pipeline" />
+          </label>
+          <label class="field field-full">
+            <span>Specializations (comma-separated)</span>
+            <input type="text" id="input-focus" value="VP, Lookdev, Scene Assembly, VFX" />
+          </label>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn" id="cancel-edit-modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Preview Changes</button>
+        </div>
+      </form>
+    </div>
   </div>
 </Layout>
 
-<script>
-  const PLATFORMS = [
-    'mobygames',
-    'imdb',
-    'igdb',
-    'artstation',
-    'epic',
-    'fab',
-    'github',
-    'youtube',
-    'vimeo',
-    'bluesky',
-    'mastodon',
-    'linkedin',
-    'x',
-    'discord',
-    'itch',
-    'website',
-    'other',
-  ];
+<script is:inline>
+  (() => {
+    // Tab switching
+    const tabButtons = Array.from(document.querySelectorAll('.tab-btn'));
+    const tabPanels = Array.from(document.querySelectorAll('.tab-panel'));
 
-  interface ProfileLink {
-    platform: string;
-    label: string;
-    url: string;
-  }
-
-  let links: ProfileLink[] = [
-    { platform: 'github', label: 'GitHub', url: 'https://github.com/unrealdev' },
-    { platform: 'mobygames', label: 'MobyGames Credits', url: 'https://www.mobygames.com/person/12345/alex-mercer/' },
-    { platform: 'imdb', label: 'IMDb', url: 'https://www.imdb.com/name/nm0000000/' },
-    { platform: 'artstation', label: 'ArtStation', url: 'https://www.artstation.com/unrealdev' },
-    { platform: 'fab', label: 'Fab Listings', url: 'https://www.fab.com/sellers/unrealdev' },
-  ];
-
-  let githubLinked = true;
-
-  const form = document.getElementById('profile-form') as HTMLFormElement;
-  const displayNameInput = document.getElementById('display-name') as HTMLInputElement;
-  const bioInput = document.getElementById('bio') as HTMLTextAreaElement;
-  const websiteInput = document.getElementById('website-url') as HTMLInputElement;
-  const ueVersionSelect = document.getElementById('ue-version') as HTMLSelectElement;
-  const linksList = document.getElementById('links-list')!;
-  const addLinkBtn = document.getElementById('add-link-btn') as HTMLButtonElement;
-  const syncStatus = document.getElementById('sync-status')!;
-  const saveStatus = document.getElementById('save-status')!;
-
-  function updateBioCount() {
-    document.getElementById('bio-count')!.textContent = `(${bioInput.value.length}/300 graphemes)`;
-  }
-
-  function renderLinks() {
-    document.getElementById('links-count')!.textContent = String(links.length);
-    addLinkBtn.disabled = links.length >= 8;
-    linksList.innerHTML = links
-      .map(
-        (lnk, idx) => `
-      <div class="link-row">
-        <select data-link-platform="${idx}">
-          ${PLATFORMS.map((p) => `<option value="${p}" ${p === lnk.platform ? 'selected' : ''}>${p}</option>`).join('')}
-        </select>
-        <input type="text" placeholder="Label" value="${lnk.label}" data-link-label="${idx}" />
-        <input type="url" placeholder="https://..." value="${lnk.url}" data-link-url="${idx}" />
-        <button type="button" class="btn" data-link-remove="${idx}" aria-label="Remove link">✕</button>
-      </div>
-    `
-      )
-      .join('');
-
-    linksList.querySelectorAll<HTMLSelectElement>('[data-link-platform]').forEach((sel) => {
-      sel.addEventListener('change', () => {
-        links[Number(sel.dataset.linkPlatform)].platform = sel.value;
-        renderPreview();
-      });
-    });
-    linksList.querySelectorAll<HTMLInputElement>('[data-link-label]').forEach((inp) => {
-      inp.addEventListener('input', () => {
-        links[Number(inp.dataset.linkLabel)].label = inp.value;
-        renderPreview();
-      });
-    });
-    linksList.querySelectorAll<HTMLInputElement>('[data-link-url]').forEach((inp) => {
-      inp.addEventListener('input', () => {
-        links[Number(inp.dataset.linkUrl)].url = inp.value;
-        renderPreview();
-      });
-    });
-    linksList.querySelectorAll<HTMLButtonElement>('[data-link-remove]').forEach((btn) => {
+    tabButtons.forEach((btn) => {
       btn.addEventListener('click', () => {
-        links.splice(Number(btn.dataset.linkRemove), 1);
-        renderLinks();
-        renderPreview();
+        const target = btn.getAttribute('data-tab');
+        tabButtons.forEach((b) => {
+          const active = b === btn;
+          b.classList.toggle('is-active', active);
+          b.setAttribute('aria-selected', String(active));
+        });
+        tabPanels.forEach((panel) => {
+          const match = panel.getAttribute('data-panel') === target;
+          panel.hidden = !match;
+        });
       });
     });
-  }
 
-  addLinkBtn.addEventListener('click', () => {
-    if (links.length >= 8) return;
-    links.push({ platform: 'igdb', label: 'IGDB', url: 'https://www.igdb.com/' });
-    renderLinks();
-    renderPreview();
-  });
+    // Edit Profile Modal
+    const modal = document.getElementById('edit-modal');
+    const openBtn = document.getElementById('open-edit-modal');
+    const closeBtn = document.getElementById('close-edit-modal');
+    const cancelBtn = document.getElementById('cancel-edit-modal');
+    const form = document.getElementById('edit-profile-form');
 
-  function renderGitHubCard() {
-    const badge = document.getElementById('gh-badge')!;
-    const details = document.getElementById('gh-details')!;
-    const toggleBtn = document.getElementById('gh-toggle-btn') as HTMLButtonElement;
-    if (githubLinked) {
-      badge.className = 'badge badge-green';
-      badge.textContent = 'Linked';
-      details.innerHTML = `
-        <div><strong>Login:</strong> <code>@unrealdev-gh</code> (id: <code>4829103</code>)</div>
-        <div><strong>Scopes:</strong> <code>read:user</code> <code>read:org</code></div>
-        <div><strong>Verified Orgs:</strong> <code>UnrealOpenTools</code></div>
-      `;
-      toggleBtn.textContent = 'Unlink GitHub';
-    } else {
-      badge.className = 'badge';
-      badge.textContent = 'Not Linked';
-      details.innerHTML = `<p class="muted small">Connect GitHub to verify repository ownership and org admin status.</p>`;
-      toggleBtn.textContent = 'Connect GitHub (read:user read:org)';
-    }
-  }
-
-  document.getElementById('gh-toggle-btn')!.addEventListener('click', () => {
-    githubLinked = !githubLinked;
-    renderGitHubCard();
-  });
-
-  document.getElementById('resync-btn')!.addEventListener('click', () => {
-    const source = (form.querySelector('input[name="profileSource"]:checked') as HTMLInputElement).value;
-    if (source === 'bsky') {
-      displayNameInput.value = 'Alex Mercer [Bluesky Synced]';
-      syncStatus.textContent = `Re-synced from app.bsky.actor.profile at ${new Date().toLocaleTimeString()} (local fields preserved).`;
-    } else if (source === 'github') {
-      if (!githubLinked) {
-        syncStatus.textContent = 'Link GitHub first to sync from GitHub.';
-        return;
+    const setModalOpen = (open) => {
+      if (!modal) return;
+      modal.hidden = !open;
+      if (open) {
+        const firstInput = document.getElementById('input-display-name');
+        firstInput?.focus();
+      } else {
+        openBtn?.focus();
       }
-      displayNameInput.value = 'Alex Mercer (@unrealdev-gh)';
-      syncStatus.textContent = `Re-synced from GitHub profile at ${new Date().toLocaleTimeString()}.`;
-    } else {
-      syncStatus.textContent = `Using custom profile + @unrealdev.bsky.social handle fallback (${new Date().toLocaleTimeString()}).`;
-    }
-    renderPreview();
-  });
-
-  function renderPreview() {
-    const source = (form.querySelector('input[name="profileSource"]:checked') as HTMLInputElement).value;
-    const platforms = Array.from(form.querySelectorAll<HTMLInputElement>('input[name="platforms"]:checked')).map(
-      (c) => c.value
-    );
-    const allowedLicenses = Array.from(
-      form.querySelectorAll<HTMLInputElement>('input[name="allowedLicenses"]:checked')
-    ).map((c) => c.value);
-
-    const record = {
-      $type: 'org.awesomeunreal.profile',
-      profileSource: source,
-      displayName: displayNameInput.value.trim(),
-      bio: bioInput.value.trim(),
-      websiteUrl: websiteInput.value.trim(),
-      links: links.filter((l) => l.url.trim().length > 0),
-      ueVersion: ueVersionSelect.value,
-      platforms,
-      allowedLicenses,
-      updatedAt: new Date().toISOString(),
     };
-    document.getElementById('record-preview')!.textContent = JSON.stringify(record, null, 2);
-  }
 
-  form.addEventListener('input', () => {
-    updateBioCount();
-    renderPreview();
-  });
+    openBtn?.addEventListener('click', () => setModalOpen(true));
+    closeBtn?.addEventListener('click', () => setModalOpen(false));
+    cancelBtn?.addEventListener('click', () => setModalOpen(false));
+    modal?.addEventListener('click', (e) => {
+      if (e.target === modal) setModalOpen(false);
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && modal && !modal.hidden) {
+        setModalOpen(false);
+      }
+    });
 
-  form.addEventListener('submit', (e) => {
-    e.preventDefault();
-    renderPreview();
-    saveStatus.textContent = `Saved mock org.awesomeunreal.profile at ${new Date().toLocaleTimeString()}.`;
-  });
+    const renderChips = (containerId, csv, extraClass = '') => {
+      const el = document.getElementById(containerId);
+      if (!el) return;
+      const items = csv
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      el.innerHTML = '';
+      items.forEach((text) => {
+        const span = document.createElement('span');
+        span.className = extraClass ? `chip ${extraClass}` : 'chip';
+        span.textContent = text;
+        el.appendChild(span);
+      });
+    };
 
-  updateBioCount();
-  renderLinks();
-  renderGitHubCard();
-  renderPreview();
+    form?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const displayName = document.getElementById('input-display-name')?.value.trim() || 'Scott Kirvan';
+      let handle = document.getElementById('input-handle')?.value.trim() || '@FragMagnet';
+      if (!handle.startsWith('@')) handle = `@${handle}`;
+      const headline = document.getElementById('input-headline')?.value.trim() || '';
+      const tagline = document.getElementById('input-tagline')?.value.trim() || '';
+      const location = document.getElementById('input-location')?.value.trim() || '';
+      const website = document.getElementById('input-website')?.value.trim() || '';
+
+      const setText = (id, val) => {
+        const node = document.getElementById(id);
+        if (node) node.textContent = val;
+      };
+
+      setText('profile-display-name', displayName);
+      setText('profile-handle', handle);
+      setText('profile-tagline', tagline);
+      setText('profile-headline', headline);
+
+      const locEl = document.getElementById('profile-location');
+      if (locEl) {
+        const svg = locEl.querySelector('svg');
+        locEl.textContent = '';
+        if (svg) locEl.appendChild(svg);
+        locEl.appendChild(document.createTextNode(` ${location}`));
+      }
+
+      const webEl = document.getElementById('profile-website');
+      if (webEl && website) {
+        const svg = webEl.querySelector('svg');
+        webEl.textContent = '';
+        if (svg) webEl.appendChild(svg);
+        webEl.appendChild(document.createTextNode(` ${website}`));
+        webEl.href = website.startsWith('http') ? website : `https://${website}`;
+      }
+
+      // Sync Directory Card preview
+      setText('dir-display-name', displayName);
+      setText('dir-handle', handle);
+      setText('dir-headline', headline);
+      setText('dir-meta', `${location} · Joined Jan 2025`);
+
+      // Sync Tech Stack chips
+      renderChips('sidebar-engines', document.getElementById('input-engines')?.value || '', 'chip-teal');
+      renderChips('sidebar-tools', document.getElementById('input-tools')?.value || '');
+      renderChips('sidebar-languages', document.getElementById('input-languages')?.value || '');
+      renderChips('sidebar-focus', document.getElementById('input-focus')?.value || '', 'chip-accent');
+
+      setModalOpen(false);
+    });
+  })();
 </script>
 
 <style>
-  .breadcrumb {
+  .preview-bar {
     display: flex;
-    gap: 0.5rem;
-    padding: 1.25rem 0 0.5rem;
-    font-size: 0.875rem;
-    color: var(--text-muted);
-  }
-  .proto-banner {
-    display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 0.75rem;
-    margin: 0.75rem 0 1.25rem;
-    padding: 0.75rem 1rem;
-    background: rgba(245, 158, 11, 0.08);
-    border: 1px solid rgba(245, 158, 11, 0.35);
-    border-radius: var(--radius);
-  }
-  .proto-banner p {
-    margin: 0;
-    font-size: 0.875rem;
-    color: var(--text-muted);
-  }
-  .page-header {
-    display: flex;
-    flex-wrap: wrap;
     justify-content: space-between;
-    align-items: flex-start;
     gap: 1rem;
-    margin-bottom: 1.25rem;
+    padding: 1.25rem 0 0.75rem;
   }
-  h1 {
-    margin: 0 0 0.3rem;
-    font-size: 1.65rem;
-  }
-  h2 {
-    margin: 0 0 0.25rem;
-    font-size: 1.1rem;
-  }
-  .muted {
-    color: var(--text-muted);
-    margin: 0;
+
+  .back-link {
     font-size: 0.9rem;
+    color: var(--text-muted);
   }
-  .small {
-    font-size: 0.8rem;
+
+  .back-link:hover {
+    color: var(--text);
   }
-  .profile-grid {
-    display: grid;
-    grid-template-columns: 1.35fr 1fr;
-    gap: 1rem;
-    align-items: start;
-  }
-  .panel {
+
+  /* Hero Card */
+  .profile-hero {
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    padding: 1.25rem;
+    overflow: hidden;
+  }
+
+  .hero-banner {
+    position: relative;
+    min-height: 220px;
+    padding: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    background:
+      radial-gradient(circle at 18% 22%, rgba(20, 184, 166, 0.28), transparent 48%),
+      radial-gradient(circle at 82% 28%, rgba(59, 130, 246, 0.26), transparent 50%),
+      linear-gradient(135deg, #0b1c24 0%, #0f2533 48%, #10192b 100%);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .banner-grid {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+    background-size: 28px 28px;
+    pointer-events: none;
+  }
+
+  .banner-glow {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, transparent 35%, rgba(15, 17, 23, 0.72) 100%);
+    pointer-events: none;
+  }
+
+  .hero-top-actions {
+    position: absolute;
+    top: 1rem;
+    right: 1rem;
+    z-index: 2;
+  }
+
+  .btn-edit {
+    background: rgba(15, 17, 23, 0.75);
+    backdrop-filter: blur(8px);
+    border-color: rgba(148, 163, 184, 0.3);
+  }
+
+  .hero-identity {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: flex-end;
+    gap: 1.25rem;
+    padding-right: 14rem;
+  }
+
+  .avatar-ring {
+    flex-shrink: 0;
+    width: 88px;
+    height: 88px;
+    border-radius: 50%;
+    padding: 3px;
+    background: linear-gradient(135deg, #14b8a6, #3b82f6);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  }
+
+  .avatar-monogram {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    background: #0e1726;
+    color: #e2e8f0;
+    display: grid;
+    place-items: center;
+    font-size: 1.6rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+  }
+
+  .identity-text {
+    min-width: 0;
+  }
+
+  .name-row {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+  }
+
+  .display-name {
+    margin: 0;
+    font-size: 1.65rem;
+    line-height: 1.2;
+    color: #f8fafc;
+  }
+
+  .handle {
+    color: #99f6e4;
+    font-size: 0.95rem;
+    font-weight: 600;
+  }
+
+  .badge-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.4rem;
+  }
+
+  .tagline {
+    margin: 0.5rem 0 0;
+    color: #cbd5e1;
+    font-size: 0.92rem;
+    max-width: 60ch;
+  }
+
+  .social-pills {
+    position: absolute;
+    right: 1.25rem;
+    bottom: 1.15rem;
+    z-index: 2;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.35rem;
+    max-width: 340px;
+  }
+
+  .social-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.25rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: #e2e8f0;
+    background: rgba(15, 17, 23, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    backdrop-filter: blur(6px);
+  }
+
+  .social-pill:hover {
+    text-decoration: none;
+    border-color: #2dd4bf;
+    color: #fff;
+  }
+
+  /* Tabs */
+  .profile-tabs {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0 1rem;
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+  }
+
+  .tab-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.85rem 0.9rem;
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .tab-btn:hover {
+    color: var(--text);
+  }
+
+  .tab-btn.is-active {
+    color: var(--text);
+    border-bottom-color: #2dd4bf;
+  }
+
+  .tab-count {
+    font-size: 0.75rem;
+    padding: 0.05rem 0.45rem;
+    border-radius: 999px;
+    background: var(--surface-hover);
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+  }
+
+  /* Metadata Strip */
+  .metadata-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    padding: 0.75rem 1.25rem;
+    font-size: 0.86rem;
+    color: var(--text-muted);
+    background: rgba(15, 17, 23, 0.35);
+  }
+
+  .headline-item {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .meta-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .meta-link {
+    color: var(--accent);
+  }
+
+  .meta-sep {
+    opacity: 0.45;
+  }
+
+  /* 2-Column Body */
+  .profile-body {
+    display: grid;
+    grid-template-columns: 310px 1fr;
+    gap: 1.25rem;
+    margin-top: 1.25rem;
+    align-items: start;
+  }
+
+  .sidebar-col {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.15rem;
+  }
+
+  .card-title {
+    margin: 0 0 0.85rem;
+    font-size: 0.95rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+  }
+
+  .stats-list {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+
+  .stat-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 0.45rem;
+    border-bottom: 1px solid rgba(38, 43, 56, 0.65);
+    font-size: 0.9rem;
+  }
+
+  .stat-row:last-child {
+    padding-bottom: 0;
+    border-bottom: none;
+  }
+
+  .stat-row dt {
+    color: var(--text-muted);
+  }
+
+  .stat-row dd {
+    margin: 0;
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  .snapshot-group + .snapshot-group {
+    margin-top: 0.9rem;
+  }
+
+  .snapshot-label {
+    display: block;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    margin-bottom: 0.4rem;
+  }
+
+  .chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.18rem 0.55rem;
+    border-radius: 6px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    background: var(--surface-hover);
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+
+  .chip-teal,
+  .badge-teal {
+    background: rgba(20, 184, 166, 0.14);
+    color: #5eead4;
+    border-color: rgba(20, 184, 166, 0.35);
+  }
+
+  .chip-accent {
+    background: var(--accent-soft);
+    color: #93c5fd;
+    border-color: rgba(59, 130, 246, 0.35);
+  }
+
+  /* Main Column */
+  .panel-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 0.85rem;
+  }
+
+  .panel-header h2 {
+    margin: 0;
+    font-size: 1.15rem;
+  }
+
+  .muted-note {
+    font-size: 0.84rem;
+    color: var(--text-muted);
+  }
+
+  .card-stack {
     display: flex;
     flex-direction: column;
     gap: 0.85rem;
   }
-  .side-stack {
+
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem;
+  }
+
+  .item-card {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
-  }
-  .section-row {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
     gap: 0.6rem;
   }
-  .source-group {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-    gap: 0.5rem;
-  }
-  .radio-card {
+
+  .item-top {
     display: flex;
+    justify-content: space-between;
     align-items: flex-start;
-    gap: 0.5rem;
-    padding: 0.6rem 0.75rem;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    cursor: pointer;
-    font-size: 0.85rem;
+    gap: 0.75rem;
   }
-  .radio-card small {
-    display: block;
+
+  .item-title {
+    margin: 0;
+    font-size: 1rem;
+    color: var(--text);
+  }
+
+  .item-sub {
+    margin: 0.15rem 0 0;
+    font-size: 0.8rem;
     color: var(--text-muted);
   }
+
+  .item-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    flex-shrink: 0;
+  }
+
+  .item-desc {
+    margin: 0;
+    font-size: 0.9rem;
+    color: #cbd5e1;
+  }
+
+  .item-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.82rem;
+    padding-top: 0.35rem;
+    border-top: 1px solid rgba(38, 43, 56, 0.6);
+  }
+
+  .rating-pill {
+    color: #fcd34d;
+    font-weight: 600;
+  }
+
+  /* Directory Card Preview */
+  .directory-preview-section {
+    margin-top: 2.25rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--border);
+  }
+
+  .section-heading h2 {
+    margin: 0 0 0.25rem;
+    font-size: 1.15rem;
+  }
+
+  .section-heading p {
+    margin: 0 0 1rem;
+  }
+
+  .directory-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 360px));
+    gap: 1.25rem;
+  }
+
+  .dir-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+
+  .dir-banner {
+    position: relative;
+    height: 76px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .dir-banner-custom {
+    background:
+      radial-gradient(circle at 20% 25%, rgba(20, 184, 166, 0.35), transparent 55%),
+      linear-gradient(135deg, #0b1c24 0%, #0f2533 55%, #10192b 100%);
+  }
+
+  .dir-banner-default {
+    background: linear-gradient(135deg, #1b2232 0%, #232b3e 100%);
+  }
+
+  .dir-body {
+    padding: 0 1.1rem 1.1rem;
+  }
+
+  .dir-avatar-wrap {
+    margin-top: -28px;
+    margin-bottom: 0.55rem;
+    position: relative;
+    z-index: 1;
+  }
+
+  .dir-avatar {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: #0e1726;
+    border: 3px solid var(--surface);
+    box-shadow: 0 0 0 2px #14b8a6;
+    display: grid;
+    place-items: center;
+    font-weight: 800;
+    font-size: 1.05rem;
+    color: #f8fafc;
+  }
+
+  .dir-avatar-alt {
+    box-shadow: 0 0 0 2px var(--border);
+    background: #1e293b;
+  }
+
+  .dir-handle {
+    font-size: 0.8rem;
+    color: #5eead4;
+    font-weight: 600;
+  }
+
+  .dir-name {
+    margin: 0.1rem 0 0;
+    font-size: 1.05rem;
+    color: var(--text);
+  }
+
+  .dir-meta {
+    margin: 0.25rem 0 0;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+  }
+
+  .dir-headline {
+    margin: 0.5rem 0 0.75rem;
+    font-size: 0.88rem;
+    color: #cbd5e1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .dir-stats {
+    display: flex;
+    gap: 0.5rem;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    padding-top: 0.65rem;
+    border-top: 1px solid rgba(38, 43, 56, 0.65);
+  }
+
+  .dir-stats strong {
+    color: var(--text);
+  }
+
+  /* Modal */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: rgba(6, 8, 12, 0.75);
+    backdrop-filter: blur(4px);
+    display: grid;
+    place-items: center;
+    padding: 1rem;
+  }
+
+  .modal-panel {
+    width: 100%;
+    max-width: 620px;
+    max-height: 90vh;
+    overflow-y: auto;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.25rem;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+  }
+
+  .modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 1rem;
+  }
+
+  .modal-header h2 {
+    margin: 0;
+    font-size: 1.15rem;
+  }
+
+  .btn-icon {
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text-muted);
+    width: 32px;
+    height: 32px;
+    font-size: 1.25rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .btn-icon:hover {
+    color: var(--text);
+    background: var(--surface-hover);
+  }
+
+  .form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem;
+  }
+
   .field {
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
-  }
-  .field label,
-  .label-text {
-    font-size: 0.85rem;
-    font-weight: 600;
-  }
-  .field input,
-  .field textarea,
-  .field select {
-    padding: 0.55rem 0.75rem;
-    border-radius: 8px;
-    border: 1px solid var(--border);
-    background: var(--bg);
-    color: var(--text);
-    font-size: 0.9rem;
-    font-family: inherit;
-  }
-  .divider {
-    border: 0;
-    border-top: 1px solid var(--border);
-    margin: 0.25rem 0;
-  }
-  .links-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-  }
-  .link-row {
-    display: grid;
-    grid-template-columns: 120px 1fr 1.4fr auto;
-    gap: 0.45rem;
-    align-items: center;
-  }
-  .link-row select,
-  .link-row input {
-    padding: 0.45rem 0.6rem;
-    border-radius: 6px;
-    border: 1px solid var(--border);
-    background: var(--bg);
-    color: var(--text);
-    font-size: 0.85rem;
-  }
-  .chip-grid {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.45rem;
-  }
-  .chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    padding: 0.3rem 0.65rem;
-    border-radius: 999px;
-    border: 1px solid var(--border);
-    background: var(--bg);
+    gap: 0.3rem;
     font-size: 0.82rem;
-    cursor: pointer;
+    color: var(--text-muted);
   }
-  .form-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.75rem;
+
+  .field-full {
+    grid-column: 1 / -1;
   }
-  .gh-details {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-    font-size: 0.85rem;
-    padding: 0.75rem;
-    background: var(--bg);
-    border: 1px solid var(--border);
+
+  .field input,
+  .field textarea {
+    width: 100%;
+    padding: 0.5rem 0.65rem;
     border-radius: 8px;
-  }
-  .code-block {
-    margin: 0;
-    padding: 0.85rem;
-    background: var(--bg);
     border: 1px solid var(--border);
-    border-radius: 8px;
-    font-size: 0.78rem;
-    overflow-x: auto;
-    max-height: 360px;
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.9rem;
   }
-  .status-line {
-    min-height: 1.1em;
+
+  .field input:focus,
+  .field textarea:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
   }
+
+  .modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.65rem;
+    margin-top: 1.15rem;
+  }
+
   @media (max-width: 900px) {
-    .profile-grid {
+    .hero-identity {
+      padding-right: 0;
+    }
+
+    .social-pills {
+      position: static;
+      justify-content: flex-start;
+      max-width: none;
+      margin-top: 1rem;
+    }
+
+    .profile-body {
       grid-template-columns: 1fr;
     }
-    .link-row {
-      grid-template-columns: 1fr 1fr;
+
+    .grid-2,
+    .directory-grid,
+    .form-grid {
+      grid-template-columns: 1fr;
     }
   }
 </style>
