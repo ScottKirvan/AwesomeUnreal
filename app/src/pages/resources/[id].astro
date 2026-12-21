@@ -136,9 +136,23 @@ const isEnrichFailed = enrichStatus !== 'ok';
           {resource.sourceType === 'github' && (
             <span class="stat">★ {resource.githubStars.toLocaleString()} stars</span>
           )}
-          {resource.lastPushedAt && (
+          {resource.latestRelease && (
+            <a
+              href={resource.latestRelease.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="badge badge-green badge-link"
+              title={resource.latestRelease.name || resource.latestRelease.tagName}
+            >
+              Release {resource.latestRelease.tagName}
+            </a>
+          )}
+          {(resource.defaultBranchCommittedAt || resource.lastPushedAt) && (
             <span class="stat">
-              Updated {new Date(resource.lastPushedAt).toLocaleDateString('en-US', { dateStyle: 'medium' })}
+              Updated{' '}
+              {new Date(
+                resource.defaultBranchCommittedAt || resource.lastPushedAt || '',
+              ).toLocaleDateString('en-US', { dateStyle: 'medium' })}
             </span>
           )}
         </div>

@@ -52,7 +52,10 @@ describe('Sidebar filters and search-preserving Back button', () => {
 
   it('renders placeholder thumbnails and overlapping hero layout on detail pages', () => {
     expect(indexHtml).toContain('card-thumb-placeholder');
+    expect(indexHtml).toContain('data-sort-key="popular"');
     expect(detailHtml).toContain('class="plugin-hero"');
     expect(detailHtml).toContain('maintainer-avatar-hang');
+    expect(detailHtml).toContain('latestRelease');
+    expect(detailHtml).toContain('defaultBranchCommittedAt');
   });
 });
