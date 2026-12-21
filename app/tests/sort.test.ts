@@ -3,6 +3,7 @@ import {
   defaultDirForKey,
   popularScore,
   sortItems,
+  sortUeVersionsDesc,
   ueVersionScore,
   type SortableItem,
 } from '../src/lib/sort.js';
@@ -111,5 +112,15 @@ describe('sortItems', () => {
 
     expect(popularScore(megaUe4, now)).toBeCloseTo(popularScore(cappedClone, now), 6);
     expect(popularScore(nativeUe5, now)).toBeGreaterThan(popularScore(megaUe4, now));
+  });
+
+  it('sorts UE versions descending with 5.9 on top', () => {
+    expect(sortUeVersionsDesc(['4.27', 'UE5', '5.5', '5.9', 'UE4'])).toEqual([
+      '5.9',
+      '5.5',
+      'UE5',
+      '4.27',
+      'UE4',
+    ]);
   });
 });

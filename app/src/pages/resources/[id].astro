@@ -1,6 +1,7 @@
 ---
 import Layout from '../../layouts/Layout.astro';
 import { buildIntegrationSnippets, loadCatalog, loadReadmeHtml } from '../../lib/catalog.js';
+import { sortUeVersionsDesc } from '../../lib/sort.js';
 import type { CatalogResource } from '../../lib/types.js';
 
 export function getStaticPaths() {
@@ -58,7 +59,7 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
             >
               {resource.category}
             </a>
-            {resource.ueVersions.map((v) => (
+            {sortUeVersionsDesc(resource.ueVersions).map((v) => (
               <a href={`${base}/?ue=${encodeURIComponent(v)}`} class="badge badge-green badge-link">
                 {v}
               </a>
@@ -169,10 +170,10 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
       {
         resource.githubOwner && (
           <a
-            href={`${base}/?q=${encodeURIComponent(resource.githubOwner)}`}
+            href={`${base}/authors/${encodeURIComponent(resource.githubOwner.toLowerCase())}/`}
             class="maintainer-avatar-hang"
-            title={`Maintainer: ${resource.upluginMeta?.createdBy || resource.githubOwner}`}
-            aria-label={`Maintainer: ${resource.upluginMeta?.createdBy || resource.githubOwner}`}
+            title={`Maintainer profile: ${resource.upluginMeta?.createdBy || resource.githubOwner}`}
+            aria-label={`View profile for ${resource.upluginMeta?.createdBy || resource.githubOwner}`}
           >
             <img
               src={`https://github.com/${resource.githubOwner}.png?size=88`}
@@ -325,6 +326,12 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
           </div>
         </div>
         <div class="author-stub-actions">
+          <a
+            href={`${base}/authors/${encodeURIComponent(resource.githubOwner.toLowerCase())}/`}
+            class="btn btn-primary"
+          >
+            View Profile
+          </a>
           <a
             href={`https://github.com/${resource.githubOwner}`}
             target="_blank"
