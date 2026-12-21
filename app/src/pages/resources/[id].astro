@@ -35,7 +35,13 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
     <div class="hero-banner">
       {
         resource.imageUrl && (
-          <img src={resource.imageUrl} alt={`${resource.name} preview`} class="hero-bg-img" loading="lazy" />
+          <img
+            src={resource.imageUrl}
+            alt={`${resource.name} preview`}
+            class="hero-bg-img"
+            loading="lazy"
+            onerror="this.remove()"
+          />
         )
       }
       <div class="banner-grid" aria-hidden="true"></div>

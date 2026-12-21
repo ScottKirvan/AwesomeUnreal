@@ -31,27 +31,42 @@ function toRawGitHubUrl(relativePath: string, owner: string, repo: string, branc
   return `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${clean}`;
 }
 
+function normalizeImageUrl(url: string, owner: string, repo: string, branch: string): string | null {
+  if (isRelativeUrl(url)) {
+    return toRawGitHubUrl(url, owner, repo, branch);
+  }
+  const blobMatch = url
+    .trim()
+    .match(/^https?:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/([^/]+)\/([^?#]+)(?:\?raw=true)?$/i);
+  if (blobMatch) {
+    return `https://raw.githubusercontent.com/${blobMatch[1]}/${blobMatch[2]}/${blobMatch[3]}/${blobMatch[4]}`;
+  }
+  return null;
+}
+
 export function rewriteRelativeReadmeUrls(
   markdown: string,
   owner: string,
   repo: string,
   branch: string,
 ): string {
-  // Rewrite Markdown image links: ![alt](relative/path)
+  // Rewrite Markdown image links: ![alt](relative/path) or GitHub /blob/ URLs
   const withMdImages = markdown.replace(
     /!\[([^\]]*)\]\(([^)\s]+)(\s+"[^"]*")?\)/g,
     (full, alt: string, url: string, title = '') => {
-      if (!isRelativeUrl(url)) return full;
-      return `![${alt}](${toRawGitHubUrl(url, owner, repo, branch)}${title})`;
+      const next = normalizeImageUrl(url, owner, repo, branch);
+      if (!next) return full;
+      return `![${alt}](${next}${title})`;
     },
   );
 
-  // Rewrite HTML <img src="relative/path">
+  // Rewrite HTML <img src="relative/path"> or GitHub /blob/ URLs
   return withMdImages.replace(
     /(<img\b[^>]*\bsrc=["'])([^"']+)(["'][^>]*>)/gi,
     (full, prefix: string, url: string, suffix: string) => {
-      if (!isRelativeUrl(url)) return full;
-      return `${prefix}${toRawGitHubUrl(url, owner, repo, branch)}${suffix}`;
+      const next = normalizeImageUrl(url, owner, repo, branch);
+      if (!next) return full;
+      return `${prefix}${next}${suffix}`;
     },
   );
 }
