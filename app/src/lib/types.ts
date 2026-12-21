@@ -62,6 +62,24 @@ export interface ReleaseInfo {
   url: string;
 }
 
+export interface AuthorSocialAccount {
+  provider: string;
+  displayName: string;
+  url: string;
+}
+
+export interface AuthorProfile {
+  login: string;
+  name: string | null;
+  bio: string | null;
+  company: string | null;
+  location: string | null;
+  websiteUrl: string | null;
+  avatarUrl: string | null;
+  socialAccounts: AuthorSocialAccount[];
+  hasSponsorsListing: boolean;
+}
+
 export interface CatalogResource extends ParsedEntry {
   githubStars: number;
   starsLastYear?: number;
@@ -75,6 +93,7 @@ export interface CatalogResource extends ParsedEntry {
   topics: string[];
   fundingLinks: FundingLink[];
   latestRelease?: ReleaseInfo | null;
+  authorProfile?: AuthorProfile | null;
   ueVersions: string[];
   upluginMeta: UpluginMeta | null;
   moduleType: ModuleScope;

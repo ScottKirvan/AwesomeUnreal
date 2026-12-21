@@ -1,6 +1,7 @@
 import { parseFundingYaml } from './funding.js';
 import { extractFirstReadmeImage, renderSanitizedReadme } from './readmeHtml.js';
 import type {
+  AuthorProfile,
   CatalogResource,
   EnrichmentFailureReason,
   FundingLink,
@@ -119,8 +120,26 @@ query ($owner: String!, $name: String!) {
     }
     fundingLinks { platform url }
     owner {
-      ... on User { hasSponsorsListing }
-      ... on Organization { hasSponsorsListing }
+      login
+      avatarUrl
+      ... on User {
+        name
+        bio
+        company
+        location
+        websiteUrl
+        hasSponsorsListing
+        socialAccounts(first: 10) {
+          nodes { provider displayName url }
+        }
+      }
+      ... on Organization {
+        name
+        description
+        location
+        websiteUrl
+        hasSponsorsListing
+      }
     }
   }
 }`;
@@ -140,7 +159,20 @@ interface GraphQLRepoResponse {
         url?: string;
       } | null;
       fundingLinks?: Array<{ platform?: string; url?: string }>;
-      owner?: { hasSponsorsListing?: boolean };
+      owner?: {
+        login?: string;
+        avatarUrl?: string | null;
+        name?: string | null;
+        bio?: string | null;
+        description?: string | null;
+        company?: string | null;
+        location?: string | null;
+        websiteUrl?: string | null;
+        hasSponsorsListing?: boolean;
+        socialAccounts?: {
+          nodes?: Array<{ provider?: string; displayName?: string; url?: string }>;
+        } | null;
+      };
     };
   };
   errors?: Array<{ type?: string; message?: string }>;
@@ -151,6 +183,7 @@ interface GraphQLRepoExtras {
   customImageUrl: string | null;
   defaultBranchCommittedAt: string | null;
   latestRelease: CatalogResource['latestRelease'];
+  authorProfile: AuthorProfile | null;
   failure: EnrichFailure | null;
 }
 
@@ -181,6 +214,7 @@ async function fetchGraphQLRepoExtras(
         customImageUrl: null,
         defaultBranchCommittedAt: null,
         latestRelease: null,
+        authorProfile: null,
         failure,
       };
     }
@@ -192,6 +226,7 @@ async function fetchGraphQLRepoExtras(
         customImageUrl: null,
         defaultBranchCommittedAt: null,
         latestRelease: null,
+        authorProfile: null,
         failure: {
           reason: 'rate_limited',
           stage: 'funding',
@@ -227,11 +262,34 @@ async function fetchGraphQLRepoExtras(
             url: rel.url,
           }
         : null;
+    const ownerNode = repoNode?.owner;
+    const authorProfile: AuthorProfile | null = ownerNode?.login
+      ? {
+          login: ownerNode.login,
+          name: ownerNode.name ?? null,
+          bio: ownerNode.bio ?? ownerNode.description ?? null,
+          company: ownerNode.company ?? null,
+          location: ownerNode.location ?? null,
+          websiteUrl: ownerNode.websiteUrl ?? null,
+          avatarUrl: ownerNode.avatarUrl ?? null,
+          socialAccounts: (ownerNode.socialAccounts?.nodes ?? [])
+            .filter((s): s is { provider: string; displayName: string; url: string } =>
+              Boolean(s.url),
+            )
+            .map((s) => ({
+              provider: (s.provider ?? 'GENERIC').toUpperCase(),
+              displayName: s.displayName ?? s.url,
+              url: s.url,
+            })),
+          hasSponsorsListing: Boolean(ownerNode.hasSponsorsListing),
+        }
+      : null;
     return {
       links,
       customImageUrl,
       defaultBranchCommittedAt,
       latestRelease,
+      authorProfile,
       failure: null,
     };
   } catch (err) {
@@ -240,6 +298,7 @@ async function fetchGraphQLRepoExtras(
       customImageUrl: null,
       defaultBranchCommittedAt: null,
       latestRelease: null,
+      authorProfile: null,
       failure: describeThrownError(err, GRAPHQL_URL, 'funding'),
     };
   }
@@ -387,11 +446,13 @@ export async function enrichEntry(
   let customImageUrl: string | null = null;
   let defaultBranchCommittedAt: string | null = null;
   let latestRelease: CatalogResource['latestRelease'] = null;
+  let authorProfile: AuthorProfile | null = null;
   if (options.token) {
     const graphql = await fetchGraphQLRepoExtras(owner, repo, options.token, fetchFn);
     customImageUrl = graphql.customImageUrl;
     defaultBranchCommittedAt = graphql.defaultBranchCommittedAt;
     latestRelease = graphql.latestRelease;
+    authorProfile = graphql.authorProfile;
     if (fundingLinks.length === 0) {
       fundingLinks = graphql.links;
       failure = graphql.failure;
@@ -436,6 +497,7 @@ export async function enrichEntry(
       ...repoMetadata,
       defaultBranchCommittedAt,
       latestRelease,
+      authorProfile,
       headSha,
       fundingLinks,
       ueVersions,

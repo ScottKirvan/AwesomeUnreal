@@ -24,6 +24,8 @@ describe('unclaimed GitHub author stubs', () => {
       'utf8',
     );
     expect(authorPage).toContain('Unclaimed GitHub Profile');
-    expect(authorPage).toContain('Catalog Listings');
+    expect(authorPage).toContain('Maintained Plugins');
+    expect(authorPage).toContain('Other Members You Should Know');
+    expect(authorPage).toContain('social-pills');
   });
 });
