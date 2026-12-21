@@ -326,8 +326,19 @@ const moduleScopes = [
 
     <div class="catalog-main">
       <div class="main-toolbar">
-        <button id="mobile-filters-btn" type="button" class="btn mobile-filters-btn">
-          Filters &amp; Sort
+        <button
+          id="mobile-filters-btn"
+          type="button"
+          class="btn mobile-filters-btn"
+          aria-label="Open filters and sort"
+          aria-expanded="false"
+          aria-controls="filter-sidebar"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
         </button>
         <div id="active-search-chip" class="active-search-chip" hidden>
           <span>Search: <strong id="active-search-text"></strong></span>
@@ -379,44 +390,65 @@ const moduleScopes = [
               </span>
             )}
           </div>
-          <a href={`${base}/resources/${r.id}/`} class="card-thumb-link" tabindex="-1">
+          <div class="card-thumb-wrap">
+            <a href={`${base}/resources/${r.id}/`} class="card-thumb-link" tabindex="-1">
+              {
+                r.imageUrl ? (
+                  <img
+                    src={r.imageUrl}
+                    alt=""
+                    class="card-thumb"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                ) : (
+                  <div class="card-thumb card-thumb-placeholder" aria-hidden="true">
+                    <div class="banner-grid"></div>
+                    <div class="banner-glow"></div>
+                  </div>
+                )
+              }
+            </a>
             {
-              r.imageUrl ? (
-                <img
-                  src={r.imageUrl}
-                  alt=""
-                  class="card-thumb"
-                  loading="lazy"
-                  decoding="async"
-                />
-              ) : (
-                <div class="card-thumb card-thumb-placeholder" aria-hidden="true">
-                  <div class="banner-grid"></div>
-                  <div class="banner-glow"></div>
-                </div>
+              r.githubOwner && (
+                <a
+                  href={`${base}/?q=${encodeURIComponent(r.githubOwner)}`}
+                  class="card-avatar-hang"
+                  title={`Maintainer: ${r.upluginMeta?.createdBy || r.githubOwner}`}
+                  aria-label={`Filter by ${r.upluginMeta?.createdBy || r.githubOwner}`}
+                >
+                  <img
+                    src={`https://github.com/${r.githubOwner}.png?size=56`}
+                    alt=""
+                    width="28"
+                    height="28"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </a>
               )
             }
-          </a>
+          </div>
 
           <p class="card-desc">{r.description || 'No description provided.'}</p>
 
           {
-            r.githubOwner && (
-              <a
-                href={`${base}/?q=${encodeURIComponent(r.githubOwner)}`}
-                class="card-author"
-                title={`Filter by ${r.githubOwner}`}
-              >
-                <img
-                  src={`https://github.com/${r.githubOwner}.png?size=40`}
-                  alt=""
-                  width="20"
-                  height="20"
-                  loading="lazy"
-                  decoding="async"
-                />
-                <span>{r.upluginMeta?.createdBy || r.githubOwner}</span>
-              </a>
+            (r.latestRelease?.tagName || r.defaultBranchCommittedAt || r.lastPushedAt) && (
+              <div class="card-meta">
+                {r.latestRelease?.tagName && (
+                  <span class="badge badge-green" title="Latest release">
+                    {r.latestRelease.tagName}
+                  </span>
+                )}
+                {(r.defaultBranchCommittedAt || r.lastPushedAt) && (
+                  <span class="card-updated">
+                    Updated{' '}
+                    {new Date(
+                      r.defaultBranchCommittedAt || r.lastPushedAt || '',
+                    ).toLocaleDateString('en-US', { dateStyle: 'medium' })}
+                  </span>
+                )}
+              </div>
             )
           }
 
@@ -808,7 +840,8 @@ const moduleScopes = [
   });
 
   mobileFiltersBtn.addEventListener('click', () => {
-    sidebarEl.classList.toggle('is-open');
+    const isOpen = sidebarEl.classList.toggle('is-open');
+    mobileFiltersBtn.setAttribute('aria-expanded', String(isOpen));
   });
 
   const filterInputNames: Record<string, string> = {
@@ -1103,6 +1136,9 @@ const moduleScopes = [
   }
   .mobile-filters-btn {
     display: none;
+    padding: 0.35rem 0.5rem;
+    align-items: center;
+    justify-content: center;
   }
   @media (max-width: 900px) {
     .catalog-layout {
@@ -1230,12 +1266,40 @@ const moduleScopes = [
     font-size: 1rem;
     color: var(--text);
   }
+  .card-thumb-wrap {
+    position: relative;
+    margin-bottom: 0.45rem;
+  }
   .card-thumb-link {
     display: block;
     border-radius: 6px;
     overflow: hidden;
     border: 1px solid var(--border);
     background: var(--bg);
+  }
+  .card-avatar-hang {
+    position: absolute;
+    left: 0.65rem;
+    bottom: -14px;
+    z-index: 2;
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    border: 2px solid var(--surface);
+    background: var(--bg);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+    overflow: hidden;
+    display: block;
+    transition: transform 0.15s ease;
+  }
+  .card-avatar-hang:hover {
+    transform: translateY(-2px);
+  }
+  .card-avatar-hang img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
   }
   .card-thumb {
     width: 100%;
@@ -1272,22 +1336,16 @@ const moduleScopes = [
     color: var(--text-muted);
     flex: 1;
   }
-  .card-author {
-    display: inline-flex;
+  .card-meta {
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.4rem;
-    font-size: 0.8rem;
+    gap: 0.5rem;
+    font-size: 0.78rem;
     color: var(--text-muted);
-    width: fit-content;
   }
-  .card-author img {
-    border-radius: 999px;
-    border: 1px solid var(--border);
-    object-fit: cover;
-    display: block;
-  }
-  .card-author:hover {
-    color: var(--text);
+  .card-updated {
+    color: var(--text-muted);
   }
   .card-badges {
     display: flex;

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 describe('unclaimed GitHub author stubs', () => {
   it('renders GitHub author avatar chips on homepage cards', () => {
     const index = readFileSync(path.resolve(process.cwd(), 'src/pages/index.astro'), 'utf8');
-    expect(index).toContain('card-author');
+    expect(index).toContain('card-avatar-hang');
     expect(index).toContain('github.com/${r.githubOwner}.png');
   });
 
