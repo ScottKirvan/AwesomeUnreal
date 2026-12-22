@@ -74,11 +74,17 @@ describe('deriveModuleScope', () => {
 
 describe('inferUeVersions', () => {
   it('extracts version from EngineVersion and description, falling back to pre-2022 lastPushedAt', () => {
-    expect(inferUeVersions({ engineVersion: '5.4.0' })).toEqual(['UE5', '5.4']);
+    expect(inferUeVersions({ engineVersion: '5.4.0' })).toEqual(['5.4']);
+    expect(inferUeVersions({ engineVersion: '5.00.0' })).toEqual(['5.0']);
     expect(inferUeVersions({ lastPushedAt: '2020-05-01T00:00:00Z' })).toEqual(['UE4']);
     expect(
       inferUeVersions({ lastPushedAt: '2025-01-10T00:00:00Z', description: 'Works with UE 5.5' }),
-    ).toEqual(['UE5', '5.5']);
+    ).toEqual(['5.5']);
+    expect(
+      inferUeVersions({
+        releaseAssets: ['ProceduralDungeon_v3.9.5+UE4.27.zip', 'ProceduralDungeon_v3.9.5+UE5.9.zip'],
+      }),
+    ).toEqual(['4.27', '5.9']);
   });
 
   it('does not infer UE5 solely from >=2022 lastPushedAt when no version signal exists', () => {

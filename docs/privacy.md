@@ -1,0 +1,32 @@
+---
+title: Privacy Policy
+description: Privacy Policy for Awesome Unreal.
+---
+
+# Privacy Policy
+
+*Last updated: December 21, 2026*
+
+Awesome Unreal is an independent, community-maintained Unreal Engine catalog and resource directory. We aim to collect as little personal data as possible.
+
+## What Data We Store Locally (Browser)
+
+- **Settings & Preferences:** Optional tokens (such as a GitHub Personal Access Token entered in Settings) and UI state (such as your last search URL for the Back button) are stored locally in your browser's `localStorage` or `sessionStorage`. They are never sent to our servers.
+- **PWA / Offline Cache:** Our service worker caches public catalog assets locally in your browser for offline browsing and faster loads.
+
+## Third-Party Services & External Requests
+
+- **GitHub & GitHub Pages:** Public catalog data, repository metadata, avatars, and README images are fetched from GitHub (`github.com`, `api.github.com`, `raw.githubusercontent.com`, and `repository-images.githubusercontent.com`). When your browser loads avatars, images, or triggers an admin refresh, GitHub's standard privacy policy applies.
+- **External Links:** Clicking repository, sponsor, documentation, Discord, or Ko-fi links takes you to third-party sites governed by their respective privacy policies.
+
+## Analytics
+
+- We do not run invasive ad trackers or sell user data. If privacy-preserving traffic analytics (such as cookie-free Cloudflare Web Analytics) are enabled on our custom domain, only aggregate, non-identifying page metrics are collected.
+
+## Future Community Features (AT Protocol & Cloudflare)
+
+- When member sign-in (`atproto` DID), reviews, stars, hearts, and stacks are enabled, your public social records live in your own AT Protocol Personal Data Server (PDS) repository, while operational authorization state (roles, scopes, and moderation labels) is stored in Cloudflare D1/KV.
+
+## Contact
+
+Questions or privacy requests can be opened via [GitHub Issues](https://github.com/ScottKirvan/AwesomeUnreal/issues) or in our [Discord community](https://discord.gg/TN6XJSNK5Y).
