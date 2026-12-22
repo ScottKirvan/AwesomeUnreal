@@ -107,6 +107,7 @@ jobs:
           else
             echo "Using cached enriched catalog (0 GitHub API calls)."
           fi
+          npm run fetch-news || true
           npm run build
 
       - name: Build VitePress Docs

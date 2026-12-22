@@ -1,0 +1,363 @@
+import type { NewsItem, NewsQuote, NewsSectionGroup, NewsSectionId } from './news.js';
+
+export interface NewsFeedSource {
+  id: string;
+  name: string;
+  url: string;
+  section: NewsSectionId;
+  sectionLabel: string;
+  filterUnrealKeyword?: boolean;
+  sourceWeight: number;
+}
+
+export interface NewsJournalData {
+  generatedAt: string;
+  sourcesOk: string[];
+  sourcesFailed: string[];
+  lead: NewsItem;
+  featured: NewsItem[];
+  quote: NewsQuote;
+  spotlight: NewsItem[];
+  sections: NewsSectionGroup[];
+}
+
+export const CANDIDATE_NEWS_FEEDS: NewsFeedSource[] = [
+  {
+    id: 'unreal-engine-rss',
+    name: 'Unreal Engine News',
+    url: 'https://www.unrealengine.com/en-US/rss',
+    section: 'official',
+    sectionLabel: 'Official & Engine',
+    sourceWeight: 1.8,
+  },
+  {
+    id: 'epic-dev-forums',
+    name: 'Epic Dev Forums',
+    url: 'https://forums.unrealengine.com/latest.rss',
+    section: 'official',
+    sectionLabel: 'Official & Engine',
+    sourceWeight: 0.45,
+  },
+  {
+    id: 'tom-looman',
+    name: 'Tom Looman',
+    url: 'https://www.tomlooman.com/?feed=rss2',
+    section: 'tutorials',
+    sectionLabel: 'C++ & Architecture',
+    sourceWeight: 1.3,
+  },
+  {
+    id: 'ben-ui',
+    name: 'Ben UI',
+    url: 'https://benui.ca/feed.xml',
+    section: 'tutorials',
+    sectionLabel: 'UI & Slate',
+    sourceWeight: 1.25,
+  },
+  {
+    id: 'orfeas-cpp',
+    name: 'Orfeas Eleftheriou',
+    url: 'https://orfeasel.com/feed',
+    section: 'tutorials',
+    sectionLabel: 'C++ Tutorials',
+    sourceWeight: 0.9,
+  },
+  {
+    id: 'gamefromscratch-yt',
+    name: 'Gamefromscratch',
+    url: 'https://www.youtube.com/feeds/videos.xml?channel_id=UCr-5TdGkKszdbboXXsFZJTQ',
+    section: 'tutorials',
+    sectionLabel: 'Video & Digests',
+    filterUnrealKeyword: true,
+    sourceWeight: 1.2,
+  },
+  {
+    id: 'gamesindustry-biz',
+    name: 'GamesIndustry.biz',
+    url: 'https://www.gamesindustry.biz/feed/news',
+    section: 'industry',
+    sectionLabel: 'Industry & Press',
+    filterUnrealKeyword: true,
+    sourceWeight: 1.1,
+  },
+  {
+    id: 'game-developer',
+    name: 'Game Developer',
+    url: 'https://www.gamedeveloper.com/rss.xml',
+    section: 'industry',
+    sectionLabel: 'Industry & Press',
+    filterUnrealKeyword: true,
+    sourceWeight: 1.1,
+  },
+  {
+    id: 'gamedev-net',
+    name: 'GameDev.net',
+    url: 'https://www.gamedev.net/feed/',
+    section: 'industry',
+    sectionLabel: 'Industry & Press',
+    filterUnrealKeyword: true,
+    sourceWeight: 1.0,
+  },
+];
+
+const UNREAL_KEYWORD_RE = /\b(unreal(?:\s*engine)?|ue[45]|epic\s*games|nanite|lumen|fab)\b/i;
+
+function decodeXmlEntities(input: string): string {
+  return input
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, num) => String.fromCharCode(Number(num)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+}
+
+function stripHtmlAndTruncate(raw: string, maxLen = 195): string {
+  const decoded = decodeXmlEntities(raw);
+  const text = decoded
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (text.length <= maxLen) return text;
+  const slice = text.slice(0, maxLen);
+  const lastSpace = slice.lastIndexOf(' ');
+  return `${(lastSpace > 80 ? slice.slice(0, lastSpace) : slice).trim()}…`;
+}
+
+function extractTag(block: string, tagName: string): string | null {
+  const re = new RegExp(`<${tagName}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tagName}>`, 'i');
+  const m = block.match(re);
+  return m ? decodeXmlEntities(m[1]).trim() : null;
+}
+
+function extractImageUrl(block: string): string | undefined {
+  const ytVideoId = extractTag(block, 'yt:videoId');
+  if (ytVideoId) {
+    return `https://i.ytimg.com/vi/${ytVideoId}/hqdefault.jpg`;
+  }
+
+  const mediaThumb = block.match(/<media:thumbnail\b[^>]*\burl=["']([^"']+)["']/i);
+  if (mediaThumb) return decodeXmlEntities(mediaThumb[1]).trim();
+
+  const mediaContent = block.match(
+    /<media:content\b[^>]*\burl=["'](https?:\/\/[^"']+\.(?:png|jpe?g|webp|gif)[^"']*)["']/i,
+  );
+  if (mediaContent) return decodeXmlEntities(mediaContent[1]).trim();
+
+  const enclosure = block.match(
+    /<enclosure\b[^>]*\btype=["']image\/[^"']+["'][^>]*\burl=["']([^"']+)["']/i,
+  );
+  if (enclosure) return decodeXmlEntities(enclosure[1]).trim();
+
+  const rawHtml = decodeXmlEntities(block);
+  for (const m of rawHtml.matchAll(/<img\b[^>]*\bsrc=["'](https?:\/\/[^"']+)["']/gi)) {
+    const src = m[1].trim();
+    if (!/(?:pixel|1x1|gravatar|shields\.io|badge|\.svg(?:\?|$))/i.test(src)) {
+      return src;
+    }
+  }
+  return undefined;
+}
+
+export function canonicalNewsUrl(url: string): string {
+  try {
+    const u = new URL(url.trim());
+    for (const key of Array.from(u.searchParams.keys())) {
+      if (key.startsWith('utm_')) u.searchParams.delete(key);
+    }
+    return `${u.origin}${u.pathname.replace(/\/+$/, '')}${u.search}`;
+  } catch {
+    return url.trim();
+  }
+}
+
+export function parseFeedXml(xml: string, feed: NewsFeedSource): NewsItem[] {
+  const cleaned = xml.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
+  const isAtom = /<entry[\s>]/i.test(cleaned) && !/<item[\s>]/i.test(cleaned);
+  const blocks = isAtom
+    ? Array.from(cleaned.matchAll(/<entry\b[^>]*>([\s\S]*?)<\/entry>/gi), (m) => m[1])
+    : Array.from(cleaned.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi), (m) => m[1]);
+
+  const items: NewsItem[] = [];
+  for (let i = 0; i < blocks.length; i += 1) {
+    const block = blocks[i];
+    const title = stripHtmlAndTruncate(extractTag(block, 'title') ?? '', 140);
+    let url = '';
+    if (isAtom) {
+      const altLink =
+        block.match(/<link\b[^>]*\brel=["']alternate["'][^>]*\bhref=["']([^"']+)["']/i) ??
+        block.match(/<link\b[^>]*\bhref=["']([^"']+)["']/i);
+      url = altLink ? altLink[1].trim() : '';
+    } else {
+      url = extractTag(block, 'link') ?? '';
+    }
+    if (!title || !url) continue;
+
+    const rawBody =
+      extractTag(block, 'content:encoded') ??
+      extractTag(block, 'media:description') ??
+      extractTag(block, 'description') ??
+      extractTag(block, 'summary') ??
+      extractTag(block, 'content') ??
+      '';
+    const summary = stripHtmlAndTruncate(rawBody, 195);
+
+    if (feed.filterUnrealKeyword && !UNREAL_KEYWORD_RE.test(`${title} ${summary}`)) {
+      continue;
+    }
+
+    const rawDate =
+      extractTag(block, 'pubDate') ??
+      extractTag(block, 'published') ??
+      extractTag(block, 'updated') ??
+      '';
+    const parsedDate = Date.parse(rawDate);
+    const publishedAt = Number.isNaN(parsedDate)
+      ? new Date().toISOString().slice(0, 10)
+      : new Date(parsedDate).toISOString().slice(0, 10);
+
+    const author =
+      stripHtmlAndTruncate(
+        extractTag(block, 'dc:creator') ?? extractTag(block, 'name') ?? feed.name,
+        48,
+      ) || feed.name;
+
+    const imageUrl = extractImageUrl(block);
+    const baseScore = Math.round(feed.sourceWeight * 18 + (imageUrl ? 10 : 0));
+
+    items.push({
+      id: `${feed.id}-${i}`,
+      title: title.endsWith('.') || title.endsWith('?') || title.endsWith('!') ? title : `${title}.`,
+      summary: summary || `Latest update from ${feed.name}.`,
+      section: feed.section,
+      sectionLabel: feed.sectionLabel,
+      source: feed.name,
+      author,
+      publishedAt,
+      url,
+      ...(imageUrl ? { imageUrl } : {}),
+      hearts: baseScore,
+    });
+  }
+  return items;
+}
+
+export function scoreNewsItem(item: NewsItem, nowMs = Date.now()): number {
+  const ts = Date.parse(item.publishedAt);
+  const ageDays = Number.isNaN(ts) ? 30 : Math.max(0, (nowMs - ts) / 86_400_000);
+  const recency = Math.exp(-ageDays / 21);
+  const popularity = 1 + (Math.max(0, item.hearts) / 25) + (item.imageUrl ? 0.2 : 0);
+  return recency * popularity;
+}
+
+export function rankNewsItems(items: NewsItem[], nowMs = Date.now()): NewsItem[] {
+  const seen = new Set<string>();
+  const deduped: NewsItem[] = [];
+  for (const item of items) {
+    const key = canonicalNewsUrl(item.url);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    deduped.push(item);
+  }
+  return deduped.sort((a, b) => scoreNewsItem(b, nowMs) - scoreNewsItem(a, nowMs));
+}
+
+function pickDiverseItems(
+  pool: NewsItem[],
+  count: number,
+  usedIds: Set<string>,
+  requireImage: boolean,
+  initialSources: string[] = [],
+): NewsItem[] {
+  const chosen: NewsItem[] = [];
+  const usedSources = new Set<string>(initialSources);
+
+  for (const item of pool) {
+    if (chosen.length >= count) break;
+    if (usedIds.has(item.id)) continue;
+    if (requireImage && !item.imageUrl) continue;
+    if (usedSources.has(item.source)) continue;
+    chosen.push(item);
+    usedIds.add(item.id);
+    usedSources.add(item.source);
+  }
+
+  for (const item of pool) {
+    if (chosen.length >= count) break;
+    if (usedIds.has(item.id)) continue;
+    if (requireImage && !item.imageUrl) continue;
+    chosen.push(item);
+    usedIds.add(item.id);
+  }
+  return chosen;
+}
+
+export function buildJournalLayout(
+  ranked: NewsItem[],
+  fallback: {
+    lead: NewsItem;
+    featured: NewsItem[];
+    quote: NewsQuote;
+    spotlight: NewsItem[];
+    sections: NewsSectionGroup[];
+  },
+  meta: { sourcesOk: string[]; sourcesFailed: string[]; generatedAt?: string },
+): NewsJournalData {
+  const usedIds = new Set<string>();
+  const withImages = ranked.filter((i) => Boolean(i.imageUrl));
+  const lead = withImages[0] ?? ranked[0] ?? fallback.lead;
+  usedIds.add(lead.id);
+
+  const featured = pickDiverseItems(ranked, 3, usedIds, true, [lead.source]);
+  while (featured.length < 3 && fallback.featured[featured.length]) {
+    featured.push(fallback.featured[featured.length]);
+  }
+
+  const spotlight = pickDiverseItems(ranked, 2, usedIds, true, [
+    lead.source,
+    ...featured.map((f) => f.source),
+  ]);
+  while (spotlight.length < 2 && fallback.spotlight[spotlight.length]) {
+    spotlight.push(fallback.spotlight[spotlight.length]);
+  }
+
+  const quoteItem =
+    ranked.find((i) => !usedIds.has(i.id) && i.summary.length >= 60) ?? null;
+  const quote: NewsQuote = quoteItem
+    ? {
+        quote: `“${quoteItem.summary}”`,
+        attribution: `${quoteItem.author} via ${quoteItem.source}`,
+        sectionLabel: quoteItem.sectionLabel,
+        articleTitle: quoteItem.title.replace(/\.$/, ''),
+        url: quoteItem.url,
+        ...(quoteItem.imageUrl ? { imageUrl: quoteItem.imageUrl } : {}),
+      }
+    : fallback.quote;
+
+  const sections: NewsSectionGroup[] = fallback.sections.map((group) => {
+    if (group.id === 'underground') {
+      const liveUg = ranked.filter((i) => i.section === 'underground').slice(0, 3);
+      return liveUg.length > 0 ? { ...group, items: liveUg } : group;
+    }
+    const sectionItems = ranked.filter((i) => i.section === group.id).slice(0, 3);
+    return {
+      ...group,
+      items: sectionItems.length > 0 ? sectionItems : group.items,
+    };
+  });
+
+  return {
+    generatedAt: meta.generatedAt ?? new Date().toISOString(),
+    sourcesOk: meta.sourcesOk,
+    sourcesFailed: meta.sourcesFailed,
+    lead,
+    featured,
+    quote,
+    spotlight,
+    sections,
+  };
+}

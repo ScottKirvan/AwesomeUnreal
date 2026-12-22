@@ -1,15 +1,10 @@
 ---
 import Layout from '../layouts/Layout.astro';
-import {
-  NEWS_FEATURED,
-  NEWS_LEAD,
-  NEWS_QUOTE,
-  NEWS_SECTIONS,
-  NEWS_SPOTLIGHT,
-  formatNewsDate,
-} from '../lib/news.js';
+import { formatNewsDate, loadNewsJournal } from '../lib/news.js';
 
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
+const journal = loadNewsJournal();
+const { lead: NEWS_LEAD, featured: NEWS_FEATURED, quote: NEWS_QUOTE, spotlight: NEWS_SPOTLIGHT, sections: NEWS_SECTIONS } = journal;
 ---
 
 <Layout
@@ -37,11 +32,28 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
           class="news-thumb-frame news-lead-media"
           aria-label={NEWS_LEAD.title}
         >
-          <div class="news-art news-art-hero">
-            <div class="news-art-grid"></div>
-            <div class="news-art-glow"></div>
-            <span class="news-art-tag">{NEWS_LEAD.source}</span>
-          </div>
+          {NEWS_LEAD.imageUrl ? (
+            <>
+              <img
+                src={NEWS_LEAD.imageUrl}
+                alt={NEWS_LEAD.title}
+                class="news-thumb-img"
+                loading="eager"
+                onerror="this.hidden=true; this.nextElementSibling.hidden=false;"
+              />
+              <div class="news-art news-art-hero" hidden>
+                <div class="news-art-grid"></div>
+                <div class="news-art-glow"></div>
+                <span class="news-art-tag">{NEWS_LEAD.source}</span>
+              </div>
+            </>
+          ) : (
+            <div class="news-art news-art-hero">
+              <div class="news-art-grid"></div>
+              <div class="news-art-glow"></div>
+              <span class="news-art-tag">{NEWS_LEAD.source}</span>
+            </div>
+          )}
         </a>
         <div class="news-lead-body">
           <div class="news-eyebrow">{NEWS_LEAD.sectionLabel}</div>
@@ -69,11 +81,28 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
               class="news-thumb-frame"
               aria-label={item.title}
             >
-              <div class={`news-art news-art-tint-${(idx % 3) + 1}`}>
-                <div class="news-art-grid"></div>
-                <div class="news-art-glow"></div>
-                <span class="news-art-tag">{item.source}</span>
-              </div>
+              {item.imageUrl ? (
+                <>
+                  <img
+                    src={item.imageUrl}
+                    alt={item.title}
+                    class="news-thumb-img"
+                    loading="lazy"
+                    onerror="this.hidden=true; this.nextElementSibling.hidden=false;"
+                  />
+                  <div class={`news-art news-art-tint-${(idx % 3) + 1}`} hidden>
+                    <div class="news-art-grid"></div>
+                    <div class="news-art-glow"></div>
+                    <span class="news-art-tag">{item.source}</span>
+                  </div>
+                </>
+              ) : (
+                <div class={`news-art news-art-tint-${(idx % 3) + 1}`}>
+                  <div class="news-art-grid"></div>
+                  <div class="news-art-glow"></div>
+                  <span class="news-art-tag">{item.source}</span>
+                </div>
+              )}
             </a>
             <div class="news-eyebrow">
               {item.sectionLabel} · {formatNewsDate(item.publishedAt)}
@@ -103,10 +132,26 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
         class="news-quote-thumb"
         aria-label={NEWS_QUOTE.articleTitle}
       >
-        <div class="news-art news-art-quote">
-          <div class="news-art-grid"></div>
-          <div class="news-art-glow"></div>
-        </div>
+        {NEWS_QUOTE.imageUrl ? (
+          <>
+            <img
+              src={NEWS_QUOTE.imageUrl}
+              alt={NEWS_QUOTE.articleTitle}
+              class="news-thumb-img"
+              loading="lazy"
+              onerror="this.hidden=true; this.nextElementSibling.hidden=false;"
+            />
+            <div class="news-art news-art-quote" hidden>
+              <div class="news-art-grid"></div>
+              <div class="news-art-glow"></div>
+            </div>
+          </>
+        ) : (
+          <div class="news-art news-art-quote">
+            <div class="news-art-grid"></div>
+            <div class="news-art-glow"></div>
+          </div>
+        )}
       </a>
       <div class="news-quote-body">
         <blockquote class="news-blockquote">
@@ -142,11 +187,28 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
                 class="news-thumb-frame news-thumb-wide"
                 aria-label={item.title}
               >
-                <div class={`news-art news-art-spotlight-${idx + 1}`}>
-                  <div class="news-art-grid"></div>
-                  <div class="news-art-glow"></div>
-                  <span class="news-art-tag">{item.source}</span>
-                </div>
+                {item.imageUrl ? (
+                  <>
+                    <img
+                      src={item.imageUrl}
+                      alt={item.title}
+                      class="news-thumb-img"
+                      loading="lazy"
+                      onerror="this.hidden=true; this.nextElementSibling.hidden=false;"
+                    />
+                    <div class={`news-art news-art-spotlight-${idx + 1}`} hidden>
+                      <div class="news-art-grid"></div>
+                      <div class="news-art-glow"></div>
+                      <span class="news-art-tag">{item.source}</span>
+                    </div>
+                  </>
+                ) : (
+                  <div class={`news-art news-art-spotlight-${idx + 1}`}>
+                    <div class="news-art-grid"></div>
+                    <div class="news-art-glow"></div>
+                    <span class="news-art-tag">{item.source}</span>
+                  </div>
+                )}
               </a>
               <div class="news-eyebrow">
                 {item.sectionLabel} · {formatNewsDate(item.publishedAt)}
@@ -308,6 +370,12 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   .news-thumb-frame:hover {
     border-color: var(--accent);
     text-decoration: none;
+  }
+  .news-thumb-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
   }
   .news-art {
     position: relative;

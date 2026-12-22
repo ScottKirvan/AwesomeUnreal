@@ -1,0 +1,287 @@
+{
+  "generatedAt": "2026-12-22T07:50:29.801Z",
+  "sourcesOk": [
+    "Unreal Engine News",
+    "Epic Dev Forums",
+    "Tom Looman",
+    "Ben UI",
+    "Orfeas Eleftheriou",
+    "Gamefromscratch",
+    "GamesIndustry.biz",
+    "Game Developer",
+    "GameDev.net"
+  ],
+  "sourcesFailed": [],
+  "lead": {
+    "id": "unreal-engine-rss-0",
+    "title": "December Epic learning content: Unreal Canvas, Gaussian splats, and more.",
+    "summary": "The holidays are almost here, so we’re handing out a few gifts early. Explore Unreal Canvas and WebAssembly in UE 5.9, compare Verse and Blueprint, build massive open worlds, try Gaussian…",
+    "section": "official",
+    "sectionLabel": "Official & Engine",
+    "source": "Unreal Engine News",
+    "author": "Unreal Engine News",
+    "publishedAt": "2026-12-18",
+    "url": "https://www.unrealengine.com/learning/december-epic-learning-content-unreal-canvas-gaussian-splats-and-more",
+    "imageUrl": "https://cms-assets.unrealengine.com/AiKUh5PQCTaOFnmJDZJBfz/cmxj41r6y25br07mx5mxxhgqy",
+    "hearts": 42
+  },
+  "featured": [
+    {
+      "id": "epic-dev-forums-0",
+      "title": "3DMASTER025 - Turned Wooden Baluster Post with Vase-Shaped Midsection.",
+      "summary": "A single turned wooden baluster post in a light natural wood tone, with a square cap block, a slender vase-shaped turned midsection and a plain square base. A component for assembling stair…",
+      "section": "official",
+      "sectionLabel": "Official & Engine",
+      "source": "Epic Dev Forums",
+      "author": "3DMASTER025",
+      "publishedAt": "2026-12-22",
+      "url": "https://forums.unrealengine.com/t/3dmaster025-turned-wooden-baluster-post-with-vase-shaped-midsection/2886009",
+      "imageUrl": "https://d3kjluh73b9h9o.cloudfront.net/optimized/4X/4/5/1/4517380e2f52e9fcdea13eabaca2c0cf87f344b0_2_690x388.png",
+      "hearts": 18
+    },
+    {
+      "id": "gamesindustry-biz-14",
+      "title": "Epic Games COO says Grand Theft Auto 6's features are not \"out of reach of AI\".",
+      "summary": "Epic Games chief operating officer Daniel Vogel has said that \"none\" of the features in Grand Theft Auto 6 are \"out of reach of AI.\" Read more",
+      "section": "industry",
+      "sectionLabel": "Industry & Press",
+      "source": "GamesIndustry.biz",
+      "author": "Vikki Blake",
+      "publishedAt": "2026-12-16",
+      "url": "https://www.gamesindustry.biz/epic-games-cco-says-grand-theft-auto-6s-features-are-not-out-of-reach-of-ai",
+      "imageUrl": "https://assetsio.gnwcdn.com/Jason_and_Lucia_03.jpg?width=690&quality=85&format=jpg&auto=webp",
+      "hearts": 30
+    },
+    {
+      "id": "gamefromscratch-yt-2",
+      "title": "Awesome FREE GameDev Asset Giveaways! [Dec 15 - Dec 29].",
+      "summary": "It's free gamedev asset round-up time! We have 3 new free Unreal Engine assets from the FAB marketplace from December 15th to December 29th. While directly for Unreal Engine many of these assets…",
+      "section": "tutorials",
+      "sectionLabel": "Video & Digests",
+      "source": "Gamefromscratch",
+      "author": "Gamefromscratch",
+      "publishedAt": "2026-12-15",
+      "url": "https://www.youtube.com/watch?v=rnu9iscspL8",
+      "imageUrl": "https://i.ytimg.com/vi/rnu9iscspL8/hqdefault.jpg",
+      "hearts": 32
+    }
+  ],
+  "quote": {
+    "quote": "“Brown Bag Films made Dasher, its holiday special for Disney Junior and Disney+, entirely in Unreal Engine, keyframe animation included. Find out how moving to a real-time pipeline affected…”",
+    "attribution": "Unreal Engine News via Unreal Engine News",
+    "sectionLabel": "Official & Engine",
+    "articleTitle": "On, Dasher! Inside Brown Bag Films’ all-in Unreal Engine pipeline",
+    "url": "https://www.unrealengine.com/spotlights/on-dasher-inside-brown-bag-films-all-in-unreal-engine-pipeline",
+    "imageUrl": "https://cms-assets.unrealengine.com/AiKUh5PQCTaOFnmJDZJBfz/cmxjceebu2o8c07omldoodaoo"
+  },
+  "spotlight": [
+    {
+      "id": "game-developer-30",
+      "title": "How Unreal Engine helped this narrative designer build a strong portfolio piece.",
+      "summary": "A case study in how game writers can expand their Unreal Engine skillset.",
+      "section": "industry",
+      "sectionLabel": "Industry & Press",
+      "source": "Game Developer",
+      "author": "Liliya Chuzhova",
+      "publishedAt": "2026-12-08",
+      "url": "https://www.gamedeveloper.com/programming/how-unreal-engine-helped-this-narrative-designer-build-a-strong-portfolio-piece",
+      "imageUrl": "https://eu-images.contentstack.com/v3/assets/blt740a130ae3c5d529/bltdfa5500129954884/6b16d743d73037e5d99080df/unrealenginefeatured.jpg?width=720&quality=80&disable=upscale",
+      "hearts": 30
+    },
+    {
+      "id": "orfeas-cpp-0",
+      "title": "Resolving Crashes on Shipping Builds.",
+      "summary": "While our game may be running without any issues in the editor or even in development builds, sometimes we need to resolve crashes that may take place in shipping configurations only. In this…",
+      "section": "tutorials",
+      "sectionLabel": "C++ Tutorials",
+      "source": "Orfeas Eleftheriou",
+      "author": "Οrfeas",
+      "publishedAt": "2024-08-31",
+      "url": "https://www.orfeasel.com/resolving-crashes-on-shipping-builds/?utm_source=rss&utm_medium=rss&utm_campaign=resolving-crashes-on-shipping-builds",
+      "imageUrl": "https://i0.wp.com/www.orfeasel.com/wp-content/uploads/2024/08/run-config.png?resize=980%2C211&ssl=1",
+      "hearts": 26
+    }
+  ],
+  "sections": [
+    {
+      "id": "official",
+      "title": "Official & Engine",
+      "subtitle": "Release notes, roadmap posts, and Epic Dev Community threads.",
+      "items": [
+        {
+          "id": "unreal-engine-rss-0",
+          "title": "December Epic learning content: Unreal Canvas, Gaussian splats, and more.",
+          "summary": "The holidays are almost here, so we’re handing out a few gifts early. Explore Unreal Canvas and WebAssembly in UE 5.9, compare Verse and Blueprint, build massive open worlds, try Gaussian…",
+          "section": "official",
+          "sectionLabel": "Official & Engine",
+          "source": "Unreal Engine News",
+          "author": "Unreal Engine News",
+          "publishedAt": "2026-12-18",
+          "url": "https://www.unrealengine.com/learning/december-epic-learning-content-unreal-canvas-gaussian-splats-and-more",
+          "imageUrl": "https://cms-assets.unrealengine.com/AiKUh5PQCTaOFnmJDZJBfz/cmxj41r6y25br07mx5mxxhgqy",
+          "hearts": 42
+        },
+        {
+          "id": "unreal-engine-rss-1",
+          "title": "On, Dasher! Inside Brown Bag Films’ all-in Unreal Engine pipeline.",
+          "summary": "Brown Bag Films made Dasher, its holiday special for Disney Junior and Disney+, entirely in Unreal Engine, keyframe animation included. Find out how moving to a real-time pipeline affected…",
+          "section": "official",
+          "sectionLabel": "Official & Engine",
+          "source": "Unreal Engine News",
+          "author": "Unreal Engine News",
+          "publishedAt": "2026-12-18",
+          "url": "https://www.unrealengine.com/spotlights/on-dasher-inside-brown-bag-films-all-in-unreal-engine-pipeline",
+          "imageUrl": "https://cms-assets.unrealengine.com/AiKUh5PQCTaOFnmJDZJBfz/cmxjceebu2o8c07omldoodaoo",
+          "hearts": 42
+        },
+        {
+          "id": "unreal-engine-rss-2",
+          "title": "Unreal Fest Returns to Seattle in June 2027: Call for Proposals Now Open.",
+          "summary": "Call for Proposals for Unreal Fest Seattle 2027 is now open. Interested in presenting a session at the event? Apply today and join us in the Emerald City for our flagship Unreal Fest of 2027.",
+          "section": "official",
+          "sectionLabel": "Official & Engine",
+          "source": "Unreal Engine News",
+          "author": "Unreal Engine News",
+          "publishedAt": "2026-12-17",
+          "url": "https://www.unrealengine.com/events/apply-to-present-at-unreal-fest-seattle-2027",
+          "imageUrl": "https://cms-assets.unrealengine.com/AiKUh5PQCTaOFnmJDZJBfz/cmxi01j352dcr07mwsduybqzp",
+          "hearts": 42
+        }
+      ]
+    },
+    {
+      "id": "tutorials",
+      "title": "C++, UI & Tutorials",
+      "subtitle": "High-signal technical articles and video breakdowns.",
+      "items": [
+        {
+          "id": "gamefromscratch-yt-2",
+          "title": "Awesome FREE GameDev Asset Giveaways! [Dec 15 - Dec 29].",
+          "summary": "It's free gamedev asset round-up time! We have 3 new free Unreal Engine assets from the FAB marketplace from December 15th to December 29th. While directly for Unreal Engine many of these assets…",
+          "section": "tutorials",
+          "sectionLabel": "Video & Digests",
+          "source": "Gamefromscratch",
+          "author": "Gamefromscratch",
+          "publishedAt": "2026-12-15",
+          "url": "https://www.youtube.com/watch?v=rnu9iscspL8",
+          "imageUrl": "https://i.ytimg.com/vi/rnu9iscspL8/hqdefault.jpg",
+          "hearts": 32
+        },
+        {
+          "id": "gamefromscratch-yt-7",
+          "title": "Unreal Engine 5.9 Released with MASSIVE EULA Changes.",
+          "summary": "Unreal Engine just released Unreal Engine 5.9, the highly polarizing primarily AI developed release of UE (that was never planned to happen). Several features from UE 6 were backported to UE 5,…",
+          "section": "tutorials",
+          "sectionLabel": "Video & Digests",
+          "source": "Gamefromscratch",
+          "author": "Gamefromscratch",
+          "publishedAt": "2026-12-10",
+          "url": "https://www.youtube.com/watch?v=XYNCOvoKK1I",
+          "imageUrl": "https://i.ytimg.com/vi/XYNCOvoKK1I/hqdefault.jpg",
+          "hearts": 32
+        },
+        {
+          "id": "gamefromscratch-yt-9",
+          "title": "Real Time Cloth Physics in 22KB — tinyNeDO.",
+          "summary": "TinyNeDO is an interesting new open source free Cloth physics simulation that runs on a super tiny 22KB training set. Right now it is implemented in WebGPU/ThreeJS, but Godot, Unity and Unreal…",
+          "section": "tutorials",
+          "sectionLabel": "Video & Digests",
+          "source": "Gamefromscratch",
+          "author": "Gamefromscratch",
+          "publishedAt": "2026-12-08",
+          "url": "https://www.youtube.com/watch?v=Mz8D_X9vunM",
+          "imageUrl": "https://i.ytimg.com/vi/Mz8D_X9vunM/hqdefault.jpg",
+          "hearts": 32
+        }
+      ]
+    },
+    {
+      "id": "industry",
+      "title": "Industry & Press",
+      "subtitle": "Unreal-filtered headlines from across game development.",
+      "items": [
+        {
+          "id": "gamesindustry-biz-14",
+          "title": "Epic Games COO says Grand Theft Auto 6's features are not \"out of reach of AI\".",
+          "summary": "Epic Games chief operating officer Daniel Vogel has said that \"none\" of the features in Grand Theft Auto 6 are \"out of reach of AI.\" Read more",
+          "section": "industry",
+          "sectionLabel": "Industry & Press",
+          "source": "GamesIndustry.biz",
+          "author": "Vikki Blake",
+          "publishedAt": "2026-12-16",
+          "url": "https://www.gamesindustry.biz/epic-games-cco-says-grand-theft-auto-6s-features-are-not-out-of-reach-of-ai",
+          "imageUrl": "https://assetsio.gnwcdn.com/Jason_and_Lucia_03.jpg?width=690&quality=85&format=jpg&auto=webp",
+          "hearts": 30
+        },
+        {
+          "id": "gamedev-net-9",
+          "title": "KillSwitch.",
+          "summary": "Hey everyone, I’ve been solo/indie-developing KILLSWITCH in Unreal Engine 5.7 under Null Brother Studios, and we’re currently targeting a 2027 release (exact date TBD). We just pushed our first…",
+          "section": "industry",
+          "sectionLabel": "Industry & Press",
+          "source": "GameDev.net",
+          "author": "NullStudios0_0",
+          "publishedAt": "2026-12-21",
+          "url": "https://gamedev.net/blogs/entry/2298876-killswitch",
+          "hearts": 18
+        },
+        {
+          "id": "gamesindustry-biz-28",
+          "title": "AI-powered game engine Immens announces \"initial investment\" and shows first trailer.",
+          "summary": "AI-powered 3D game engine Immens, developed by a veteran team from Epic Games including the former lead evangelist for Unreal Engine, has debuted its first trailer , and announced an unspecified…",
+          "section": "industry",
+          "sectionLabel": "Industry & Press",
+          "source": "GamesIndustry.biz",
+          "author": "Sophie McEvoy",
+          "publishedAt": "2026-12-14",
+          "url": "https://www.gamesindustry.biz/ai-powered-game-engine-immens-announces-initial-investment-and-shows-first-trailer",
+          "imageUrl": "https://assetsio.gnwcdn.com/immens.webp?width=690&quality=85&format=jpg&auto=webp",
+          "hearts": 30
+        }
+      ]
+    },
+    {
+      "id": "underground",
+      "title": "Unreal Underground",
+      "subtitle": "Text-only community tips, rumors, and fast-moving links (chronological).",
+      "items": [
+        {
+          "id": "ug-1",
+          "title": "PSA: Check UE 5.9 StrictIncludes before tagging plugin releases.",
+          "summary": "Several popular GitHub plugins fail headless UBT builds on 5.9 due to missing CoreMinimal/Engine header includes.",
+          "section": "underground",
+          "sectionLabel": "Unreal Underground",
+          "source": "Underground Tip",
+          "author": "Anonymous",
+          "publishedAt": "2026-12-21",
+          "url": "#underground",
+          "hearts": 17
+        },
+        {
+          "id": "ug-2",
+          "title": "Tip: Use `r.Lumen.Reflections.AsyncCompute 1` for VR / high-Hz targets.",
+          "summary": "Reported ~0.6ms GPU win on mid-range cards when paired with decoupled Niagara async ticks.",
+          "section": "underground",
+          "sectionLabel": "Unreal Underground",
+          "source": "Underground Tip",
+          "author": "Anonymous",
+          "publishedAt": "2026-12-20",
+          "url": "#underground",
+          "hearts": 26
+        },
+        {
+          "id": "ug-3",
+          "title": "Rumor: Upcoming UBT incremental linking improvements in testing.",
+          "summary": "Early commits on GitHub suggest faster module relinking for large multi-plugin C++ projects.",
+          "section": "underground",
+          "sectionLabel": "Unreal Underground",
+          "source": "Underground Rumor",
+          "author": "Anonymous",
+          "publishedAt": "2026-12-18",
+          "url": "#underground",
+          "hearts": 31
+        }
+      ]
+    }
+  ]
+}
