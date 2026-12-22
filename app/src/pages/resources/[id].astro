@@ -1,6 +1,7 @@
 ---
 import Layout from '../../layouts/Layout.astro';
 import { buildIntegrationSnippets, loadCatalog, loadReadmeHtml } from '../../lib/catalog.js';
+import { getCurationFlags } from '../../lib/curation.js';
 import { sortUeVersionsDesc } from '../../lib/sort.js';
 import type { CatalogResource } from '../../lib/types.js';
 
@@ -110,14 +111,12 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
               <span class="badge badge-amber">Experimental</span>
             )}
             {resource.isArchived && <span class="badge badge-red">Archived</span>}
-            {resource.curation?.kind === 'royalty-eula' && (
+            {getCurationFlags(resource.curation).includes('royalty-eula') && (
               <span class="badge badge-red">Royalty / Custom EULA</span>
             )}
-            {resource.curation &&
-              resource.curation.kind !== 'standalone' &&
-              resource.curation.kind !== 'royalty-eula' && (
-                <span class="badge badge-amber">External Dependency</span>
-              )}
+            {getCurationFlags(resource.curation).some(
+              (fl) => fl !== 'standalone' && fl !== 'royalty-eula',
+            ) && <span class="badge badge-amber">External Dependency</span>}
             {resource.isStaging && <span class="badge badge-accent">Staging / Test</span>}
           </div>
           {
@@ -222,28 +221,34 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
   </section>
 
   {
-    resource.curation && resource.curation.kind !== 'standalone' && (
-      <div
-        class={`curation-notice ${resource.curation.kind === 'royalty-eula' ? 'is-danger' : 'is-warn'}`}
-        role="note"
-      >
-        <span class={`badge ${resource.curation.kind === 'royalty-eula' ? 'badge-red' : 'badge-amber'}`}>
-          {resource.curation.kind === 'royalty-eula'
-            ? 'Royalty / Custom EULA'
-            : resource.curation.kind === 'commercial-plugin'
-              ? 'Requires Commercial Plugin'
-              : resource.curation.kind === 'proprietary-backend'
-                ? 'Requires Proprietary Backend'
-                : 'Requires External Service'}
-        </span>
-        <div class="curation-notice-body">
-          {resource.curation.dependencyName && (
-            <strong>{resource.curation.dependencyName}: </strong>
-          )}
-          <span>{resource.curation.note}</span>
+    (() => {
+      const curationFlags = getCurationFlags(resource.curation).filter((fl) => fl !== 'standalone');
+      if (!resource.curation || curationFlags.length === 0) return null;
+      const isDanger = curationFlags.includes('royalty-eula');
+      const labelMap: Record<string, string> = {
+        'royalty-eula': 'Royalty / Custom EULA',
+        'commercial-plugin': 'Requires Commercial Plugin',
+        'proprietary-backend': 'Requires Proprietary Backend',
+        'external-service': 'Requires External Service',
+      };
+      return (
+        <div class={`curation-notice ${isDanger ? 'is-danger' : 'is-warn'}`} role="note">
+          <div class="curation-notice-badges">
+            {curationFlags.map((fl) => (
+              <span class={`badge ${fl === 'royalty-eula' ? 'badge-red' : 'badge-amber'}`}>
+                {labelMap[fl] ?? fl}
+              </span>
+            ))}
+          </div>
+          <div class="curation-notice-body">
+            {resource.curation.dependencyName && (
+              <strong>{resource.curation.dependencyName}: </strong>
+            )}
+            <span>{resource.curation.note}</span>
+          </div>
         </div>
-      </div>
-    )
+      );
+    })()
   }
 
   <div class="detail-grid">
@@ -671,6 +676,11 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
   .curation-notice.is-danger {
     background: rgba(239, 68, 68, 0.1);
     border: 1px solid rgba(239, 68, 68, 0.42);
+  }
+  .curation-notice-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
   }
   .curation-notice-body {
     flex: 1 1 260px;

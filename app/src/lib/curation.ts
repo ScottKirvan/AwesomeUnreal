@@ -1,6 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import type { CatalogResource, CurationOverride, ParsedEntry } from './types.js';
+import type {
+  CatalogResource,
+  CurationDependencyKind,
+  CurationOverride,
+  ParsedEntry,
+} from './types.js';
 import { makeResourceId, normalizeSubjectUrl, parseGitHubRepo } from './url.js';
 
 export interface StagingEntryInput {
@@ -73,13 +78,36 @@ export function lookupCurationOverride(
   return null;
 }
 
-/** Apply curation.json overrides onto an array of CatalogResource items. */
+/** Normalize curation flags (supporting both multi-select `flags` and legacy `kind`). */
+export function getCurationFlags(curation?: CurationOverride | null): CurationDependencyKind[] {
+  if (!curation) return [];
+  if (Array.isArray(curation.flags) && curation.flags.length > 0) {
+    return curation.flags;
+  }
+  return curation.kind ? [curation.kind] : [];
+}
+
+/** Apply curation.json overrides and field edits onto an array of CatalogResource items. */
 export function applyCurationOverrides(
   resources: CatalogResource[],
   curation: CurationData = loadCurationData(),
 ): CatalogResource[] {
   return resources.map((r) => {
     const curationFlag = lookupCurationOverride(curation, r);
-    return curationFlag ? { ...r, curation: curationFlag } : r;
+    if (!curationFlag) return r;
+    const f = curationFlag.fields;
+    return {
+      ...r,
+      ...(f?.name !== undefined ? { name: f.name } : {}),
+      ...(f?.description !== undefined ? { description: f.description } : {}),
+      ...(f?.category !== undefined ? { category: f.category } : {}),
+      ...(f?.categorySlug !== undefined ? { categorySlug: f.categorySlug } : {}),
+      ...(f?.license !== undefined ? { license: f.license } : {}),
+      ...(f?.ueVersions !== undefined ? { ueVersions: f.ueVersions } : {}),
+      ...(f?.moduleType !== undefined ? { moduleType: f.moduleType } : {}),
+      ...(f?.topics !== undefined ? { topics: f.topics } : {}),
+      ...(f?.isArchived !== undefined ? { isArchived: f.isArchived } : {}),
+      curation: curationFlag,
+    };
   });
 }

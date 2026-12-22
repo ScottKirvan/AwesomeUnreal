@@ -3,7 +3,7 @@ import path from 'node:path';
 import { applyCurationOverrides } from './curation.js';
 import type { CatalogOutput, CatalogResource } from './types.js';
 
-export function loadCatalog(): CatalogOutput {
+export function loadCatalog(options: { includeRejected?: boolean } = {}): CatalogOutput {
   const catalogPath = path.resolve(process.cwd(), 'public/catalog.json');
   if (!existsSync(catalogPath)) {
     return {
@@ -16,9 +16,14 @@ export function loadCatalog(): CatalogOutput {
   }
   const raw = readFileSync(catalogPath, 'utf8');
   const parsed = JSON.parse(raw) as CatalogOutput;
+  const overlaid = applyCurationOverrides(parsed.resources);
+  const resources = options.includeRejected
+    ? overlaid
+    : overlaid.filter((r) => r.curation?.status !== 'rejected');
   return {
     ...parsed,
-    resources: applyCurationOverrides(parsed.resources),
+    totalCount: resources.length,
+    resources,
   };
 }
 
