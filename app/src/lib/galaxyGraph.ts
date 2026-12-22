@@ -699,15 +699,20 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       const depthAlpha =
         mode === '3d' ? Math.max(0.35, Math.min(1, 0.45 + p.scale * 0.65)) : 1;
       const twinkle = 0.85 + 0.15 * (0.65 * Math.sin(shimmerT + n.phase) + 0.35 * Math.sin(shimmerT * 2.3 + n.phase * 1.9));
-      ctx.globalAlpha = (0.15 + mb * (n.intensity * twinkle - 0.15)) * depthAlpha;
-      const dimRadius = Math.max(0.75, p.r * (0.45 + mb * 0.1));
-      ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+      ctx.globalAlpha = (0.14 + mb * (n.intensity * twinkle - 0.14)) * depthAlpha;
+      const dimGlowR = Math.max(2.2, p.r * (1.5 + mb * 0.6));
+      const dimGrad = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, dimGlowR);
+      dimGrad.addColorStop(0, `rgba(255, 255, 255, ${(0.35 + mb * 0.4).toFixed(2)})`);
+      dimGrad.addColorStop(0.22, `rgba(${r}, ${g}, ${b}, 0.75)`);
+      dimGrad.addColorStop(0.55, `rgba(${r}, ${g}, ${b}, 0.18)`);
+      dimGrad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+      ctx.fillStyle = dimGrad;
       ctx.beginPath();
-      ctx.arc(p.sx, p.sy, dimRadius, 0, Math.PI * 2);
+      ctx.arc(p.sx, p.sy, dimGlowR, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Active / transitioning-in nodes with additive ('lighter') starlight + twinkle
+    // Active / transitioning-in nodes with additive ('lighter') optical PSF starlight + twinkle
     ctx.globalCompositeOperation = 'lighter';
     for (const { node: n, p } of visibleNodes) {
       if (n.matchBlend < 0.02) continue;
@@ -727,39 +732,51 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
 
       ctx.globalAlpha = Math.min(1, Math.max(depthAlpha * n.intensity * twinkle * mb, f));
 
-      const drawRadius = Math.max(0.85, p.r * (0.45 + mb * 0.1) * (1 + f * 0.38));
-      const glowR = drawRadius * (4.8 + f * 3.4) * (0.94 + twinkle * 0.08);
+      // Pure optical point-spread function (no hard circle edges)
+      const drawRadius = Math.max(0.9, p.r * (0.45 + mb * 0.1) * (1 + f * 0.35));
+      const glowR = drawRadius * (4.6 + f * 3.2) * (0.94 + twinkle * 0.08);
+      const coreAlpha = Math.min(1, (0.88 + f * 0.12) * twinkle);
       const grad = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, glowR);
-      if (f > 0.05) {
-        grad.addColorStop(0, `rgba(255, 255, 255, ${(0.45 + f * 0.52).toFixed(3)})`);
-        grad.addColorStop(0.28, `rgba(${r}, ${g}, ${b}, 0.9)`);
-        grad.addColorStop(0.65, `rgba(${r}, ${g}, ${b}, 0.38)`);
-      } else {
-        grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.85)`);
-        grad.addColorStop(0.35, `rgba(${r}, ${g}, ${b}, 0.36)`);
-      }
-      grad.addColorStop(1, 'transparent');
+      grad.addColorStop(0, `rgba(255, 255, 255, ${coreAlpha.toFixed(3)})`);
+      grad.addColorStop(0.08, `rgba(255, 255, 255, ${(coreAlpha * 0.85).toFixed(3)})`);
+      grad.addColorStop(0.2, `rgba(${r}, ${g}, ${b}, ${(0.78 + f * 0.2).toFixed(3)})`);
+      grad.addColorStop(0.45, `rgba(${r}, ${g}, ${b}, ${(0.22 + f * 0.18).toFixed(3)})`);
+      grad.addColorStop(0.75, `rgba(${r}, ${g}, ${b}, 0.04)`);
+      grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
       ctx.fillStyle = grad;
       ctx.beginPath();
       ctx.arc(p.sx, p.sy, glowR, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
-      ctx.beginPath();
-      ctx.arc(p.sx, p.sy, drawRadius, 0, Math.PI * 2);
-      ctx.fill();
+      // Subtle 4-point telescope diffraction spikes on brighter / focused stars
+      if (f > 0.15 || n.pinned || n.degree >= 2 || n.intensity > 0.78) {
+        const spikeLen = glowR * (1.25 + f * 0.75) * (0.92 + twinkle * 0.1);
+        const spikeAlpha = Math.min(0.75, (0.22 + f * 0.48 + (n.degree >= 3 ? 0.12 : 0)) * twinkle * mb);
+        ctx.lineWidth = f > 0.35 ? 0.9 : 0.65;
 
-      if (f > 0.12) {
-        ctx.strokeStyle = `rgba(255, 255, 255, ${(f * 0.85).toFixed(3)})`;
-        ctx.lineWidth = 0.9 + f * 0.4;
-        ctx.stroke();
-      }
-
-      if (f > 0.2 || n.degree >= 1 || n.pinned) {
-        ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.98, (0.7 + f * 0.28) * twinkle).toFixed(3)})`;
+        const hGrad = ctx.createLinearGradient(p.sx - spikeLen, p.sy, p.sx + spikeLen, p.sy);
+        hGrad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0)`);
+        hGrad.addColorStop(0.38, `rgba(${r}, ${g}, ${b}, ${(spikeAlpha * 0.55).toFixed(3)})`);
+        hGrad.addColorStop(0.5, `rgba(255, 255, 255, ${spikeAlpha.toFixed(3)})`);
+        hGrad.addColorStop(0.62, `rgba(${r}, ${g}, ${b}, ${(spikeAlpha * 0.55).toFixed(3)})`);
+        hGrad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+        ctx.strokeStyle = hGrad;
         ctx.beginPath();
-        ctx.arc(p.sx, p.sy, Math.max(0.7, drawRadius * 0.48), 0, Math.PI * 2);
-        ctx.fill();
+        ctx.moveTo(p.sx - spikeLen, p.sy);
+        ctx.lineTo(p.sx + spikeLen, p.sy);
+        ctx.stroke();
+
+        const vGrad = ctx.createLinearGradient(p.sx, p.sy - spikeLen, p.sx, p.sy + spikeLen);
+        vGrad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0)`);
+        vGrad.addColorStop(0.38, `rgba(${r}, ${g}, ${b}, ${(spikeAlpha * 0.55).toFixed(3)})`);
+        vGrad.addColorStop(0.5, `rgba(255, 255, 255, ${spikeAlpha.toFixed(3)})`);
+        vGrad.addColorStop(0.62, `rgba(${r}, ${g}, ${b}, ${(spikeAlpha * 0.55).toFixed(3)})`);
+        vGrad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+        ctx.strokeStyle = vGrad;
+        ctx.beginPath();
+        ctx.moveTo(p.sx, p.sy - spikeLen);
+        ctx.lineTo(p.sx, p.sy + spikeLen);
+        ctx.stroke();
       }
     }
 
