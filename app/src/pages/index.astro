@@ -193,10 +193,7 @@ const moduleScopes = [
                       <summary class="tree-row tree-subrow">
                         <span class="tree-label">
                           <span class="chevron" aria-hidden="true">›</span>
-                          <span>
-                            Show {olderUeVersions.slice(0, 3).join(', ')}
-                            {olderUeVersions.length > 3 ? ', ...' : ''}
-                          </span>
+                          <span>Hidden, older versions</span>
                         </span>
                         <span class="pill-count">{olderUeVersions.length}</span>
                       </summary>
@@ -206,7 +203,7 @@ const moduleScopes = [
                             <label class="tree-row tree-subrow checkbox-row">
                               <span class="tree-label">
                                 <input type="checkbox" name="filter-ue" value={v} />
-                                <span>{v}</span>
+                                <span>Show {v}</span>
                               </span>
                               <span class="pill-count">{ueVersionCounts.get(v) ?? 0}</span>
                             </label>
