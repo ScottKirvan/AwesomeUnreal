@@ -160,22 +160,24 @@ const moduleScopes = [
               <span class="pill-count">{ueVersions.length}</span>
             </summary>
             <ul class="tree-children" id="ue-filter-list">
-              <li class="ue-presets">
+              <li>
                 <button
                   type="button"
                   id="ue-preset-current"
-                  class="ue-preset-link"
+                  class="tree-row tree-subrow"
                   data-versions={primaryUeVersions.join(',')}
                 >
-                  Current versions
+                  <span class="tree-label">Current versions</span>
                 </button>
-                <span aria-hidden="true">·</span>
-                <button type="button" id="ue-preset-all" class="ue-preset-link">
-                  All versions
+              </li>
+              <li>
+                <button type="button" id="ue-preset-all" class="tree-row tree-subrow">
+                  <span class="tree-label">All versions</span>
                 </button>
-                <span aria-hidden="true">·</span>
-                <button type="button" id="ue-preset-none" class="ue-preset-link">
-                  No versions
+              </li>
+              <li>
+                <button type="button" id="ue-preset-none" class="tree-row tree-subrow">
+                  <span class="tree-label">No versions</span>
                 </button>
               </li>
               {
@@ -1269,33 +1271,6 @@ const moduleScopes = [
   .active-filter-chips :global(.chip-clear:hover) {
     color: var(--text);
   }
-  .ue-presets {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.2rem;
-    padding: 0.15rem 0.35rem 0.3rem;
-    font-size: 0.82rem;
-    color: var(--text-muted);
-  }
-  .ue-preset-link {
-    background: none;
-    border: none;
-    border-radius: var(--radius-sm);
-    padding: 0.2rem 0.35rem;
-    color: var(--text-muted);
-    font: inherit;
-    cursor: pointer;
-    text-decoration: none;
-    transition:
-      background 0.15s,
-      color 0.15s;
-  }
-  .ue-preset-link:hover {
-    background: var(--surface-hover);
-    color: var(--text);
-    text-decoration: none;
-  }
   .active-filter-chips {
     display: flex;
     flex-wrap: wrap;
@@ -1359,41 +1334,7 @@ const moduleScopes = [
       font-weight: 700;
       font-size: 0.92rem;
     }
-    .ue-presets {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.3rem;
-    padding: 0.25rem 0.55rem 0.4rem;
-    font-size: 0.74rem;
-    color: var(--text-muted);
-  }
-  .ue-preset-link {
-    background: none;
-    border: none;
-    padding: 0;
-    color: var(--accent);
-    font: inherit;
-    cursor: pointer;
-  }
-  .ue-preset-link:hover {
-    text-decoration: underline;
-  }
-  .active-filter-chips {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.2rem;
-  }
-  @media (min-width: 901px) {
-    .main-toolbar.is-empty {
-      display: none;
-    }
-  }
-  .tree-group-summary.has-active-filters .pill-count {
-    background: var(--accent);
-    color: #fff;
-  }
+    .mobile-filters-btn {
       display: inline-flex;
     }
     .main-toolbar {
