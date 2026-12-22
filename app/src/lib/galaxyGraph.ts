@@ -33,6 +33,7 @@ export interface SimNode extends GalaxyNode {
   radius: number;
   degree: number;
   visible: boolean;
+  matched: boolean;
   pinned?: boolean;
   focus: number;
 }
@@ -85,6 +86,7 @@ const KIND_COLORS: Record<GalaxyNodeKind, { core: string; glow: string; neon: st
 
 export interface GalaxyController {
   setVisibleIds: (visibleIds: Set<string> | null) => void;
+  setMatchedIds: (matchedIds: Set<string> | null) => void;
   setCenterOffset: (offsetX: number, offsetY?: number) => void;
   setMode: (mode: '2d' | '3d') => void;
   zoomBy: (factor: number) => void;
@@ -132,6 +134,7 @@ export function createSimulationState(
       radius: isCenter ? Math.max(baseR, 6.2) : baseR,
       degree,
       visible: true,
+      matched: true,
       pinned: isCenter,
       focus: 0,
     };
@@ -199,9 +202,26 @@ export function stepGalaxyPhysics(
   for (let ai = 0; ai < activeNodes.length; ai += 1) {
     const a = activeNodes[ai];
     if (!a.pinned && a !== draggedNode) {
-      a.vx += -a.x * gravity;
-      a.vy += -a.y * gravity;
-      if (is3D) a.vz += -a.z * diskFlattenGravity;
+      if (a.matched) {
+        // Matched nodes pull toward the center (stronger when filtering is active)
+        const matchedBoost = activeNodes.some((x) => !x.matched) ? 2.4 : 1;
+        a.vx += -a.x * gravity * matchedBoost;
+        a.vy += -a.y * gravity * matchedBoost;
+        if (is3D) a.vz += -a.z * diskFlattenGravity * matchedBoost;
+      } else {
+        // Filtered-out nodes yield the center and settle softly into an outer ring
+        const r = Math.hypot(a.x, a.y) || 1;
+        const targetOuterR = 380;
+        if (r < targetOuterR) {
+          const pushOut = (targetOuterR - r) * 0.0045;
+          a.vx += (a.x / r) * pushOut;
+          a.vy += (a.y / r) * pushOut;
+        } else {
+          a.vx += -a.x * gravity * 0.35;
+          a.vy += -a.y * gravity * 0.35;
+        }
+        if (is3D) a.vz += -a.z * diskFlattenGravity;
+      }
     }
 
     const cx = Math.floor(a.x / cellSize);
@@ -235,6 +255,9 @@ export function stepGalaxyPhysics(
             if (d < minDist) {
               f += (minDist - d) * 0.45;
             }
+            // Filtered-out nodes have lower priority so matched nodes pass/push cleanly to center
+            if (a.matched && !b.matched) f *= 0.25;
+            else if (!a.matched && b.matched) f *= 1.65;
             const fx = (dx / d) * f;
             const fy = (dy / d) * f;
             const fz = is3D ? (dz / d) * f : 0;
@@ -304,6 +327,7 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
   if (!ctx) {
     return {
       setVisibleIds: () => {},
+      setMatchedIds: () => {},
       setCenterOffset: () => {},
       setMode: () => {},
       zoomBy: () => {},
@@ -425,9 +449,11 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       const p = projected.get(n);
       if (!p) continue;
       const d = Math.hypot(p.sx - sx, p.sy - sy);
-      if (d <= p.r + 7 && p.pz < bestZ) {
+      // Matched nodes always win hit priority over desaturated filtered-out nodes
+      const effectiveZ = n.matched ? p.pz - 5000 : p.pz;
+      if (d <= p.r + 7 && effectiveZ < bestZ) {
         best = n;
-        bestZ = p.pz;
+        bestZ = effectiveZ;
       }
     }
     return best;
@@ -568,10 +594,11 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       visibleNodes.push({ node: n, p });
     }
 
-    // Sort back-to-front in 3D
-    if (mode === '3d') {
-      visibleNodes.sort((a, b) => b.p.pz - a.p.pz);
-    }
+    // Sort back-to-front in 3D, with matched nodes drawn after desaturated unmatched ones
+    visibleNodes.sort((a, b) => {
+      if (a.node.matched !== b.node.matched) return a.node.matched ? 1 : -1;
+      return mode === '3d' ? b.p.pz - a.p.pz : 0;
+    });
 
     // Edges
     for (const e of simEdges) {
@@ -579,10 +606,14 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       const pa = projected.get(e.a);
       const pb = projected.get(e.b);
       if (!pa || !pb) continue;
-      const edgeFocus = Math.min(e.a.focus, e.b.focus);
+      const bothMatched = e.a.matched && e.b.matched;
+      const edgeFocus = bothMatched ? Math.min(e.a.focus, e.b.focus) : 0;
       const depthFactor =
         mode === '3d' ? Math.max(0.35, Math.min(1.15, (pa.scale + pb.scale) * 0.6)) : 1;
-      if (edgeFocus > 0.02) {
+      if (!bothMatched) {
+        ctx.strokeStyle = `rgba(148, 163, 184, ${(0.035 * depthFactor).toFixed(3)})`;
+        ctx.lineWidth = 0.6;
+      } else if (edgeFocus > 0.02) {
         const alpha = (0.18 + edgeFocus * 0.72) * depthFactor;
         ctx.strokeStyle =
           e.kind === 'maintains'
@@ -605,10 +636,21 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
 
     // Nodes
     for (const { node: n, p } of visibleNodes) {
-      const f = n.focus;
+      const f = n.matched ? n.focus : 0;
       const colors = KIND_COLORS[n.kind];
       const depthAlpha =
         mode === '3d' ? Math.max(0.35, Math.min(1, 0.45 + p.scale * 0.65)) : 1;
+
+      if (!n.matched) {
+        ctx.globalAlpha = 0.15 * depthAlpha;
+        const dimRadius = Math.max(0.75, p.r * 0.45);
+        ctx.fillStyle = '#94a3b8';
+        ctx.beginPath();
+        ctx.arc(p.sx, p.sy, dimRadius, 0, Math.PI * 2);
+        ctx.fill();
+        continue;
+      }
+
       ctx.globalAlpha = Math.max(depthAlpha, f);
 
       const drawRadius = Math.max(0.85, p.r * 0.55 * (1 + f * 0.35));
@@ -794,6 +836,16 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
         }
       }
       energy = Math.max(energy, 0.55);
+    },
+    setMatchedIds(matchedIds: Set<string> | null) {
+      for (const n of simNodes) {
+        n.visible = true;
+        n.matched = matchedIds ? matchedIds.has(n.id) : true;
+      }
+      for (const e of simEdges) {
+        e.visible = true;
+      }
+      energy = Math.max(energy, 0.75);
     },
     setCenterOffset(offsetX: number, offsetY = 0) {
       centerOffsetX = offsetX;
