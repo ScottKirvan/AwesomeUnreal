@@ -116,10 +116,10 @@ export function createSimulationState(
     const zJitter = isCenter ? 0 : Math.sin(idx * 1.7) * 38;
     const baseR =
       n.kind === 'member'
-        ? 6.5
+        ? 4.6
         : n.kind === 'dev'
-          ? 3.8 + Math.min(6, Math.sqrt(degree) * 1.6)
-          : 3.4 + Math.min(6.5, Math.log10(1 + n.weight) * 1.8);
+          ? 2.2 + Math.min(3.5, Math.sqrt(degree) * 0.9)
+          : 2.4 + Math.min(4.0, Math.log10(1 + n.weight) * 1.0);
     return {
       ...n,
       x: Math.cos(angle) * dist,
@@ -128,7 +128,7 @@ export function createSimulationState(
       vx: 0,
       vy: 0,
       vz: 0,
-      radius: isCenter ? Math.max(baseR, 8.5) : baseR,
+      radius: isCenter ? Math.max(baseR, 6.2) : baseR,
       degree,
       visible: true,
       pinned: isCenter,
@@ -172,16 +172,16 @@ export function stepGalaxyPhysics(
   const draggedNode = opts.draggedNode ?? null;
   const energy = opts.energy ?? 1;
 
-  const gravity = isLocal ? 0.008 : 0.0022 / (1 + count * 0.0015);
-  const diskFlattenGravity = gravity * 3.4;
-  const repulsion = isLocal ? 3200 : is3D ? 4800 : 4200;
+  const gravity = isLocal ? 0.008 : 0.002 / (1 + count * 0.0015);
+  const diskFlattenGravity = gravity * 4.2;
+  const repulsion = isLocal ? 3200 : is3D ? 4400 : 4200;
   // Circular/spherical cutoff <= cellSize ensures zero orthogonal bias
   const cellSize = 240;
   const maxRepelD = cellSize;
   const maxRepelD2 = maxRepelD * maxRepelD;
-  const springLen = isLocal ? 105 : 88;
-  const springK = 0.024;
-  const minGap = isLocal ? 20 : 14;
+  const springLen = isLocal ? 85 : 44;
+  const springK = 0.032;
+  const minGap = isLocal ? 16 : 10;
 
   const grid = new Map<string, SimNode[]>();
   for (const n of activeNodes) {
@@ -227,8 +227,10 @@ export function stepGalaxyPhysics(
             }
             const d = Math.sqrt(d2);
             const falloff = 1 - d / maxRepelD;
-            const minDist = a.radius + b.radius + minGap;
-            let f = (repulsion / d2) * falloff * falloff;
+            const bothPlugins = a.kind === 'plugin' && b.kind === 'plugin';
+            const pairRepulsion = bothPlugins ? repulsion * 2.1 : repulsion;
+            const minDist = a.radius + b.radius + (bothPlugins ? minGap * 2.4 : minGap);
+            let f = (pairRepulsion / d2) * falloff * falloff;
             if (d < minDist) {
               f += (minDist - d) * 0.45;
             }
@@ -347,9 +349,9 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
   let centerOffsetX = options.centerOffsetX ?? 0;
   let centerOffsetY = options.centerOffsetY ?? 0;
   let zoom = centerNodeId ? 1.0 : 0.52;
-  let rotY = 0.25;
-  let rotX = 0.48;
-  let orbitSpeed = 0.0012;
+  let rotY = 0.12;
+  let rotX = 0.72;
+  let orbitSpeed = 0.0018;
   let lastInteractionAt = 0;
   let hoveredNode: SimNode | null = null;
   let draggedNode: SimNode | null = null;
@@ -441,9 +443,22 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
         orbitSpeed *= 0.9;
         if (orbitSpeed < 0.00001) orbitSpeed = 0;
       } else {
-        orbitSpeed += (0.0012 - orbitSpeed) * 0.025;
+        orbitSpeed += (0.0018 - orbitSpeed) * 0.025;
       }
-      rotY += orbitSpeed;
+      // Differential galactic rotation around the short (Z) axis: inner core spins faster than outer rim
+      if (orbitSpeed > 0) {
+        for (const n of simNodes) {
+          if (!n.visible || n.pinned || n === draggedNode) continue;
+          const r = Math.hypot(n.x, n.y);
+          const dTheta = orbitSpeed / (1 + Math.pow(r / 180, 0.75));
+          const c = Math.cos(dTheta);
+          const s = Math.sin(dTheta);
+          const nx = n.x * c - n.y * s;
+          const ny = n.x * s + n.y * c;
+          n.x = nx;
+          n.y = ny;
+        }
+      }
     }
 
     ctx.save();
@@ -762,8 +777,8 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
     resetView() {
       camX = 0;
       camY = 0;
-      rotY = 0.25;
-      rotX = 0.48;
+      rotY = 0.12;
+      rotX = 0.72;
       zoom = centerNodeId ? 1.0 : 0.52;
     },
     destroy() {
