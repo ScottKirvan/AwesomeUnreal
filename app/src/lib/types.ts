@@ -68,6 +68,13 @@ export interface AuthorSocialAccount {
   url: string;
 }
 
+export interface RepoContributor {
+  login: string;
+  avatarUrl?: string | null;
+  contributions: number;
+  isBot?: boolean;
+}
+
 export interface AuthorProfile {
   login: string;
   name: string | null;
@@ -94,6 +101,7 @@ export interface CatalogResource extends ParsedEntry {
   fundingLinks: FundingLink[];
   latestRelease?: ReleaseInfo | null;
   authorProfile?: AuthorProfile | null;
+  contributors?: RepoContributor[];
   ueVersions: string[];
   upluginMeta: UpluginMeta | null;
   moduleType: ModuleScope;

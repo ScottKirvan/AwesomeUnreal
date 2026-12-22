@@ -18,6 +18,8 @@ interface MemberEntry {
   claimed: boolean;
   sponsorable: boolean;
   pluginCount: number;
+  contributedCount: number;
+  totalContributions: number;
   totalStars: number;
   popularScore: number;
   rank: number;
@@ -26,48 +28,99 @@ interface MemberEntry {
 }
 
 const byOwner = new Map<string, CatalogResource[]>();
+const contribByLogin = new Map<
+  string,
+  {
+    login: string;
+    avatarUrl: string | null;
+    repos: Array<{ resource: CatalogResource; contributions: number }>;
+  }
+>();
+
 for (const r of catalog.resources) {
-  if (!r.githubOwner) continue;
-  const key = r.githubOwner.toLowerCase();
-  const list = byOwner.get(key) ?? [];
-  list.push(r);
-  byOwner.set(key, list);
+  const ownerKey = (r.githubOwner ?? '').toLowerCase();
+  if (r.githubOwner) {
+    const list = byOwner.get(ownerKey) ?? [];
+    list.push(r);
+    byOwner.set(ownerKey, list);
+  }
+  for (const c of r.contributors ?? []) {
+    if (c.isBot) continue;
+    const cKey = c.login.toLowerCase();
+    if (cKey === ownerKey) continue;
+    const existing = contribByLogin.get(cKey);
+    if (existing) {
+      if (!existing.repos.some((x) => x.resource.id === r.id)) {
+        existing.repos.push({ resource: r, contributions: c.contributions });
+      }
+      if (!existing.avatarUrl && c.avatarUrl) existing.avatarUrl = c.avatarUrl;
+    } else {
+      contribByLogin.set(cKey, {
+        login: c.login,
+        avatarUrl: c.avatarUrl ?? null,
+        repos: [{ resource: r, contributions: c.contributions }],
+      });
+    }
+  }
 }
 
+const allDevSlugs = new Set([...byOwner.keys(), ...contribByLogin.keys()]);
 const members: MemberEntry[] = [];
-for (const [slug, resources] of byOwner.entries()) {
+for (const slug of allDevSlugs) {
+  const resources = byOwner.get(slug) ?? [];
+  const contribData = contribByLogin.get(slug);
+  const contributedRepos = contribData?.repos ?? [];
+
   const sorted = [...resources].sort((a, b) => (b.githubStars ?? 0) - (a.githubStars ?? 0));
-  const primary = sorted[0];
+  const sortedContribs = [...contributedRepos].sort((a, b) => b.contributions - a.contributions);
+  const primary = sorted[0] ?? sortedContribs[0]?.resource;
+  if (!primary) continue;
+
   const profile = sorted.find((r) => r.authorProfile)?.authorProfile ?? null;
   const createdBy = sorted.find((r) => r.upluginMeta?.createdBy)?.upluginMeta?.createdBy;
   const totalStars = sorted.reduce((s, r) => s + (r.githubStars ?? 0), 0);
+  const contribStars = sortedContribs.reduce((s, c) => s + (c.resource.githubStars ?? 0), 0);
+  const totalContributions = sortedContribs.reduce((s, c) => s + c.contributions, 0);
   const sponsorable = sorted.some(
     (r) => (r.fundingLinks?.length ?? 0) > 0 || Boolean(r.authorProfile?.hasSponsorsListing),
   );
-  const latestPushedAt = sorted.reduce((max, r) => {
+  const allRes = [...sorted, ...sortedContribs.map((c) => c.resource)];
+  const latestPushedAt = allRes.reduce((max, r) => {
     const ts = Date.parse(r.defaultBranchCommittedAt || r.lastPushedAt || '') || 0;
     return ts > max ? ts : max;
   }, 0);
-  const recencyBoost = latestPushedAt > 0 ? Math.exp(-(Date.now() - latestPushedAt) / (45 * 86_400_000)) : 0;
-  const popularScore = Math.log10(1 + totalStars) * 1.4 + sorted.length * 0.6 + recencyBoost;
+  const recencyBoost =
+    latestPushedAt > 0 ? Math.exp(-(Date.now() - latestPushedAt) / (45 * 86_400_000)) : 0;
+  const popularScore =
+    Math.log10(1 + totalStars + contribStars * 0.25) * 1.4 +
+    sorted.length * 0.6 +
+    sortedContribs.length * 0.45 +
+    recencyBoost;
 
+  const handle = sorted.length > 0 ? primary.githubOwner : (contribData?.login ?? slug);
+  const topMerged = [...sorted, ...sortedContribs.map((c) => c.resource)].slice(0, 3);
   members.push({
     slug,
-    handle: primary.githubOwner,
-    displayName: profile?.name || createdBy || primary.githubOwner,
+    handle,
+    displayName: profile?.name || createdBy || handle,
     href: `${base}/authors/${slug}/`,
-    avatarUrl: profile?.avatarUrl || `https://github.com/${primary.githubOwner}.png?size=160`,
+    avatarUrl:
+      profile?.avatarUrl ||
+      contribData?.avatarUrl ||
+      `https://github.com/${handle}.png?size=160`,
     bio: profile?.bio ?? '',
     company: profile?.company ?? '',
     location: profile?.location ?? '',
     claimed: false,
     sponsorable,
     pluginCount: sorted.length,
+    contributedCount: sortedContribs.length,
+    totalContributions,
     totalStars,
     popularScore,
     rank: 0,
     latestPushedAt,
-    topPlugins: sorted.slice(0, 3).map((r) => ({ id: r.id, name: r.name, imageUrl: r.imageUrl })),
+    topPlugins: topMerged.map((r) => ({ id: r.id, name: r.name, imageUrl: r.imageUrl })),
   });
 }
 
@@ -83,6 +136,8 @@ members.unshift({
   claimed: true,
   sponsorable: false,
   pluginCount: 0,
+  contributedCount: 0,
+  totalContributions: 0,
   totalStars: 0,
   popularScore: 0,
   rank: 0,
@@ -111,7 +166,8 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
           <div class="members-filters" role="tablist" aria-label="Member filters">
             <button type="button" class="m-pill is-active" data-member-filter="all">All</button>
             <button type="button" class="m-pill" data-member-filter="claimed">Claimed</button>
-            <button type="button" class="m-pill" data-member-filter="multi">Multi-Plugin</button>
+            <button type="button" class="m-pill" data-member-filter="contributors">Contributors</button>
+            <button type="button" class="m-pill" data-member-filter="multi">Multi-Repo</button>
             <button type="button" class="m-pill" data-member-filter="sponsorable">Sponsorable</button>
           </div>
           <label class="m-sort-wrap">
@@ -143,7 +199,11 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
                   <div class="featured-name-row">
                     <span class="featured-name">{m.displayName}</span>
                     <span class={m.claimed ? 'role-badge role-claimed' : 'role-badge'}>
-                      {m.claimed ? 'Member' : 'Maintainer'}
+                      {m.claimed
+                        ? 'Member'
+                        : m.pluginCount > 0
+                          ? 'Maintainer'
+                          : 'Contributor'}
                     </span>
                   </div>
                   <div class="featured-handle">@{m.handle}</div>
@@ -216,7 +276,8 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
               data-bio={`${m.bio} ${m.company} ${m.location}`.toLowerCase()}
               data-plugin-names={m.topPlugins.map((p) => p.name.toLowerCase()).join(' ')}
               data-claimed={m.claimed ? '1' : '0'}
-              data-multi={m.pluginCount > 1 ? '1' : '0'}
+              data-contributor={m.contributedCount > 0 ? '1' : '0'}
+              data-multi={m.pluginCount + m.contributedCount > 1 ? '1' : '0'}
               data-sponsorable={m.sponsorable ? '1' : '0'}
             >
               <a href={m.href} class="member-card-head">
@@ -232,7 +293,11 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
                   <div class="member-card-name-row">
                     <span class="member-card-name">{m.displayName}</span>
                     <span class={m.claimed ? 'role-badge role-claimed' : 'role-badge'}>
-                      {m.claimed ? 'Member' : 'Maintainer'}
+                      {m.claimed
+                        ? 'Member'
+                        : m.pluginCount > 0
+                          ? 'Maintainer'
+                          : 'Contributor'}
                     </span>
                   </div>
                   <div class="member-card-handle">@{m.handle}</div>
@@ -253,7 +318,14 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
 
               <div class="member-card-foot">
                 <span>
-                  {m.pluginCount} plugin{m.pluginCount === 1 ? '' : 's'} · ★{' '}
+                  {m.pluginCount > 0
+                    ? `${m.pluginCount} plugin${m.pluginCount === 1 ? '' : 's'}`
+                    : ''}
+                  {m.pluginCount > 0 && m.contributedCount > 0 ? ' · ' : ''}
+                  {m.contributedCount > 0
+                    ? `${m.contributedCount} contrib${m.contributedCount === 1 ? '' : 's'}`
+                    : ''}
+                  {(m.pluginCount > 0 || m.contributedCount > 0) ? ' · ' : ''}★{' '}
                   {m.totalStars.toLocaleString()}
                 </span>
                 {m.sponsorable && <span class="sponsor-tag">♥ Sponsorable</span>}
@@ -306,6 +378,7 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
       const matchesFilter =
         activeFilter === 'all' ||
         (activeFilter === 'claimed' && ds.claimed === '1') ||
+        (activeFilter === 'contributors' && ds.contributor === '1') ||
         (activeFilter === 'multi' && ds.multi === '1') ||
         (activeFilter === 'sponsorable' && ds.sponsorable === '1');
       const matchesQ =

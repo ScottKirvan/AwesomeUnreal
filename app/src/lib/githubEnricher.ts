@@ -6,6 +6,7 @@ import type {
   EnrichmentFailureReason,
   FundingLink,
   ParsedEntry,
+  RepoContributor,
   UpluginMeta,
 } from './types.js';
 import { deriveModuleScope, inferUeVersions, parseUpluginJson } from './uplugin.js';
@@ -318,6 +319,43 @@ async function fetchGraphQLRepoExtras(
   }
 }
 
+async function fetchRepoContributors(
+  owner: string,
+  repo: string,
+  token?: string,
+  fetchFn: FetchLike = fetch,
+): Promise<RepoContributor[]> {
+  try {
+    const res = await fetchFn(
+      `https://api.github.com/repos/${owner}/${repo}/contributors?per_page=15&anon=false`,
+      { headers: buildHeaders(token) },
+    );
+    if (!res.ok) return [];
+    const data = (await res.json()) as Array<{
+      login?: string;
+      avatar_url?: string;
+      contributions?: number;
+      type?: string;
+    }>;
+    if (!Array.isArray(data)) return [];
+    return data
+      .filter((c): c is { login: string; avatar_url?: string; contributions?: number; type?: string } =>
+        Boolean(c?.login),
+      )
+      .map((c) => {
+        const isBot = c.type === 'Bot' || c.login.endsWith('[bot]');
+        return {
+          login: c.login,
+          avatarUrl: c.avatar_url ?? null,
+          contributions: c.contributions ?? 0,
+          ...(isBot ? { isBot: true } : {}),
+        };
+      });
+  } catch {
+    return [];
+  }
+}
+
 export async function enrichEntry(
   entry: ParsedEntry,
   options: {
@@ -481,6 +519,8 @@ export async function enrichEntry(
   ) {
     upluginMeta.hasPrebuiltBinaries = true;
   }
+  const contributors = await fetchRepoContributors(owner, repo, options.token, fetchFn);
+
   const readmePath =
     treePaths.find((p) => /^readme\.(?:md|markdown)$/i.test(p)) ??
     treePaths.find((p) => /^readme$/i.test(p));
@@ -522,6 +562,7 @@ export async function enrichEntry(
       defaultBranchCommittedAt,
       latestRelease,
       authorProfile,
+      contributors,
       headSha,
       fundingLinks,
       ueVersions,
