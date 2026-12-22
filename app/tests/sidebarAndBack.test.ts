@@ -59,6 +59,8 @@ describe('Sidebar filters and search-preserving Back button', () => {
     expect(indexHtml).not.toContain('data-sort-key="readme"');
     expect(indexHtml).toContain('archived-ribbon');
     expect(indexHtml).toContain('Hidden, older versions');
+    expect(indexHtml).toContain('id="active-filter-chips"');
+    expect(indexHtml).not.toContain('id="all-plugins-btn"');
     expect(detailHtml).toContain('class="plugin-hero"');
     expect(detailHtml).toContain('archived-ribbon');
     expect(detailHtml).toContain('detail-version');
