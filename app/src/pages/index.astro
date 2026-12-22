@@ -703,6 +703,13 @@ const searchableNewsItems = Array.from(newsItemMap.values());
               </a>
             )}
             {r.isArchived && <span class="badge badge-red">Archived</span>}
+            {r.curation?.kind === 'royalty-eula' && (
+              <span class="badge badge-red" title={r.curation.note}>Royalty EULA</span>
+            )}
+            {r.curation && r.curation.kind !== 'standalone' && r.curation.kind !== 'royalty-eula' && (
+              <span class="badge badge-amber" title={r.curation.note}>External Dep</span>
+            )}
+            {r.isStaging && <span class="badge badge-accent">Staging</span>}
           </div>
         </article>
       ))

@@ -2,6 +2,11 @@ import { existsSync } from 'node:fs';
 import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
+  applyCurationOverrides,
+  buildStagingParsedEntries,
+  loadCurationData,
+} from '../src/lib/curation.js';
+import {
   formatEnrichFailureLog,
   formatEnrichStepSummary,
   type EnrichFailureRecord,
@@ -156,6 +161,14 @@ async function main(): Promise<void> {
 
   const markdown = await res.text();
   let entries: ParsedEntry[] = parseAwesomeReadme(markdown);
+  const curation = loadCurationData();
+  const seenIds = new Set(entries.map((e) => e.id));
+  for (const staging of buildStagingParsedEntries(curation)) {
+    if (!seenIds.has(staging.id)) {
+      seenIds.add(staging.id);
+      entries.push(staging);
+    }
+  }
   if (args.limit !== null) {
     entries = entries.slice(0, args.limit);
   }

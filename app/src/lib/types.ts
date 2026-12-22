@@ -2,6 +2,33 @@ export type SourceType = 'github' | 'external';
 
 export type ModuleScope = 'runtime' | 'editor' | 'both' | 'unknown';
 
+export type ReviewSignalCode =
+  | 'companion-bridge'
+  | 'royalty-eula'
+  | 'custom-license'
+  | 'external-account'
+  | 'third-party-plugin-dep';
+
+export interface ReviewSignal {
+  code: ReviewSignalCode;
+  label: string;
+  evidence: string;
+}
+
+export type CurationDependencyKind =
+  | 'external-service'
+  | 'commercial-plugin'
+  | 'proprietary-backend'
+  | 'royalty-eula'
+  | 'standalone';
+
+export interface CurationOverride {
+  kind: CurationDependencyKind;
+  dependencyName?: string;
+  note: string;
+  reviewedAt: string;
+}
+
 export interface ParsedEntry {
   id: string;
   subjectUrl: string;
@@ -12,6 +39,7 @@ export interface ParsedEntry {
   sourceType: SourceType;
   githubOwner?: string;
   githubRepo?: string;
+  isStaging?: boolean;
 }
 
 export interface UpluginModule {
@@ -112,6 +140,8 @@ export interface CatalogResource extends ParsedEntry {
   updatedAt: string;
   // Optional so catalogs written before this field existed still load; absent means "assume ok".
   enrichmentStatus?: EnrichmentStatus;
+  reviewSignals?: ReviewSignal[];
+  curation?: CurationOverride | null;
 }
 
 export interface CatalogOutput {
