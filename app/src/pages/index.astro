@@ -118,19 +118,6 @@ const moduleScopes = [
         </div>
 
         <div id="category-list" class="tree-nav">
-          <button type="button" class="tree-row is-active" id="all-plugins-btn">
-            <span class="tree-label">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <rect x="3" y="3" width="7" height="7" rx="1"></rect>
-                <rect x="14" y="3" width="7" height="7" rx="1"></rect>
-                <rect x="3" y="14" width="7" height="7" rx="1"></rect>
-                <rect x="14" y="14" width="7" height="7" rx="1"></rect>
-              </svg>
-              <span>All plugins</span>
-            </span>
-            <span class="pill-count">{catalog.totalCount}</span>
-          </button>
-
           {
             categoryGroups.map((group) => (
               <details class="tree-group" data-group-id={group.id}>
@@ -375,6 +362,7 @@ const moduleScopes = [
           <span>Search: <strong id="active-search-text"></strong></span>
           <button id="clear-search-btn" type="button" class="chip-clear" aria-label="Clear search">✕</button>
         </div>
+        <div id="active-filter-chips" class="active-filter-chips" hidden></div>
         <div class="meta-right">
           <span id="result-count">{catalog.totalCount} resources</span>
           <a id="rss-link" href={`${base}/feeds/ai.xml`} class="badge" hidden>
@@ -531,9 +519,10 @@ const moduleScopes = [
     }
   </section>
 
-  <p id="empty-state" class="empty" hidden>
-    No resources match your current filters.
-  </p>
+  <div id="empty-state" class="empty" hidden>
+    <p>No resources match your current filters.</p>
+    <button id="empty-clear-btn" type="button" class="btn">Clear all filters</button>
+  </div>
 
   <section id="section-placeholder" class="section-placeholder" hidden>
     <h2 id="section-placeholder-title">Coming Soon</h2>
@@ -579,9 +568,10 @@ const moduleScopes = [
   const qEl = document.getElementById('header-search-input') as HTMLInputElement;
   const activeSearchChip = document.getElementById('active-search-chip') as HTMLElement;
   const activeSearchText = document.getElementById('active-search-text') as HTMLElement;
+  const activeFilterChipsEl = document.getElementById('active-filter-chips') as HTMLElement;
   const clearSearchBtn = document.getElementById('clear-search-btn') as HTMLButtonElement;
+  const emptyClearBtn = document.getElementById('empty-clear-btn') as HTMLButtonElement;
   const archEl = document.getElementById('filter-show-archived') as HTMLInputElement;
-  const allPluginsBtn = document.getElementById('all-plugins-btn') as HTMLButtonElement;
   const sidebarSortPill = document.getElementById('sidebar-sort-pill') as HTMLSpanElement;
   const sidebarSortList = document.getElementById('sidebar-sort-list') as HTMLElement;
   const countEl = document.getElementById('result-count') as HTMLSpanElement;
@@ -773,11 +763,53 @@ const moduleScopes = [
       activeSearchChip.hidden = true;
     }
 
-    allPluginsBtn.classList.toggle('is-active', selectedCats.size === 0);
+    const chipData: Array<{ label: string; value: string; name: string }> = [
+      ...Array.from(selectedCats).map((v) => ({ label: 'Category', value: v, name: 'filter-cat' })),
+      ...Array.from(selectedUes).map((v) => ({ label: 'UE', value: v, name: 'filter-ue' })),
+      ...Array.from(selectedMods).map((v) => ({ label: 'Scope', value: v, name: 'filter-module' })),
+      ...Array.from(selectedLics).map((v) => ({ label: 'License', value: v, name: 'filter-license' })),
+    ];
+    if (showArchived) {
+      chipData.push({ label: 'Status', value: 'Archived', name: 'filter-show-archived' });
+    }
+    activeFilterChipsEl.replaceChildren();
+    activeFilterChipsEl.hidden = chipData.length === 0;
+    for (const chip of chipData) {
+      const wrap = document.createElement('span');
+      wrap.className = 'active-search-chip';
+      const txt = document.createElement('span');
+      txt.textContent = `${chip.label}: `;
+      const strong = document.createElement('strong');
+      strong.textContent = chip.value;
+      txt.appendChild(strong);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chip-clear';
+      btn.setAttribute('aria-label', `Remove ${chip.label} ${chip.value}`);
+      btn.textContent = '✕';
+      btn.addEventListener('click', () => {
+        if (chip.name === 'filter-show-archived') {
+          archEl.checked = false;
+        } else {
+          const input = categoryListEl.querySelector(
+            `input[name="${chip.name}"][value="${CSS.escape(chip.value)}"]`,
+          ) as HTMLInputElement | null;
+          if (input) input.checked = false;
+        }
+        applyFilters();
+      });
+      wrap.append(txt, btn);
+      activeFilterChipsEl.appendChild(wrap);
+    }
+
     categoryListEl.querySelectorAll('.checkbox-row input[type="checkbox"]').forEach((el) => {
       const input = el as HTMLInputElement;
       const row = input.closest('.checkbox-row');
       if (row) row.classList.toggle('is-active', input.checked);
+    });
+    categoryListEl.querySelectorAll('details.tree-group').forEach((group) => {
+      const hasChecked = Boolean(group.querySelector('input[type="checkbox"]:checked'));
+      group.querySelector(':scope > summary')?.classList.toggle('has-active-filters', hasChecked);
     });
   }
 
@@ -829,11 +861,6 @@ const moduleScopes = [
     }
   });
 
-  allPluginsBtn.addEventListener('click', () => {
-    setCheckedValues('filter-cat', new Set());
-    applyFilters();
-  });
-
   sidebarSortList.addEventListener('click', (e) => {
     const btn = (e.target as HTMLElement)?.closest('.tree-row[data-sort-key]') as HTMLElement | null;
     if (!btn) return;
@@ -864,7 +891,7 @@ const moduleScopes = [
     applyFilters();
   });
 
-  clearFiltersBtn.addEventListener('click', () => {
+  function clearAllFilters() {
     qEl.value = '';
     setCheckedValues('filter-cat', new Set());
     setCheckedValues('filter-ue', new Set());
@@ -872,7 +899,10 @@ const moduleScopes = [
     setCheckedValues('filter-license', new Set());
     archEl.checked = false;
     applyFilters();
-  });
+  }
+
+  clearFiltersBtn.addEventListener('click', clearAllFilters);
+  emptyClearBtn.addEventListener('click', clearAllFilters);
 
   function setMobileSidebarOpen(open: boolean) {
     sidebarEl.classList.toggle('is-open', open);
@@ -1182,6 +1212,16 @@ const moduleScopes = [
   .chip-clear:hover {
     color: var(--text);
   }
+  .active-filter-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .tree-group-summary.has-active-filters .pill-count {
+    background: var(--accent);
+    color: #fff;
+  }
   .mobile-filters-btn {
     display: none;
     padding: 0.35rem 0.5rem;
@@ -1229,7 +1269,16 @@ const moduleScopes = [
       font-weight: 700;
       font-size: 0.92rem;
     }
-    .mobile-filters-btn {
+    .active-filter-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .tree-group-summary.has-active-filters .pill-count {
+    background: var(--accent);
+    color: #fff;
+  }
       display: inline-flex;
     }
     .main-toolbar {
