@@ -5,19 +5,19 @@
 
 ### Features
 
-* add UE version presets, active filter chips, auto-hiding toolbar, and sidebar active pills ([8160ef8](https://github.com/ScottKirvan/AwesomeUnreal/commit/8160ef85ab07e1102b446f0c7372f2b69e80327b))
-* make Current versions reset to default and No versions show zero plugins ([a6d15bd](https://github.com/ScottKirvan/AwesomeUnreal/commit/a6d15bde485c131b4e6c6d1739626cc1a8e39b46))
-* refine UE version inference, archived ribbons, release assets, and privacy policy ([a53710b](https://github.com/ScottKirvan/AwesomeUnreal/commit/a53710b6df0f8fd9612da24651e36420ecacc86b))
-* surface active filter chips in toolbar, highlight active sidebar groups, and remove All plugins button ([bb5dd88](https://github.com/ScottKirvan/AwesomeUnreal/commit/bb5dd88dc4b5703ebfcf6ddc23bc2b56cdc682e6))
+* add UE version presets, active filter chips, auto-hiding toolbar, and sidebar active pills ([#68](https://github.com/ScottKirvan/AwesomeUnreal/pull/68))
+* make Current versions reset to default and No versions show zero plugins ([#68](https://github.com/ScottKirvan/AwesomeUnreal/pull/68))
+* refine UE version inference, archived ribbons, release assets, and privacy policy ([#68](https://github.com/ScottKirvan/AwesomeUnreal/pull/68))
+* surface active filter chips in toolbar, highlight active sidebar groups, and remove All plugins button ([#68](https://github.com/ScottKirvan/AwesomeUnreal/pull/68))
 
 
 ### Bug Fixes
 
-* fix Astro CSS scoping for filter chips/pills and restyle UE presets ([d439a14](https://github.com/ScottKirvan/AwesomeUnreal/commit/d439a149bb3941828471a2dfb3a8c6ee043c906f))
-* only mark UE preset active on click and remove box on checked rows ([42f4030](https://github.com/ScottKirvan/AwesomeUnreal/commit/42f4030dc42f5dc7f4f9b91030a193ff16a4b894))
-* remove docs-only deploy workflow to prevent app 404 ([4807d29](https://github.com/ScottKirvan/AwesomeUnreal/commit/4807d293d1d967d8979cf71d1377d58064893acb))
-* **stage3:** treat Lexicon knownValues as advisory ([923a6d4](https://github.com/ScottKirvan/AwesomeUnreal/commit/923a6d44725325df1918cf82de4d2e94ee96012a))
-* stop toggling is-active box on checked checkbox rows ([5424e45](https://github.com/ScottKirvan/AwesomeUnreal/commit/5424e454e025a382f97d932591a0035d23ff9db7))
+* fix Astro CSS scoping for filter chips/pills and restyle UE presets ([#68](https://github.com/ScottKirvan/AwesomeUnreal/pull/68))
+* only mark UE preset active on click and remove box on checked rows ([#68](https://github.com/ScottKirvan/AwesomeUnreal/pull/68))
+* remove docs-only deploy workflow to prevent app 404 ([#67](https://github.com/ScottKirvan/AwesomeUnreal/pull/67))
+* **stage3:** treat Lexicon knownValues as advisory ([#65](https://github.com/ScottKirvan/AwesomeUnreal/pull/65))
+* stop toggling is-active box on checked checkbox rows ([#68](https://github.com/ScottKirvan/AwesomeUnreal/pull/68))
 
 ## [0.1.0](https://github.com/ScottKirvan/AwesomeUnreal/compare/v0.0.0...v0.1.0) (2026-12-21)
 
