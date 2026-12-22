@@ -372,6 +372,49 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
     )
   }
 
+  {
+    (resource.contributors?.length ?? 0) > 0 && (() => {
+      const humanContributors = (resource.contributors ?? []).filter((c) => !c.isBot);
+      const botContributors = (resource.contributors ?? []).filter((c) => c.isBot);
+      return (
+        <section class="panel contributors-panel" aria-label="GitHub contributors">
+          <div class="contributors-head">
+            <h2>Contributors ({humanContributors.length})</h2>
+            {botContributors.length > 0 && (
+              <span
+                class="badge"
+                title={`Automated maintenance bots: ${botContributors.map((b) => b.login).join(', ')}`}
+              >
+                🤖 {botContributors.map((b) => b.login.replace(/\[bot\]$/i, '')).join(', ')}
+              </span>
+            )}
+          </div>
+          {humanContributors.length > 0 && (
+            <div class="contributors-list">
+              {humanContributors.map((c) => (
+                <a
+                  href={`${base}/authors/${encodeURIComponent(c.login.toLowerCase())}/`}
+                  class="contributor-chip"
+                  title={`${c.login} (${c.contributions} commits)`}
+                >
+                  <img
+                    src={c.avatarUrl || `https://github.com/${c.login}.png?size=48`}
+                    alt={c.login}
+                    width="24"
+                    height="24"
+                    loading="lazy"
+                  />
+                  <span>@{c.login}</span>
+                  <span class="contributor-count">{c.contributions}</span>
+                </a>
+              ))}
+            </div>
+          )}
+        </section>
+      );
+    })()
+  }
+
   <section class="panel snippets">
     <h2>Project Integration</h2>
     {
@@ -879,5 +922,52 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
     padding: 0.85rem;
     border-radius: 8px;
     overflow-x: auto;
+  }
+  .contributors-panel {
+    margin-bottom: 1.5rem;
+  }
+  .contributors-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+  }
+  .contributors-head h2 {
+    margin: 0;
+  }
+  .contributors-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+  .contributor-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.25rem 0.55rem 0.25rem 0.3rem;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 0.82rem;
+    text-decoration: none;
+    transition: border-color 0.15s;
+  }
+  .contributor-chip:hover {
+    border-color: var(--accent);
+    text-decoration: none;
+  }
+  .contributor-chip img {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+  }
+  .contributor-count {
+    font-size: 0.72rem;
+    color: var(--text-muted);
   }
 </style>

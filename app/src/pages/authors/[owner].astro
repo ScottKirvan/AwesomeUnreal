@@ -12,7 +12,9 @@ export function getStaticPaths() {
       owner: string;
       displayName: string;
       authorProfile: AuthorProfile | null;
+      avatarUrl: string | null;
       resources: CatalogResource[];
+      contributedResources: Array<{ resource: CatalogResource; contributions: number }>;
     }
   >();
 
@@ -24,6 +26,7 @@ export function getStaticPaths() {
     if (existing) {
       existing.resources.push(r);
       if (!existing.authorProfile && r.authorProfile) existing.authorProfile = r.authorProfile;
+      if (!existing.avatarUrl && r.authorProfile?.avatarUrl) existing.avatarUrl = r.authorProfile.avatarUrl;
       if (r.authorProfile?.name) existing.displayName = r.authorProfile.name;
       else if (!existing.displayName && createdBy) existing.displayName = createdBy;
     } else {
@@ -31,20 +34,56 @@ export function getStaticPaths() {
         owner: r.githubOwner,
         displayName: r.authorProfile?.name || createdBy || r.githubOwner,
         authorProfile: r.authorProfile ?? null,
+        avatarUrl: r.authorProfile?.avatarUrl ?? null,
         resources: [r],
+        contributedResources: [],
       });
+    }
+  }
+
+  for (const r of catalog.resources) {
+    const ownerKey = (r.githubOwner ?? '').toLowerCase();
+    for (const c of r.contributors ?? []) {
+      if (c.isBot) continue;
+      const cKey = c.login.toLowerCase();
+      if (cKey === ownerKey) continue;
+      const existing = byOwner.get(cKey);
+      if (existing) {
+        if (!existing.contributedResources.some((x) => x.resource.id === r.id)) {
+          existing.contributedResources.push({ resource: r, contributions: c.contributions });
+        }
+        if (!existing.avatarUrl && c.avatarUrl) existing.avatarUrl = c.avatarUrl;
+      } else {
+        byOwner.set(cKey, {
+          owner: c.login,
+          displayName: c.login,
+          authorProfile: null,
+          avatarUrl: c.avatarUrl ?? null,
+          resources: [],
+          contributedResources: [{ resource: r, contributions: c.contributions }],
+        });
+      }
     }
   }
 
   const allOwners = Array.from(byOwner.entries()).map(([slug, data]) => {
     const stars = data.resources.reduce((s, r) => s + (r.githubStars ?? 0), 0);
-    const latestPushedAt = data.resources.reduce((max, r) => {
+    const contribStars = data.contributedResources.reduce(
+      (s, c) => s + (c.resource.githubStars ?? 0),
+      0,
+    );
+    const allRes = [...data.resources, ...data.contributedResources.map((c) => c.resource)];
+    const latestPushedAt = allRes.reduce((max, r) => {
       const ts = Date.parse(r.defaultBranchCommittedAt || r.lastPushedAt || '') || 0;
       return ts > max ? ts : max;
     }, 0);
     const recencyBoost =
       latestPushedAt > 0 ? Math.exp(-(Date.now() - latestPushedAt) / (45 * 86_400_000)) : 0;
-    const popularScore = Math.log10(1 + stars) * 1.4 + data.resources.length * 0.6 + recencyBoost;
+    const popularScore =
+      Math.log10(1 + stars + contribStars * 0.25) * 1.4 +
+      data.resources.length * 0.6 +
+      data.contributedResources.length * 0.45 +
+      recencyBoost;
     return {
       slug,
       owner: data.owner,
@@ -52,7 +91,7 @@ export function getStaticPaths() {
       pluginCount: data.resources.length,
       stars,
       popularScore,
-      topTopic: data.resources.flatMap((r) => r.topics ?? [])[0] ?? 'Unreal Engine',
+      topTopic: allRes.flatMap((r) => r.topics ?? [])[0] ?? 'Unreal Engine',
     };
   });
 
@@ -72,7 +111,11 @@ export function getStaticPaths() {
         owner: data.owner,
         displayName: data.displayName,
         authorProfile: data.authorProfile,
+        avatarUrl: data.avatarUrl,
         resources: data.resources.sort((a, b) => b.githubStars - a.githubStars),
+        contributedResources: data.contributedResources.sort(
+          (a, b) => b.contributions - a.contributions,
+        ),
         otherMembers,
         devRank: rankMap.get(ownerSlug) ?? allOwners.length,
         totalMaintainers: allOwners.length,
@@ -94,13 +137,25 @@ interface Props {
   owner: string;
   displayName: string;
   authorProfile: AuthorProfile | null;
+  avatarUrl: string | null;
   resources: CatalogResource[];
+  contributedResources: Array<{ resource: CatalogResource; contributions: number }>;
   otherMembers: OtherMember[];
   devRank: number;
   totalMaintainers: number;
 }
 
-const { owner, displayName, authorProfile, resources, otherMembers, devRank, totalMaintainers } = Astro.props;
+const {
+  owner,
+  displayName,
+  authorProfile,
+  avatarUrl,
+  resources,
+  contributedResources,
+  otherMembers,
+  devRank,
+  totalMaintainers,
+} = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 const totalStars = resources.reduce((sum, r) => sum + (r.githubStars ?? 0), 0);
 const totalForks = resources.reduce((sum, r) => sum + (r.githubForks ?? 0), 0);
@@ -156,7 +211,7 @@ const websiteHref = authorProfile?.websiteUrl
       <div class="hero-identity">
         <div class="avatar-ring">
           <img
-            src={authorProfile?.avatarUrl || `https://github.com/${owner}.png?size=160`}
+            src={avatarUrl || authorProfile?.avatarUrl || `https://github.com/${owner}.png?size=160`}
             alt={`${displayName} avatar`}
             class="avatar-img"
             width="112"
@@ -176,7 +231,8 @@ const websiteHref = authorProfile?.websiteUrl
             >
               DEVmeter #{devRank}
             </span>
-            <span class="badge badge-green">Maintainer</span>
+            {resources.length > 0 && <span class="badge badge-green">Maintainer</span>}
+            {contributedResources.length > 0 && <span class="badge">Contributor</span>}
             <span class="badge">Unclaimed</span>
             {sponsorLinks.length > 0 && <span class="badge badge-amber">Sponsorable</span>}
           </div>
@@ -325,13 +381,15 @@ const websiteHref = authorProfile?.websiteUrl
       )}
     </aside>
 
-    <section class="main-col" aria-label="Maintained plugins">
-      <div class="panel-header">
-        <h2>Maintained Plugins</h2>
-        <span class="muted-note">Public repositories in the catalog</span>
-      </div>
+    <section class="main-col" aria-label="Maintained and contributed plugins">
+      {resources.length > 0 && (
+        <>
+          <div class="panel-header">
+            <h2>Maintained Plugins</h2>
+            <span class="muted-note">Public repositories in the catalog</span>
+          </div>
 
-      <div class="plugins-grid">
+          <div class="plugins-grid">
         {resources.map((r) => (
           <article class="card">
             <div class="card-header">
@@ -407,7 +465,45 @@ const websiteHref = authorProfile?.websiteUrl
             </div>
           </article>
         ))}
-      </div>
+          </div>
+        </>
+      )}
+
+      {contributedResources.length > 0 && (
+        <>
+          <div class="panel-header" style={resources.length > 0 ? 'margin-top: 2rem;' : undefined}>
+            <h2>Contributed Plugins ({contributedResources.length})</h2>
+            <span class="muted-note">Catalog repositories contributed to on GitHub</span>
+          </div>
+
+          <div class="plugins-grid">
+            {contributedResources.map(({ resource: r, contributions }) => (
+              <article class="card plugin-card">
+                <div class="card-header">
+                  <div class="card-top">
+                    <a href={`${base}/resources/${r.id}/`} class="card-title">
+                      {r.name}
+                    </a>
+                    <span class="badge" title="Commits contributed">
+                      {contributions} commits
+                    </span>
+                  </div>
+                  <div class="card-subline">
+                    by {r.githubOwner} · ★ {r.githubStars.toLocaleString()}
+                  </div>
+                </div>
+                <p class="card-desc">{r.description || 'No description provided.'}</p>
+                <div class="card-badges">
+                  <a href={`${base}/?category=${encodeURIComponent(r.categorySlug)}`} class="badge badge-accent badge-link">
+                    {r.category}
+                  </a>
+                  {r.isArchived && <span class="badge badge-red">Archived</span>}
+                </div>
+              </article>
+            ))}
+          </div>
+        </>
+      )}
     </section>
   </div>
 
