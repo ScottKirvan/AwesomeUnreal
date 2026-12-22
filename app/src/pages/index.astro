@@ -1222,7 +1222,7 @@ const moduleScopes = [
     border: 1px solid var(--border);
     border-radius: var(--radius);
   }
-  .active-search-chip {
+  .active-filter-chips :global(.active-search-chip) {
     display: inline-flex;
     align-items: center;
     gap: 0.45rem;
@@ -1233,10 +1233,10 @@ const moduleScopes = [
     font-size: 0.82rem;
     color: var(--text-muted);
   }
-  .active-search-chip strong {
+  .active-filter-chips :global(.active-search-chip strong) {
     color: var(--text);
   }
-  .chip-clear {
+  .active-filter-chips :global(.chip-clear) {
     background: none;
     border: none;
     color: var(--text-muted);
@@ -1245,28 +1245,35 @@ const moduleScopes = [
     font-size: 0.8rem;
     line-height: 1;
   }
-  .chip-clear:hover {
+  .active-filter-chips :global(.chip-clear:hover) {
     color: var(--text);
   }
   .ue-presets {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.3rem;
-    padding: 0.25rem 0.55rem 0.4rem;
-    font-size: 0.74rem;
+    gap: 0.2rem;
+    padding: 0.15rem 0.35rem 0.3rem;
+    font-size: 0.82rem;
     color: var(--text-muted);
   }
   .ue-preset-link {
     background: none;
     border: none;
-    padding: 0;
-    color: var(--accent);
+    border-radius: var(--radius-sm);
+    padding: 0.2rem 0.35rem;
+    color: var(--text-muted);
     font: inherit;
     cursor: pointer;
+    text-decoration: none;
+    transition:
+      background 0.15s,
+      color 0.15s;
   }
   .ue-preset-link:hover {
-    text-decoration: underline;
+    background: var(--surface-hover);
+    color: var(--text);
+    text-decoration: none;
   }
   .active-filter-chips {
     display: flex;
@@ -1279,7 +1286,8 @@ const moduleScopes = [
       display: none;
     }
   }
-  .tree-group-summary.has-active-filters .pill-count {
+  .tree-group-summary:global(.has-active-filters) .pill-count,
+  .tree-group:has(input[type='checkbox']:checked) > summary .pill-count {
     background: var(--accent);
     color: #fff;
   }
