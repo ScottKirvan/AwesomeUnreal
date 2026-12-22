@@ -2,6 +2,7 @@
 import Layout from '../layouts/Layout.astro';
 import { loadCatalog } from '../lib/catalog.js';
 import { groupCategories } from '../lib/categories.js';
+import { formatNewsDate, loadNewsJournal, type NewsItem } from '../lib/news.js';
 import { sortUeVersionsDesc } from '../lib/sort.js';
 
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
@@ -74,6 +75,21 @@ for (const r of catalog.resources) {
   }
 }
 const maintainers = Array.from(maintainerMap.values()).sort((a, b) => b.totalStars - a.totalStars);
+
+const newsJournal = loadNewsJournal();
+const newsItemMap = new Map<string, NewsItem>();
+for (const item of [
+  newsJournal.lead,
+  ...newsJournal.featured,
+  ...newsJournal.spotlight,
+  ...(newsJournal.moreFeatured ?? []),
+  ...newsJournal.sections.flatMap((s) => s.items),
+]) {
+  if (!newsItemMap.has(item.url)) {
+    newsItemMap.set(item.url, item);
+  }
+}
+const searchableNewsItems = Array.from(newsItemMap.values());
 ---
 
 <Layout title="Awesome Unreal">
@@ -468,6 +484,55 @@ const maintainers = Array.from(maintainerMap.values()).sort((a, b) => b.totalSta
         </div>
       </section>
 
+      <section
+        id="news-results"
+        class="maintainer-results"
+        aria-label="Matching news"
+        hidden
+      >
+        <h2 id="news-results-heading" class="maintainer-results-head">News</h2>
+        <div class="news-search-grid">
+          {
+            searchableNewsItems.map((n) => {
+              const href = n.url.startsWith('#') ? `${base}/news/${n.url}` : n.url;
+              const isExternal = !n.url.startsWith('#');
+              return (
+                <a
+                  href={href}
+                  target={isExternal ? '_blank' : undefined}
+                  rel={isExternal ? 'noopener noreferrer' : undefined}
+                  class="news-search-card"
+                  data-title={n.title.toLowerCase()}
+                  data-summary={n.summary.toLowerCase()}
+                  data-source={n.source.toLowerCase()}
+                  data-author={n.author.toLowerCase()}
+                  data-section={n.sectionLabel.toLowerCase()}
+                  hidden
+                >
+                  {n.imageUrl && (
+                    <img
+                      src={n.imageUrl}
+                      alt={n.title}
+                      class="news-search-thumb"
+                      width="72"
+                      height="40"
+                      loading="lazy"
+                      onerror="this.hidden=true;"
+                    />
+                  )}
+                  <div class="maintainer-info">
+                    <div class="maintainer-name">{n.title}</div>
+                    <div class="maintainer-meta">
+                      {n.source} · {formatNewsDate(n.publishedAt)}
+                    </div>
+                  </div>
+                </a>
+              );
+            })
+          }
+        </div>
+      </section>
+
   <section id="card-grid" class="grid" data-base={base} aria-label="Resource catalog">
     {
       catalog.resources.map((r, idx) => (
@@ -681,6 +746,11 @@ const maintainers = Array.from(maintainerMap.values()).sort((a, b) => b.totalSta
   const maintainerCards = Array.from(
     maintainerResultsEl.querySelectorAll('.maintainer-card'),
   ) as HTMLElement[];
+  const newsResultsEl = document.getElementById('news-results') as HTMLElement;
+  const newsResultsHeading = document.getElementById('news-results-heading') as HTMLElement;
+  const newsSearchCards = Array.from(
+    newsResultsEl.querySelectorAll('.news-search-card'),
+  ) as HTMLElement[];
   const categoryListEl = document.getElementById('category-list') as HTMLElement;
   const clearFiltersBtn = document.getElementById('clear-filters-btn') as HTMLButtonElement;
   const sidebarEl = document.getElementById('filter-sidebar') as HTMLElement;
@@ -873,8 +943,24 @@ const maintainers = Array.from(maintainerMap.values()).sort((a, b) => b.totalSta
     maintainerResultsEl.hidden = visibleMaintainers === 0;
     maintainerResultsHeading.textContent = `Maintainers & Members (${visibleMaintainers})`;
 
+    let visibleNews = 0;
+    for (const card of newsSearchCards) {
+      const nds = card.dataset;
+      const matchesNews =
+        Boolean(q) &&
+        ((nds.title ?? '').includes(q) ||
+          (nds.summary ?? '').includes(q) ||
+          (nds.source ?? '').includes(q) ||
+          (nds.author ?? '').includes(q) ||
+          (nds.section ?? '').includes(q));
+      card.hidden = !matchesNews;
+      if (matchesNews) visibleNews += 1;
+    }
+    newsResultsEl.hidden = visibleNews === 0;
+    newsResultsHeading.textContent = `News (${visibleNews})`;
+
     countEl.textContent = `${visible} resource${visible === 1 ? '' : 's'}`;
-    emptyEl.hidden = visible > 0 || visibleMaintainers > 0;
+    emptyEl.hidden = visible > 0 || visibleMaintainers > 0 || visibleNews > 0;
     if (q) {
       activeSearchText.textContent = qEl.value.trim();
       activeSearchChip.hidden = false;
@@ -954,12 +1040,15 @@ const maintainers = Array.from(maintainerMap.values()).sort((a, b) => b.totalSta
         (c) => !(c as HTMLElement).hidden,
       );
       const hasVisibleMaintainers = maintainerCards.some((c) => !c.hidden);
+      const hasVisibleNews = newsSearchCards.some((c) => !c.hidden);
       maintainerResultsEl.hidden = !hasVisibleMaintainers;
-      emptyEl.hidden = hasVisibleCards || hasVisibleMaintainers;
+      newsResultsEl.hidden = !hasVisibleNews;
+      emptyEl.hidden = hasVisibleCards || hasVisibleMaintainers || hasVisibleNews;
       return;
     }
 
     maintainerResultsEl.hidden = true;
+    newsResultsEl.hidden = true;
     emptyEl.hidden = true;
     if (section === 'news') {
       sectionPlaceholderTitle.textContent = 'Unreal News Aggregator';
@@ -1655,6 +1744,36 @@ const maintainers = Array.from(maintainerMap.values()).sort((a, b) => b.totalSta
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .news-search-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+    gap: 0.75rem;
+  }
+  .news-search-card {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.6rem 0.75rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text);
+    text-decoration: none;
+    transition: border-color 0.15s;
+  }
+  .news-search-card:hover {
+    border-color: var(--accent);
+    text-decoration: none;
+  }
+  .news-search-thumb {
+    width: 72px;
+    height: 40px;
+    border-radius: 5px;
+    object-fit: cover;
+    flex-shrink: 0;
+    background: var(--bg);
+    border: 1px solid var(--border);
   }
   .empty {
     text-align: center;
