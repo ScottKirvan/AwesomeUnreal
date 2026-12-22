@@ -447,10 +447,10 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       Date.now() - lastInteractionAt < 3500;
     if (mode === '3d') {
       if (isInteracting) {
-        orbitSpeed *= 0.9;
-        if (orbitSpeed < 0.00001) orbitSpeed = 0;
+        orbitSpeed *= 0.965;
+        if (orbitSpeed < 0.000005) orbitSpeed = 0;
       } else {
-        orbitSpeed += (0.0018 - orbitSpeed) * 0.025;
+        orbitSpeed += (0.0018 - orbitSpeed) * 0.008;
       }
       // Differential galactic rotation around the short (Z) axis: inner core spins faster than outer rim
       if (orbitSpeed > 0) {
@@ -723,7 +723,7 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
     if (isPanning) {
       if (mode === '3d' && !e.shiftKey) {
         rotY += dx * 0.006;
-        rotX = Math.max(-1.3, Math.min(1.3, rotX + dy * 0.006));
+        rotX += dy * 0.006;
       } else {
         camX -= dx / zoom;
         camY -= dy / zoom;
@@ -776,6 +776,7 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
   canvas.addEventListener('pointerdown', handlePointerDown);
   canvas.addEventListener('pointermove', handlePointerMove);
   canvas.addEventListener('pointerup', handlePointerUp);
+  canvas.addEventListener('pointercancel', handlePointerUp);
   canvas.addEventListener('wheel', handleWheel, { passive: false });
   window.addEventListener('resize', resize);
 
@@ -818,6 +819,7 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       canvas.removeEventListener('pointerdown', handlePointerDown);
       canvas.removeEventListener('pointermove', handlePointerMove);
       canvas.removeEventListener('pointerup', handlePointerUp);
+      canvas.removeEventListener('pointercancel', handlePointerUp);
       canvas.removeEventListener('wheel', handleWheel);
       window.removeEventListener('resize', resize);
     },
