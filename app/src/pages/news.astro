@@ -1,0 +1,562 @@
+---
+import Layout from '../layouts/Layout.astro';
+import {
+  NEWS_FEATURED,
+  NEWS_LEAD,
+  NEWS_QUOTE,
+  NEWS_SECTIONS,
+  NEWS_SPOTLIGHT,
+  formatNewsDate,
+} from '../lib/news.js';
+
+const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
+---
+
+<Layout
+  title="Unreal News · Awesome Unreal"
+  description="Curated Unreal Engine release notes, C++ tutorials, industry headlines, and Unreal Underground community tips."
+>
+  <div class="news-page">
+    <div class="news-hero-band">
+      <div class="news-subbar">
+        <div class="news-kicker">UNREAL JOURNAL</div>
+        <div class="news-subbar-actions" role="tablist" aria-label="News sections">
+          <button type="button" class="news-filter-btn is-active" data-news-filter="all">All</button>
+          <button type="button" class="news-filter-btn" data-news-filter="official">Official</button>
+          <button type="button" class="news-filter-btn" data-news-filter="tutorials">Tutorials</button>
+          <button type="button" class="news-filter-btn" data-news-filter="industry">Industry</button>
+          <button type="button" class="news-filter-btn" data-news-filter="underground">Underground</button>
+        </div>
+      </div>
+
+      <article class="news-lead" data-section={NEWS_LEAD.section}>
+        <a
+          href={NEWS_LEAD.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="news-thumb-frame news-lead-media"
+          aria-label={NEWS_LEAD.title}
+        >
+          <div class="news-art news-art-hero">
+            <div class="news-art-grid"></div>
+            <div class="news-art-glow"></div>
+            <span class="news-art-tag">{NEWS_LEAD.source}</span>
+          </div>
+        </a>
+        <div class="news-lead-body">
+          <div class="news-eyebrow">{NEWS_LEAD.sectionLabel}</div>
+          <h1 class="news-lead-title">
+            <a href={NEWS_LEAD.url} target="_blank" rel="noopener noreferrer">
+              {NEWS_LEAD.title}
+            </a>
+          </h1>
+          <p class="news-editorial-copy">{NEWS_LEAD.summary}</p>
+          <div class="news-byline">
+            {NEWS_LEAD.author} · {formatNewsDate(NEWS_LEAD.publishedAt)}
+          </div>
+        </div>
+      </article>
+    </div>
+
+    <section class="news-featured-grid" aria-label="Featured stories">
+      {
+        NEWS_FEATURED.map((item, idx) => (
+          <article class="news-card" data-section={item.section}>
+            <a
+              href={item.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="news-thumb-frame"
+              aria-label={item.title}
+            >
+              <div class={`news-art news-art-tint-${(idx % 3) + 1}`}>
+                <div class="news-art-grid"></div>
+                <div class="news-art-glow"></div>
+                <span class="news-art-tag">{item.source}</span>
+              </div>
+            </a>
+            <div class="news-eyebrow">
+              {item.sectionLabel} · {formatNewsDate(item.publishedAt)}
+            </div>
+            <p class="news-card-blurb">
+              <a
+                href={item.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="news-inline-title"
+              >
+                {item.title}
+              </a>{' '}
+              <span class="news-editorial-copy">{item.summary}</span>
+            </p>
+            <div class="news-byline">{item.author}</div>
+          </article>
+        ))
+      }
+    </section>
+
+    <section class="news-quote-band" aria-label="Community highlight">
+      <a
+        href={NEWS_QUOTE.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="news-quote-thumb"
+        aria-label={NEWS_QUOTE.articleTitle}
+      >
+        <div class="news-art news-art-quote">
+          <div class="news-art-grid"></div>
+          <div class="news-art-glow"></div>
+        </div>
+      </a>
+      <div class="news-quote-body">
+        <blockquote class="news-blockquote">
+          {NEWS_QUOTE.quote}{' '}
+          <span class="news-quote-attr">— {NEWS_QUOTE.attribution}</span>
+        </blockquote>
+        <div class="news-quote-meta">
+          <span>{NEWS_QUOTE.sectionLabel}</span>
+          <span aria-hidden="true">·</span>
+          <a href={NEWS_QUOTE.url} target="_blank" rel="noopener noreferrer">
+            {NEWS_QUOTE.articleTitle}
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <section class="news-spotlight-band" aria-label="Spotlight">
+      <div class="news-band-head">
+        <div>
+          <span class="news-band-title">Spotlight</span>
+          <span class="news-band-sub">Deep dives and digests from across the Unreal ecosystem.</span>
+        </div>
+        <a href={`${base}/`} class="news-more-link">BROWSE PLUGINS ›</a>
+      </div>
+      <div class="news-spotlight-grid">
+        {
+          NEWS_SPOTLIGHT.map((item, idx) => (
+            <article class="news-card news-card-wide" data-section={item.section}>
+              <a
+                href={item.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="news-thumb-frame news-thumb-wide"
+                aria-label={item.title}
+              >
+                <div class={`news-art news-art-spotlight-${idx + 1}`}>
+                  <div class="news-art-grid"></div>
+                  <div class="news-art-glow"></div>
+                  <span class="news-art-tag">{item.source}</span>
+                </div>
+              </a>
+              <div class="news-eyebrow">
+                {item.sectionLabel} · {formatNewsDate(item.publishedAt)}
+              </div>
+              <p class="news-card-blurb">
+                <a
+                  href={item.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="news-inline-title"
+                >
+                  {item.title}
+                </a>{' '}
+                <span class="news-editorial-copy">{item.summary}</span>
+              </p>
+              <div class="news-byline">{item.author}</div>
+            </article>
+          ))
+        }
+      </div>
+    </section>
+
+    <section class="news-directory" aria-label="News sections">
+      {
+        NEWS_SECTIONS.map((group) => (
+          <div class="news-dir-group" id={group.id} data-section={group.id}>
+            <div class="news-dir-head">
+              <h2>{group.title}</h2>
+              <p>{group.subtitle}</p>
+            </div>
+            <ul class="news-dir-list">
+              {group.items.map((item) => (
+                <li class="news-dir-item">
+                  <p class="news-dir-blurb">
+                    {item.url.startsWith('#') ? (
+                      <strong class="news-inline-title">{item.title}</strong>
+                    ) : (
+                      <a
+                        href={item.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="news-inline-title"
+                      >
+                        {item.title}
+                      </a>
+                    )}{' '}
+                    <span class="news-editorial-copy">{item.summary}</span>
+                  </p>
+                  <div class="news-dir-meta">
+                    <span>
+                      {item.source} · {formatNewsDate(item.publishedAt)}
+                    </span>
+                    <span class="news-heart-pill" title="Community hearts (preview)">
+                      ♥ {item.hearts}
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))
+      }
+    </section>
+  </div>
+</Layout>
+
+<script>
+  const filterButtons = Array.from(
+    document.querySelectorAll('.news-filter-btn'),
+  ) as HTMLButtonElement[];
+  const dirGroups = Array.from(document.querySelectorAll('.news-dir-group')) as HTMLElement[];
+
+  filterButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.newsFilter ?? 'all';
+      filterButtons.forEach((b) => b.classList.toggle('is-active', b === btn));
+
+      dirGroups.forEach((group) => {
+        group.hidden = target !== 'all' && group.dataset.section !== target;
+      });
+
+      if (target !== 'all') {
+        const match = document.getElementById(target);
+        match?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+  });
+</script>
+
+<style>
+  .news-page {
+    padding: 0.75rem 0 2.5rem;
+  }
+  .news-hero-band {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1rem 1.35rem 1.5rem;
+    margin-bottom: 1.75rem;
+  }
+  .news-subbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-bottom: 0.85rem;
+    margin-bottom: 1.25rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .news-kicker {
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    color: var(--text-muted);
+  }
+  .news-subbar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+  .news-filter-btn {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    padding: 0.25rem 0.7rem;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition:
+      background 0.15s,
+      color 0.15s,
+      border-color 0.15s;
+  }
+  .news-filter-btn:hover {
+    color: var(--text);
+    background: var(--surface-hover);
+  }
+  .news-filter-btn.is-active {
+    background: var(--surface-hover);
+    border-color: var(--border);
+    color: var(--text);
+    font-weight: 600;
+  }
+  .news-lead {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 1.5rem;
+    align-items: center;
+  }
+  .news-thumb-frame {
+    display: block;
+    aspect-ratio: 16 / 9;
+    border-radius: var(--radius);
+    overflow: hidden;
+    border: 1px solid var(--border);
+    text-decoration: none;
+  }
+  .news-thumb-frame:hover {
+    border-color: var(--accent);
+    text-decoration: none;
+  }
+  .news-art {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: flex-end;
+    padding: 0.75rem 0.9rem;
+    background: linear-gradient(135deg, #161b28 0%, #1d263b 55%, #182032 100%);
+  }
+  .news-art-hero {
+    background: linear-gradient(135deg, #141a29 0%, #1f2b48 52%, #2b1d3d 100%);
+  }
+  .news-art-tint-1 {
+    background: linear-gradient(135deg, #141e2e 0%, #1b314b 60%, #152238 100%);
+  }
+  .news-art-tint-2 {
+    background: linear-gradient(135deg, #1b192d 0%, #2b2349 58%, #181f33 100%);
+  }
+  .news-art-tint-3 {
+    background: linear-gradient(135deg, #142426 0%, #1c3a3e 58%, #15202b 100%);
+  }
+  .news-art-spotlight-1 {
+    background: linear-gradient(135deg, #1c192a 0%, #342646 58%, #1a2133 100%);
+  }
+  .news-art-spotlight-2 {
+    background: linear-gradient(135deg, #152130 0%, #203b54 58%, #15202e 100%);
+  }
+  .news-art-grid {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+    background-size: 26px 26px;
+    pointer-events: none;
+  }
+  .news-art-glow {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, transparent 30%, rgba(15, 17, 23, 0.78) 100%);
+    pointer-events: none;
+  }
+  .news-art-tag {
+    position: relative;
+    z-index: 1;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text);
+    background: rgba(15, 17, 23, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    border-radius: 999px;
+    padding: 0.18rem 0.55rem;
+  }
+  .news-lead-body {
+    text-align: center;
+    padding: 0.5rem 0.75rem;
+  }
+  .news-eyebrow {
+    font-size: 0.74rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    margin-bottom: 0.45rem;
+  }
+  .news-lead-title {
+    margin: 0 0 0.75rem;
+    font-size: 1.55rem;
+    line-height: 1.2;
+  }
+  .news-lead-title a {
+    color: var(--text);
+    text-decoration: none;
+  }
+  .news-lead-title a:hover {
+    color: var(--accent);
+  }
+  .news-editorial-copy {
+    font-family: Georgia, 'Times New Roman', serif;
+    color: var(--text-muted);
+    line-height: 1.55;
+    font-size: 0.96rem;
+  }
+  .news-byline {
+    margin-top: 0.7rem;
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+  .news-featured-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.5rem;
+    margin-bottom: 2.25rem;
+  }
+  .news-card {
+    text-align: center;
+  }
+  .news-card .news-thumb-frame {
+    margin-bottom: 0.75rem;
+  }
+  .news-card-blurb {
+    margin: 0;
+    font-size: 0.94rem;
+    line-height: 1.52;
+  }
+  .news-inline-title {
+    color: var(--text);
+    font-weight: 700;
+    text-decoration: none;
+  }
+  a.news-inline-title:hover {
+    color: var(--accent);
+    text-decoration: underline;
+  }
+  .news-quote-band {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 1.25rem;
+    align-items: center;
+    padding: 1.5rem 0;
+    margin-bottom: 2rem;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+  .news-quote-thumb {
+    display: block;
+    width: 96px;
+    height: 96px;
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+  .news-art-quote {
+    background: linear-gradient(135deg, #1b2436 0%, #2a3958 100%);
+  }
+  .news-blockquote {
+    margin: 0 0 0.6rem;
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 1.12rem;
+    line-height: 1.5;
+    color: var(--text);
+  }
+  .news-quote-attr {
+    color: var(--text-muted);
+    font-style: italic;
+    font-size: 0.96rem;
+  }
+  .news-quote-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    font-size: 0.82rem;
+    color: var(--text-muted);
+  }
+  .news-quote-meta a {
+    color: var(--text);
+    font-weight: 600;
+  }
+  .news-spotlight-band {
+    margin-bottom: 2.25rem;
+  }
+  .news-band-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-bottom: 0.55rem;
+    margin-bottom: 1.1rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .news-band-title {
+    font-weight: 700;
+    font-size: 0.98rem;
+    margin-right: 0.6rem;
+  }
+  .news-band-sub {
+    font-size: 0.84rem;
+    color: var(--text-muted);
+  }
+  .news-more-link {
+    font-size: 0.74rem;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+    text-decoration: none;
+  }
+  .news-more-link:hover {
+    color: var(--text);
+  }
+  .news-spotlight-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.5rem;
+  }
+  .news-directory {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2rem 2.5rem;
+  }
+  .news-dir-group {
+    border-top: 1px solid var(--border);
+    padding-top: 0.9rem;
+  }
+  .news-dir-head h2 {
+    margin: 0 0 0.2rem;
+    font-size: 1rem;
+  }
+  .news-dir-head p {
+    margin: 0 0 0.9rem;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+  }
+  .news-dir-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.95rem;
+  }
+  .news-dir-blurb {
+    margin: 0 0 0.25rem;
+    font-size: 0.92rem;
+    line-height: 1.5;
+  }
+  .news-dir-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.74rem;
+    color: var(--text-muted);
+  }
+  .news-heart-pill {
+    color: var(--text-muted);
+    font-size: 0.74rem;
+  }
+  @media (max-width: 900px) {
+    .news-lead,
+    .news-featured-grid,
+    .news-spotlight-grid,
+    .news-directory {
+      grid-template-columns: 1fr;
+    }
+    .news-quote-band {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
