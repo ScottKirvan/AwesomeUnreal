@@ -164,19 +164,19 @@ const moduleScopes = [
                 <button
                   type="button"
                   id="ue-preset-current"
-                  class="tree-row tree-subrow"
+                  class="tree-row ue-preset-row"
                   data-versions={primaryUeVersions.join(',')}
                 >
                   <span class="tree-label">Current versions</span>
                 </button>
               </li>
               <li>
-                <button type="button" id="ue-preset-all" class="tree-row tree-subrow">
+                <button type="button" id="ue-preset-all" class="tree-row ue-preset-row">
                   <span class="tree-label">All versions</span>
                 </button>
               </li>
               <li>
-                <button type="button" id="ue-preset-none" class="tree-row tree-subrow">
+                <button type="button" id="ue-preset-none" class="tree-row ue-preset-row">
                   <span class="tree-label">No versions</span>
                 </button>
               </li>
@@ -1148,9 +1148,13 @@ const moduleScopes = [
     color: var(--text);
     font-weight: 600;
   }
-  .tree-group-summary {
+  .tree-group-summary,
+  .ue-preset-row {
     color: var(--text);
     font-weight: 600;
+  }
+  .ue-preset-row {
+    padding: 0.32rem 0.55rem;
   }
   .tree-label {
     display: inline-flex;
