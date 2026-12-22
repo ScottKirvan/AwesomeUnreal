@@ -388,14 +388,14 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
     const y2 = wy * cosX - z1 * sinX;
     const z2 = wy * sinX + z1 * cosX;
 
-    const persp = FOV / Math.max(120, FOV + z2 / Math.max(0.4, zoom));
-    const scale = zoom * persp;
+    const camDist = FOV / Math.max(0.2, zoom);
+    const persp = FOV / Math.max(250, camDist + z2);
     return {
-      sx: cx + x1 * scale,
-      sy: cy + y2 * scale,
+      sx: cx + x1 * persp,
+      sy: cy + y2 * persp,
       pz: z2,
-      scale,
-      r: n.radius * scale,
+      scale: persp,
+      r: n.radius * persp,
     };
   }
 
