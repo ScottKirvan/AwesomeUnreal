@@ -55,6 +55,8 @@ export interface ReviewSignalInput {
   homepage?: string | null;
   license?: string | null;
   upluginPlugins?: string[];
+  isFork?: boolean;
+  forkParent?: string | null;
 }
 
 function snippetAround(text: string, match: RegExpMatchArray): string {
@@ -129,6 +131,17 @@ export function detectReviewSignals(input: ReviewSignalInput): ReviewSignal[] {
       code: 'third-party-plugin-dep',
       label: '3rd-Party Plugin Dependency',
       evidence: `Requires plugin(s): ${thirdPartyDeps.slice(0, 4).join(', ')}`,
+    });
+  }
+
+  // 6. GitHub fork (potential misattribution / duplicate unless significantly diverged)
+  if (input.isFork) {
+    signals.push({
+      code: 'fork-repo',
+      label: 'GitHub Fork',
+      evidence: input.forkParent
+        ? `Fork of ${input.forkParent} — verify significant upstream additions & proper attribution.`
+        : 'GitHub fork — verify significant upstream additions & proper attribution.',
     });
   }
 

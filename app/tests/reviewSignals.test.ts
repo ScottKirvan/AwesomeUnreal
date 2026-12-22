@@ -55,6 +55,20 @@ describe('detectReviewSignals', () => {
     expect(signals[0].evidence).toContain('SomeCommercialPlugin');
   });
 
+  it('flags GitHub forks with upstream parent attribution warning', () => {
+    const signals = detectReviewSignals({
+      name: 'awesome-unreal',
+      description: 'A categorized collection of awesome opensource Unreal Engine 4 and 5 repos.',
+      license: 'Unlicense',
+      isFork: true,
+      forkParent: 'insthync/awesome-unreal',
+    });
+
+    expect(signals).toHaveLength(1);
+    expect(signals[0].code).toBe('fork-repo');
+    expect(signals[0].evidence).toContain('insthync/awesome-unreal');
+  });
+
   it('returns no signals for clean standalone plugins', () => {
     const signals = detectReviewSignals({
       name: 'CleanPlugin',
