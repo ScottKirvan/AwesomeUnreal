@@ -1,6 +1,7 @@
 ---
 import Layout from '../../layouts/Layout.astro';
 import { loadCatalog } from '../../lib/catalog.js';
+import type { GalaxyEdge, GalaxyNode } from '../../lib/galaxyGraph.js';
 import { computeDevMeterScore, sortUeVersionsDesc } from '../../lib/sort.js';
 import type { AuthorProfile, CatalogResource, FundingLink } from '../../lib/types.js';
 
@@ -172,6 +173,88 @@ const sponsorLinks = Array.from(fundingMap.values());
 if (authorProfile?.hasSponsorsListing && !sponsorLinks.some((l) => l.platform === 'github')) {
   sponsorLinks.unshift({ platform: 'github', url: `https://github.com/sponsors/${owner}` });
 }
+
+const centerKey = owner.toLowerCase();
+const centerNodeId = `dev:${centerKey}`;
+const localNodeMap = new Map<string, GalaxyNode>();
+const localEdges: GalaxyEdge[] = [];
+
+localNodeMap.set(centerNodeId, {
+  id: centerNodeId,
+  label: displayName,
+  sublabel: `@${owner}`,
+  kind: 'dev',
+  href: `${base}/authors/${encodeURIComponent(centerKey)}/`,
+  weight: 4,
+});
+
+for (const r of resources) {
+  const pid = `plugin:${r.id}`;
+  localNodeMap.set(pid, {
+    id: pid,
+    label: r.name,
+    sublabel: `★ ${r.githubStars.toLocaleString()}`,
+    kind: 'plugin',
+    href: `${base}/resources/${r.id}/`,
+    weight: r.githubStars ?? 0,
+  });
+  localEdges.push({ source: centerNodeId, target: pid, kind: 'maintains', weight: 2 });
+  for (const c of (r.contributors ?? []).filter((x) => !x.isBot).slice(0, 6)) {
+    const ck = c.login.toLowerCase();
+    if (ck === centerKey) continue;
+    const cid = `dev:${ck}`;
+    if (!localNodeMap.has(cid)) {
+      localNodeMap.set(cid, {
+        id: cid,
+        label: c.login,
+        kind: 'dev',
+        href: `${base}/authors/${encodeURIComponent(ck)}/`,
+        weight: 1,
+      });
+    }
+    localEdges.push({ source: cid, target: pid, kind: 'contributes', weight: 1 });
+  }
+}
+
+for (const { resource: r, contributions } of contributedResources) {
+  const pid = `plugin:${r.id}`;
+  if (!localNodeMap.has(pid)) {
+    localNodeMap.set(pid, {
+      id: pid,
+      label: r.name,
+      sublabel: `★ ${r.githubStars.toLocaleString()}`,
+      kind: 'plugin',
+      href: `${base}/resources/${r.id}/`,
+      weight: r.githubStars ?? 0,
+    });
+  }
+  localEdges.push({
+    source: centerNodeId,
+    target: pid,
+    kind: 'contributes',
+    weight: Math.max(1, Math.min(3, Math.log10(1 + contributions))),
+  });
+  if (r.githubOwner && r.githubOwner.toLowerCase() !== centerKey) {
+    const ok = r.githubOwner.toLowerCase();
+    const oid = `dev:${ok}`;
+    if (!localNodeMap.has(oid)) {
+      localNodeMap.set(oid, {
+        id: oid,
+        label: r.githubOwner,
+        kind: 'dev',
+        href: `${base}/authors/${encodeURIComponent(ok)}/`,
+        weight: 1.5,
+      });
+    }
+    localEdges.push({ source: oid, target: pid, kind: 'maintains', weight: 2 });
+  }
+}
+
+const localGalaxyPayload = JSON.stringify({
+  centerNodeId,
+  nodes: Array.from(localNodeMap.values()),
+  edges: localEdges,
+});
 
 function formatSocialLabel(provider: string, url: string): string {
   if (provider !== 'GENERIC') {
@@ -348,6 +431,16 @@ const websiteHref = authorProfile?.websiteUrl
             <dd>{totalForks.toLocaleString()}</dd>
           </div>
         </dl>
+      </div>
+
+      <div class="card sidebar-card">
+        <div class="constellation-head">
+          <h2 class="sidebar-title">Constellation</h2>
+          <a href={`${base}/network/`} class="constellation-link">Full Galaxy ↗</a>
+        </div>
+        <div class="constellation-wrap">
+          <canvas id="local-galaxy-canvas" aria-label={`Local contributor constellation for ${displayName}`}></canvas>
+        </div>
       </div>
 
       {(allUeVersions.length > 0 || allTopics.length > 0) && (
@@ -561,7 +654,30 @@ const websiteHref = authorProfile?.websiteUrl
   )}
 </Layout>
 
+<script id="local-galaxy-data" type="application/json" set:html={localGalaxyPayload}></script>
 <script>
+  import { mountGalaxyGraph, type GalaxyEdge, type GalaxyNode } from '../../lib/galaxyGraph.js';
+
+  const localCanvas = document.getElementById('local-galaxy-canvas') as HTMLCanvasElement | null;
+  const localDataEl = document.getElementById('local-galaxy-data') as HTMLScriptElement | null;
+  if (localCanvas && localDataEl) {
+    const data = JSON.parse(localDataEl.textContent || '{}') as {
+      centerNodeId: string;
+      nodes: GalaxyNode[];
+      edges: GalaxyEdge[];
+    };
+    mountGalaxyGraph({
+      canvas: localCanvas,
+      nodes: data.nodes,
+      edges: data.edges,
+      centerNodeId: data.centerNodeId,
+      showLabelsByDefault: true,
+      onSelect(node) {
+        window.location.href = node.href;
+      },
+    });
+  }
+
   document.querySelectorAll('[data-follow-btn]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const next = btn.getAttribute('aria-pressed') !== 'true';
@@ -628,6 +744,33 @@ const websiteHref = authorProfile?.websiteUrl
     align-items: center;
     gap: 1.4rem;
     padding-right: 14rem;
+  }
+  .constellation-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .constellation-link {
+    font-size: 0.74rem;
+    color: var(--accent);
+    text-decoration: none;
+  }
+  .constellation-link:hover {
+    text-decoration: underline;
+  }
+  .constellation-wrap {
+    width: 100%;
+    height: 220px;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: #06080f;
+  }
+  #local-galaxy-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
   }
   .avatar-ring {
     flex-shrink: 0;
