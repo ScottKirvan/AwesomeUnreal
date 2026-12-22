@@ -36,14 +36,30 @@ export function getStaticPaths() {
     }
   }
 
-  const allOwners = Array.from(byOwner.entries()).map(([slug, data]) => ({
-    slug,
-    owner: data.owner,
-    displayName: data.displayName,
-    pluginCount: data.resources.length,
-    stars: data.resources.reduce((s, r) => s + (r.githubStars ?? 0), 0),
-    topTopic: data.resources.flatMap((r) => r.topics ?? [])[0] ?? 'Unreal Engine',
-  }));
+  const allOwners = Array.from(byOwner.entries()).map(([slug, data]) => {
+    const stars = data.resources.reduce((s, r) => s + (r.githubStars ?? 0), 0);
+    const latestPushedAt = data.resources.reduce((max, r) => {
+      const ts = Date.parse(r.defaultBranchCommittedAt || r.lastPushedAt || '') || 0;
+      return ts > max ? ts : max;
+    }, 0);
+    const recencyBoost =
+      latestPushedAt > 0 ? Math.exp(-(Date.now() - latestPushedAt) / (45 * 86_400_000)) : 0;
+    const popularScore = Math.log10(1 + stars) * 1.4 + data.resources.length * 0.6 + recencyBoost;
+    return {
+      slug,
+      owner: data.owner,
+      displayName: data.displayName,
+      pluginCount: data.resources.length,
+      stars,
+      popularScore,
+      topTopic: data.resources.flatMap((r) => r.topics ?? [])[0] ?? 'Unreal Engine',
+    };
+  });
+
+  const rankedSlugs = [...allOwners]
+    .sort((a, b) => b.popularScore - a.popularScore)
+    .map((o) => o.slug);
+  const rankMap = new Map(rankedSlugs.map((slug, idx) => [slug, idx + 1]));
 
   return Array.from(byOwner.entries()).map(([ownerSlug, data]) => {
     const otherMembers = allOwners
@@ -58,6 +74,8 @@ export function getStaticPaths() {
         authorProfile: data.authorProfile,
         resources: data.resources.sort((a, b) => b.githubStars - a.githubStars),
         otherMembers,
+        devRank: rankMap.get(ownerSlug) ?? allOwners.length,
+        totalMaintainers: allOwners.length,
       },
     };
   });
@@ -78,9 +96,11 @@ interface Props {
   authorProfile: AuthorProfile | null;
   resources: CatalogResource[];
   otherMembers: OtherMember[];
+  devRank: number;
+  totalMaintainers: number;
 }
 
-const { owner, displayName, authorProfile, resources, otherMembers } = Astro.props;
+const { owner, displayName, authorProfile, resources, otherMembers, devRank, totalMaintainers } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 const totalStars = resources.reduce((sum, r) => sum + (r.githubStars ?? 0), 0);
 const totalForks = resources.reduce((sum, r) => sum + (r.githubForks ?? 0), 0);
@@ -150,6 +170,12 @@ const websiteHref = authorProfile?.websiteUrl
             <span class="handle">@{owner}</span>
           </div>
           <div class="badge-row">
+            <span
+              class={devRank <= 10 ? 'badge badge-amber' : 'badge'}
+              title={`Ranked #${devRank} of ${totalMaintainers} maintainers by stars, plugins, and recent activity`}
+            >
+              DevRank #{devRank}
+            </span>
             <span class="badge badge-green">Maintainer</span>
             <span class="badge">Unclaimed</span>
             {sponsorLinks.length > 0 && <span class="badge badge-amber">Sponsorable</span>}
