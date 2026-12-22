@@ -143,6 +143,9 @@ const graphPayload = JSON.stringify({
         </div>
         <div class="topbar-right">
           <span id="galaxy-stats" class="galaxy-stats"></span>
+          <button id="toggle-3d-btn" type="button" class="hud-btn hud-btn-accent" title="Toggle 3D / 2D">
+            3D
+          </button>
           <div class="zoom-controls">
             <button id="zoom-out-btn" type="button" class="hud-btn" title="Zoom out">−</button>
             <button id="zoom-reset-btn" type="button" class="hud-btn" title="Reset view">Reset</button>
@@ -332,6 +335,7 @@ const graphPayload = JSON.stringify({
         canvas,
         nodes: payload.nodes,
         edges: payload.edges,
+        mode: '3d',
         centerOffsetX: window.innerWidth > 720 ? 155 : 0,
         centerOffsetY: 20,
         onHover(node, sx, sy) {
@@ -362,6 +366,14 @@ const graphPayload = JSON.stringify({
       document.getElementById('zoom-in-btn')?.addEventListener('click', () => controller.zoomBy(1.25));
       document.getElementById('zoom-out-btn')?.addEventListener('click', () => controller.zoomBy(0.8));
       document.getElementById('zoom-reset-btn')?.addEventListener('click', () => controller.resetView());
+
+      let is3D = true;
+      const toggle3DBtn = document.getElementById('toggle-3d-btn') as HTMLButtonElement | null;
+      toggle3DBtn?.addEventListener('click', () => {
+        is3D = !is3D;
+        controller.setMode(is3D ? '3d' : '2d');
+        toggle3DBtn.textContent = is3D ? '3D' : '2D';
+      });
 
       const searchEl = document.getElementById('galaxy-search') as HTMLInputElement;
       const archEl = document.getElementById('galaxy-show-archived') as HTMLInputElement;
