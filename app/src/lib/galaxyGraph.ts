@@ -1,4 +1,4 @@
-export type GalaxyNodeKind = 'member' | 'dev' | 'plugin';
+export type GalaxyNodeKind = 'member' | 'maintainer' | 'contributor' | 'dev' | 'plugin';
 
 export interface GalaxyNode {
   id: string;
@@ -31,6 +31,9 @@ export interface SimNode extends GalaxyNode {
   vy: number;
   vz: number;
   radius: number;
+  intensity: number;
+  phase: number;
+  colorRgb: [number, number, number];
   degree: number;
   visible: boolean;
   matched: boolean;
@@ -66,23 +69,61 @@ export interface GalaxyOptions {
   onSelect?: (node: GalaxyNode) => void;
 }
 
-const KIND_COLORS: Record<GalaxyNodeKind, { core: string; glow: string; neon: string }> = {
-  member: {
-    core: '#38f6ff',
-    glow: 'rgba(56, 246, 255, 0.48)',
-    neon: 'rgba(56, 246, 255, 0.9)',
-  },
-  dev: {
-    core: '#ffd166',
-    glow: 'rgba(255, 209, 102, 0.46)',
-    neon: 'rgba(255, 224, 130, 0.92)',
-  },
-  plugin: {
-    core: '#c084fc',
-    glow: 'rgba(192, 132, 252, 0.4)',
-    neon: 'rgba(216, 180, 254, 0.88)',
-  },
-};
+const MEMBER_PALETTE: Array<[number, number, number]> = [
+  [56, 246, 255],  // O-type electric cyan
+  [125, 211, 252], // B-type ice blue
+  [96, 165, 250],  // sapphire blue
+];
+
+const MAINTAINER_PALETTE: Array<[number, number, number]> = [
+  [255, 209, 102], // G-type solar gold
+  [255, 183, 3],   // K-type warm amber
+  [255, 228, 158], // F-type yellow-white
+  [251, 146, 60],  // K/M-type orange giant
+];
+
+const CONTRIBUTOR_PALETTE: Array<[number, number, number]> = [
+  [94, 234, 212],  // mint starlight
+  [45, 212, 191],  // bright teal
+  [165, 243, 252], // A-type pale aqua
+  [224, 242, 254], // A-type white-blue
+];
+
+const PLUGIN_PALETTE: Array<[number, number, number]> = [
+  [192, 132, 252], // orchid violet
+  [232, 121, 249], // nebula magenta
+  [129, 140, 248], // indigo star
+  [244, 114, 182], // rose-pink nebula
+  [167, 139, 250], // soft lavender
+  [56, 189, 248],  // cerulean-indigo
+];
+
+function hashString(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i += 1) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function pickStarColor(n: GalaxyNode, degree: number): [number, number, number] {
+  const h = hashString(n.category || n.id);
+  if (n.kind === 'member') {
+    return MEMBER_PALETTE[h % MEMBER_PALETTE.length];
+  }
+  if (n.kind === 'maintainer' || n.kind === 'dev') {
+    // High-degree maintainers skew warmer/richer; vary within solar gold/amber family
+    const idx = degree >= 3 ? (h % 2 === 0 ? 3 : 1) : h % MAINTAINER_PALETTE.length;
+    return MAINTAINER_PALETTE[idx];
+  }
+  if (n.kind === 'contributor') {
+    return CONTRIBUTOR_PALETTE[h % CONTRIBUTOR_PALETTE.length];
+  }
+  // Plugin: color family varies by category (or id if no category)
+  const catHash = hashString(n.category || n.id);
+  return PLUGIN_PALETTE[catHash % PLUGIN_PALETTE.length];
+}
 
 export interface GalaxyController {
   setVisibleIds: (visibleIds: Set<string> | null) => void;
@@ -117,12 +158,17 @@ export function createSimulationState(
     const angle = idx * 2.39996;
     const dist = isCenter ? 0 : Math.sqrt(idx + 1) * spread;
     const zJitter = isCenter ? 0 : Math.sin(idx * 1.7) * 38;
+    const sizeJitter = 0.82 + ((idx * 37) % 19) / 36;
     const baseR =
       n.kind === 'member'
         ? 4.6
-        : n.kind === 'dev'
-          ? 2.2 + Math.min(3.5, Math.sqrt(degree) * 0.9)
-          : 2.4 + Math.min(4.0, Math.log10(1 + n.weight) * 1.0);
+        : n.kind === 'maintainer' || n.kind === 'dev' || n.kind === 'contributor'
+          ? (2.0 + Math.min(3.5, Math.sqrt(degree) * 0.9)) * sizeJitter
+          : (2.2 + Math.min(4.0, Math.log10(1 + n.weight) * 1.0)) * sizeJitter;
+    const intensity =
+      n.kind === 'plugin'
+        ? Math.min(1.25, 0.72 + Math.log10(1 + n.weight) * 0.14 - (n.archived ? 0.2 : 0))
+        : Math.min(1.25, 0.78 + Math.sqrt(degree) * 0.12);
     return {
       ...n,
       x: Math.cos(angle) * dist,
@@ -132,6 +178,9 @@ export function createSimulationState(
       vy: 0,
       vz: 0,
       radius: isCenter ? Math.max(baseR, 6.2) : baseR,
+      intensity,
+      phase: (idx % 47) * 0.14,
+      colorRgb: pickStarColor(n, degree),
       degree,
       visible: true,
       matched: true,
@@ -634,35 +683,42 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       ctx.stroke();
     }
 
-    // Nodes
+    // Desaturated filtered-out nodes first (normal blending)
     for (const { node: n, p } of visibleNodes) {
-      const f = n.matched ? n.focus : 0;
-      const colors = KIND_COLORS[n.kind];
+      if (n.matched) continue;
+      const depthAlpha =
+        mode === '3d' ? Math.max(0.35, Math.min(1, 0.45 + p.scale * 0.65)) : 1;
+      ctx.globalAlpha = 0.15 * depthAlpha;
+      const dimRadius = Math.max(0.75, p.r * 0.45);
+      ctx.fillStyle = '#94a3b8';
+      ctx.beginPath();
+      ctx.arc(p.sx, p.sy, dimRadius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Active matched nodes with additive ('lighter') compositing for realistic overlapping starlight
+    ctx.globalCompositeOperation = 'lighter';
+    const shimmerT = timeMs * 0.0022;
+    for (const { node: n, p } of visibleNodes) {
+      if (!n.matched) continue;
+      const f = n.focus;
+      const [cr, cg, cb] = n.colorRgb;
+      const shimmer = 0.9 + 0.1 * Math.sin(shimmerT + n.phase);
       const depthAlpha =
         mode === '3d' ? Math.max(0.35, Math.min(1, 0.45 + p.scale * 0.65)) : 1;
 
-      if (!n.matched) {
-        ctx.globalAlpha = 0.15 * depthAlpha;
-        const dimRadius = Math.max(0.75, p.r * 0.45);
-        ctx.fillStyle = '#94a3b8';
-        ctx.beginPath();
-        ctx.arc(p.sx, p.sy, dimRadius, 0, Math.PI * 2);
-        ctx.fill();
-        continue;
-      }
+      ctx.globalAlpha = Math.min(1, Math.max(depthAlpha * n.intensity * shimmer, f));
 
-      ctx.globalAlpha = Math.max(depthAlpha, f);
-
-      const drawRadius = Math.max(0.85, p.r * 0.55 * (1 + f * 0.35));
-      const glowR = drawRadius * (4.6 + f * 3.2);
+      const drawRadius = Math.max(0.85, p.r * 0.55 * (1 + f * 0.38));
+      const glowR = drawRadius * (4.8 + f * 3.4);
       const grad = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, glowR);
       if (f > 0.05) {
-        grad.addColorStop(0, `rgba(255, 255, 255, ${(0.4 + f * 0.55).toFixed(3)})`);
-        grad.addColorStop(0.28, colors.neon);
-        grad.addColorStop(0.65, colors.glow);
+        grad.addColorStop(0, `rgba(255, 255, 255, ${(0.45 + f * 0.52).toFixed(3)})`);
+        grad.addColorStop(0.28, `rgba(${cr}, ${cg}, ${cb}, 0.9)`);
+        grad.addColorStop(0.65, `rgba(${cr}, ${cg}, ${cb}, 0.38)`);
       } else {
-        grad.addColorStop(0, colors.neon);
-        grad.addColorStop(0.35, colors.glow);
+        grad.addColorStop(0, `rgba(${cr}, ${cg}, ${cb}, 0.85)`);
+        grad.addColorStop(0.35, `rgba(${cr}, ${cg}, ${cb}, 0.36)`);
       }
       grad.addColorStop(1, 'transparent');
       ctx.fillStyle = grad;
@@ -670,7 +726,7 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       ctx.arc(p.sx, p.sy, glowR, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = colors.core;
+      ctx.fillStyle = `rgb(${cr}, ${cg}, ${cb})`;
       ctx.beginPath();
       ctx.arc(p.sx, p.sy, drawRadius, 0, Math.PI * 2);
       ctx.fill();
@@ -682,18 +738,26 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       }
 
       if (f > 0.2 || n.degree >= 1 || n.pinned) {
-        ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.98, 0.72 + f * 0.26).toFixed(3)})`;
+        ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.98, 0.7 + f * 0.28).toFixed(3)})`;
         ctx.beginPath();
         ctx.arc(p.sx, p.sy, Math.max(0.7, drawRadius * 0.48), 0, Math.PI * 2);
         ctx.fill();
       }
+    }
 
+    // Restore normal compositing for crisp text labels
+    ctx.globalCompositeOperation = 'source-over';
+    for (const { node: n, p } of visibleNodes) {
+      if (!n.matched) continue;
+      const f = n.focus;
+      const drawRadius = Math.max(0.85, p.r * 0.55 * (1 + f * 0.38));
       const showLabel =
         f > 0.45 ||
         showLabelsByDefault ||
         (zoom >= 1.2 && n.degree >= 2) ||
         zoom >= 1.85;
       if (showLabel) {
+        ctx.globalAlpha = 1;
         ctx.font = `${f > 0.7 ? 600 : 500} 11px system-ui, -apple-system, sans-serif`;
         ctx.fillStyle = f > 0.7 ? '#ffffff' : 'rgba(226, 232, 240, 0.9)';
         ctx.textAlign = 'center';

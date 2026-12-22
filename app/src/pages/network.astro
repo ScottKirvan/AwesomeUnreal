@@ -71,7 +71,7 @@ for (const r of catalog.resources) {
         id: devId,
         label: display,
         sublabel: `@${r.githubOwner} · Maintainer`,
-        kind: 'dev',
+        kind: 'maintainer',
         href: `${base}/authors/${devKey}/`,
         weight: 1,
         meta: r.authorProfile?.bio ?? '',
@@ -90,7 +90,7 @@ for (const r of catalog.resources) {
         id: cId,
         label: c.login,
         sublabel: `@${c.login} · Contributor`,
-        kind: 'dev',
+        kind: 'contributor',
         href: `${base}/authors/${cKey}/`,
         weight: 1,
         searchText: cKey,
@@ -173,7 +173,8 @@ const graphPayload = JSON.stringify({
 
         <div class="hud-legend">
           <span class="legend-item"><i class="dot dot-member"></i>Member</span>
-          <span class="legend-item"><i class="dot dot-dev"></i>Dev</span>
+          <span class="legend-item"><i class="dot dot-maintainer"></i>Maintainer</span>
+          <span class="legend-item"><i class="dot dot-contrib"></i>Contributor</span>
           <span class="legend-item"><i class="dot dot-plugin"></i>Plugin</span>
         </div>
 
@@ -652,9 +653,13 @@ const graphPayload = JSON.stringify({
         background: #38f6ff;
         box-shadow: 0 0 8px #38f6ff;
       }
-      .dot-dev {
+      .dot-maintainer {
         background: #ffd166;
         box-shadow: 0 0 8px #ffd166;
+      }
+      .dot-contrib {
+        background: #5eead4;
+        box-shadow: 0 0 8px #5eead4;
       }
       .dot-plugin {
         background: #c084fc;
