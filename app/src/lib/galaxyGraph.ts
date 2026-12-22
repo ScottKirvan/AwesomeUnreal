@@ -37,6 +37,7 @@ export interface SimNode extends GalaxyNode {
   degree: number;
   visible: boolean;
   matched: boolean;
+  matchBlend: number;
   pinned?: boolean;
   focus: number;
 }
@@ -184,6 +185,7 @@ export function createSimulationState(
       degree,
       visible: true,
       matched: true,
+      matchBlend: 1,
       pinned: isCenter,
       focus: 0,
     };
@@ -634,8 +636,13 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
         n.focus = 0;
         continue;
       }
+      const matchTarget = n.matched ? 1 : 0;
+      n.matchBlend += (matchTarget - n.matchBlend) * 0.1;
+      if (n.matchBlend < 0.005 && matchTarget === 0) n.matchBlend = 0;
+      if (n.matchBlend > 0.995 && matchTarget === 1) n.matchBlend = 1;
+
       const hop = hopMap.get(n.id);
-      const target = hop !== undefined ? HOP_TARGETS[hop] : 0;
+      const target = hop !== undefined && n.matched ? HOP_TARGETS[hop] : 0;
       n.focus += (target - n.focus) * 0.18;
       if (n.focus < 0.005 && target === 0) n.focus = 0;
       const p = projectNode(n);
@@ -649,20 +656,17 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       return mode === '3d' ? b.p.pz - a.p.pz : 0;
     });
 
-    // Edges
+    // Edges (smoothly animate opacity with matchBlend)
     for (const e of simEdges) {
       if (!e.visible) continue;
       const pa = projected.get(e.a);
       const pb = projected.get(e.b);
       if (!pa || !pb) continue;
-      const bothMatched = e.a.matched && e.b.matched;
-      const edgeFocus = bothMatched ? Math.min(e.a.focus, e.b.focus) : 0;
+      const edgeMatch = Math.min(e.a.matchBlend, e.b.matchBlend);
+      const edgeFocus = edgeMatch * Math.min(e.a.focus, e.b.focus);
       const depthFactor =
         mode === '3d' ? Math.max(0.35, Math.min(1.15, (pa.scale + pb.scale) * 0.6)) : 1;
-      if (!bothMatched) {
-        ctx.strokeStyle = `rgba(148, 163, 184, ${(0.035 * depthFactor).toFixed(3)})`;
-        ctx.lineWidth = 0.6;
-      } else if (edgeFocus > 0.02) {
+      if (edgeFocus > 0.02) {
         const alpha = (0.18 + edgeFocus * 0.72) * depthFactor;
         ctx.strokeStyle =
           e.kind === 'maintains'
@@ -670,12 +674,12 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
             : `rgba(56, 246, 255, ${Math.min(0.95, alpha).toFixed(3)})`;
         ctx.lineWidth = 0.85 + edgeFocus * 1.45;
       } else {
-        const baseAlpha = (e.kind === 'maintains' ? 0.14 : 0.16) * depthFactor;
-        ctx.strokeStyle =
-          e.kind === 'maintains'
-            ? `rgba(255, 209, 102, ${baseAlpha.toFixed(3)})`
-            : `rgba(192, 132, 252, ${baseAlpha.toFixed(3)})`;
-        ctx.lineWidth = 0.85;
+        const baseColor = e.kind === 'maintains' ? '255, 209, 102' : '192, 132, 252';
+        const dimColor = '148, 163, 184';
+        const baseA = 0.035 + edgeMatch * ((e.kind === 'maintains' ? 0.14 : 0.16) - 0.035);
+        const alpha = baseA * depthFactor;
+        ctx.strokeStyle = `rgba(${edgeMatch > 0.35 ? baseColor : dimColor}, ${alpha.toFixed(3)})`;
+        ctx.lineWidth = 0.6 + edgeMatch * 0.25;
       }
       ctx.beginPath();
       ctx.moveTo(pa.sx, pa.sy);
@@ -683,42 +687,56 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       ctx.stroke();
     }
 
-    // Desaturated filtered-out nodes first (normal blending)
+    // Desaturated / transitioning-out nodes first (normal blending)
+    const shimmerT = timeMs * 0.0024;
     for (const { node: n, p } of visibleNodes) {
-      if (n.matched) continue;
+      if (n.matchBlend >= 0.99) continue;
+      const mb = n.matchBlend;
+      const [cr, cg, cb] = n.colorRgb;
+      const r = Math.round(148 + (cr - 148) * mb);
+      const g = Math.round(163 + (cg - 163) * mb);
+      const b = Math.round(184 + (cb - 184) * mb);
       const depthAlpha =
         mode === '3d' ? Math.max(0.35, Math.min(1, 0.45 + p.scale * 0.65)) : 1;
-      ctx.globalAlpha = 0.15 * depthAlpha;
-      const dimRadius = Math.max(0.75, p.r * 0.45);
-      ctx.fillStyle = '#94a3b8';
+      const twinkle = 0.85 + 0.15 * (0.65 * Math.sin(shimmerT + n.phase) + 0.35 * Math.sin(shimmerT * 2.3 + n.phase * 1.9));
+      ctx.globalAlpha = (0.15 + mb * (n.intensity * twinkle - 0.15)) * depthAlpha;
+      const dimRadius = Math.max(0.75, p.r * (0.45 + mb * 0.1));
+      ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
       ctx.beginPath();
       ctx.arc(p.sx, p.sy, dimRadius, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Active matched nodes with additive ('lighter') compositing for realistic overlapping starlight
+    // Active / transitioning-in nodes with additive ('lighter') starlight + twinkle
     ctx.globalCompositeOperation = 'lighter';
-    const shimmerT = timeMs * 0.0022;
     for (const { node: n, p } of visibleNodes) {
-      if (!n.matched) continue;
-      const f = n.focus;
+      if (n.matchBlend < 0.02) continue;
+      const mb = n.matchBlend;
+      const f = n.focus * mb;
       const [cr, cg, cb] = n.colorRgb;
-      const shimmer = 0.9 + 0.1 * Math.sin(shimmerT + n.phase);
+      const r = Math.round(148 + (cr - 148) * mb);
+      const g = Math.round(163 + (cg - 163) * mb);
+      const b = Math.round(184 + (cb - 184) * mb);
+      const twinkle =
+        0.84 +
+        0.16 *
+          (0.65 * Math.sin(shimmerT + n.phase) +
+            0.35 * Math.sin(shimmerT * 2.3 + n.phase * 1.9));
       const depthAlpha =
         mode === '3d' ? Math.max(0.35, Math.min(1, 0.45 + p.scale * 0.65)) : 1;
 
-      ctx.globalAlpha = Math.min(1, Math.max(depthAlpha * n.intensity * shimmer, f));
+      ctx.globalAlpha = Math.min(1, Math.max(depthAlpha * n.intensity * twinkle * mb, f));
 
-      const drawRadius = Math.max(0.85, p.r * 0.55 * (1 + f * 0.38));
-      const glowR = drawRadius * (4.8 + f * 3.4);
+      const drawRadius = Math.max(0.85, p.r * (0.45 + mb * 0.1) * (1 + f * 0.38));
+      const glowR = drawRadius * (4.8 + f * 3.4) * (0.94 + twinkle * 0.08);
       const grad = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, glowR);
       if (f > 0.05) {
         grad.addColorStop(0, `rgba(255, 255, 255, ${(0.45 + f * 0.52).toFixed(3)})`);
-        grad.addColorStop(0.28, `rgba(${cr}, ${cg}, ${cb}, 0.9)`);
-        grad.addColorStop(0.65, `rgba(${cr}, ${cg}, ${cb}, 0.38)`);
+        grad.addColorStop(0.28, `rgba(${r}, ${g}, ${b}, 0.9)`);
+        grad.addColorStop(0.65, `rgba(${r}, ${g}, ${b}, 0.38)`);
       } else {
-        grad.addColorStop(0, `rgba(${cr}, ${cg}, ${cb}, 0.85)`);
-        grad.addColorStop(0.35, `rgba(${cr}, ${cg}, ${cb}, 0.36)`);
+        grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.85)`);
+        grad.addColorStop(0.35, `rgba(${r}, ${g}, ${b}, 0.36)`);
       }
       grad.addColorStop(1, 'transparent');
       ctx.fillStyle = grad;
@@ -726,7 +744,7 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       ctx.arc(p.sx, p.sy, glowR, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = `rgb(${cr}, ${cg}, ${cb})`;
+      ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
       ctx.beginPath();
       ctx.arc(p.sx, p.sy, drawRadius, 0, Math.PI * 2);
       ctx.fill();
@@ -738,7 +756,7 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       }
 
       if (f > 0.2 || n.degree >= 1 || n.pinned) {
-        ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.98, 0.7 + f * 0.28).toFixed(3)})`;
+        ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.98, (0.7 + f * 0.28) * twinkle).toFixed(3)})`;
         ctx.beginPath();
         ctx.arc(p.sx, p.sy, Math.max(0.7, drawRadius * 0.48), 0, Math.PI * 2);
         ctx.fill();
