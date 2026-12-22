@@ -58,4 +58,15 @@ describe('extractFirstReadmeImage', () => {
       'https://raw.githubusercontent.com/ncsoft/Unreal.js/master/doc/images/UnrealJs_JavascriptConsole.gif',
     );
   });
+
+  it('picks the earliest non-badge image across HTML and Markdown and skips /badges/ SVGs', () => {
+    const md = `
+![](https://glama.ai/mcp/servers/miracle1814/ue5-automation/badges/score.svg)
+<img src="docs/hero.png" alt="Hero" />
+![Later](./docs/later.png)
+`;
+    expect(extractFirstReadmeImage(md, 'Foo', 'Bar', 'main')).toBe(
+      'https://raw.githubusercontent.com/Foo/Bar/main/docs/hero.png',
+    );
+  });
 });
