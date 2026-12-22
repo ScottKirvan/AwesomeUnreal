@@ -763,8 +763,9 @@ const moduleScopes = [
         (ds.topics ?? '').includes(q);
       const matchesCat = selectedCats.size === 0 || selectedCats.has(ds.category ?? '');
       const matchesUe =
-        selectedUes.size === 0 ||
-        (ds.ue ?? '').split(',').some((v) => selectedUes.has(v));
+        activeUePreset === 'none'
+          ? false
+          : selectedUes.size === 0 || (ds.ue ?? '').split(',').some((v) => selectedUes.has(v));
       const matchesLic = selectedLics.size === 0 || selectedLics.has(ds.license ?? '');
       const matchesMod = selectedMods.size === 0 || selectedMods.has(ds.module ?? '');
       const matchesArch = showArchived || ds.archived !== '1';
@@ -789,6 +790,9 @@ const moduleScopes = [
       ...Array.from(selectedMods).map((v) => ({ label: 'Scope', value: v, name: 'filter-module' })),
       ...Array.from(selectedLics).map((v) => ({ label: 'License', value: v, name: 'filter-license' })),
     ];
+    if (activeUePreset === 'none') {
+      chipData.push({ label: 'UE', value: 'No versions', name: 'filter-ue-none' });
+    }
     if (showArchived) {
       chipData.push({ label: 'Status', value: 'Archived', name: 'filter-show-archived' });
     }
@@ -808,6 +812,8 @@ const moduleScopes = [
       btn.addEventListener('click', () => {
         if (chip.name === 'filter-show-archived') {
           archEl.checked = false;
+        } else if (chip.name === 'filter-ue-none') {
+          activeUePreset = null;
         } else {
           if (chip.name === 'filter-ue') activeUePreset = null;
           const input = categoryListEl.querySelector(
@@ -825,7 +831,9 @@ const moduleScopes = [
     uePresetAllBtn.classList.toggle('is-active', activeUePreset === 'all');
     uePresetNoneBtn.classList.toggle('is-active', activeUePreset === 'none');
     categoryListEl.querySelectorAll('details.tree-group').forEach((group) => {
-      const hasChecked = Boolean(group.querySelector('input[type="checkbox"]:checked'));
+      const hasChecked =
+        Boolean(group.querySelector('input[type="checkbox"]:checked')) ||
+        (Boolean(group.querySelector('#ue-filter-list')) && activeUePreset === 'none');
       group.querySelector(':scope > summary')?.classList.toggle('has-active-filters', hasChecked);
     });
   }
@@ -910,9 +918,8 @@ const moduleScopes = [
   });
 
   uePresetCurrentBtn.addEventListener('click', () => {
-    const current = (uePresetCurrentBtn.dataset.versions ?? '').split(',').filter(Boolean);
     activeUePreset = 'current';
-    setCheckedValues('filter-ue', new Set(current));
+    setCheckedValues('filter-ue', new Set());
     applyFilters();
   });
 
