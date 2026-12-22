@@ -769,11 +769,7 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       if (!n.matched) continue;
       const f = n.focus;
       const drawRadius = Math.max(0.85, p.r * 0.55 * (1 + f * 0.38));
-      const showLabel =
-        f > 0.45 ||
-        showLabelsByDefault ||
-        (zoom >= 1.2 && n.degree >= 2) ||
-        zoom >= 1.85;
+      const showLabel = f > 0.45 || showLabelsByDefault;
       if (showLabel) {
         ctx.globalAlpha = 1;
         ctx.font = `${f > 0.7 ? 600 : 500} 11px system-ui, -apple-system, sans-serif`;
