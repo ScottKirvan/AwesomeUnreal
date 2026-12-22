@@ -2,6 +2,7 @@
 import Layout from '../layouts/Layout.astro';
 import { loadCatalog } from '../lib/catalog.js';
 import { groupCategories } from '../lib/categories.js';
+import { getCurationFlags } from '../lib/curation.js';
 import { formatNewsDate, loadNewsJournal, type NewsItem } from '../lib/news.js';
 import { sortUeVersionsDesc } from '../lib/sort.js';
 
@@ -703,11 +704,11 @@ const searchableNewsItems = Array.from(newsItemMap.values());
               </a>
             )}
             {r.isArchived && <span class="badge badge-red">Archived</span>}
-            {r.curation?.kind === 'royalty-eula' && (
-              <span class="badge badge-red" title={r.curation.note}>Royalty EULA</span>
+            {getCurationFlags(r.curation).includes('royalty-eula') && (
+              <span class="badge badge-red" title={r.curation?.note}>Royalty EULA</span>
             )}
-            {r.curation && r.curation.kind !== 'standalone' && r.curation.kind !== 'royalty-eula' && (
-              <span class="badge badge-amber" title={r.curation.note}>External Dep</span>
+            {getCurationFlags(r.curation).some((fl) => fl !== 'standalone' && fl !== 'royalty-eula') && (
+              <span class="badge badge-amber" title={r.curation?.note}>External Dep</span>
             )}
             {r.isStaging && <span class="badge badge-accent">Staging</span>}
           </div>

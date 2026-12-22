@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   applyCurationOverrides,
   buildStagingParsedEntries,
+  getCurationFlags,
   loadCurationData,
 } from '../src/lib/curation.js';
 import { detectReviewSignals } from '../src/lib/reviewSignals.js';
@@ -104,7 +105,24 @@ describe('curation data & staging entries', () => {
     const overlaid = applyCurationOverrides(mockResources, curation);
     const seele = overlaid.find((r) => r.githubRepo === 'Seele-art-unreal');
     const redwood = overlaid.find((r) => r.githubRepo === 'RedwoodPlugins');
-    expect(seele?.curation?.kind).toBe('external-service');
-    expect(redwood?.curation?.kind).toBe('royalty-eula');
+    expect(getCurationFlags(seele?.curation)).toEqual(['external-service']);
+    expect(getCurationFlags(redwood?.curation)).toEqual(['proprietary-backend', 'royalty-eula']);
+
+    // Verify enrichment field overrides take effect
+    const withFieldEdits = applyCurationOverrides(mockResources, {
+      stagingEntries: [],
+      overrides: {
+        'seeleai/seele-art-unreal': {
+          status: 'approved',
+          flags: ['external-service'],
+          note: 'Edited title',
+          reviewedAt: '2026-12-22',
+          fields: { name: 'Seele Art Bridge', ueVersions: ['5.5', '5.8'] },
+        },
+      },
+    });
+    const editedSeele = withFieldEdits.find((r) => r.githubRepo === 'Seele-art-unreal');
+    expect(editedSeele?.name).toBe('Seele Art Bridge');
+    expect(editedSeele?.ueVersions).toEqual(['5.5', '5.8']);
   });
 });

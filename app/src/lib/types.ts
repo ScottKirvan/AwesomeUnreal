@@ -22,11 +22,28 @@ export type CurationDependencyKind =
   | 'royalty-eula'
   | 'standalone';
 
+export type CurationStatus = 'approved' | 'flagged' | 'rejected';
+
+export interface CurationFieldOverrides {
+  name?: string;
+  description?: string;
+  category?: string;
+  categorySlug?: string;
+  license?: string | null;
+  ueVersions?: string[];
+  moduleType?: ModuleScope;
+  topics?: string[];
+  isArchived?: boolean;
+}
+
 export interface CurationOverride {
-  kind: CurationDependencyKind;
+  status?: CurationStatus;
+  kind?: CurationDependencyKind;
+  flags?: CurationDependencyKind[];
   dependencyName?: string;
   note: string;
   reviewedAt: string;
+  fields?: CurationFieldOverrides;
 }
 
 export interface ParsedEntry {

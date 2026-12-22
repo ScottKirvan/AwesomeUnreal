@@ -24,13 +24,15 @@
   ],
   "overrides": {
     "seeleai/seele-art-unreal": {
-      "kind": "external-service",
+      "status": "flagged",
+      "flags": ["external-service"],
       "dependencyName": "Seele Web (seeles.ai)",
       "note": "Local browser-to-editor bridge for Seele Web transfers; requires a Seele Web workflow and has no standalone offline use.",
       "reviewedAt": "2026-12-22"
     },
     "redwoodmmo/redwoodplugins": {
-      "kind": "royalty-eula",
+      "status": "flagged",
+      "flags": ["proprietary-backend", "royalty-eula"],
       "dependencyName": "Redwood Multiplayer Backend + Royalty EULA",
       "note": "Client plugins for the closed-source Redwood backend. Using any source from this repo triggers Redwood's revenue-royalty EULA.",
       "reviewedAt": "2026-12-22"
