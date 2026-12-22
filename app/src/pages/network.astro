@@ -207,6 +207,9 @@ const graphPayload = JSON.stringify({
                 <button type="button" id="g-ue-current" class="preset-btn">Current versions</button>
               </li>
               <li>
+                <button type="button" id="g-ue-all" class="preset-btn">All versions</button>
+              </li>
+              <li>
                 <button type="button" id="g-ue-none" class="preset-btn">No versions</button>
               </li>
               {primaryUeVersions.map((v) => (
@@ -433,6 +436,14 @@ const graphPayload = JSON.stringify({
         ueShowNone = false;
         filtersWrap.querySelectorAll('input[name="filter-ue"]').forEach((el) => {
           (el as HTMLInputElement).checked = false;
+        });
+        applyGalaxyFilters();
+      });
+
+      document.getElementById('g-ue-all')?.addEventListener('click', () => {
+        ueShowNone = false;
+        filtersWrap.querySelectorAll('input[name="filter-ue"]').forEach((el) => {
+          (el as HTMLInputElement).checked = true;
         });
         applyGalaxyFilters();
       });
