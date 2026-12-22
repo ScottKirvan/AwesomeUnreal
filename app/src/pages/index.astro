@@ -677,8 +677,6 @@ const moduleScopes = [
     categoryListEl.querySelectorAll(`input[name="${name}"]`).forEach((el) => {
       const input = el as HTMLInputElement;
       input.checked = values.has(input.value);
-      const row = input.closest('.checkbox-row');
-      if (row) row.classList.toggle('is-active', input.checked);
       if (input.checked) {
         const parentGroup = input.closest('details.tree-group');
         if (parentGroup instanceof HTMLDetailsElement) {
