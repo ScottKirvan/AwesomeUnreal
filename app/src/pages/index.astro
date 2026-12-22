@@ -160,6 +160,24 @@ const moduleScopes = [
               <span class="pill-count">{ueVersions.length}</span>
             </summary>
             <ul class="tree-children" id="ue-filter-list">
+              <li class="ue-presets">
+                <button
+                  type="button"
+                  id="ue-preset-current"
+                  class="ue-preset-link"
+                  data-versions={primaryUeVersions.join(',')}
+                >
+                  Current versions
+                </button>
+                <span aria-hidden="true">·</span>
+                <button type="button" id="ue-preset-all" class="ue-preset-link">
+                  All versions
+                </button>
+                <span aria-hidden="true">·</span>
+                <button type="button" id="ue-preset-none" class="ue-preset-link">
+                  No versions
+                </button>
+              </li>
               {
                 primaryUeVersions.map((v) => (
                   <li>
@@ -519,10 +537,9 @@ const moduleScopes = [
     }
   </section>
 
-  <div id="empty-state" class="empty" hidden>
-    <p>No resources match your current filters.</p>
-    <button id="empty-clear-btn" type="button" class="btn">Clear all filters</button>
-  </div>
+  <p id="empty-state" class="empty" hidden>
+    No resources match your current filters.
+  </p>
 
   <section id="section-placeholder" class="section-placeholder" hidden>
     <h2 id="section-placeholder-title">Coming Soon</h2>
@@ -570,7 +587,9 @@ const moduleScopes = [
   const activeSearchText = document.getElementById('active-search-text') as HTMLElement;
   const activeFilterChipsEl = document.getElementById('active-filter-chips') as HTMLElement;
   const clearSearchBtn = document.getElementById('clear-search-btn') as HTMLButtonElement;
-  const emptyClearBtn = document.getElementById('empty-clear-btn') as HTMLButtonElement;
+  const uePresetCurrentBtn = document.getElementById('ue-preset-current') as HTMLButtonElement;
+  const uePresetAllBtn = document.getElementById('ue-preset-all') as HTMLButtonElement;
+  const uePresetNoneBtn = document.getElementById('ue-preset-none') as HTMLButtonElement;
   const archEl = document.getElementById('filter-show-archived') as HTMLInputElement;
   const sidebarSortPill = document.getElementById('sidebar-sort-pill') as HTMLSpanElement;
   const sidebarSortList = document.getElementById('sidebar-sort-list') as HTMLElement;
@@ -774,6 +793,7 @@ const moduleScopes = [
     }
     activeFilterChipsEl.replaceChildren();
     activeFilterChipsEl.hidden = chipData.length === 0;
+    toolbarEl.classList.toggle('is-empty', !q && chipData.length === 0);
     for (const chip of chipData) {
       const wrap = document.createElement('span');
       wrap.className = 'active-search-chip';
@@ -891,7 +911,26 @@ const moduleScopes = [
     applyFilters();
   });
 
-  function clearAllFilters() {
+  uePresetCurrentBtn.addEventListener('click', () => {
+    const current = (uePresetCurrentBtn.dataset.versions ?? '').split(',').filter(Boolean);
+    setCheckedValues('filter-ue', new Set(current));
+    applyFilters();
+  });
+
+  uePresetAllBtn.addEventListener('click', () => {
+    const all = Array.from(categoryListEl.querySelectorAll('input[name="filter-ue"]')).map(
+      (el) => (el as HTMLInputElement).value,
+    );
+    setCheckedValues('filter-ue', new Set(all));
+    applyFilters();
+  });
+
+  uePresetNoneBtn.addEventListener('click', () => {
+    setCheckedValues('filter-ue', new Set());
+    applyFilters();
+  });
+
+  clearFiltersBtn.addEventListener('click', () => {
     qEl.value = '';
     setCheckedValues('filter-cat', new Set());
     setCheckedValues('filter-ue', new Set());
@@ -899,10 +938,7 @@ const moduleScopes = [
     setCheckedValues('filter-license', new Set());
     archEl.checked = false;
     applyFilters();
-  }
-
-  clearFiltersBtn.addEventListener('click', clearAllFilters);
-  emptyClearBtn.addEventListener('click', clearAllFilters);
+  });
 
   function setMobileSidebarOpen(open: boolean) {
     sidebarEl.classList.toggle('is-open', open);
@@ -1212,11 +1248,36 @@ const moduleScopes = [
   .chip-clear:hover {
     color: var(--text);
   }
+  .ue-presets {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.25rem 0.55rem 0.4rem;
+    font-size: 0.74rem;
+    color: var(--text-muted);
+  }
+  .ue-preset-link {
+    background: none;
+    border: none;
+    padding: 0;
+    color: var(--accent);
+    font: inherit;
+    cursor: pointer;
+  }
+  .ue-preset-link:hover {
+    text-decoration: underline;
+  }
   .active-filter-chips {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.4rem;
+  }
+  @media (min-width: 901px) {
+    .main-toolbar.is-empty {
+      display: none;
+    }
   }
   .tree-group-summary.has-active-filters .pill-count {
     background: var(--accent);
@@ -1269,11 +1330,36 @@ const moduleScopes = [
       font-weight: 700;
       font-size: 0.92rem;
     }
-    .active-filter-chips {
+    .ue-presets {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.25rem 0.55rem 0.4rem;
+    font-size: 0.74rem;
+    color: var(--text-muted);
+  }
+  .ue-preset-link {
+    background: none;
+    border: none;
+    padding: 0;
+    color: var(--accent);
+    font: inherit;
+    cursor: pointer;
+  }
+  .ue-preset-link:hover {
+    text-decoration: underline;
+  }
+  .active-filter-chips {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.4rem;
+  }
+  @media (min-width: 901px) {
+    .main-toolbar.is-empty {
+      display: none;
+    }
   }
   .tree-group-summary.has-active-filters .pill-count {
     background: var(--accent);
