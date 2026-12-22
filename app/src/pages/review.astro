@@ -93,9 +93,12 @@ const counts = {
   <div class="review-shell">
     <header class="review-topbar">
       <h1>Review Queue</h1>
-      <button type="button" id="export-drafts-btn" class="btn btn-sm btn-primary">
-        Copy All Drafts
-      </button>
+      <div class="topbar-actions">
+        <button type="button" id="clear-session-btn" class="btn btn-sm">Clear Session</button>
+        <button type="button" id="export-drafts-btn" class="btn btn-sm btn-primary">
+          Copy All Drafts
+        </button>
+      </div>
     </header>
 
     <pre id="export-preview" class="export-preview" hidden></pre>
@@ -286,13 +289,36 @@ const counts = {
         </div>
 
         <div class="detail-actions">
-          <button type="submit" class="btn btn-primary">Save Draft &amp; Copy JSON</button>
-          <button type="button" id="reset-item-btn" class="btn">Reset Draft</button>
+          <button type="submit" class="btn btn-primary">Publish to Session &amp; Copy JSON</button>
+          <button type="button" id="reset-item-btn" class="btn">Reset Item</button>
           <span id="d-save-status" class="small muted"></span>
+        </div>
+
+        <div id="d-diff-panel" class="diff-panel" hidden>
+          <div class="diff-head">
+            <h3>Metadata Diff</h3>
+            <span id="d-diff-count" class="badge badge-accent"></span>
+          </div>
+          <div id="d-diff-list" class="diff-list"></div>
         </div>
 
         <pre id="d-json-preview" class="export-preview"></pre>
       </form>
+
+      <div class="panel timeline-panel">
+        <h3>Activity &amp; Review Comments</h3>
+        <div id="d-timeline-list" class="timeline-list"></div>
+        <div class="comment-compose">
+          <textarea
+            id="d-comment-input"
+            rows="2"
+            placeholder="Leave a review comment (stored in volatile session)..."
+          ></textarea>
+          <div class="comment-compose-actions">
+            <button type="button" id="d-comment-btn" class="btn btn-sm">Comment</button>
+          </div>
+        </div>
+      </div>
     </section>
   </div>
 
@@ -334,6 +360,14 @@ const counts = {
     } | null;
   }
 
+  type TimelineEvent = {
+    actor: string;
+    action: string;
+    detail?: string;
+    at: string;
+    kind: 'bot' | 'decision' | 'comment';
+  };
+
   type DraftOverride = {
     status: 'approved' | 'flagged' | 'rejected';
     flags: string[];
@@ -341,6 +375,7 @@ const counts = {
     note: string;
     reviewedAt: string;
     fields?: Record<string, unknown>;
+    timeline?: TimelineEvent[];
   };
 
   const items: ReviewItem[] = JSON.parse(
@@ -399,6 +434,12 @@ const counts = {
   const dResourceLink = document.getElementById('d-resource-link') as HTMLAnchorElement;
   const dSignalsPanel = document.getElementById('d-signals-panel') as HTMLElement;
   const dSignalsList = document.getElementById('d-signals-list') as HTMLElement;
+  const dDiffPanel = document.getElementById('d-diff-panel') as HTMLElement;
+  const dDiffCount = document.getElementById('d-diff-count') as HTMLElement;
+  const dDiffList = document.getElementById('d-diff-list') as HTMLElement;
+  const dTimelineList = document.getElementById('d-timeline-list') as HTMLElement;
+  const dCommentInput = document.getElementById('d-comment-input') as HTMLTextAreaElement;
+  const dCommentBtn = document.getElementById('d-comment-btn') as HTMLButtonElement;
   const dJsonPreview = document.getElementById('d-json-preview') as HTMLElement;
   const dSaveStatus = document.getElementById('d-save-status') as HTMLElement;
 
@@ -465,10 +506,143 @@ const counts = {
     };
   }
 
+  function computeFieldDiffs(item: ReviewItem): Array<{ field: string; oldVal: string; newVal: string }> {
+    const diffs: Array<{ field: string; oldVal: string; newVal: string }> = [];
+    const checks: Array<[string, string, string]> = [
+      ['name', item.enrichment.name, eName.value.trim()],
+      ['category', item.enrichment.category, eCategory.selectedOptions[0]?.textContent?.trim() ?? eCategory.value],
+      ['license', item.enrichment.license || '(none)', eLicense.value.trim() || '(none)'],
+      ['ueVersions', item.enrichment.ueVersions || '(none)', eUe.value.trim() || '(none)'],
+      ['moduleType', item.enrichment.moduleType, eModule.value],
+      ['topics', item.enrichment.topics || '(none)', eTopics.value.trim() || '(none)'],
+      ['description', item.enrichment.description, eDesc.value.trim()],
+      ['isArchived', String(item.enrichment.isArchived), String(eArchived.checked)],
+    ];
+    for (const [field, oldVal, newVal] of checks) {
+      if (oldVal !== newVal) diffs.push({ field, oldVal, newVal });
+    }
+    return diffs;
+  }
+
+  function renderDiff(item: ReviewItem) {
+    const diffs = computeFieldDiffs(item);
+    if (diffs.length === 0) {
+      dDiffPanel.hidden = true;
+      return;
+    }
+    dDiffPanel.hidden = false;
+    dDiffCount.textContent = `${diffs.length} changed`;
+    dDiffList.innerHTML = '';
+    for (const d of diffs) {
+      const row = document.createElement('div');
+      row.className = 'diff-row';
+      const label = document.createElement('div');
+      label.className = 'diff-field';
+      label.textContent = d.field;
+      const minus = document.createElement('div');
+      minus.className = 'diff-line is-del';
+      minus.textContent = `- ${d.oldVal}`;
+      const plus = document.createElement('div');
+      plus.className = 'diff-line is-add';
+      plus.textContent = `+ ${d.newVal}`;
+      row.append(label, minus, plus);
+      dDiffList.appendChild(row);
+    }
+  }
+
+  function renderTimeline(item: ReviewItem) {
+    const events: TimelineEvent[] = [];
+    if (item.isStaging) {
+      events.push({
+        actor: 'enrichment-bot',
+        action: 'queued staging entry for review',
+        at: 'enrichment',
+        kind: 'bot',
+      });
+    }
+    if (item.reviewSignals.length > 0) {
+      events.push({
+        actor: 'enrichment-bot',
+        action: `detected ${item.reviewSignals.length} signal(s)`,
+        detail: item.reviewSignals.map((s) => s.label).join(', '),
+        at: 'auto-triage',
+        kind: 'bot',
+      });
+    }
+    if (item.curation) {
+      events.push({
+        actor: 'curator',
+        action: `marked ${item.curation.status ?? 'flagged'}`,
+        detail: item.curation.note,
+        at: item.curation.reviewedAt ?? 'saved',
+        kind: 'decision',
+      });
+    }
+    const saved = drafts[item.key];
+    if (saved?.timeline) {
+      events.push(...saved.timeline);
+    }
+
+    dTimelineList.innerHTML = '';
+    events.forEach((ev) => {
+      const el = document.createElement('div');
+      el.className = `timeline-item is-${ev.kind}`;
+      const head = document.createElement('div');
+      head.className = 'timeline-head';
+      const actor = document.createElement('strong');
+      actor.textContent = ev.actor;
+      const act = document.createElement('span');
+      act.textContent = ` ${ev.action}`;
+      const when = document.createElement('span');
+      when.className = 'timeline-time';
+      when.textContent = ev.at;
+      head.append(actor, act, when);
+      el.appendChild(head);
+      if (ev.detail) {
+        const body = document.createElement('div');
+        body.className = 'timeline-body';
+        body.textContent = ev.detail;
+        el.appendChild(body);
+      }
+      dTimelineList.appendChild(el);
+    });
+  }
+
+  function syncListView() {
+    const counts = { all: 0, 'needs-review': 0, flagged: 0, staging: 0, approved: 0, rejected: 0 };
+    rows.forEach((row) => {
+      const key = row.dataset.key ?? '';
+      const item = byKey.get(key);
+      if (!item) return;
+      const draft = drafts[key];
+      const group = draft ? draft.status : item.group;
+      counts.all += 1;
+      counts[group] += 1;
+      if (item.isStaging) counts.staging += 1;
+
+      const dot = row.querySelector<HTMLElement>('.pr-dot');
+      if (dot) dot.className = `pr-dot is-${group}`;
+      const titleEl = row.querySelector<HTMLElement>('.pr-row-title strong');
+      if (titleEl && draft?.fields?.name && typeof draft.fields.name === 'string') {
+        titleEl.textContent = draft.fields.name;
+      } else if (titleEl) {
+        titleEl.textContent = item.enrichment.name;
+      }
+    });
+    tabs.forEach((tab) => {
+      const name = (tab.dataset.tab ?? 'all') as keyof typeof counts;
+      const span = tab.querySelector('span');
+      if (span && counts[name] !== undefined) span.textContent = String(counts[name]);
+    });
+    const activeTab = document.querySelector<HTMLButtonElement>('.pr-tab.is-active')?.dataset.tab ?? 'all';
+    applyTabFilter(activeTab);
+  }
+
   function refreshJsonPreview() {
     if (!activeKey) return;
     const item = byKey.get(activeKey);
     if (!item) return;
+    renderDiff(item);
     dJsonPreview.textContent = JSON.stringify({ [activeKey]: buildCurrentOverride(item) }, null, 2);
   }
 
@@ -540,6 +714,7 @@ const counts = {
     eArchived.checked =
       typeof f.isArchived === 'boolean' ? f.isArchived : item.enrichment.isArchived;
 
+    renderTimeline(item);
     refreshJsonPreview();
   }
 
@@ -562,8 +737,49 @@ const counts = {
     btn.addEventListener('click', () => {
       const s = btn.dataset.status as 'approved' | 'flagged' | 'rejected';
       setStatus(s);
+      if (activeKey) {
+        const item = byKey.get(activeKey);
+        if (item) {
+          const prev = drafts[activeKey];
+          const entry = buildCurrentOverride(item);
+          const timeline = [...(prev?.timeline ?? [])];
+          timeline.push({
+            actor: 'you (session)',
+            action: `set status to ${s}`,
+            at: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            kind: 'decision',
+          });
+          drafts[activeKey] = { ...entry, timeline };
+          saveDrafts(drafts);
+          renderTimeline(item);
+          syncListView();
+        }
+      }
       refreshJsonPreview();
     });
+  });
+
+  dCommentBtn?.addEventListener('click', () => {
+    if (!activeKey) return;
+    const text = dCommentInput.value.trim();
+    if (!text) return;
+    const item = byKey.get(activeKey);
+    if (!item) return;
+    const prev = drafts[activeKey];
+    const entry = prev ?? buildCurrentOverride(item);
+    const timeline = [...(prev?.timeline ?? [])];
+    timeline.push({
+      actor: 'you (session)',
+      action: 'commented',
+      detail: text,
+      at: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      kind: 'comment',
+    });
+    drafts[activeKey] = { ...entry, timeline };
+    saveDrafts(drafts);
+    dCommentInput.value = '';
+    renderTimeline(item);
+    syncListView();
   });
 
   document.getElementById('detail-form')?.addEventListener('input', refreshJsonPreview);
@@ -574,16 +790,27 @@ const counts = {
     if (!activeKey) return;
     const item = byKey.get(activeKey);
     if (!item) return;
+    const prev = drafts[activeKey];
     const entry = buildCurrentOverride(item);
-    drafts[activeKey] = entry;
+    const timeline = [...(prev?.timeline ?? [])];
+    timeline.push({
+      actor: 'you (session)',
+      action: `published ${entry.status} to volatile session`,
+      detail: entry.note || undefined,
+      at: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      kind: 'decision',
+    });
+    drafts[activeKey] = { ...entry, timeline };
     saveDrafts(drafts);
+    renderTimeline(item);
+    syncListView();
     const json = JSON.stringify({ [activeKey]: entry }, null, 2);
     dJsonPreview.textContent = json;
     try {
       await navigator.clipboard.writeText(json);
-      dSaveStatus.textContent = 'Saved draft & copied JSON!';
+      dSaveStatus.textContent = 'Published to session & copied JSON!';
     } catch {
-      dSaveStatus.textContent = 'Saved draft locally.';
+      dSaveStatus.textContent = 'Published to volatile session.';
     }
   });
 
@@ -591,8 +818,16 @@ const counts = {
     if (!activeKey) return;
     delete drafts[activeKey];
     saveDrafts(drafts);
+    syncListView();
     openDetail(activeKey, false);
-    dSaveStatus.textContent = 'Draft reset.';
+    dSaveStatus.textContent = 'Item reset.';
+  });
+
+  document.getElementById('clear-session-btn')?.addEventListener('click', () => {
+    drafts = {};
+    saveDrafts(drafts);
+    syncListView();
+    if (activeKey) openDetail(activeKey, false);
   });
 
   const exportBtn = document.getElementById('export-drafts-btn');
@@ -613,6 +848,8 @@ const counts = {
       // Ignore clipboard failure
     }
   });
+
+  syncListView();
 
   const initialHash = decodeURIComponent(location.hash.replace(/^#/, ''));
   if (initialHash && byKey.has(initialHash)) {
@@ -866,6 +1103,112 @@ const counts = {
     font-size: 0.78rem;
     overflow-x: auto;
     margin: 0;
+  }
+  .topbar-actions {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+  }
+  .diff-panel {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 0.75rem;
+    background: var(--bg);
+  }
+  .diff-head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+  }
+  .diff-head h3 {
+    margin: 0;
+  }
+  .diff-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.78rem;
+  }
+  .diff-row {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .diff-field {
+    padding: 0.25rem 0.5rem;
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+  .diff-line {
+    padding: 0.25rem 0.5rem;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .diff-line.is-del {
+    background: rgba(239, 68, 68, 0.14);
+    color: #fca5a5;
+  }
+  .diff-line.is-add {
+    background: rgba(34, 197, 94, 0.14);
+    color: #86efac;
+  }
+  .timeline-panel h3 {
+    margin: 0 0 0.75rem;
+    font-size: 0.92rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+  }
+  .timeline-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    margin-bottom: 0.85rem;
+    padding-left: 0.75rem;
+    border-left: 2px solid var(--border);
+  }
+  .timeline-item {
+    font-size: 0.85rem;
+  }
+  .timeline-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem;
+  }
+  .timeline-time {
+    margin-left: auto;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
+  .timeline-body {
+    margin-top: 0.25rem;
+    padding: 0.45rem 0.65rem;
+    border-radius: 6px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+  }
+  .comment-compose {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  .comment-compose textarea {
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.5rem 0.65rem;
+    font-size: 0.86rem;
+    font-family: inherit;
+  }
+  .comment-compose-actions {
+    display: flex;
+    justify-content: flex-end;
   }
   .btn-sm {
     padding: 0.35rem 0.65rem;
