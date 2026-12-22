@@ -72,7 +72,7 @@ export function rewriteRelativeReadmeUrls(
 }
 
 const BADGE_URL_RE =
-  /(?:img\.shields\.io|shields\.io|badgen\.net|codecov\.io|travis-ci\.(?:org|com)|starline\.svg|\/badge(?:\.svg)?(?:\?|$)|actions\/workflows\/.*\/badge\.svg)/i;
+  /(?:img\.shields\.io|shields\.io|badgen\.net|codecov\.io|travis-ci\.(?:org|com)|komarev\.com\/ghpvc|visitor-badge|starline\.svg|\/badges?\/|badge\.svg(?:\?|$)|actions\/workflows\/.*\/badge\.svg)/i;
 
 export function extractFirstReadmeImage(
   markdown: string,
@@ -81,16 +81,17 @@ export function extractFirstReadmeImage(
   branch: string,
 ): string | null {
   const rewritten = rewriteRelativeReadmeUrls(markdown, owner, repo, branch);
-  const candidates: string[] = [];
+  const candidates: Array<{ index: number; url: string }> = [];
 
   for (const m of rewritten.matchAll(/!\[[^\]]*\]\((https?:\/\/[^)\s]+)(?:\s+"[^"]*")?\)/gi)) {
-    candidates.push(m[1]);
+    candidates.push({ index: m.index ?? 0, url: m[1] });
   }
   for (const m of rewritten.matchAll(/<img\b[^>]*\bsrc=["'](https?:\/\/[^"']+)["'][^>]*>/gi)) {
-    candidates.push(m[1]);
+    candidates.push({ index: m.index ?? 0, url: m[1] });
   }
 
-  for (const url of candidates) {
+  candidates.sort((a, b) => a.index - b.index);
+  for (const { url } of candidates) {
     if (!BADGE_URL_RE.test(url)) {
       return url;
     }

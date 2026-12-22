@@ -34,6 +34,46 @@ const moduleScopes = [
   { value: 'editor', label: 'Editor' },
   { value: 'both', label: 'Both' },
 ];
+
+interface MaintainerSummary {
+  slug: string;
+  owner: string;
+  displayName: string;
+  avatarUrl: string;
+  bio: string;
+  company: string;
+  pluginCount: number;
+  totalStars: number;
+}
+
+const maintainerMap = new Map<string, MaintainerSummary>();
+for (const r of catalog.resources) {
+  if (!r.githubOwner) continue;
+  const slug = r.githubOwner.toLowerCase();
+  const existing = maintainerMap.get(slug);
+  const createdBy = r.upluginMeta?.createdBy;
+  if (existing) {
+    existing.pluginCount += 1;
+    existing.totalStars += r.githubStars ?? 0;
+    if (r.authorProfile?.name) existing.displayName = r.authorProfile.name;
+    else if (existing.displayName === existing.owner && createdBy) existing.displayName = createdBy;
+    if (!existing.bio && r.authorProfile?.bio) existing.bio = r.authorProfile.bio;
+    if (!existing.company && r.authorProfile?.company) existing.company = r.authorProfile.company;
+    if (r.authorProfile?.avatarUrl) existing.avatarUrl = r.authorProfile.avatarUrl;
+  } else {
+    maintainerMap.set(slug, {
+      slug,
+      owner: r.githubOwner,
+      displayName: r.authorProfile?.name || createdBy || r.githubOwner,
+      avatarUrl: r.authorProfile?.avatarUrl || `https://github.com/${r.githubOwner}.png?size=96`,
+      bio: r.authorProfile?.bio ?? '',
+      company: r.authorProfile?.company ?? '',
+      pluginCount: 1,
+      totalStars: r.githubStars ?? 0,
+    });
+  }
+}
+const maintainers = Array.from(maintainerMap.values()).sort((a, b) => b.totalStars - a.totalStars);
 ---
 
 <Layout title="Awesome Unreal">
@@ -391,6 +431,46 @@ const moduleScopes = [
         </div>
       </div>
 
+      <section
+        id="maintainer-results"
+        class="maintainer-results"
+        aria-label="Matching maintainers and members"
+        hidden
+      >
+        <h2 id="maintainer-results-heading" class="maintainer-results-head">Maintainers &amp; Members</h2>
+        <div class="maintainer-grid">
+          {
+            maintainers.map((m) => (
+              <a
+                href={`${base}/authors/${m.slug}/`}
+                class="maintainer-card"
+                data-owner={m.owner.toLowerCase()}
+                data-name={m.displayName.toLowerCase()}
+                data-bio={m.bio.toLowerCase()}
+                data-company={m.company.toLowerCase()}
+                hidden
+              >
+                <img
+                  src={m.avatarUrl}
+                  alt={m.displayName}
+                  class="maintainer-avatar"
+                  width="40"
+                  height="40"
+                  loading="lazy"
+                />
+                <div class="maintainer-info">
+                  <div class="maintainer-name">{m.displayName}</div>
+                  <div class="maintainer-meta">
+                    @{m.owner} · {m.pluginCount} plugin{m.pluginCount === 1 ? '' : 's'} · ★{' '}
+                    {m.totalStars.toLocaleString()}
+                  </div>
+                </div>
+              </a>
+            ))
+          }
+        </div>
+      </section>
+
   <section id="card-grid" class="grid" data-base={base} aria-label="Resource catalog">
     {
       catalog.resources.map((r, idx) => (
@@ -599,6 +679,11 @@ const moduleScopes = [
   const countEl = document.getElementById('result-count') as HTMLSpanElement;
   const rssEl = document.getElementById('rss-link') as HTMLAnchorElement;
   const emptyEl = document.getElementById('empty-state') as HTMLParagraphElement;
+  const maintainerResultsEl = document.getElementById('maintainer-results') as HTMLElement;
+  const maintainerResultsHeading = document.getElementById('maintainer-results-heading') as HTMLElement;
+  const maintainerCards = Array.from(
+    maintainerResultsEl.querySelectorAll('.maintainer-card'),
+  ) as HTMLElement[];
   const categoryListEl = document.getElementById('category-list') as HTMLElement;
   const clearFiltersBtn = document.getElementById('clear-filters-btn') as HTMLButtonElement;
   const sidebarEl = document.getElementById('filter-sidebar') as HTMLElement;
@@ -760,6 +845,7 @@ const moduleScopes = [
         (ds.name ?? '').includes(q) ||
         (ds.desc ?? '').includes(q) ||
         (ds.owner ?? '').includes(q) ||
+        (ds.author ?? '').includes(q) ||
         (ds.topics ?? '').includes(q);
       const matchesCat = selectedCats.size === 0 || selectedCats.has(ds.category ?? '');
       const matchesUe =
@@ -775,8 +861,23 @@ const moduleScopes = [
       if (show) visible += 1;
     }
 
+    let visibleMaintainers = 0;
+    for (const card of maintainerCards) {
+      const mds = card.dataset;
+      const matchesMaintainer =
+        Boolean(q) &&
+        ((mds.owner ?? '').includes(q) ||
+          (mds.name ?? '').includes(q) ||
+          (mds.bio ?? '').includes(q) ||
+          (mds.company ?? '').includes(q));
+      card.hidden = !matchesMaintainer;
+      if (matchesMaintainer) visibleMaintainers += 1;
+    }
+    maintainerResultsEl.hidden = visibleMaintainers === 0;
+    maintainerResultsHeading.textContent = `Maintainers & Members (${visibleMaintainers})`;
+
     countEl.textContent = `${visible} resource${visible === 1 ? '' : 's'}`;
-    emptyEl.hidden = visible > 0;
+    emptyEl.hidden = visible > 0 || visibleMaintainers > 0;
     if (q) {
       activeSearchText.textContent = qEl.value.trim();
       activeSearchChip.hidden = false;
@@ -852,10 +953,16 @@ const moduleScopes = [
     sectionPlaceholderEl.hidden = isPlugins;
 
     if (isPlugins) {
-      emptyEl.hidden = Array.from(gridEl.querySelectorAll('.card')).some((c) => !(c as HTMLElement).hidden);
+      const hasVisibleCards = Array.from(gridEl.querySelectorAll('.card')).some(
+        (c) => !(c as HTMLElement).hidden,
+      );
+      const hasVisibleMaintainers = maintainerCards.some((c) => !c.hidden);
+      maintainerResultsEl.hidden = !hasVisibleMaintainers;
+      emptyEl.hidden = hasVisibleCards || hasVisibleMaintainers;
       return;
     }
 
+    maintainerResultsEl.hidden = true;
     emptyEl.hidden = true;
     if (section === 'news') {
       sectionPlaceholderTitle.textContent = 'Unreal News Aggregator';
@@ -1493,6 +1600,64 @@ const moduleScopes = [
     display: flex;
     flex-wrap: wrap;
     gap: 0.4rem;
+  }
+  .maintainer-results {
+    margin-bottom: 1.25rem;
+  }
+  .maintainer-results-head {
+    margin: 0 0 0.65rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .maintainer-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+    gap: 0.75rem;
+  }
+  .maintainer-card {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.65rem 0.8rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text);
+    text-decoration: none;
+    transition: border-color 0.15s;
+  }
+  .maintainer-card:hover {
+    border-color: var(--accent);
+    text-decoration: none;
+  }
+  .maintainer-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex-shrink: 0;
+    background: var(--bg);
+    border: 1px solid var(--border);
+  }
+  .maintainer-info {
+    min-width: 0;
+  }
+  .maintainer-name {
+    font-size: 0.92rem;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .maintainer-meta {
+    font-size: 0.76rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .empty {
     text-align: center;
