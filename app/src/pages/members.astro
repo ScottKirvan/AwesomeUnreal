@@ -1,0 +1,674 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { loadCatalog } from '../lib/catalog.js';
+import type { CatalogResource } from '../lib/types.js';
+
+const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
+const catalog = loadCatalog();
+
+interface MemberEntry {
+  slug: string;
+  handle: string;
+  displayName: string;
+  href: string;
+  avatarUrl: string;
+  bio: string;
+  company: string;
+  location: string;
+  claimed: boolean;
+  sponsorable: boolean;
+  pluginCount: number;
+  totalStars: number;
+  popularScore: number;
+  latestPushedAt: number;
+  topPlugins: Array<{ id: string; name: string; imageUrl?: string | null }>;
+}
+
+const byOwner = new Map<string, CatalogResource[]>();
+for (const r of catalog.resources) {
+  if (!r.githubOwner) continue;
+  const key = r.githubOwner.toLowerCase();
+  const list = byOwner.get(key) ?? [];
+  list.push(r);
+  byOwner.set(key, list);
+}
+
+const members: MemberEntry[] = [];
+for (const [slug, resources] of byOwner.entries()) {
+  const sorted = [...resources].sort((a, b) => (b.githubStars ?? 0) - (a.githubStars ?? 0));
+  const primary = sorted[0];
+  const profile = sorted.find((r) => r.authorProfile)?.authorProfile ?? null;
+  const createdBy = sorted.find((r) => r.upluginMeta?.createdBy)?.upluginMeta?.createdBy;
+  const totalStars = sorted.reduce((s, r) => s + (r.githubStars ?? 0), 0);
+  const sponsorable = sorted.some(
+    (r) => (r.fundingLinks?.length ?? 0) > 0 || Boolean(r.authorProfile?.hasSponsorsListing),
+  );
+  const latestPushedAt = sorted.reduce((max, r) => {
+    const ts = Date.parse(r.defaultBranchCommittedAt || r.lastPushedAt || '') || 0;
+    return ts > max ? ts : max;
+  }, 0);
+  const recencyBoost = latestPushedAt > 0 ? Math.exp(-(Date.now() - latestPushedAt) / (45 * 86_400_000)) : 0;
+  const popularScore = Math.log10(1 + totalStars) * 1.4 + sorted.length * 0.6 + recencyBoost;
+
+  const isScott = slug === 'scottkirvan';
+  members.push({
+    slug,
+    handle: isScott ? 'FragMagnet' : primary.githubOwner,
+    displayName: isScott
+      ? 'Scott Kirvan'
+      : profile?.name || createdBy || primary.githubOwner,
+    href: isScott ? `${base}/preview/profile/` : `${base}/authors/${slug}/`,
+    avatarUrl: profile?.avatarUrl || `https://github.com/${primary.githubOwner}.png?size=160`,
+    bio: isScott
+      ? 'Creator of Awesome Unreal & open-source Unreal Engine tooling.'
+      : (profile?.bio ?? ''),
+    company: profile?.company ?? '',
+    location: profile?.location ?? '',
+    claimed: isScott,
+    sponsorable,
+    pluginCount: sorted.length,
+    totalStars,
+    popularScore: isScott ? popularScore + 10 : popularScore,
+    latestPushedAt,
+    topPlugins: sorted.slice(0, 3).map((r) => ({ id: r.id, name: r.name, imageUrl: r.imageUrl })),
+  });
+}
+
+if (!byOwner.has('scottkirvan')) {
+  members.unshift({
+    slug: 'scottkirvan',
+    handle: 'FragMagnet',
+    displayName: 'Scott Kirvan',
+    href: `${base}/preview/profile/`,
+    avatarUrl: 'https://github.com/ScottKirvan.png?size=160',
+    bio: 'Creator of Awesome Unreal & open-source Unreal Engine tooling.',
+    company: '',
+    location: '',
+    claimed: true,
+    sponsorable: false,
+    pluginCount: 0,
+    totalStars: 0,
+    popularScore: 999,
+    latestPushedAt: Date.now(),
+    topPlugins: [],
+  });
+}
+
+members.sort((a, b) => b.popularScore - a.popularScore);
+const featuredMembers = members.slice(0, 4);
+---
+
+<Layout
+  title="Members & Maintainers · Awesome Unreal"
+  description="Browse claimed members and open-source Unreal Engine plugin maintainers."
+>
+  <div class="members-page">
+    <section class="members-hero-band" aria-label="Featured members and maintainers">
+      <div class="members-subbar">
+        <div class="members-kicker">MEMBERS &amp; MAINTAINERS</div>
+        <div class="members-controls">
+          <div class="members-filters" role="tablist" aria-label="Member filters">
+            <button type="button" class="m-pill is-active" data-member-filter="all">All</button>
+            <button type="button" class="m-pill" data-member-filter="claimed">Claimed</button>
+            <button type="button" class="m-pill" data-member-filter="multi">Multi-Plugin</button>
+            <button type="button" class="m-pill" data-member-filter="sponsorable">Sponsorable</button>
+          </div>
+          <label class="m-sort-wrap">
+            <span class="sr-only">Sort members</span>
+            <select id="member-sort" class="m-sort-select" aria-label="Sort members">
+              <option value="popular">Popular</option>
+              <option value="stars">Most Stars</option>
+              <option value="plugins">Most Plugins</option>
+              <option value="name">Name (A–Z)</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <div class="featured-members-grid">
+        {
+          featuredMembers.map((m) => (
+            <article class="featured-member-card">
+              <a href={m.href} class="featured-member-head">
+                <img
+                  src={m.avatarUrl}
+                  alt={m.displayName}
+                  class="featured-avatar"
+                  width="64"
+                  height="64"
+                  loading="lazy"
+                />
+                <div class="featured-identity">
+                  <div class="featured-name-row">
+                    <span class="featured-name">{m.displayName}</span>
+                    <span class={m.claimed ? 'role-badge role-claimed' : 'role-badge'}>
+                      {m.claimed ? 'Member' : 'Maintainer'}
+                    </span>
+                  </div>
+                  <div class="featured-handle">@{m.handle}</div>
+                </div>
+              </a>
+              {m.bio && <p class="featured-bio">{m.bio}</p>}
+              {m.topPlugins.length > 0 && (
+                <div class="mini-plugin-strip">
+                  {m.topPlugins.map((p) => (
+                    <a
+                      href={`${base}/resources/${p.id}/`}
+                      class="mini-plugin-thumb"
+                      title={p.name}
+                    >
+                      {p.imageUrl ? (
+                        <img
+                          src={p.imageUrl}
+                          alt={p.name}
+                          loading="lazy"
+                          onerror="this.hidden=true; this.nextElementSibling.hidden=false;"
+                        />
+                        <div class="mini-plugin-placeholder" hidden>
+                          <span>{p.name}</span>
+                        </div>
+                      ) : (
+                        <div class="mini-plugin-placeholder">
+                          <span>{p.name}</span>
+                        </div>
+                      )}
+                    </a>
+                  ))}
+                </div>
+              )}
+              <div class="featured-stats">
+                <span>{m.pluginCount} plugin{m.pluginCount === 1 ? '' : 's'}</span>
+                <span>★ {m.totalStars.toLocaleString()}</span>
+              </div>
+            </article>
+          ))
+        }
+      </div>
+    </section>
+
+    <section class="members-directory-section" aria-label="All members and maintainers">
+      <div class="directory-toolbar">
+        <input
+          id="member-search-input"
+          type="search"
+          class="member-search-input"
+          placeholder="Filter members by name, @handle, bio, or plugin…"
+          aria-label="Filter members"
+        />
+        <span id="member-count" class="member-count">
+          {members.length} member{members.length === 1 ? '' : 's'}
+        </span>
+      </div>
+
+      <div id="members-grid" class="members-grid">
+        {
+          members.map((m, idx) => (
+            <article
+              class="member-card"
+              data-order={String(idx)}
+              data-popular={String(m.popularScore)}
+              data-stars={String(m.totalStars)}
+              data-plugins={String(m.pluginCount)}
+              data-name={m.displayName.toLowerCase()}
+              data-handle={m.handle.toLowerCase()}
+              data-bio={`${m.bio} ${m.company} ${m.location}`.toLowerCase()}
+              data-plugin-names={m.topPlugins.map((p) => p.name.toLowerCase()).join(' ')}
+              data-claimed={m.claimed ? '1' : '0'}
+              data-multi={m.pluginCount > 1 ? '1' : '0'}
+              data-sponsorable={m.sponsorable ? '1' : '0'}
+            >
+              <a href={m.href} class="member-card-head">
+                <img
+                  src={m.avatarUrl}
+                  alt={m.displayName}
+                  class="member-avatar"
+                  width="46"
+                  height="46"
+                  loading="lazy"
+                />
+                <div class="member-card-titles">
+                  <div class="member-card-name-row">
+                    <span class="member-card-name">{m.displayName}</span>
+                    <span class={m.claimed ? 'role-badge role-claimed' : 'role-badge'}>
+                      {m.claimed ? 'Member' : 'Maintainer'}
+                    </span>
+                  </div>
+                  <div class="member-card-handle">@{m.handle}</div>
+                </div>
+              </a>
+
+              {m.bio && <p class="member-card-bio">{m.bio}</p>}
+
+              {m.topPlugins.length > 0 && (
+                <div class="member-plugin-pills">
+                  {m.topPlugins.map((p) => (
+                    <a href={`${base}/resources/${p.id}/`} class="member-plugin-pill">
+                      {p.name}
+                    </a>
+                  ))}
+                </div>
+              )}
+
+              <div class="member-card-foot">
+                <span>
+                  {m.pluginCount} plugin{m.pluginCount === 1 ? '' : 's'} · ★{' '}
+                  {m.totalStars.toLocaleString()}
+                </span>
+                {m.sponsorable && <span class="sponsor-tag">♥ Sponsorable</span>}
+              </div>
+            </article>
+          ))
+        }
+      </div>
+
+      <p id="members-empty" class="members-empty" hidden>
+        No matching members or maintainers found.
+      </p>
+    </section>
+  </div>
+</Layout>
+
+<script>
+  const searchEl = document.getElementById('member-search-input') as HTMLInputElement;
+  const sortEl = document.getElementById('member-sort') as HTMLSelectElement;
+  const countEl = document.getElementById('member-count') as HTMLSpanElement;
+  const emptyEl = document.getElementById('members-empty') as HTMLParagraphElement;
+  const gridEl = document.getElementById('members-grid') as HTMLElement;
+  const filterBtns = Array.from(document.querySelectorAll('.m-pill')) as HTMLButtonElement[];
+  const cards = Array.from(gridEl.querySelectorAll('.member-card')) as HTMLElement[];
+
+  let activeFilter = 'all';
+
+  function updateMembers() {
+    const q = searchEl.value.trim().toLowerCase();
+    const sortBy = sortEl.value;
+
+    const sorted = [...cards].sort((a, b) => {
+      if (sortBy === 'stars') return Number(b.dataset.stars ?? 0) - Number(a.dataset.stars ?? 0);
+      if (sortBy === 'plugins') {
+        const diff = Number(b.dataset.plugins ?? 0) - Number(a.dataset.plugins ?? 0);
+        return diff !== 0 ? diff : Number(b.dataset.stars ?? 0) - Number(a.dataset.stars ?? 0);
+      }
+      if (sortBy === 'name') {
+        return (a.dataset.name ?? '').localeCompare(b.dataset.name ?? '');
+      }
+      return Number(b.dataset.popular ?? 0) - Number(a.dataset.popular ?? 0);
+    });
+    for (const card of sorted) {
+      gridEl.appendChild(card);
+    }
+
+    let visible = 0;
+    for (const card of cards) {
+      const ds = card.dataset;
+      const matchesFilter =
+        activeFilter === 'all' ||
+        (activeFilter === 'claimed' && ds.claimed === '1') ||
+        (activeFilter === 'multi' && ds.multi === '1') ||
+        (activeFilter === 'sponsorable' && ds.sponsorable === '1');
+      const matchesQ =
+        !q ||
+        (ds.name ?? '').includes(q) ||
+        (ds.handle ?? '').includes(q) ||
+        (ds.bio ?? '').includes(q) ||
+        (ds.pluginNames ?? '').includes(q);
+      const show = matchesFilter && matchesQ;
+      card.hidden = !show;
+      if (show) visible += 1;
+    }
+
+    countEl.textContent = `${visible} member${visible === 1 ? '' : 's'}`;
+    emptyEl.hidden = visible > 0;
+  }
+
+  filterBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activeFilter = btn.dataset.memberFilter ?? 'all';
+      filterBtns.forEach((b) => b.classList.toggle('is-active', b === btn));
+      updateMembers();
+    });
+  });
+
+  searchEl.addEventListener('input', updateMembers);
+  sortEl.addEventListener('change', updateMembers);
+</script>
+
+<style>
+  .members-page {
+    padding: 0.75rem 0 2.5rem;
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+  .members-hero-band {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1rem 1.25rem 1.35rem;
+    margin-bottom: 1.5rem;
+  }
+  .members-subbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-bottom: 0.85rem;
+    margin-bottom: 1.1rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .members-kicker {
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    color: var(--text-muted);
+  }
+  .members-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+  }
+  .members-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+  }
+  .m-pill {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    padding: 0.25rem 0.7rem;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition:
+      background 0.15s,
+      color 0.15s,
+      border-color 0.15s;
+  }
+  .m-pill:hover {
+    color: var(--text);
+    background: var(--surface-hover);
+  }
+  .m-pill.is-active {
+    background: var(--surface-hover);
+    border-color: var(--border);
+    color: var(--text);
+    font-weight: 600;
+  }
+  .m-sort-select {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text);
+    font-size: 0.8rem;
+    padding: 0.3rem 0.6rem;
+    cursor: pointer;
+  }
+  .featured-members-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1rem;
+  }
+  .featured-member-card {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 0.9rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+  .featured-member-head {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    text-decoration: none;
+    color: var(--text);
+  }
+  .featured-member-head:hover .featured-name {
+    color: var(--accent);
+  }
+  .featured-avatar {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid var(--border);
+    flex-shrink: 0;
+  }
+  .featured-identity {
+    min-width: 0;
+  }
+  .featured-name-row {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+  }
+  .featured-name {
+    font-weight: 700;
+    font-size: 0.95rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .featured-handle {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+  }
+  .role-badge {
+    font-size: 0.66rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 0.1rem 0.4rem;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+  }
+  .role-claimed {
+    background: rgba(59, 130, 246, 0.16);
+    border-color: rgba(59, 130, 246, 0.45);
+    color: var(--accent);
+  }
+  .featured-bio {
+    margin: 0;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    line-height: 1.45;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .mini-plugin-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.35rem;
+    margin-top: auto;
+  }
+  .mini-plugin-thumb {
+    display: block;
+    aspect-ratio: 16 / 9;
+    border-radius: 5px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    text-decoration: none;
+  }
+  .mini-plugin-thumb:hover {
+    border-color: var(--accent);
+  }
+  .mini-plugin-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .mini-plugin-placeholder {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.2rem;
+    font-size: 0.62rem;
+    color: var(--text-muted);
+    text-align: center;
+    background: linear-gradient(135deg, #0b1c24 0%, #10192b 100%);
+  }
+  .mini-plugin-placeholder span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 100%;
+  }
+  .featured-stats {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.76rem;
+    color: var(--text-muted);
+    padding-top: 0.45rem;
+    border-top: 1px solid var(--border);
+  }
+  .directory-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+  .member-search-input {
+    flex: 1 1 280px;
+    max-width: 460px;
+    padding: 0.48rem 0.75rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 0.88rem;
+  }
+  .member-count {
+    font-size: 0.84rem;
+    color: var(--text-muted);
+  }
+  .members-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 275px), 1fr));
+    gap: 0.9rem;
+  }
+  .member-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 0.9rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+  .member-card-head {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    text-decoration: none;
+    color: var(--text);
+  }
+  .member-card-head:hover .member-card-name {
+    color: var(--accent);
+  }
+  .member-avatar {
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 1px solid var(--border);
+    flex-shrink: 0;
+    background: var(--bg);
+  }
+  .member-card-titles {
+    min-width: 0;
+  }
+  .member-card-name-row {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+  }
+  .member-card-name {
+    font-weight: 600;
+    font-size: 0.94rem;
+  }
+  .member-card-handle {
+    font-size: 0.76rem;
+    color: var(--text-muted);
+  }
+  .member-card-bio {
+    margin: 0;
+    font-size: 0.82rem;
+    color: var(--text-muted);
+    line-height: 1.45;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .member-plugin-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+  }
+  .member-plugin-pill {
+    font-size: 0.72rem;
+    padding: 0.14rem 0.45rem;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text-muted);
+    text-decoration: none;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .member-plugin-pill:hover {
+    border-color: var(--accent);
+    color: var(--text);
+    text-decoration: none;
+  }
+  .member-card-foot {
+    margin-top: auto;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
+  .sponsor-tag {
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .members-empty {
+    text-align: center;
+    padding: 2.5rem 1rem;
+    color: var(--text-muted);
+  }
+  @media (max-width: 1050px) {
+    .featured-members-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 600px) {
+    .featured-members-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

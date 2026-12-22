@@ -141,12 +141,10 @@ const searchableNewsItems = Array.from(newsItemMap.values());
           </span>
         </a>
 
-        <button
-          type="button"
+        <a
+          href={`${base}/members/`}
           class="top-section-row"
           data-section="members"
-          role="tab"
-          aria-selected="false"
         >
           <span class="tree-label">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -158,10 +156,9 @@ const searchableNewsItems = Array.from(newsItemMap.values());
             <span>Members</span>
           </span>
           <span class="top-section-right">
-            <span class="check-badge" aria-hidden="true">✓</span>
-            <span class="pill-count">Preview</span>
+            <span class="pill-count">{maintainers.length}</span>
           </span>
-        </button>
+        </a>
       </div>
 
       <div id="plugin-filters">
