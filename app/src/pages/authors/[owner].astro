@@ -1,7 +1,7 @@
 ---
 import Layout from '../../layouts/Layout.astro';
 import { loadCatalog } from '../../lib/catalog.js';
-import { sortUeVersionsDesc } from '../../lib/sort.js';
+import { computeDevMeterScore, sortUeVersionsDesc } from '../../lib/sort.js';
 import type { AuthorProfile, CatalogResource, FundingLink } from '../../lib/types.js';
 
 export function getStaticPaths() {
@@ -77,13 +77,13 @@ export function getStaticPaths() {
       const ts = Date.parse(r.defaultBranchCommittedAt || r.lastPushedAt || '') || 0;
       return ts > max ? ts : max;
     }, 0);
-    const recencyBoost =
-      latestPushedAt > 0 ? Math.exp(-(Date.now() - latestPushedAt) / (45 * 86_400_000)) : 0;
-    const popularScore =
-      Math.log10(1 + stars + contribStars * 0.25) * 1.4 +
-      data.resources.length * 0.6 +
-      data.contributedResources.length * 0.45 +
-      recencyBoost;
+    const popularScore = computeDevMeterScore({
+      maintainedStars: stars,
+      contributedStars: contribStars,
+      maintainedCount: data.resources.length,
+      contributedCount: data.contributedResources.length,
+      latestPushedAt,
+    });
     return {
       slug,
       owner: data.owner,

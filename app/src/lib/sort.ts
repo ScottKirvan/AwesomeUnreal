@@ -124,3 +124,27 @@ export function sortItems<T extends SortableItem>(
     return a.order - b.order;
   });
 }
+
+export interface DevMeterInput {
+  maintainedStars: number;
+  contributedStars: number;
+  maintainedCount: number;
+  contributedCount: number;
+  latestPushedAt: number;
+}
+
+export function computeDevMeterScore(input: DevMeterInput, nowMs = Date.now()): number {
+  const recencyBoost =
+    input.latestPushedAt > 0
+      ? Math.exp(-(nowMs - input.latestPushedAt) / (45 * 86_400_000))
+      : 0;
+  const multiRepoBreadthBonus =
+    input.contributedCount >= 2 ? 1.2 : input.contributedCount === 1 && input.maintainedCount >= 1 ? 0.5 : 0;
+  return (
+    Math.log10(1 + input.maintainedStars + input.contributedStars * 0.25) * 1.4 +
+    input.maintainedCount * 0.6 +
+    input.contributedCount * 0.85 +
+    multiRepoBreadthBonus +
+    recencyBoost
+  );
+}

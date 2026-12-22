@@ -1,6 +1,7 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import { loadCatalog } from '../lib/catalog.js';
+import { computeDevMeterScore } from '../lib/sort.js';
 import type { CatalogResource } from '../lib/types.js';
 
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
@@ -89,13 +90,13 @@ for (const slug of allDevSlugs) {
     const ts = Date.parse(r.defaultBranchCommittedAt || r.lastPushedAt || '') || 0;
     return ts > max ? ts : max;
   }, 0);
-  const recencyBoost =
-    latestPushedAt > 0 ? Math.exp(-(Date.now() - latestPushedAt) / (45 * 86_400_000)) : 0;
-  const popularScore =
-    Math.log10(1 + totalStars + contribStars * 0.25) * 1.4 +
-    sorted.length * 0.6 +
-    sortedContribs.length * 0.45 +
-    recencyBoost;
+  const popularScore = computeDevMeterScore({
+    maintainedStars: totalStars,
+    contributedStars: contribStars,
+    maintainedCount: sorted.length,
+    contributedCount: sortedContribs.length,
+    latestPushedAt,
+  });
 
   const handle = sorted.length > 0 ? primary.githubOwner : (contribData?.login ?? slug);
   const topMerged = [...sorted, ...sortedContribs.map((c) => c.resource)].slice(0, 3);
