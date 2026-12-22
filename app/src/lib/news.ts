@@ -1,3 +1,7 @@
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import type { NewsJournalData } from './newsIngestor.js';
+
 export type NewsSectionId = 'official' | 'tutorials' | 'industry' | 'underground';
 
 export interface NewsItem {
@@ -319,4 +323,28 @@ export function formatNewsDate(iso: string): string {
     month: 'short',
     year: 'numeric',
   }).toUpperCase();
+}
+
+export function loadNewsJournal(): NewsJournalData {
+  const newsPath = path.resolve(process.cwd(), 'src/data/news.json');
+  if (existsSync(newsPath)) {
+    try {
+      const parsed = JSON.parse(readFileSync(newsPath, 'utf8')) as NewsJournalData;
+      if (parsed?.lead && Array.isArray(parsed.featured) && Array.isArray(parsed.sections)) {
+        return parsed;
+      }
+    } catch {
+      // Fall back to curated defaults if news.json is malformed
+    }
+  }
+  return {
+    generatedAt: new Date().toISOString(),
+    sourcesOk: [],
+    sourcesFailed: [],
+    lead: NEWS_LEAD,
+    featured: NEWS_FEATURED,
+    quote: NEWS_QUOTE,
+    spotlight: NEWS_SPOTLIGHT,
+    sections: NEWS_SECTIONS,
+  };
 }
