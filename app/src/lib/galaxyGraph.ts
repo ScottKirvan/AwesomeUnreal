@@ -1232,6 +1232,14 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       centerOffsetY = offsetY;
     },
     setMode(nextMode: '2d' | '3d') {
+      if (nextMode === '3d' && mode !== '3d') {
+        simNodes.forEach((n, idx) => {
+          if (!n.pinned && Math.abs(n.z) < 0.5) {
+            n.z = Math.sin(idx * 1.7 + n.phase) * 42;
+            n.vz = 0;
+          }
+        });
+      }
       mode = nextMode;
       energy = Math.max(energy, 0.85);
     },
