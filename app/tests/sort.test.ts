@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  computeDevMeterScore,
   defaultDirForKey,
   popularScore,
   sortItems,
@@ -128,5 +129,30 @@ describe('sortItems', () => {
       '4.27',
       'UE4',
     ]);
+  });
+
+  it('rewards multi-repo contributors in computeDevMeterScore', () => {
+    const now = Date.UTC(2026, 11, 22);
+    const singleRepo = computeDevMeterScore(
+      {
+        maintainedStars: 100,
+        contributedStars: 0,
+        maintainedCount: 1,
+        contributedCount: 0,
+        latestPushedAt: now,
+      },
+      now,
+    );
+    const multiRepoContrib = computeDevMeterScore(
+      {
+        maintainedStars: 100,
+        contributedStars: 150,
+        maintainedCount: 1,
+        contributedCount: 2,
+        latestPushedAt: now,
+      },
+      now,
+    );
+    expect(multiRepoContrib).toBeGreaterThan(singleRepo + 2.5);
   });
 });
