@@ -798,10 +798,7 @@ const moduleScopes = [
       const wrap = document.createElement('span');
       wrap.className = 'active-search-chip';
       const txt = document.createElement('span');
-      txt.textContent = `${chip.label}: `;
-      const strong = document.createElement('strong');
-      strong.textContent = chip.value;
-      txt.appendChild(strong);
+      txt.textContent = chip.value;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'chip-clear';
@@ -1225,15 +1222,13 @@ const moduleScopes = [
   .active-filter-chips :global(.active-search-chip) {
     display: inline-flex;
     align-items: center;
-    gap: 0.45rem;
-    padding: 0.25rem 0.6rem;
+    gap: 0.3rem;
+    padding: 0.14rem 0.45rem;
     border-radius: 999px;
     background: var(--bg);
     border: 1px solid var(--border);
-    font-size: 0.82rem;
-    color: var(--text-muted);
-  }
-  .active-filter-chips :global(.active-search-chip strong) {
+    font-size: 0.72rem;
+    line-height: 1.25;
     color: var(--text);
   }
   .active-filter-chips :global(.chip-clear) {
@@ -1242,7 +1237,7 @@ const moduleScopes = [
     color: var(--text-muted);
     cursor: pointer;
     padding: 0;
-    font-size: 0.8rem;
+    font-size: 0.68rem;
     line-height: 1;
   }
   .active-filter-chips :global(.chip-clear:hover) {
@@ -1279,7 +1274,7 @@ const moduleScopes = [
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.3rem;
   }
   @media (min-width: 901px) {
     .main-toolbar.is-empty {
@@ -1362,7 +1357,7 @@ const moduleScopes = [
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.3rem;
   }
   @media (min-width: 901px) {
     .main-toolbar.is-empty {
