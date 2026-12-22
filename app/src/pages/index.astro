@@ -164,19 +164,19 @@ const moduleScopes = [
                 <button
                   type="button"
                   id="ue-preset-current"
-                  class="tree-row ue-preset-btn"
+                  class="tree-row tree-subrow"
                   data-versions={primaryUeVersions.join(',')}
                 >
                   <span class="tree-label">Current versions</span>
                 </button>
               </li>
               <li>
-                <button type="button" id="ue-preset-all" class="tree-row ue-preset-btn">
+                <button type="button" id="ue-preset-all" class="tree-row tree-subrow">
                   <span class="tree-label">All versions</span>
                 </button>
               </li>
               <li>
-                <button type="button" id="ue-preset-none" class="tree-row ue-preset-btn">
+                <button type="button" id="ue-preset-none" class="tree-row tree-subrow">
                   <span class="tree-label">No versions</span>
                 </button>
               </li>
@@ -592,6 +592,7 @@ const moduleScopes = [
   const uePresetCurrentBtn = document.getElementById('ue-preset-current') as HTMLButtonElement;
   const uePresetAllBtn = document.getElementById('ue-preset-all') as HTMLButtonElement;
   const uePresetNoneBtn = document.getElementById('ue-preset-none') as HTMLButtonElement;
+  let activeUePreset: 'current' | 'all' | 'none' | null = null;
   const archEl = document.getElementById('filter-show-archived') as HTMLInputElement;
   const sidebarSortPill = document.getElementById('sidebar-sort-pill') as HTMLSpanElement;
   const sidebarSortList = document.getElementById('sidebar-sort-list') as HTMLElement;
@@ -810,6 +811,7 @@ const moduleScopes = [
         if (chip.name === 'filter-show-archived') {
           archEl.checked = false;
         } else {
+          if (chip.name === 'filter-ue') activeUePreset = null;
           const input = categoryListEl.querySelector(
             `input[name="${chip.name}"][value="${CSS.escape(chip.value)}"]`,
           ) as HTMLInputElement | null;
@@ -821,11 +823,9 @@ const moduleScopes = [
       activeFilterChipsEl.appendChild(wrap);
     }
 
-    categoryListEl.querySelectorAll('.checkbox-row input[type="checkbox"]').forEach((el) => {
-      const input = el as HTMLInputElement;
-      const row = input.closest('.checkbox-row');
-      if (row) row.classList.toggle('is-active', input.checked);
-    });
+    uePresetCurrentBtn.classList.toggle('is-active', activeUePreset === 'current');
+    uePresetAllBtn.classList.toggle('is-active', activeUePreset === 'all');
+    uePresetNoneBtn.classList.toggle('is-active', activeUePreset === 'none');
     categoryListEl.querySelectorAll('details.tree-group').forEach((group) => {
       const hasChecked = Boolean(group.querySelector('input[type="checkbox"]:checked'));
       group.querySelector(':scope > summary')?.classList.toggle('has-active-filters', hasChecked);
@@ -876,6 +876,7 @@ const moduleScopes = [
   categoryListEl.addEventListener('change', (e) => {
     const target = e.target as HTMLElement;
     if (target instanceof HTMLInputElement && target.type === 'checkbox') {
+      if (target.name === 'filter-ue') activeUePreset = null;
       applyFilters();
     }
   });
@@ -912,6 +913,7 @@ const moduleScopes = [
 
   uePresetCurrentBtn.addEventListener('click', () => {
     const current = (uePresetCurrentBtn.dataset.versions ?? '').split(',').filter(Boolean);
+    activeUePreset = 'current';
     setCheckedValues('filter-ue', new Set(current));
     applyFilters();
   });
@@ -920,17 +922,20 @@ const moduleScopes = [
     const all = Array.from(categoryListEl.querySelectorAll('input[name="filter-ue"]')).map(
       (el) => (el as HTMLInputElement).value,
     );
+    activeUePreset = 'all';
     setCheckedValues('filter-ue', new Set(all));
     applyFilters();
   });
 
   uePresetNoneBtn.addEventListener('click', () => {
+    activeUePreset = 'none';
     setCheckedValues('filter-ue', new Set());
     applyFilters();
   });
 
   clearFiltersBtn.addEventListener('click', () => {
     qEl.value = '';
+    activeUePreset = null;
     setCheckedValues('filter-cat', new Set());
     setCheckedValues('filter-ue', new Set());
     setCheckedValues('filter-module', new Set());
@@ -1159,15 +1164,11 @@ const moduleScopes = [
     background: var(--surface-hover);
     color: var(--text);
   }
-  .tree-row.is-active,
-  .tree-row.ue-preset-btn {
+  .tree-row.is-active {
     background: var(--surface-hover);
     border-color: var(--border);
     color: var(--text);
     font-weight: 600;
-  }
-  .tree-row.ue-preset-btn:hover {
-    border-color: var(--accent);
   }
   .tree-group-summary {
     color: var(--text);
