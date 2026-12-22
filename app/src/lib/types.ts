@@ -7,7 +7,8 @@ export type ReviewSignalCode =
   | 'royalty-eula'
   | 'custom-license'
   | 'external-account'
-  | 'third-party-plugin-dep';
+  | 'third-party-plugin-dep'
+  | 'fork-repo';
 
 export interface ReviewSignal {
   code: ReviewSignalCode;
@@ -157,6 +158,8 @@ export interface CatalogResource extends ParsedEntry {
   updatedAt: string;
   // Optional so catalogs written before this field existed still load; absent means "assume ok".
   enrichmentStatus?: EnrichmentStatus;
+  isFork?: boolean;
+  forkParent?: string;
   reviewSignals?: ReviewSignal[];
   curation?: CurationOverride | null;
 }

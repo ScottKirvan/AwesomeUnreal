@@ -25,6 +25,8 @@ interface GitHubRepoResponse {
   license?: { spdx_id?: string | null } | null;
   homepage?: string | null;
   description?: string | null;
+  fork?: boolean;
+  parent?: { full_name?: string | null } | null;
 }
 
 interface GitHubTreeResponse {
@@ -552,6 +554,9 @@ export async function enrichEntry(
     releaseAssets: releaseAssetNames,
   });
 
+  const isFork = Boolean(repoData.fork);
+  const forkParent = repoData.parent?.full_name ?? null;
+
   const reviewSignals = detectReviewSignals({
     name: entry.name,
     description: repoData.description || entry.description,
@@ -559,6 +564,8 @@ export async function enrichEntry(
     homepage: repoData.homepage,
     license: repoMetadata.license,
     upluginPlugins: upluginMeta?.plugins ?? [],
+    isFork,
+    forkParent,
   });
 
   const readmeHtml = rawReadme
@@ -590,6 +597,8 @@ export async function enrichEntry(
       imageUrl,
       updatedAt: now,
       enrichmentStatus: failure ? failure.reason : 'ok',
+      ...(isFork ? { isFork: true } : {}),
+      ...(isFork && forkParent ? { forkParent } : {}),
       ...(reviewSignals.length > 0 ? { reviewSignals } : {}),
     },
     readmeHtml,
