@@ -320,10 +320,20 @@ const graphPayload = JSON.stringify({
       const ttMeta = document.getElementById('tt-meta') as HTMLElement;
       const statsEl = document.getElementById('galaxy-stats') as HTMLElement;
 
+      const hudEl = document.getElementById('galaxy-filter-hud') as HTMLElement;
+      const toggleBtn = document.getElementById('toggle-hud-filters') as HTMLButtonElement;
+
+      function syncCenterOffset() {
+        const hudVisible = !hudEl.hidden && window.innerWidth > 720;
+        controller.setCenterOffset(hudVisible ? 155 : 0, 20);
+      }
+
       const controller = mountGalaxyGraph({
         canvas,
         nodes: payload.nodes,
         edges: payload.edges,
+        centerOffsetX: window.innerWidth > 720 ? 155 : 0,
+        centerOffsetY: 20,
         onHover(node, sx, sy) {
           if (!node) {
             tooltipEl.hidden = true;
@@ -341,13 +351,13 @@ const graphPayload = JSON.stringify({
         },
       });
 
-      const hudEl = document.getElementById('galaxy-filter-hud') as HTMLElement;
-      const toggleBtn = document.getElementById('toggle-hud-filters') as HTMLButtonElement;
       toggleBtn.addEventListener('click', () => {
         const nextHidden = !hudEl.hidden;
         hudEl.hidden = nextHidden;
         toggleBtn.setAttribute('aria-expanded', String(!nextHidden));
+        syncCenterOffset();
       });
+      window.addEventListener('resize', syncCenterOffset);
 
       document.getElementById('zoom-in-btn')?.addEventListener('click', () => controller.zoomBy(1.25));
       document.getElementById('zoom-out-btn')?.addEventListener('click', () => controller.zoomBy(0.8));
