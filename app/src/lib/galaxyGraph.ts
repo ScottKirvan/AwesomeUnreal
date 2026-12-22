@@ -582,14 +582,16 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
         mode === '3d' ? Math.max(0.35, Math.min(1, 0.45 + p.scale * 0.65)) : 1;
       ctx.globalAlpha = Math.max(depthAlpha, f);
 
-      const drawRadius = Math.max(1.4, p.r * (1 + f * 0.35));
-      const glowR = drawRadius * (2.3 + f * 2.2);
-      const grad = ctx.createRadialGradient(p.sx, p.sy, drawRadius * 0.15, p.sx, p.sy, glowR);
+      const drawRadius = Math.max(0.85, p.r * 0.55 * (1 + f * 0.35));
+      const glowR = drawRadius * (4.6 + f * 3.2);
+      const grad = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, glowR);
       if (f > 0.05) {
-        grad.addColorStop(0, `rgba(255, 255, 255, ${(f * 0.72).toFixed(3)})`);
-        grad.addColorStop(0.35, colors.neon);
+        grad.addColorStop(0, `rgba(255, 255, 255, ${(0.4 + f * 0.55).toFixed(3)})`);
+        grad.addColorStop(0.28, colors.neon);
+        grad.addColorStop(0.65, colors.glow);
       } else {
-        grad.addColorStop(0, colors.glow);
+        grad.addColorStop(0, colors.neon);
+        grad.addColorStop(0.35, colors.glow);
       }
       grad.addColorStop(1, 'transparent');
       ctx.fillStyle = grad;
@@ -602,16 +604,16 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       ctx.arc(p.sx, p.sy, drawRadius, 0, Math.PI * 2);
       ctx.fill();
 
-      if (f > 0.08) {
-        ctx.strokeStyle = `rgba(255, 255, 255, ${(f * 0.92).toFixed(3)})`;
-        ctx.lineWidth = 1.1 + f * 0.5;
+      if (f > 0.12) {
+        ctx.strokeStyle = `rgba(255, 255, 255, ${(f * 0.85).toFixed(3)})`;
+        ctx.lineWidth = 0.9 + f * 0.4;
         ctx.stroke();
       }
 
-      if (f > 0.25 || n.degree >= 2 || n.pinned) {
-        ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.95, 0.55 + f * 0.4).toFixed(3)})`;
+      if (f > 0.2 || n.degree >= 1 || n.pinned) {
+        ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.98, 0.72 + f * 0.26).toFixed(3)})`;
         ctx.beginPath();
-        ctx.arc(p.sx, p.sy, Math.max(1.0, drawRadius * 0.4), 0, Math.PI * 2);
+        ctx.arc(p.sx, p.sy, Math.max(0.7, drawRadius * 0.48), 0, Math.PI * 2);
         ctx.fill();
       }
 
