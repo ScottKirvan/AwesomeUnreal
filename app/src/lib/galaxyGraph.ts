@@ -46,6 +46,7 @@ export interface SimEdge extends GalaxyEdge {
 interface BgStar {
   x: number;
   y: number;
+  z: number;
   r: number;
   phase: number;
   alpha: number;
@@ -330,14 +331,19 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
     centerNodeId,
   );
 
-  const bgStars: BgStar[] = Array.from({ length: centerNodeId ? 90 : 220 }, (_, i) => {
+  const bgStars: BgStar[] = Array.from({ length: centerNodeId ? 110 : 260 }, (_, i) => {
     const h1 = Math.sin(i * 12.9898) * 43758.5453;
     const h2 = Math.sin(i * 78.233) * 24634.6345;
     const h3 = Math.sin(i * 45.164) * 19283.1234;
+    const theta = (h1 - Math.floor(h1)) * Math.PI * 2;
+    const cosPhi = (h2 - Math.floor(h2)) * 2 - 1;
+    const sinPhi = Math.sqrt(Math.max(0, 1 - cosPhi * cosPhi));
+    const skyR = 1200;
     return {
-      x: h1 - Math.floor(h1),
-      y: h2 - Math.floor(h2),
-      r: 0.5 + (h3 - Math.floor(h3)) * 1.35,
+      x: Math.cos(theta) * sinPhi * skyR,
+      y: cosPhi * skyR,
+      z: Math.sin(theta) * sinPhi * skyR,
+      r: 0.5 + (h3 - Math.floor(h3)) * 1.3,
       phase: (i % 60) * 0.1,
       alpha: 0.25 + (h3 - Math.floor(h3)) * 0.55,
     };
@@ -351,6 +357,7 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
   let zoom = centerNodeId ? 1.0 : 0.52;
   let rotY = 0.12;
   let rotX = 0.72;
+  let skyDriftY = 0;
   let orbitSpeed = 0.0018;
   let lastInteractionAt = 0;
   let hoveredNode: SimNode | null = null;
@@ -461,6 +468,10 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       }
     }
 
+    if (mode === '3d' && !isPanning && !draggedNode) {
+      skyDriftY += 0.00018;
+    }
+
     ctx.save();
     ctx.scale(dpr, dpr);
 
@@ -494,12 +505,30 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
     ctx.fillStyle = neb2;
     ctx.fillRect(0, 0, width, height);
 
+    // 3D celestial sky-dome background stars (orbit with camera + slow drift, unaffected by zoom)
     const t = timeMs * 0.0015;
+    const skyYaw = rotY + skyDriftY;
+    const cosSY = Math.cos(skyYaw);
+    const sinSY = Math.sin(skyYaw);
+    const cosSX = Math.cos(rotX);
+    const sinSX = Math.sin(rotX);
+    const skyFov = Math.max(width, height) * 0.85;
+    const skyCx = width / 2 + centerOffsetX * 0.5;
+    const skyCy = height / 2 + centerOffsetY * 0.5;
     for (const s of bgStars) {
-      const tw = s.alpha * 0.42 * (0.65 + 0.35 * Math.sin(t + s.phase));
+      const x1 = s.x * cosSY - s.z * sinSY;
+      const z1 = s.x * sinSY + s.z * cosSY;
+      const y2 = s.y * cosSX - z1 * sinSX;
+      const z2 = s.y * sinSX + z1 * cosSX;
+      if (z2 <= -200) continue;
+      const pScale = skyFov / (skyFov + z2 + 900);
+      const bx = skyCx + x1 * pScale;
+      const by = skyCy + y2 * pScale;
+      if (bx < -10 || bx > width + 10 || by < -10 || by > height + 10) continue;
+      const tw = s.alpha * 0.48 * (0.65 + 0.35 * Math.sin(t + s.phase));
       ctx.fillStyle = `rgba(226, 232, 240, ${tw.toFixed(3)})`;
       ctx.beginPath();
-      ctx.arc(s.x * width, s.y * height, s.r, 0, Math.PI * 2);
+      ctx.arc(bx, by, s.r, 0, Math.PI * 2);
       ctx.fill();
     }
 
