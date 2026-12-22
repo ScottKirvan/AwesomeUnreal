@@ -1,5 +1,6 @@
 import { parseFundingYaml } from './funding.js';
 import { extractFirstReadmeImage, renderSanitizedReadme } from './readmeHtml.js';
+import { detectReviewSignals } from './reviewSignals.js';
 import type {
   AuthorProfile,
   CatalogResource,
@@ -22,6 +23,8 @@ interface GitHubRepoResponse {
   default_branch?: string;
   topics?: string[];
   license?: { spdx_id?: string | null } | null;
+  homepage?: string | null;
+  description?: string | null;
 }
 
 interface GitHubTreeResponse {
@@ -549,6 +552,15 @@ export async function enrichEntry(
     releaseAssets: releaseAssetNames,
   });
 
+  const reviewSignals = detectReviewSignals({
+    name: entry.name,
+    description: repoData.description || entry.description,
+    readmeText: rawReadme,
+    homepage: repoData.homepage,
+    license: repoMetadata.license,
+    upluginPlugins: upluginMeta?.plugins ?? [],
+  });
+
   const readmeHtml = rawReadme
     ? renderSanitizedReadme(rawReadme, owner, repo, defaultBranch)
     : null;
@@ -578,6 +590,7 @@ export async function enrichEntry(
       imageUrl,
       updatedAt: now,
       enrichmentStatus: failure ? failure.reason : 'ok',
+      ...(reviewSignals.length > 0 ? { reviewSignals } : {}),
     },
     readmeHtml,
     failure,

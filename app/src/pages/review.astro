@@ -1,0 +1,494 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { loadCatalog } from '../lib/catalog.js';
+import { loadCurationData } from '../lib/curation.js';
+import type { CatalogResource } from '../lib/types.js';
+
+const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
+const catalog = loadCatalog();
+const curationData = loadCurationData();
+
+function queueGroup(r: CatalogResource): 'needs-review' | 'flagged' | 'approved' | null {
+  const hasSignals = (r.reviewSignals ?? []).length > 0;
+  if (r.curation) {
+    return r.curation.kind === 'standalone' ? 'approved' : 'flagged';
+  }
+  if (hasSignals || r.isStaging) {
+    return 'needs-review';
+  }
+  return null;
+}
+
+const queueItems = catalog.resources
+  .map((r) => ({ resource: r, group: queueGroup(r) }))
+  .filter((item): item is { resource: CatalogResource; group: 'needs-review' | 'flagged' | 'approved' } =>
+    item.group !== null,
+  )
+  .sort((a, b) => {
+    // Staging first, then needs-review, then flagged, then by stars desc
+    if (Boolean(a.resource.isStaging) !== Boolean(b.resource.isStaging)) {
+      return a.resource.isStaging ? -1 : 1;
+    }
+    const order = { 'needs-review': 0, flagged: 1, approved: 2 };
+    if (order[a.group] !== order[b.group]) return order[a.group] - order[b.group];
+    return b.resource.githubStars - a.resource.githubStars;
+  });
+
+const needsReviewCount = queueItems.filter((i) => i.group === 'needs-review').length;
+const flaggedCount = queueItems.filter((i) => i.group === 'flagged').length;
+const stagingCount = queueItems.filter((i) => i.resource.isStaging).length;
+const approvedCount = queueItems.filter((i) => i.group === 'approved').length;
+
+function overrideKey(r: CatalogResource): string {
+  if (r.githubOwner && r.githubRepo) {
+    return `${r.githubOwner}/${r.githubRepo}`.toLowerCase();
+  }
+  return r.id;
+}
+---
+
+<Layout title="Enrich Review Queue — Awesome Unreal" description="Review auto-flagged plugins, commercial/external dependencies, and staging entries.">
+  <nav class="breadcrumb">
+    <a href={`${base}/`}>← Back to Catalog</a>
+    <span>/</span>
+    <span>Review Queue</span>
+  </nav>
+
+  <header class="review-header">
+    <div>
+      <h1>Enrich Review &amp; Curation Queue</h1>
+      <p class="muted">
+        Algorithmic triage surfaces plugins that may require a closed-source product, external
+        service, account, or royalty EULA. Confirmed flags are stored in{' '}
+        <code>app/src/data/curation.json</code> — no Cloudflare backend required.
+      </p>
+    </div>
+    <div class="header-actions">
+      <button type="button" id="export-drafts-btn" class="btn btn-primary">
+        Copy All Draft Overrides
+      </button>
+    </div>
+  </header>
+
+  <section class="stats-strip" aria-label="Queue summary">
+    <button type="button" class="stat-pill is-active" data-tab="all">
+      All Queue <span>{queueItems.length}</span>
+    </button>
+    <button type="button" class="stat-pill" data-tab="needs-review">
+      Needs Review <span>{needsReviewCount}</span>
+    </button>
+    <button type="button" class="stat-pill" data-tab="flagged">
+      Flagged / External / EULA <span>{flaggedCount}</span>
+    </button>
+    <button type="button" class="stat-pill" data-tab="staging">
+      Staging / Test <span>{stagingCount}</span>
+    </button>
+    <button type="button" class="stat-pill" data-tab="approved">
+      Approved Standalone <span>{approvedCount}</span>
+    </button>
+  </section>
+
+  <pre id="export-preview" class="export-preview" hidden></pre>
+
+  {
+    queueItems.length === 0 ? (
+      <div class="panel empty-panel">
+        <p class="muted">No items currently in the review queue.</p>
+      </div>
+    ) : (
+      <div id="queue-list" class="queue-list">
+        {queueItems.map(({ resource: r, group }) => {
+          const key = overrideKey(r);
+          const existing = r.curation ?? curationData.overrides[key] ?? null;
+          return (
+            <article
+              class="panel queue-card"
+              data-group={group}
+              data-staging={r.isStaging ? '1' : '0'}
+              data-key={key}
+            >
+              <div class="card-top">
+                <div class="card-title-row">
+                  <h2>
+                    <a href={`${base}/resources/${r.id}/`}>{r.name}</a>
+                  </h2>
+                  <span class="badge">{r.category}</span>
+                  {r.isStaging && <span class="badge badge-accent">Staging / Test</span>}
+                  {r.license && <span class="badge">{r.license}</span>}
+                  <span class="small muted">★ {r.githubStars.toLocaleString()}</span>
+                </div>
+                <div class="card-links">
+                  <a href={r.subjectUrl} target="_blank" rel="noopener noreferrer" class="btn btn-sm">
+                    Repo ↗
+                  </a>
+                </div>
+              </div>
+
+              <p class="desc">{r.description}</p>
+
+              {(r.reviewSignals ?? []).length > 0 && (
+                <div class="signals-box">
+                  <span class="signals-title">Auto-detected signals:</span>
+                  <div class="signals-list">
+                    {(r.reviewSignals ?? []).map((sig) => (
+                      <div class="signal-chip">
+                        <span class="badge badge-amber">{sig.label}</span>
+                        <span class="small muted">{sig.evidence}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {existing && existing.kind !== 'standalone' && (
+                <div
+                  class={`current-flag ${existing.kind === 'royalty-eula' ? 'is-danger' : 'is-warn'}`}
+                >
+                  <span
+                    class={`badge ${existing.kind === 'royalty-eula' ? 'badge-red' : 'badge-amber'}`}
+                  >
+                    {existing.kind}
+                  </span>
+                  <span>
+                    {existing.dependencyName && <strong>{existing.dependencyName}: </strong>}
+                    {existing.note}
+                  </span>
+                </div>
+              )}
+
+              <form class="triage-form" data-key={key}>
+                <label>
+                  Classification
+                  <select name="kind">
+                    <option value="external-service" selected={existing?.kind === 'external-service'}>
+                      Requires External Service
+                    </option>
+                    <option value="commercial-plugin" selected={existing?.kind === 'commercial-plugin'}>
+                      Requires Commercial Plugin
+                    </option>
+                    <option value="proprietary-backend" selected={existing?.kind === 'proprietary-backend'}>
+                      Requires Proprietary Backend
+                    </option>
+                    <option value="royalty-eula" selected={existing?.kind === 'royalty-eula'}>
+                      Royalty / Custom EULA
+                    </option>
+                    <option value="standalone" selected={existing?.kind === 'standalone'}>
+                      Approved Standalone
+                    </option>
+                  </select>
+                </label>
+                <label>
+                  Dependency / Product Name
+                  <input
+                    type="text"
+                    name="dependencyName"
+                    placeholder="e.g. Seele Web (seeles.ai)"
+                    value={existing?.dependencyName ?? ''}
+                  />
+                </label>
+                <label class="note-field">
+                  Reviewer Note
+                  <input
+                    type="text"
+                    name="note"
+                    placeholder="Short explanation shown on the plugin page"
+                    value={existing?.note ?? ''}
+                  />
+                </label>
+                <div class="triage-actions">
+                  <button type="submit" class="btn btn-sm btn-primary">
+                    Save Draft &amp; Copy JSON
+                  </button>
+                  <span class="small muted draft-status"></span>
+                </div>
+              </form>
+            </article>
+          );
+        })}
+      </div>
+    )
+  }
+</Layout>
+
+<script>
+  const DRAFT_KEY = 'awesomeue_curation_drafts_v1';
+  type DraftEntry = {
+    kind: string;
+    dependencyName?: string;
+    note: string;
+    reviewedAt: string;
+  };
+
+  function loadDrafts(): Record<string, DraftEntry> {
+    try {
+      const raw = localStorage.getItem(DRAFT_KEY);
+      return raw ? (JSON.parse(raw) as Record<string, DraftEntry>) : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function saveDrafts(drafts: Record<string, DraftEntry>) {
+    try {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(drafts));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>('.stat-pill[data-tab]'));
+  const cards = Array.from(document.querySelectorAll<HTMLElement>('.queue-card'));
+  tabs.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      tabs.forEach((t) => t.classList.toggle('is-active', t === btn));
+      const tab = btn.dataset.tab ?? 'all';
+      cards.forEach((card) => {
+        const group = card.dataset.group;
+        const isStaging = card.dataset.staging === '1';
+        const show =
+          tab === 'all' ||
+          (tab === 'staging' ? isStaging : group === tab);
+        card.hidden = !show;
+      });
+    });
+  });
+
+  const drafts = loadDrafts();
+  document.querySelectorAll<HTMLFormElement>('.triage-form').forEach((form) => {
+    const key = form.dataset.key;
+    if (!key) return;
+    const statusEl = form.querySelector<HTMLElement>('.draft-status');
+    const saved = drafts[key];
+    if (saved) {
+      const kindEl = form.elements.namedItem('kind') as HTMLSelectElement | null;
+      const depEl = form.elements.namedItem('dependencyName') as HTMLInputElement | null;
+      const noteEl = form.elements.namedItem('note') as HTMLInputElement | null;
+      if (kindEl) kindEl.value = saved.kind;
+      if (depEl) depEl.value = saved.dependencyName ?? '';
+      if (noteEl) noteEl.value = saved.note;
+      if (statusEl) statusEl.textContent = 'Draft saved locally';
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const kindEl = form.elements.namedItem('kind') as HTMLSelectElement;
+      const depEl = form.elements.namedItem('dependencyName') as HTMLInputElement;
+      const noteEl = form.elements.namedItem('note') as HTMLInputElement;
+      const entry: DraftEntry = {
+        kind: kindEl.value,
+        ...(depEl.value.trim() ? { dependencyName: depEl.value.trim() } : {}),
+        note: noteEl.value.trim(),
+        reviewedAt: new Date().toISOString().slice(0, 10),
+      };
+      drafts[key] = entry;
+      saveDrafts(drafts);
+      const snippet = JSON.stringify({ [key]: entry }, null, 2);
+      try {
+        await navigator.clipboard.writeText(snippet);
+        if (statusEl) statusEl.textContent = 'Saved draft & copied JSON!';
+      } catch {
+        if (statusEl) statusEl.textContent = 'Saved draft locally.';
+      }
+    });
+  });
+
+  const exportBtn = document.getElementById('export-drafts-btn');
+  const exportPreview = document.getElementById('export-preview');
+  exportBtn?.addEventListener('click', async () => {
+    const current = loadDrafts();
+    const json = JSON.stringify(current, null, 2);
+    if (exportPreview) {
+      exportPreview.hidden = false;
+      exportPreview.textContent = json;
+    }
+    try {
+      await navigator.clipboard.writeText(json);
+      exportBtn.textContent = 'Copied All Drafts!';
+      setTimeout(() => {
+        exportBtn.textContent = 'Copy All Draft Overrides';
+      }, 1800);
+    } catch {
+      // Ignore clipboard failure; preview is visible
+    }
+  });
+</script>
+
+<style>
+  .breadcrumb {
+    display: flex;
+    gap: 0.5rem;
+    padding: 1.25rem 0 0.5rem;
+    font-size: 0.875rem;
+    color: var(--text-muted);
+  }
+  .review-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+  }
+  .review-header h1 {
+    margin: 0 0 0.35rem;
+    font-size: 1.65rem;
+  }
+  .review-header p {
+    margin: 0;
+    max-width: 72ch;
+  }
+  .stats-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 1.25rem;
+  }
+  .stat-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.4rem 0.75rem;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg-elevated);
+    color: var(--text-muted);
+    font-size: 0.84rem;
+    cursor: pointer;
+  }
+  .stat-pill span {
+    font-weight: 700;
+    color: var(--text);
+  }
+  .stat-pill.is-active {
+    border-color: var(--accent);
+    background: rgba(56, 189, 248, 0.14);
+    color: var(--text);
+  }
+  .export-preview {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 0.85rem 1rem;
+    margin-bottom: 1.25rem;
+    font-size: 0.8rem;
+    overflow-x: auto;
+  }
+  .queue-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    margin-bottom: 2.5rem;
+  }
+  .queue-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+  .card-top {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .card-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .card-title-row h2 {
+    margin: 0;
+    font-size: 1.15rem;
+  }
+  .desc {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.92rem;
+  }
+  .signals-box {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 0.6rem 0.75rem;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--border);
+  }
+  .signals-title {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .signals-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+  .signal-chip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .current-flag {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.55rem 0.75rem;
+    border-radius: 6px;
+    font-size: 0.86rem;
+  }
+  .current-flag.is-warn {
+    background: rgba(245, 158, 11, 0.1);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+  }
+  .current-flag.is-danger {
+    background: rgba(239, 68, 68, 0.1);
+    border: 1px solid rgba(239, 68, 68, 0.38);
+  }
+  .triage-form {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 0.65rem;
+    align-items: end;
+    padding-top: 0.35rem;
+    border-top: 1px solid var(--border);
+  }
+  .triage-form label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+  }
+  .triage-form input,
+  .triage-form select {
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.4rem 0.55rem;
+    font-size: 0.85rem;
+  }
+  .note-field {
+    grid-column: span 2;
+  }
+  .triage-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .btn-sm {
+    padding: 0.35rem 0.65rem;
+    font-size: 0.82rem;
+  }
+  @media (max-width: 720px) {
+    .note-field {
+      grid-column: span 1;
+    }
+  }
+</style>

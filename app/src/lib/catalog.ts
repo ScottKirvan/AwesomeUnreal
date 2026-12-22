@@ -1,5 +1,6 @@
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
+import { applyCurationOverrides } from './curation.js';
 import type { CatalogOutput, CatalogResource } from './types.js';
 
 export function loadCatalog(): CatalogOutput {
@@ -14,7 +15,11 @@ export function loadCatalog(): CatalogOutput {
     };
   }
   const raw = readFileSync(catalogPath, 'utf8');
-  return JSON.parse(raw) as CatalogOutput;
+  const parsed = JSON.parse(raw) as CatalogOutput;
+  return {
+    ...parsed,
+    resources: applyCurationOverrides(parsed.resources),
+  };
 }
 
 export function loadReadmeHtml(readmeHtmlPath: string | null): string | null {

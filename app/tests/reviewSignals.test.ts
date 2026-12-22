@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest';
+import {
+  applyCurationOverrides,
+  buildStagingParsedEntries,
+  loadCurationData,
+} from '../src/lib/curation.js';
+import { detectReviewSignals } from '../src/lib/reviewSignals.js';
+import type { CatalogResource } from '../src/lib/types.js';
+
+describe('detectReviewSignals', () => {
+  it('flags SaaS companion bridges like Seele-art-unreal', () => {
+    const signals = detectReviewSignals({
+      name: 'Seele-art-unreal',
+      description:
+        'Unreal Engine 5 Editor plugin for importing validated Seele Web FBX and texture transfers into local projects.',
+      readmeText:
+        'FBX, GLB, glTF, and OBJ models arrive through a local browser-to-editor bridge.',
+      homepage: 'https://www.seeles.ai/features/create/unreal-game',
+      license: 'MIT',
+    });
+
+    const codes = signals.map((s) => s.code);
+    expect(codes).toContain('companion-bridge');
+    expect(codes).toContain('external-account');
+  });
+
+  it('flags closed-source backend + royalty EULA repos like RedwoodPlugins', () => {
+    const signals = detectReviewSignals({
+      name: 'RedwoodPlugins',
+      description: 'Unreal Plugins to support the Redwood Multiplayer Backend',
+      readmeText:
+        'The Redwood EULA has revenue royalty obligations. To get started, register for a Redwood account.',
+      homepage: 'https://redwoodmultiplayer.com',
+      license: 'NOASSERTION',
+    });
+
+    const codes = signals.map((s) => s.code);
+    expect(codes).toContain('royalty-eula');
+    expect(codes).toContain('custom-license');
+    expect(codes).toContain('external-account');
+    expect(codes).toContain('companion-bridge');
+  });
+
+  it('flags non-built-in .uplugin dependencies while ignoring Epic built-in plugins', () => {
+    const signals = detectReviewSignals({
+      name: 'SomeAddon',
+      description: 'Adds custom nodes.',
+      license: 'MIT',
+      upluginPlugins: ['Niagara', 'EnhancedInput', 'SomeCommercialPlugin'],
+    });
+
+    expect(signals).toHaveLength(1);
+    expect(signals[0].code).toBe('third-party-plugin-dep');
+    expect(signals[0].evidence).toContain('SomeCommercialPlugin');
+  });
+
+  it('returns no signals for clean standalone plugins', () => {
+    const signals = detectReviewSignals({
+      name: 'CleanPlugin',
+      description: 'Lightweight gameplay utilities for Unreal Engine.',
+      readmeText: 'Install into Plugins/ and enable in your .uproject.',
+      license: 'MIT',
+      upluginPlugins: ['GameplayAbilities', 'EnhancedInput'],
+    });
+
+    expect(signals).toEqual([]);
+  });
+});
+
+describe('curation data & staging entries', () => {
+  it('includes Seele-art-unreal and RedwoodPlugins as staging entries with overrides', () => {
+    const curation = loadCurationData();
+    const staging = buildStagingParsedEntries(curation);
+    expect(staging.some((s) => s.githubOwner === 'SeeleAI' && s.githubRepo === 'Seele-art-unreal' && s.isStaging)).toBe(
+      true,
+    );
+    expect(staging.some((s) => s.githubOwner === 'RedwoodMMO' && s.githubRepo === 'RedwoodPlugins' && s.isStaging)).toBe(
+      true,
+    );
+
+    const mockResources = staging.map(
+      (entry) =>
+        ({
+          ...entry,
+          githubStars: 0,
+          githubForks: 0,
+          lastPushedAt: null,
+          repoCreatedAt: null,
+          isArchived: false,
+          license: null,
+          headSha: null,
+          topics: [],
+          fundingLinks: [],
+          ueVersions: [],
+          upluginMeta: null,
+          moduleType: 'unknown',
+          hasBuildCs: false,
+          aiReviewSummary: { status: 'stub', summary: null },
+          readmeHtmlPath: null,
+          updatedAt: new Date().toISOString(),
+        }) satisfies CatalogResource,
+    );
+
+    const overlaid = applyCurationOverrides(mockResources, curation);
+    const seele = overlaid.find((r) => r.githubRepo === 'Seele-art-unreal');
+    const redwood = overlaid.find((r) => r.githubRepo === 'RedwoodPlugins');
+    expect(seele?.curation?.kind).toBe('external-service');
+    expect(redwood?.curation?.kind).toBe('royalty-eula');
+  });
+});

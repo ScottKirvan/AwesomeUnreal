@@ -1,0 +1,32 @@
+{
+  "stagingEntries": [
+    {
+      "subjectUrl": "https://github.com/SeeleAI/Seele-art-unreal",
+      "name": "Seele-art-unreal",
+      "category": "Utilities",
+      "categorySlug": "utilities",
+      "description": "Unreal Engine 5 Editor plugin for importing validated Seele Web FBX and texture transfers into local projects."
+    },
+    {
+      "subjectUrl": "https://github.com/RedwoodMMO/RedwoodPlugins",
+      "name": "RedwoodPlugins",
+      "category": "Networking",
+      "categorySlug": "networking",
+      "description": "Unreal Plugins to support the Redwood Multiplayer Backend."
+    }
+  ],
+  "overrides": {
+    "seeleai/seele-art-unreal": {
+      "kind": "external-service",
+      "dependencyName": "Seele Web (seeles.ai)",
+      "note": "Local browser-to-editor bridge for Seele Web transfers; requires a Seele Web workflow and has no standalone offline use.",
+      "reviewedAt": "2026-12-22"
+    },
+    "redwoodmmo/redwoodplugins": {
+      "kind": "royalty-eula",
+      "dependencyName": "Redwood Multiplayer Backend + Royalty EULA",
+      "note": "Client plugins for the closed-source Redwood backend. Using any source from this repo triggers Redwood's revenue-royalty EULA.",
+      "reviewedAt": "2026-12-22"
+    }
+  }
+}

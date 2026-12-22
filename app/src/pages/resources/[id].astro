@@ -110,6 +110,15 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
               <span class="badge badge-amber">Experimental</span>
             )}
             {resource.isArchived && <span class="badge badge-red">Archived</span>}
+            {resource.curation?.kind === 'royalty-eula' && (
+              <span class="badge badge-red">Royalty / Custom EULA</span>
+            )}
+            {resource.curation &&
+              resource.curation.kind !== 'standalone' &&
+              resource.curation.kind !== 'royalty-eula' && (
+                <span class="badge badge-amber">External Dependency</span>
+              )}
+            {resource.isStaging && <span class="badge badge-accent">Staging / Test</span>}
           </div>
           {
             (resource.topics ?? []).length > 0 && (
@@ -211,6 +220,31 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
       }
     </div>
   </section>
+
+  {
+    resource.curation && resource.curation.kind !== 'standalone' && (
+      <div
+        class={`curation-notice ${resource.curation.kind === 'royalty-eula' ? 'is-danger' : 'is-warn'}`}
+        role="note"
+      >
+        <span class={`badge ${resource.curation.kind === 'royalty-eula' ? 'badge-red' : 'badge-amber'}`}>
+          {resource.curation.kind === 'royalty-eula'
+            ? 'Royalty / Custom EULA'
+            : resource.curation.kind === 'commercial-plugin'
+              ? 'Requires Commercial Plugin'
+              : resource.curation.kind === 'proprietary-backend'
+                ? 'Requires Proprietary Backend'
+                : 'Requires External Service'}
+        </span>
+        <div class="curation-notice-body">
+          {resource.curation.dependencyName && (
+            <strong>{resource.curation.dependencyName}: </strong>
+          )}
+          <span>{resource.curation.note}</span>
+        </div>
+      </div>
+    )
+  }
 
   <div class="detail-grid">
     <section class="panel">
@@ -620,6 +654,28 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
 </script>
 
 <style>
+  .curation-notice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin: 0 0 1.25rem;
+    padding: 0.85rem 1rem;
+    border-radius: var(--radius);
+    font-size: 0.9rem;
+  }
+  .curation-notice.is-warn {
+    background: rgba(245, 158, 11, 0.1);
+    border: 1px solid rgba(245, 158, 11, 0.4);
+  }
+  .curation-notice.is-danger {
+    background: rgba(239, 68, 68, 0.1);
+    border: 1px solid rgba(239, 68, 68, 0.42);
+  }
+  .curation-notice-body {
+    flex: 1 1 260px;
+    color: var(--text);
+  }
   .breadcrumb {
     display: flex;
     gap: 0.5rem;
