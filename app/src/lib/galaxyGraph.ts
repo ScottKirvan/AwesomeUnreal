@@ -424,13 +424,15 @@ export function stepGalaxyPhysics(
     }
   }
 
-  for (const e of simEdges) {
+  for (let ei = 0; ei < simEdges.length; ei += 1) {
+    const e = simEdges[ei];
     if (!e.visible) continue;
     const dx = e.b.x - e.a.x;
     const dy = e.b.y - e.a.y;
     const dz = is3D ? e.b.z - e.a.z : 0;
     const d = Math.hypot(dx, dy, dz) || 1;
-    const force = (d - springLen) * springK;
+    const edgeLen = springLen * (0.78 + 0.44 * ((ei % 11) / 10));
+    const force = (d - edgeLen) * springK;
     const fx = (dx / d) * force;
     const fy = (dy / d) * force;
     const fz = is3D ? (dz / d) * force : 0;
@@ -978,10 +980,10 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       ctx.arc(p.sx, p.sy, glowR, 0, Math.PI * 2);
       ctx.fill();
 
-      // Subtle 4-point telescope diffraction spikes on brighter / focused stars
+      // Subtle 4-point telescope diffraction spikes on brightest / focused stars only
       if (
         visualSettings.spikeStrength > 0.02 &&
-        (f > 0.15 || n.pinned || n.degree >= 2 || n.intensity > 0.78)
+        (f > 0.25 || n.pinned || n.intensity > 0.94)
       ) {
         const spikeLen =
           glowR * (1.25 + f * 0.75) * (0.5 + 0.5 * visualSettings.spikeStrength) * (0.92 + twinkle * 0.1);
