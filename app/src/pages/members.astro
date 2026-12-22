@@ -51,21 +51,16 @@ for (const [slug, resources] of byOwner.entries()) {
   const recencyBoost = latestPushedAt > 0 ? Math.exp(-(Date.now() - latestPushedAt) / (45 * 86_400_000)) : 0;
   const popularScore = Math.log10(1 + totalStars) * 1.4 + sorted.length * 0.6 + recencyBoost;
 
-  const isScott = slug === 'scottkirvan';
   members.push({
     slug,
-    handle: isScott ? 'FragMagnet' : primary.githubOwner,
-    displayName: isScott
-      ? 'Scott Kirvan'
-      : profile?.name || createdBy || primary.githubOwner,
-    href: isScott ? `${base}/preview/profile/` : `${base}/authors/${slug}/`,
+    handle: primary.githubOwner,
+    displayName: profile?.name || createdBy || primary.githubOwner,
+    href: `${base}/authors/${slug}/`,
     avatarUrl: profile?.avatarUrl || `https://github.com/${primary.githubOwner}.png?size=160`,
-    bio: isScott
-      ? 'Creator of Awesome Unreal & open-source Unreal Engine tooling.'
-      : (profile?.bio ?? ''),
+    bio: profile?.bio ?? '',
     company: profile?.company ?? '',
     location: profile?.location ?? '',
-    claimed: isScott,
+    claimed: false,
     sponsorable,
     pluginCount: sorted.length,
     totalStars,
@@ -76,26 +71,24 @@ for (const [slug, resources] of byOwner.entries()) {
   });
 }
 
-if (!byOwner.has('scottkirvan')) {
-  members.unshift({
-    slug: 'scottkirvan',
-    handle: 'FragMagnet',
-    displayName: 'Scott Kirvan',
-    href: `${base}/preview/profile/`,
-    avatarUrl: 'https://github.com/ScottKirvan.png?size=160',
-    bio: 'Creator of Awesome Unreal & open-source Unreal Engine tooling.',
-    company: '',
-    location: '',
-    claimed: true,
-    sponsorable: false,
-    pluginCount: 0,
-    totalStars: 0,
-    popularScore: 0,
-    rank: 0,
-    latestPushedAt: Date.now(),
-    topPlugins: [],
-  });
-}
+members.unshift({
+  slug: 'fragmagnet',
+  handle: 'FragMagnet',
+  displayName: 'Scott Kirvan',
+  href: `${base}/preview/profile/`,
+  avatarUrl: 'https://github.com/ScottKirvan.png?size=160',
+  bio: 'Creator of Awesome Unreal & open-source Unreal Engine tooling.',
+  company: '',
+  location: '',
+  claimed: true,
+  sponsorable: false,
+  pluginCount: 0,
+  totalStars: 0,
+  popularScore: 0,
+  rank: 0,
+  latestPushedAt: Date.now(),
+  topPlugins: [],
+});
 
 members.sort((a, b) => b.popularScore - a.popularScore);
 members.forEach((m, idx) => {
@@ -124,7 +117,7 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
           <label class="m-sort-wrap">
             <span class="sr-only">Sort members</span>
             <select id="member-sort" class="m-sort-select" aria-label="Sort members">
-              <option value="popular">DevRank (Popular)</option>
+              <option value="popular">DEVmeter (Popular)</option>
               <option value="stars">Most Stars</option>
               <option value="plugins">Most Plugins</option>
               <option value="name">Name (A–Z)</option>
