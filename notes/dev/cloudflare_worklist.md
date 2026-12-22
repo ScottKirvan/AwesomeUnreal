@@ -1,0 +1,53 @@
+# Cloudflare Integration Worklist
+
+> **Purpose:** Running checklist of every volatile / mock / static hook across AwesomeUnreal that needs to be wired to Cloudflare (D1, Worker, R2, Access, Web Analytics) once the CF backend is online.  
+> **Companion Spec:** [`cloudflare.md`](cloudflare.md)
+
+---
+
+## 1. Enrich Review & Curation Queue (`/review/`)
+
+- **Current state:** Volatile browser-only session state in `localStorage` (`awesomeue_curation_drafts_v2`) + static JSON seed in `app/src/data/curation.json` (`app/src/pages/review.astro`, `app/src/lib/curation.ts`).
+- **CF hooks needed:**
+  - [ ] Persist `status` (`approved` | `flagged` | `rejected`), multi-select `flags[]` (`external-service`, `commercial-plugin`, `proprietary-backend`, `royalty-eula`, `standalone`), `dependencyName`, `note`, and `fields` metadata overrides to D1 (`curation_overrides`).
+  - [ ] Persist PR-style `timeline` events and reviewer comments to D1 (`curation_events`).
+  - [ ] Protect review/curation write endpoints (`/api/admin/curation/*`) with Cloudflare Access.
+  - [ ] Replace `Clear Session` / `Copy All Drafts` / `Testing Data Only` banner in `app/src/pages/review.astro` with live D1 save status (and optional Data Fork PR sync).
+  - [ ] Apply D1 `curation_overrides` in catalog queries (`app/src/lib/catalog.ts` equivalent in Worker) so `rejected` entries hide immediately and `fields` edits/warning banners go live without a full rebuild.
+
+---
+
+## 2. Analytics & Popularity Signals
+
+- **Current state:** No live site pageview analytics (GitHub Pages does not expose visitor logs; only repo-level GitHub traffic is visible via API).
+- **CF hooks needed:**
+  - [ ] Enable Cloudflare Web Analytics on the custom domain.
+  - [ ] Feed real pageview / outbound-click counts into popularity/ranking (`app/src/lib/sort.ts`, `DEVmeter` on `/members/` and `/authors/[login]/`, and `/news/` ranking).
+
+---
+
+## 3. Stage 3 Community & Profile Prototypes (`/preview/*`)
+
+- **Current state:** Client-side mock prototypes with no network calls (`app/src/pages/preview/`).
+- **CF hooks needed:**
+  - [ ] `/preview/dashboard/` (`app/src/pages/preview/dashboard.astro`): Wire Saved Feeds (`org.awesomeunreal.feed`) + Discord webhook delivery, Project Stacks (`org.awesomeunreal.stack`), Watchlist alerts (`org.awesomeunreal.watch`), and Submissions (`POST /api/submissions` with Turnstile + Rate Limiting).
+  - [ ] `/preview/profile/` (`app/src/pages/preview/profile.astro`): Wire `org.awesomeunreal.profile`, ATProto OAuth sessions (`KV`), and GitHub account linking.
+  - [ ] `/preview/review/` (`app/src/pages/preview/review.astro`): Wire community ratings, UE Compatibility Matrix (`org.awesomeunreal.review`), Code Review commit-drift attestation (`org.awesomeunreal.codeReview`), and Verified Author customization (`org.awesomeunreal.authorMeta`) to AppView D1 + Jetstream consumer.
+
+---
+
+## 4. Resource Pages, Enrichment & Media
+
+- **Current state:** Static GitHub Actions enrichment (`app/scripts/enrich.ts`, `app/src/lib/githubEnricher.ts`) + `admin-refresh-btn` in `app/src/pages/resources/[id].astro` requiring a local GitHub PAT in `localStorage`.
+- **CF hooks needed:**
+  - [ ] Route single-resource re-enrichment (`#admin-refresh-btn`) through Worker + Cloudflare Access instead of a browser-stored GitHub PAT.
+  - [ ] Store uploaded/cached resource & news thumbnails in R2 (`BUCKET`) instead of hotlinking external URLs.
+  - [ ] Expose live `reviewSignals` and `stagingEntries` queue ingestion directly in D1 so new submissions appear in `/review/` immediately.
+
+---
+
+## 5. Cutover Cleanup Checklist
+
+- [ ] Remove `"Testing Data Only"` volatile banner from `app/src/pages/review.astro`.
+- [ ] Migrate any confirmed overrides from `app/src/data/curation.json` into D1 `curation_overrides` (keep `curation.json` as export/backup if desired).
+- [ ] Remove Stage 3 mock-data banners from `app/src/pages/preview/*` as each route goes live.
