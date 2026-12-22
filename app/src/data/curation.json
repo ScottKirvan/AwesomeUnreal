@@ -13,6 +13,13 @@
       "category": "Networking",
       "categorySlug": "networking",
       "description": "Unreal Plugins to support the Redwood Multiplayer Backend."
+    },
+    {
+      "subjectUrl": "https://github.com/ScottKirvan/awesome-unreal",
+      "name": "awesome-unreal",
+      "category": "Documents",
+      "categorySlug": "documents",
+      "description": "A curated list of awesome Unreal Engine resources, plugins, tools, and documentation."
     }
   ],
   "overrides": {
