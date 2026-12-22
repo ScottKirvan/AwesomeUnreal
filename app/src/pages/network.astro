@@ -134,11 +134,17 @@ const graphPayload = JSON.stringify({
           <button
             id="toggle-hud-filters"
             type="button"
-            class="hud-btn hud-btn-accent"
+            class="hud-btn hud-btn-accent hud-hamburger-btn"
+            aria-label="Toggle filters and search"
             aria-expanded="true"
             aria-controls="galaxy-filter-hud"
           >
-            Filters &amp; Search
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="3" y1="6" x2="21" y2="6"></line>
+              <line x1="3" y1="12" x2="21" y2="12"></line>
+              <line x1="3" y1="18" x2="21" y2="18"></line>
+            </svg>
+            <span class="hud-filters-label">Filters &amp; Search</span>
           </button>
         </div>
         <div class="topbar-right">
@@ -355,6 +361,11 @@ const graphPayload = JSON.stringify({
         },
       });
 
+      if (window.innerWidth <= 720) {
+        hudEl.hidden = true;
+        toggleBtn.setAttribute('aria-expanded', 'false');
+      }
+
       toggleBtn.addEventListener('click', () => {
         const nextHidden = !hudEl.hidden;
         hudEl.hidden = nextHidden;
@@ -547,6 +558,20 @@ const graphPayload = JSON.stringify({
       }
       .hud-btn-accent {
         border-color: rgba(59, 130, 246, 0.45);
+      }
+      .hud-hamburger-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+      }
+      @media (max-width: 720px) {
+        .hud-filters-label,
+        .galaxy-stats {
+          display: none;
+        }
+        .hud-hamburger-btn {
+          padding: 0.4rem 0.5rem;
+        }
       }
       .galaxy-stats {
         font-size: 0.76rem;
