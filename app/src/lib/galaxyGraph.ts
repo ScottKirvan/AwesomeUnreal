@@ -448,16 +448,18 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
   const FOV = 900;
   const projected = new Map<
     SimNode,
-    { sx: number; sy: number; pz: number; scale: number; r: number }
+    { sx: number; sy: number; pz: number; scale: number; r: number; nearFade: number }
   >();
 
-  function projectNode(n: SimNode): { sx: number; sy: number; pz: number; scale: number; r: number } {
+  function projectNode(
+    n: SimNode
+  ): { sx: number; sy: number; pz: number; scale: number; r: number; nearFade: number } | null {
     const cx = width / 2 + centerOffsetX;
     const cy = height / 2 + centerOffsetY;
     if (mode === '2d') {
       const sx = cx + (n.x - camX) * zoom;
       const sy = cy + (n.y - camY) * zoom;
-      return { sx, sy, pz: 0, scale: zoom, r: n.radius * zoom };
+      return { sx, sy, pz: 0, scale: zoom, r: n.radius * zoom, nearFade: 1 };
     }
 
     const wx = n.x - camX;
@@ -474,14 +476,19 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
     const y2 = wy * cosX - z1 * sinX;
     const z2 = wy * sinX + z1 * cosX;
 
+    const NEAR_CLIP = 80;
     const camDist = FOV / Math.max(0.2, zoom);
-    const persp = FOV / Math.max(250, camDist + z2);
+    const depth = camDist + z2;
+    if (depth <= NEAR_CLIP) return null;
+    const persp = FOV / depth;
+    const nearFade = Math.min(1, (depth - NEAR_CLIP) / 60);
     return {
       sx: cx + x1 * persp,
       sy: cy + y2 * persp,
       pz: z2,
       scale: persp,
       r: n.radius * persp,
+      nearFade,
     };
   }
 
@@ -630,7 +637,10 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
 
     const HOP_TARGETS = [1.0, 0.62, 0.32, 0.14];
     projected.clear();
-    const visibleNodes: Array<{ node: SimNode; p: { sx: number; sy: number; pz: number; scale: number; r: number } }> = [];
+    const visibleNodes: Array<{
+      node: SimNode;
+      p: { sx: number; sy: number; pz: number; scale: number; r: number; nearFade: number };
+    }> = [];
     for (const n of simNodes) {
       if (!n.visible) {
         n.focus = 0;
@@ -646,6 +656,7 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       n.focus += (target - n.focus) * 0.18;
       if (n.focus < 0.005 && target === 0) n.focus = 0;
       const p = projectNode(n);
+      if (!p) continue;
       projected.set(n, p);
       visibleNodes.push({ node: n, p });
     }
@@ -699,7 +710,7 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       const depthAlpha =
         mode === '3d' ? Math.max(0.35, Math.min(1, 0.45 + p.scale * 0.65)) : 1;
       const twinkle = 0.85 + 0.15 * (0.65 * Math.sin(shimmerT + n.phase) + 0.35 * Math.sin(shimmerT * 2.3 + n.phase * 1.9));
-      ctx.globalAlpha = (0.14 + mb * (n.intensity * twinkle - 0.14)) * depthAlpha;
+      ctx.globalAlpha = (0.14 + mb * (n.intensity * twinkle - 0.14)) * depthAlpha * p.nearFade;
       const dimGlowR = Math.max(2.2, p.r * (1.5 + mb * 0.6));
       const dimGrad = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, dimGlowR);
       dimGrad.addColorStop(0, `rgba(255, 255, 255, ${(0.35 + mb * 0.4).toFixed(2)})`);
@@ -730,7 +741,8 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       const depthAlpha =
         mode === '3d' ? Math.max(0.35, Math.min(1, 0.45 + p.scale * 0.65)) : 1;
 
-      ctx.globalAlpha = Math.min(1, Math.max(depthAlpha * n.intensity * twinkle * mb, f));
+      ctx.globalAlpha =
+        Math.min(1, Math.max(depthAlpha * n.intensity * twinkle * mb, f)) * p.nearFade;
 
       // Pure optical point-spread function (no hard circle edges)
       const drawRadius = Math.max(0.9, p.r * (0.45 + mb * 0.1) * (1 + f * 0.35));
