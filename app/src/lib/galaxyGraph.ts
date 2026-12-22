@@ -157,8 +157,10 @@ export function stepGalaxyPhysics(
   // Weak center gravity scales down for large graphs so outer stars aren't crushed inward
   const gravity = isLocal ? 0.008 : 0.0022 / (1 + count * 0.0015);
   const repulsion = isLocal ? 3200 : 4200;
-  const cellSize = 180;
-  const maxRepelD2 = cellSize * cellSize * 4;
+  // Circular cutoff <= cellSize ensures the 3x3 spatial grid has zero square/orthogonal bias
+  const cellSize = 240;
+  const maxRepelD = cellSize;
+  const maxRepelD2 = maxRepelD * maxRepelD;
   const springLen = isLocal ? 105 : 88;
   const springK = 0.024;
   const minGap = isLocal ? 20 : 14;
@@ -174,7 +176,8 @@ export function stepGalaxyPhysics(
     else grid.set(key, [n]);
   }
 
-  for (const a of activeNodes) {
+  for (let ai = 0; ai < activeNodes.length; ai += 1) {
+    const a = activeNodes[ai];
     if (!a.pinned && a !== draggedNode) {
       a.vx += -a.x * gravity;
       a.vy += -a.y * gravity;
@@ -191,16 +194,17 @@ export function stepGalaxyPhysics(
           let dx = a.x - b.x;
           let dy = a.y - b.y;
           let d2 = dx * dx + dy * dy;
-          if (d2 > maxRepelD2) continue;
+          if (d2 >= maxRepelD2) continue;
           if (d2 < 0.25) {
-            // Break exact overlap deterministically
-            dx = 0.5;
-            dy = 0.5;
-            d2 = 0.5;
+            const jitterAngle = (ai * 2.39996) % (Math.PI * 2);
+            dx = Math.cos(jitterAngle) * 0.5;
+            dy = Math.sin(jitterAngle) * 0.5;
+            d2 = 0.25;
           }
           const d = Math.sqrt(d2);
+          const falloff = 1 - d / maxRepelD;
           const minDist = a.radius + b.radius + minGap;
-          let f = repulsion / d2;
+          let f = (repulsion / d2) * falloff * falloff;
           if (d < minDist) {
             f += (minDist - d) * 0.45;
           }
