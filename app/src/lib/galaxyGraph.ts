@@ -8,7 +8,6 @@ export interface GalaxyNode {
   href: string;
   weight: number;
   meta?: string;
-  /** Optional filter metadata for plugins */
   category?: string;
   ue?: string[];
   license?: string;
@@ -24,7 +23,7 @@ export interface GalaxyEdge {
   weight: number;
 }
 
-interface SimNode extends GalaxyNode {
+export interface SimNode extends GalaxyNode {
   x: number;
   y: number;
   vx: number;
@@ -35,7 +34,7 @@ interface SimNode extends GalaxyNode {
   pinned?: boolean;
 }
 
-interface SimEdge extends GalaxyEdge {
+export interface SimEdge extends GalaxyEdge {
   a: SimNode;
   b: SimNode;
   visible: boolean;
@@ -72,6 +71,174 @@ export interface GalaxyController {
   destroy: () => void;
 }
 
+export function createSimulationState(
+  nodes: GalaxyNode[],
+  edges: GalaxyEdge[],
+  centerNodeId?: string,
+): { simNodes: SimNode[]; simEdges: SimEdge[]; adjacency: Map<string, Set<string>> } {
+  const degreeMap = new Map<string, number>();
+  for (const e of edges) {
+    degreeMap.set(e.source, (degreeMap.get(e.source) ?? 0) + 1);
+    degreeMap.set(e.target, (degreeMap.get(e.target) ?? 0) + 1);
+  }
+
+  const spread = centerNodeId ? 48 : 34;
+  const simNodes: SimNode[] = nodes.map((n, idx) => {
+    const degree = degreeMap.get(n.id) ?? 0;
+    const isCenter = Boolean(centerNodeId && n.id === centerNodeId);
+    const angle = idx * 2.39996;
+    const dist = isCenter ? 0 : Math.sqrt(idx + 1) * spread;
+    const baseR =
+      n.kind === 'member'
+        ? 6.5
+        : n.kind === 'dev'
+          ? 3.8 + Math.min(6, Math.sqrt(degree) * 1.6)
+          : 3.4 + Math.min(6.5, Math.log10(1 + n.weight) * 1.8);
+    return {
+      ...n,
+      x: Math.cos(angle) * dist,
+      y: Math.sin(angle) * dist,
+      vx: 0,
+      vy: 0,
+      radius: isCenter ? Math.max(baseR, 8.5) : baseR,
+      degree,
+      visible: true,
+      pinned: isCenter,
+    };
+  });
+
+  const nodeById = new Map(simNodes.map((n) => [n.id, n]));
+  const simEdges: SimEdge[] = [];
+  const adjacency = new Map<string, Set<string>>();
+  for (const e of edges) {
+    const a = nodeById.get(e.source);
+    const b = nodeById.get(e.target);
+    if (!a || !b) continue;
+    simEdges.push({ ...e, a, b, visible: true });
+    if (!adjacency.has(a.id)) adjacency.set(a.id, new Set());
+    if (!adjacency.has(b.id)) adjacency.set(b.id, new Set());
+    adjacency.get(a.id)!.add(b.id);
+    adjacency.get(b.id)!.add(a.id);
+  }
+
+  return { simNodes, simEdges, adjacency };
+}
+
+export function stepGalaxyPhysics(
+  simNodes: SimNode[],
+  simEdges: SimEdge[],
+  opts: { isNeighborhood?: boolean; draggedNode?: SimNode | null; energy?: number } = {},
+): number {
+  const activeNodes = simNodes.filter((n) => n.visible);
+  const count = activeNodes.length;
+  if (count === 0) return opts.energy ?? 0;
+
+  const isLocal = Boolean(opts.isNeighborhood);
+  const draggedNode = opts.draggedNode ?? null;
+  const energy = opts.energy ?? 1;
+
+  // Weak center gravity scales down for large graphs so outer stars aren't crushed inward
+  const gravity = isLocal ? 0.008 : 0.0022 / (1 + count * 0.0015);
+  const repulsion = isLocal ? 3200 : 4200;
+  const cellSize = 180;
+  const maxRepelD2 = cellSize * cellSize * 4;
+  const springLen = isLocal ? 105 : 88;
+  const springK = 0.024;
+  const minGap = isLocal ? 20 : 14;
+
+  // Spatial hash grid for O(N) neighbor repulsion (no skipped/asymmetric pairs)
+  const grid = new Map<string, SimNode[]>();
+  for (const n of activeNodes) {
+    const cx = Math.floor(n.x / cellSize);
+    const cy = Math.floor(n.y / cellSize);
+    const key = `${cx},${cy}`;
+    const bucket = grid.get(key);
+    if (bucket) bucket.push(n);
+    else grid.set(key, [n]);
+  }
+
+  for (const a of activeNodes) {
+    if (!a.pinned && a !== draggedNode) {
+      a.vx += -a.x * gravity;
+      a.vy += -a.y * gravity;
+    }
+
+    const cx = Math.floor(a.x / cellSize);
+    const cy = Math.floor(a.y / cellSize);
+    for (let ox = -1; ox <= 1; ox += 1) {
+      for (let oy = -1; oy <= 1; oy += 1) {
+        const bucket = grid.get(`${cx + ox},${cy + oy}`);
+        if (!bucket) continue;
+        for (const b of bucket) {
+          if (b === a) continue;
+          let dx = a.x - b.x;
+          let dy = a.y - b.y;
+          let d2 = dx * dx + dy * dy;
+          if (d2 > maxRepelD2) continue;
+          if (d2 < 0.25) {
+            // Break exact overlap deterministically
+            dx = 0.5;
+            dy = 0.5;
+            d2 = 0.5;
+          }
+          const d = Math.sqrt(d2);
+          const minDist = a.radius + b.radius + minGap;
+          let f = repulsion / d2;
+          if (d < minDist) {
+            f += (minDist - d) * 0.45;
+          }
+          const fx = (dx / d) * f;
+          const fy = (dy / d) * f;
+          if (!a.pinned && a !== draggedNode) {
+            a.vx += fx;
+            a.vy += fy;
+          }
+        }
+      }
+    }
+  }
+
+  for (const e of simEdges) {
+    if (!e.visible) continue;
+    const dx = e.b.x - e.a.x;
+    const dy = e.b.y - e.a.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const force = (d - springLen) * springK;
+    const fx = (dx / d) * force;
+    const fy = (dy / d) * force;
+    if (!e.a.pinned && e.a !== draggedNode) {
+      e.a.vx += fx;
+      e.a.vy += fy;
+    }
+    if (!e.b.pinned && e.b !== draggedNode) {
+      e.b.vx -= fx;
+      e.b.vy -= fy;
+    }
+  }
+
+  const damping = 0.82;
+  const maxSpeed = 14;
+  const stepScale = Math.min(1, energy + 0.15);
+  for (const n of activeNodes) {
+    if (n.pinned || n === draggedNode) {
+      n.vx = 0;
+      n.vy = 0;
+      continue;
+    }
+    n.vx *= damping;
+    n.vy *= damping;
+    const speed = Math.hypot(n.vx, n.vy);
+    if (speed > maxSpeed) {
+      n.vx = (n.vx / speed) * maxSpeed;
+      n.vy = (n.vy / speed) * maxSpeed;
+    }
+    n.x += n.vx * stepScale;
+    n.y += n.vy * stepScale;
+  }
+
+  return Math.max(0.12, energy * 0.992);
+}
+
 export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
   const { canvas, centerNodeId, showLabelsByDefault = false, onHover, onSelect } = options;
   const ctx = canvas.getContext('2d');
@@ -97,49 +264,11 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
   }
   resize();
 
-  const degreeMap = new Map<string, number>();
-  for (const e of options.edges) {
-    degreeMap.set(e.source, (degreeMap.get(e.source) ?? 0) + 1);
-    degreeMap.set(e.target, (degreeMap.get(e.target) ?? 0) + 1);
-  }
-
-  const simNodes: SimNode[] = options.nodes.map((n, idx) => {
-    const degree = degreeMap.get(n.id) ?? 0;
-    const isCenter = centerNodeId && n.id === centerNodeId;
-    const angle = idx * 2.39996;
-    const dist = isCenter ? 0 : Math.sqrt(idx + 1) * (centerNodeId ? 38 : 24);
-    const baseR =
-      n.kind === 'member'
-        ? 6.5
-        : n.kind === 'dev'
-          ? 3.8 + Math.min(6, Math.sqrt(degree) * 1.6)
-          : 3.4 + Math.min(6.5, Math.log10(1 + n.weight) * 1.8);
-    return {
-      ...n,
-      x: Math.cos(angle) * dist,
-      y: Math.sin(angle) * dist,
-      vx: 0,
-      vy: 0,
-      radius: isCenter ? Math.max(baseR, 8.5) : baseR,
-      degree,
-      visible: true,
-      pinned: Boolean(isCenter),
-    };
-  });
-
-  const nodeById = new Map(simNodes.map((n) => [n.id, n]));
-  const simEdges: SimEdge[] = [];
-  const adjacency = new Map<string, Set<string>>();
-  for (const e of options.edges) {
-    const a = nodeById.get(e.source);
-    const b = nodeById.get(e.target);
-    if (!a || !b) continue;
-    simEdges.push({ ...e, a, b, visible: true });
-    if (!adjacency.has(a.id)) adjacency.set(a.id, new Set());
-    if (!adjacency.has(b.id)) adjacency.set(b.id, new Set());
-    adjacency.get(a.id)!.add(b.id);
-    adjacency.get(b.id)!.add(a.id);
-  }
+  const { simNodes, simEdges, adjacency } = createSimulationState(
+    options.nodes,
+    options.edges,
+    centerNodeId,
+  );
 
   // Deterministic background starfield
   const bgStars: BgStar[] = Array.from({ length: centerNodeId ? 90 : 220 }, (_, i) => {
@@ -157,7 +286,7 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
 
   let camX = 0;
   let camY = 0;
-  let zoom = centerNodeId ? 1.15 : 0.85;
+  let zoom = centerNodeId ? 1.0 : 0.52;
   let hoveredNode: SimNode | null = null;
   let draggedNode: SimNode | null = null;
   let isPanning = false;
@@ -193,79 +322,13 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
     return best;
   }
 
-  function stepPhysics() {
-    const activeNodes = simNodes.filter((n) => n.visible);
-    const count = activeNodes.length;
-    if (count === 0) return;
-
-    const repulsion = centerNodeId ? 1600 : 1200;
-    const gravity = centerNodeId ? 0.018 : 0.012;
-    const springLen = centerNodeId ? 85 : 58;
-    const springK = 0.035;
-
-    // Pairwise repulsion (stride sampling when > 280 visible nodes to stay 60fps)
-    const stride = count > 280 ? 2 : 1;
-    for (let i = 0; i < count; i += 1) {
-      const a = activeNodes[i];
-      if (a.pinned || a === draggedNode) continue;
-      a.vx += -a.x * gravity;
-      a.vy += -a.y * gravity;
-      for (let j = i + 1; j < count; j += stride) {
-        const b = activeNodes[j];
-        let dx = a.x - b.x;
-        let dy = a.y - b.y;
-        let d2 = dx * dx + dy * dy;
-        if (d2 < 9) d2 = 9;
-        if (d2 > 90000) continue;
-        const f = (repulsion * stride) / d2;
-        const invD = 1 / Math.sqrt(d2);
-        const fx = dx * invD * f;
-        const fy = dy * invD * f;
-        a.vx += fx;
-        a.vy += fy;
-        if (!b.pinned && b !== draggedNode) {
-          b.vx -= fx;
-          b.vy -= fy;
-        }
-      }
-    }
-
-    for (const e of simEdges) {
-      if (!e.visible) continue;
-      const dx = e.b.x - e.a.x;
-      const dy = e.b.y - e.a.y;
-      const d = Math.hypot(dx, dy) || 1;
-      const force = (d - springLen) * springK;
-      const fx = (dx / d) * force;
-      const fy = (dy / d) * force;
-      if (!e.a.pinned && e.a !== draggedNode) {
-        e.a.vx += fx;
-        e.a.vy += fy;
-      }
-      if (!e.b.pinned && e.b !== draggedNode) {
-        e.b.vx -= fx;
-        e.b.vy -= fy;
-      }
-    }
-
-    const damping = 0.84;
-    for (const n of activeNodes) {
-      if (n.pinned || n === draggedNode) {
-        n.vx = 0;
-        n.vy = 0;
-        continue;
-      }
-      n.vx *= damping;
-      n.vy *= damping;
-      n.x += n.vx * Math.min(1, energy + 0.12);
-      n.y += n.vy * Math.min(1, energy + 0.12);
-    }
-    energy = Math.max(0.08, energy * 0.992);
-  }
-
   function render(timeMs: number) {
     if (destroyed || !ctx) return;
-    stepPhysics();
+    energy = stepGalaxyPhysics(simNodes, simEdges, {
+      isNeighborhood: Boolean(centerNodeId),
+      draggedNode,
+      energy,
+    });
 
     ctx.save();
     ctx.scale(dpr, dpr);
@@ -275,13 +338,27 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
     ctx.fillRect(0, 0, width, height);
 
     // Subtle astrophysics nebula washes
-    const neb1 = ctx.createRadialGradient(width * 0.25, height * 0.3, 10, width * 0.25, height * 0.3, width * 0.55);
+    const neb1 = ctx.createRadialGradient(
+      width * 0.25,
+      height * 0.3,
+      10,
+      width * 0.25,
+      height * 0.3,
+      width * 0.55,
+    );
     neb1.addColorStop(0, 'rgba(20, 184, 166, 0.08)');
     neb1.addColorStop(1, 'transparent');
     ctx.fillStyle = neb1;
     ctx.fillRect(0, 0, width, height);
 
-    const neb2 = ctx.createRadialGradient(width * 0.75, height * 0.65, 10, width * 0.75, height * 0.65, width * 0.55);
+    const neb2 = ctx.createRadialGradient(
+      width * 0.75,
+      height * 0.65,
+      10,
+      width * 0.75,
+      height * 0.65,
+      width * 0.55,
+    );
     neb2.addColorStop(0, 'rgba(59, 130, 246, 0.09)');
     neb2.addColorStop(1, 'transparent');
     ctx.fillStyle = neb2;
@@ -302,13 +379,14 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
     ctx.scale(zoom, zoom);
     ctx.translate(-camX, -camY);
 
-    const hoverNeighbors = hoveredNode ? (adjacency.get(hoveredNode.id) ?? new Set<string>()) : null;
+    const hoverNeighbors = hoveredNode
+      ? (adjacency.get(hoveredNode.id) ?? new Set<string>())
+      : null;
 
     // Edges
     for (const e of simEdges) {
       if (!e.visible) continue;
-      const isLit =
-        hoveredNode && (e.a.id === hoveredNode.id || e.b.id === hoveredNode.id);
+      const isLit = hoveredNode && (e.a.id === hoveredNode.id || e.b.id === hoveredNode.id);
       if (hoveredNode && !isLit) {
         ctx.strokeStyle = 'rgba(148, 163, 184, 0.045)';
         ctx.lineWidth = 0.6 / zoom;
@@ -337,7 +415,6 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
 
       ctx.globalAlpha = dimmed ? 0.2 : 1;
 
-      // Halo glow for hubs or hovered nodes
       if (isHovered || isNeighbor || n.degree >= 2 || n.kind === 'member') {
         const glowR = n.radius * (isHovered ? 3.2 : 2.3);
         const grad = ctx.createRadialGradient(n.x, n.y, n.radius * 0.2, n.x, n.y, glowR);
@@ -354,7 +431,6 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       ctx.arc(n.x, n.y, isHovered ? n.radius * 1.25 : n.radius, 0, Math.PI * 2);
       ctx.fill();
 
-      // White-hot star core on hubs / hovered
       if (isHovered || n.degree >= 3 || n.pinned) {
         ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
         ctx.beginPath();
@@ -362,7 +438,6 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
         ctx.fill();
       }
 
-      // Labels when zoomed in, hovered, neighbor, or small neighborhood view
       const showLabel =
         isHovered ||
         isNeighbor ||
@@ -416,7 +491,7 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       const w = screenToWorld(sx, sy);
       draggedNode.x = w.x;
       draggedNode.y = w.y;
-      energy = Math.max(energy, 0.35);
+      energy = Math.max(energy, 0.45);
       return;
     }
 
@@ -501,7 +576,7 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
     resetView() {
       camX = 0;
       camY = 0;
-      zoom = centerNodeId ? 1.15 : 0.85;
+      zoom = centerNodeId ? 1.0 : 0.52;
     },
     destroy() {
       destroyed = true;
