@@ -71,4 +71,31 @@ describe('galaxyGraph physics simulation', () => {
     expect(avgNearest).toBeGreaterThan(20);
     expect(minNearest).toBeGreaterThan(8);
   });
+
+  it('spreads nodes cleanly in 3D disk mode without NaN or collapse', () => {
+    const nodes: GalaxyNode[] = Array.from({ length: 120 }, (_, i) => ({
+      id: `n:${i}`,
+      label: `n${i}`,
+      kind: i % 2 === 0 ? 'dev' : 'plugin',
+      href: `/n/${i}`,
+      weight: 10,
+    }));
+    const edges: GalaxyEdge[] = Array.from({ length: 60 }, (_, i) => ({
+      source: `n:${i * 2}`,
+      target: `n:${i * 2 + 1}`,
+      kind: 'maintains',
+      weight: 2,
+    }));
+    const { simNodes, simEdges } = createSimulationState(nodes, edges);
+    let energy = 1;
+    for (let step = 0; step < 80; step += 1) {
+      energy = stepGalaxyPhysics(simNodes, simEdges, { is3D: true, energy });
+    }
+    let maxZ = 0;
+    for (const n of simNodes) {
+      expect(Number.isFinite(n.x) && Number.isFinite(n.y) && Number.isFinite(n.z)).toBe(true);
+      maxZ = Math.max(maxZ, Math.abs(n.z));
+    }
+    expect(maxZ).toBeGreaterThan(5);
+  });
 });
