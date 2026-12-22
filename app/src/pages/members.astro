@@ -20,6 +20,7 @@ interface MemberEntry {
   pluginCount: number;
   totalStars: number;
   popularScore: number;
+  rank: number;
   latestPushedAt: number;
   topPlugins: Array<{ id: string; name: string; imageUrl?: string | null }>;
 }
@@ -68,7 +69,8 @@ for (const [slug, resources] of byOwner.entries()) {
     sponsorable,
     pluginCount: sorted.length,
     totalStars,
-    popularScore: isScott ? popularScore + 10 : popularScore,
+    popularScore,
+    rank: 0,
     latestPushedAt,
     topPlugins: sorted.slice(0, 3).map((r) => ({ id: r.id, name: r.name, imageUrl: r.imageUrl })),
   });
@@ -88,14 +90,20 @@ if (!byOwner.has('scottkirvan')) {
     sponsorable: false,
     pluginCount: 0,
     totalStars: 0,
-    popularScore: 999,
+    popularScore: 0,
+    rank: 0,
     latestPushedAt: Date.now(),
     topPlugins: [],
   });
 }
 
 members.sort((a, b) => b.popularScore - a.popularScore);
-const featuredMembers = members.slice(0, 4);
+members.forEach((m, idx) => {
+  m.rank = idx + 1;
+});
+const claimedMembers = members.filter((m) => m.claimed);
+const topMaintainers = members.filter((m) => !m.claimed).slice(0, 4 - claimedMembers.length);
+const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
 ---
 
 <Layout
@@ -116,7 +124,7 @@ const featuredMembers = members.slice(0, 4);
           <label class="m-sort-wrap">
             <span class="sr-only">Sort members</span>
             <select id="member-sort" class="m-sort-select" aria-label="Sort members">
-              <option value="popular">Popular</option>
+              <option value="popular">DevRank (Popular)</option>
               <option value="stars">Most Stars</option>
               <option value="plugins">Most Plugins</option>
               <option value="name">Name (A–Z)</option>
@@ -141,6 +149,9 @@ const featuredMembers = members.slice(0, 4);
                 <div class="featured-identity">
                   <div class="featured-name-row">
                     <span class="featured-name">{m.displayName}</span>
+                    <span class={m.rank <= 10 ? 'rank-pill rank-top' : 'rank-pill'} title={`DevRank #${m.rank}`}>
+                      #{m.rank}
+                    </span>
                     <span class={m.claimed ? 'role-badge role-claimed' : 'role-badge'}>
                       {m.claimed ? 'Member' : 'Maintainer'}
                     </span>
@@ -206,6 +217,7 @@ const featuredMembers = members.slice(0, 4);
             <article
               class="member-card"
               data-order={String(idx)}
+              data-rank={String(m.rank)}
               data-popular={String(m.popularScore)}
               data-stars={String(m.totalStars)}
               data-plugins={String(m.pluginCount)}
@@ -229,6 +241,9 @@ const featuredMembers = members.slice(0, 4);
                 <div class="member-card-titles">
                   <div class="member-card-name-row">
                     <span class="member-card-name">{m.displayName}</span>
+                    <span class={m.rank <= 10 ? 'rank-pill rank-top' : 'rank-pill'} title={`DevRank #${m.rank}`}>
+                      #{m.rank}
+                    </span>
                     <span class={m.claimed ? 'role-badge role-claimed' : 'role-badge'}>
                       {m.claimed ? 'Member' : 'Maintainer'}
                     </span>
@@ -476,6 +491,21 @@ const featuredMembers = members.slice(0, 4);
     background: rgba(59, 130, 246, 0.16);
     border-color: rgba(59, 130, 246, 0.45);
     color: var(--accent);
+  }
+  .rank-pill {
+    font-size: 0.68rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    padding: 0.1rem 0.42rem;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+  }
+  .rank-top {
+    background: rgba(245, 158, 11, 0.14);
+    border-color: rgba(245, 158, 11, 0.45);
+    color: #fbbf24;
   }
   .featured-bio {
     margin: 0;
