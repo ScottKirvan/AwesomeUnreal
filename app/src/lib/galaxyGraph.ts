@@ -1071,14 +1071,31 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
     rafId = requestAnimationFrame(render);
   }
 
+  const activePointers = new Map<number, { x: number; y: number }>();
+  let lastPinchDist: number | null = null;
+
+  function getPinchDist(): number | null {
+    if (activePointers.size !== 2) return null;
+    const [p1, p2] = Array.from(activePointers.values());
+    return Math.hypot(p1.x - p2.x, p1.y - p2.y);
+  }
+
   function handlePointerDown(e: PointerEvent) {
     lastInteractionAt = Date.now();
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const rect = canvas.getBoundingClientRect();
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
     lastClientX = e.clientX;
     lastClientY = e.clientY;
     pointerMoved = 0;
+
+    if (activePointers.size === 2) {
+      draggedNode = null;
+      isPanning = false;
+      lastPinchDist = getPinchDist();
+      return;
+    }
 
     const hit = findNodeAt(sx, sy);
     if (hit) {
@@ -1093,6 +1110,20 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
   }
 
   function handlePointerMove(e: PointerEvent) {
+    if (activePointers.has(e.pointerId)) {
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+    if (activePointers.size === 2) {
+      lastInteractionAt = Date.now();
+      const dist = getPinchDist();
+      if (dist && lastPinchDist && lastPinchDist > 5) {
+        const factor = dist / lastPinchDist;
+        zoom = Math.max(0.2, Math.min(4.5, zoom * factor));
+      }
+      lastPinchDist = dist;
+      return;
+    }
+
     if (isPanning || draggedNode) {
       lastInteractionAt = Date.now();
     }
@@ -1149,6 +1180,13 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
   }
 
   function handlePointerUp(e: PointerEvent) {
+    activePointers.delete(e.pointerId);
+    lastPinchDist = null;
+    if (activePointers.size === 1) {
+      const [rem] = Array.from(activePointers.values());
+      lastClientX = rem.x;
+      lastClientY = rem.y;
+    }
     const rect = canvas.getBoundingClientRect();
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
@@ -1179,6 +1217,7 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
     zoom = Math.max(0.2, Math.min(4.5, zoom * factor));
   }
 
+  canvas.style.touchAction = 'none';
   canvas.style.cursor = 'grab';
   canvas.addEventListener('pointerdown', handlePointerDown);
   canvas.addEventListener('pointermove', handlePointerMove);
