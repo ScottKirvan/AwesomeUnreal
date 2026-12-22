@@ -451,8 +451,8 @@ const graphPayload = JSON.stringify({
           for (const did of matchingDevs) visibleIds.add(did);
         }
 
-        controller.setVisibleIds(visibleIds);
-        statsEl.textContent = `${visibleIds.size} stars · ${payload.edges.filter((e) => visibleIds.has(e.source) && visibleIds.has(e.target)).length} links`;
+        controller.setMatchedIds(visibleIds);
+        statsEl.textContent = `${visibleIds.size} active · ${payload.edges.filter((e) => visibleIds.has(e.source) && visibleIds.has(e.target)).length} links`;
       }
 
       searchEl.addEventListener('input', applyGalaxyFilters);
