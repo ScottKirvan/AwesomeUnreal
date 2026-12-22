@@ -34,23 +34,47 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
 
   <section class="plugin-hero" aria-label="Resource overview">
     <div class="hero-banner">
-      {
-        resource.imageUrl && (
-          <img
-            src={resource.imageUrl}
-            alt={`${resource.name} preview`}
-            class="hero-bg-img"
-            loading="lazy"
-            onerror="this.remove()"
-          />
-        )
-      }
-      <div class="banner-grid" aria-hidden="true"></div>
-      <div class="banner-glow" aria-hidden="true"></div>
+      <div class="hero-banner-clip">
+        {
+          resource.imageUrl && (
+            <img
+              src={resource.imageUrl}
+              alt={`${resource.name} preview`}
+              class="hero-bg-img"
+              loading="lazy"
+              onerror="this.remove()"
+            />
+          )
+        }
+        <div class="banner-grid" aria-hidden="true"></div>
+        <div class="banner-glow" aria-hidden="true"></div>
+        {resource.isArchived && <span class="archived-ribbon" aria-hidden="true">ARCHIVED</span>}
+      </div>
 
       <header class="detail-header hero-content">
         <div class="hero-main">
           <h1>{resource.name}</h1>
+          {
+            (resource.latestRelease?.tagName || resource.defaultBranchCommittedAt || resource.lastPushedAt) && (
+              <p class="detail-version">
+                {resource.latestRelease && (
+                  <a
+                    href={resource.latestRelease.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={resource.latestRelease.name || resource.latestRelease.tagName}
+                  >
+                    Version {resource.latestRelease.tagName}
+                  </a>
+                )}
+                {resource.latestRelease?.tagName && (resource.defaultBranchCommittedAt || resource.lastPushedAt) && ' · '}
+                {(resource.defaultBranchCommittedAt || resource.lastPushedAt) &&
+                  new Date(
+                    resource.defaultBranchCommittedAt || resource.lastPushedAt || '',
+                  ).toLocaleDateString('en-US', { dateStyle: 'medium' })}
+              </p>
+            )
+          }
           <p class="lead">{resource.description || 'No description provided.'}</p>
           <div class="badges">
             <a
@@ -600,6 +624,38 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
     border-radius: calc(var(--radius) - 1px);
     background: linear-gradient(180deg, rgba(11, 14, 20, 0.2) 0%, rgba(11, 14, 20, 0.78) 100%);
     pointer-events: none;
+  }
+  .hero-banner-clip {
+    position: absolute;
+    inset: 0;
+    border-radius: calc(var(--radius) - 1px);
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .archived-ribbon {
+    position: absolute;
+    top: 14px;
+    right: -32px;
+    z-index: 3;
+    width: 120px;
+    text-align: center;
+    padding: 0.16rem 0;
+    transform: rotate(35deg);
+    background: rgba(220, 38, 38, 0.9);
+    color: #fff;
+    font-size: 0.62rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  }
+  .detail-version {
+    margin: -0.2rem 0 0.55rem;
+    font-size: 0.84rem;
+    color: var(--text-muted);
+  }
+  .detail-version a {
+    color: #86efac;
+    font-weight: 600;
   }
   .detail-header {
     position: relative;

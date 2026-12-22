@@ -58,8 +58,10 @@ describe('Sidebar filters and search-preserving Back button', () => {
     expect(indexHtml).toContain('data-sort-key="popular"');
     expect(indexHtml).not.toContain('data-sort-key="readme"');
     expect(indexHtml).toContain('archived-ribbon');
-    expect(indexHtml).toContain('Older versions');
+    expect(indexHtml).toContain('olderUeVersions.slice(0, 3)');
     expect(detailHtml).toContain('class="plugin-hero"');
+    expect(detailHtml).toContain('archived-ribbon');
+    expect(detailHtml).toContain('detail-version');
     expect(detailHtml).toContain('maintainer-avatar-hang');
     expect(detailHtml).toContain('latestRelease');
     expect(detailHtml).toContain('defaultBranchCommittedAt');
