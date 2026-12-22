@@ -91,6 +91,10 @@ const counts = {
 
 <Layout title="Review Queue — Awesome Unreal">
   <div class="review-shell">
+    <div class="volatile-banner" role="note">
+      <span class="badge badge-amber">Testing Data Only</span>
+      <span>Changes are kept in your browser session and are not saved to the live catalog.</span>
+    </div>
     <header class="review-topbar">
       <h1>Review Queue</h1>
       <div class="topbar-actions">
@@ -860,6 +864,19 @@ const counts = {
 <style>
   .review-shell {
     padding: 1.25rem 0 2.5rem;
+  }
+  .volatile-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+    margin-bottom: 1rem;
+    padding: 0.65rem 0.9rem;
+    border-radius: var(--radius);
+    background: rgba(245, 158, 11, 0.1);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    font-size: 0.86rem;
+    color: var(--text-muted);
   }
   .review-topbar {
     display: flex;
