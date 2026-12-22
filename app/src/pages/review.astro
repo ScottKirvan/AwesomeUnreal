@@ -91,12 +91,16 @@ const counts = {
 
 <Layout title="Review Queue — Awesome Unreal">
   <div class="review-shell">
-    <div class="volatile-banner" role="note">
-      <span class="badge badge-amber">Testing Data Only</span>
-      <span>Changes are kept in your browser session and are not saved to the live catalog.</span>
-    </div>
     <header class="review-topbar">
-      <h1>Review Queue</h1>
+      <div class="topbar-title">
+        <h1>Review Queue</h1>
+        <span
+          class="badge badge-amber"
+          title="Testing data only — changes are kept in your browser session and are not saved to the live catalog."
+        >
+          Testing Data Only (Session)
+        </span>
+      </div>
       <div class="topbar-actions">
         <button type="button" id="clear-session-btn" class="btn btn-sm">Clear Session</button>
         <button type="button" id="export-drafts-btn" class="btn btn-sm btn-primary">
@@ -107,31 +111,40 @@ const counts = {
 
     <pre id="export-preview" class="export-preview" hidden></pre>
 
-    <div id="list-view">
-      <div class="pr-tabs" role="tablist" aria-label="Review filters">
-        <button type="button" class="pr-tab is-active" data-tab="all">
-          All <span>{counts.all}</span>
-        </button>
-        <button type="button" class="pr-tab" data-tab="needs-review">
-          Needs Review <span>{counts.needsReview}</span>
-        </button>
-        <button type="button" class="pr-tab" data-tab="flagged">
-          Flagged <span>{counts.flagged}</span>
-        </button>
-        <button type="button" class="pr-tab" data-tab="staging">
-          Staging <span>{counts.staging}</span>
-        </button>
-        <button type="button" class="pr-tab" data-tab="approved">
-          Approved <span>{counts.approved}</span>
-        </button>
-        <button type="button" class="pr-tab" data-tab="rejected">
-          Rejected <span>{counts.rejected}</span>
-        </button>
+    <div id="list-view" class="pr-box">
+      <div class="pr-box-header">
+        <div class="pr-tabs" role="tablist" aria-label="Review filters">
+          <button type="button" class="pr-tab is-active" data-tab="all">
+            All <span class="pr-count">{counts.all}</span>
+          </button>
+          <button type="button" class="pr-tab" data-tab="needs-review">
+            Needs Review <span class="pr-count">{counts.needsReview}</span>
+          </button>
+          <button type="button" class="pr-tab" data-tab="flagged">
+            Flagged <span class="pr-count">{counts.flagged}</span>
+          </button>
+          <button type="button" class="pr-tab" data-tab="staging">
+            Staging <span class="pr-count">{counts.staging}</span>
+          </button>
+          <button type="button" class="pr-tab" data-tab="approved">
+            Approved <span class="pr-count">{counts.approved}</span>
+          </button>
+          <button type="button" class="pr-tab" data-tab="rejected">
+            Rejected <span class="pr-count">{counts.rejected}</span>
+          </button>
+        </div>
+        <input
+          type="search"
+          id="pr-filter-input"
+          class="pr-filter-input"
+          placeholder="Filter by name, repo, category..."
+          aria-label="Filter review queue"
+        />
       </div>
 
       {
         queueItems.length === 0 ? (
-          <div class="panel empty-panel">
+          <div class="pr-empty">
             <p class="muted">No items in queue.</p>
           </div>
         ) : (
@@ -139,6 +152,7 @@ const counts = {
             {queueItems.map(({ resource: r, group }) => {
               const key = overrideKey(r);
               const flags = getCurationFlags(r.curation ?? curationData.overrides[key]);
+              const ownerRepo = r.githubOwner ? `${r.githubOwner}/${r.githubRepo}` : r.id;
               return (
                 <button
                   type="button"
@@ -146,12 +160,17 @@ const counts = {
                   data-key={key}
                   data-group={group}
                   data-staging={r.isStaging ? '1' : '0'}
+                  data-search={`${r.name} ${ownerRepo} ${r.category} ${r.license ?? ''}`.toLowerCase()}
                 >
-                  <span class={`pr-dot is-${group}`} aria-hidden="true" />
+                  <span class={`pr-icon is-${group}`} aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+                      <path d="M8 9.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z" />
+                      <path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Z" />
+                    </svg>
+                  </span>
                   <div class="pr-row-main">
                     <div class="pr-row-title">
                       <strong>{r.name}</strong>
-                      <span class="pr-repo">{r.githubOwner ? `${r.githubOwner}/${r.githubRepo}` : r.id}</span>
                       {r.isStaging && <span class="badge badge-accent">Staging</span>}
                       {flags.includes('royalty-eula') && <span class="badge badge-red">Royalty EULA</span>}
                       {flags.some((f) => f !== 'standalone' && f !== 'royalty-eula') && (
@@ -159,17 +178,22 @@ const counts = {
                       )}
                       {group === 'approved' && <span class="badge badge-green">Approved</span>}
                       {group === 'rejected' && <span class="badge badge-red">Rejected</span>}
-                      {(r.reviewSignals ?? []).map((s) => (
+                      {group === 'needs-review' && (r.reviewSignals ?? []).slice(0, 2).map((s) => (
                         <span class="badge">{s.label}</span>
                       ))}
                     </div>
                     <div class="pr-row-meta">
-                      <span>{r.category}</span>
+                      <span>{ownerRepo}</span>
+                      <span>· {r.category}</span>
                       <span>· ★ {r.githubStars.toLocaleString()}</span>
                       {r.license && <span>· {r.license}</span>}
                     </div>
                   </div>
-                  <span class="pr-chevron" aria-hidden="true">›</span>
+                  {(r.reviewSignals ?? []).length > 0 && (
+                    <span class="pr-signal-count">
+                      {(r.reviewSignals ?? []).length} signal{(r.reviewSignals ?? []).length === 1 ? '' : 's'}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -413,16 +437,25 @@ const counts = {
   const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>('.pr-tab[data-tab]'));
   const rows = Array.from(document.querySelectorAll<HTMLButtonElement>('.pr-row[data-key]'));
 
+  const prFilterInput = document.getElementById('pr-filter-input') as HTMLInputElement | null;
+
   function applyTabFilter(tab: string) {
+    const q = (prFilterInput?.value ?? '').trim().toLowerCase();
     rows.forEach((row) => {
       const key = row.dataset.key ?? '';
       const draft = drafts[key];
       const group = draft ? draft.status : (row.dataset.group ?? 'needs-review');
       const isStaging = row.dataset.staging === '1';
-      const show = tab === 'all' || (tab === 'staging' ? isStaging : group === tab);
-      row.hidden = !show;
+      const matchesTab = tab === 'all' || (tab === 'staging' ? isStaging : group === tab);
+      const matchesQ = !q || (row.dataset.search ?? '').includes(q);
+      row.hidden = !(matchesTab && matchesQ);
     });
   }
+
+  prFilterInput?.addEventListener('input', () => {
+    const activeTab = document.querySelector<HTMLButtonElement>('.pr-tab.is-active')?.dataset.tab ?? 'all';
+    applyTabFilter(activeTab);
+  });
 
   tabs.forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -624,8 +657,8 @@ const counts = {
       counts[group] += 1;
       if (item.isStaging) counts.staging += 1;
 
-      const dot = row.querySelector<HTMLElement>('.pr-dot');
-      if (dot) dot.className = `pr-dot is-${group}`;
+      const icon = row.querySelector<HTMLElement>('.pr-icon');
+      if (icon) icon.className = `pr-icon is-${group}`;
       const titleEl = row.querySelector<HTMLElement>('.pr-row-title strong');
       if (titleEl && draft?.fields?.name && typeof draft.fields.name === 'string') {
         titleEl.textContent = draft.fields.name;
@@ -863,101 +896,134 @@ const counts = {
 
 <style>
   .review-shell {
-    padding: 1.25rem 0 2.5rem;
+    padding: 1rem 0 2.5rem;
   }
-  .volatile-banner {
+  .review-topbar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.85rem;
+  }
+  .topbar-title {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.65rem;
-    margin-bottom: 1rem;
-    padding: 0.65rem 0.9rem;
-    border-radius: var(--radius);
-    background: rgba(245, 158, 11, 0.1);
-    border: 1px solid rgba(245, 158, 11, 0.35);
-    font-size: 0.86rem;
-    color: var(--text-muted);
-  }
-  .review-topbar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 1rem;
-    margin-bottom: 1rem;
   }
   .review-topbar h1 {
     margin: 0;
-    font-size: 1.5rem;
+    font-size: 1.35rem;
+  }
+  .pr-box {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg-elevated);
+    overflow: hidden;
+  }
+  .pr-box-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.55rem 0.9rem;
+    background: rgba(255, 255, 255, 0.03);
+    border-bottom: 1px solid var(--border);
   }
   .pr-tabs {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.45rem;
-    margin-bottom: 0.85rem;
+    gap: 0.25rem;
   }
   .pr-tab {
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
-    padding: 0.35rem 0.7rem;
-    border-radius: 999px;
-    border: 1px solid var(--border);
-    background: var(--bg-elevated);
+    gap: 0.35rem;
+    padding: 0.3rem 0.55rem;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
     color: var(--text-muted);
-    font-size: 0.83rem;
+    font-size: 0.82rem;
+    font-weight: 500;
     cursor: pointer;
   }
-  .pr-tab span {
-    font-weight: 700;
+  .pr-tab:hover {
     color: var(--text);
+    background: rgba(255, 255, 255, 0.05);
+  }
+  .pr-count {
+    font-size: 0.74rem;
+    padding: 0.05rem 0.4rem;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text-muted);
   }
   .pr-tab.is-active {
-    border-color: var(--accent);
-    background: rgba(56, 189, 248, 0.14);
+    color: var(--text);
+    font-weight: 600;
+    background: rgba(255, 255, 255, 0.08);
+  }
+  .pr-tab.is-active .pr-count {
     color: var(--text);
   }
-  .pr-list {
+  .pr-filter-input {
+    min-width: 220px;
+    background: var(--bg);
+    color: var(--text);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
-    overflow: hidden;
-    background: var(--bg-elevated);
+    border-radius: 6px;
+    padding: 0.3rem 0.6rem;
+    font-size: 0.82rem;
+  }
+  .pr-empty {
+    padding: 2rem 1rem;
+    text-align: center;
+  }
+  .pr-list {
+    display: flex;
+    flex-direction: column;
   }
   .pr-row {
     display: flex;
-    align-items: center;
-    gap: 0.75rem;
+    align-items: flex-start;
+    gap: 0.7rem;
     width: 100%;
     text-align: left;
-    padding: 0.75rem 1rem;
+    padding: 0.85rem 0.95rem;
     background: transparent;
     border: none;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid rgba(148, 163, 184, 0.24);
     color: var(--text);
     cursor: pointer;
+  }
+  .pr-row:nth-child(even) {
+    background: rgba(255, 255, 255, 0.02);
   }
   .pr-row:last-child {
     border-bottom: none;
   }
   .pr-row:hover {
-    background: rgba(255, 255, 255, 0.04);
+    background: rgba(56, 189, 248, 0.07);
   }
-  .pr-dot {
-    width: 9px;
-    height: 9px;
-    border-radius: 999px;
+  .pr-icon {
+    margin-top: 0.12rem;
     flex: 0 0 auto;
+    display: inline-flex;
   }
-  .pr-dot.is-needs-review {
-    background: #38bdf8;
+  .pr-icon.is-needs-review {
+    color: #3fb950;
   }
-  .pr-dot.is-flagged {
-    background: #f59e0b;
+  .pr-icon.is-flagged {
+    color: #d29922;
   }
-  .pr-dot.is-approved {
-    background: #22c55e;
+  .pr-icon.is-approved {
+    color: #a371f7;
   }
-  .pr-dot.is-rejected {
-    background: #ef4444;
+  .pr-icon.is-rejected {
+    color: #f85149;
   }
   .pr-row-main {
     flex: 1 1 auto;
@@ -967,24 +1033,22 @@ const counts = {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.45rem;
+    gap: 0.4rem;
+    font-size: 0.94rem;
     margin-bottom: 0.2rem;
-  }
-  .pr-repo {
-    font-size: 0.82rem;
-    color: var(--text-muted);
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   }
   .pr-row-meta {
     display: flex;
     flex-wrap: wrap;
     gap: 0.35rem;
-    font-size: 0.8rem;
+    font-size: 0.77rem;
     color: var(--text-muted);
   }
-  .pr-chevron {
-    font-size: 1.25rem;
+  .pr-signal-count {
+    flex: 0 0 auto;
+    font-size: 0.77rem;
     color: var(--text-muted);
+    margin-top: 0.15rem;
   }
   .detail-view {
     display: flex;
