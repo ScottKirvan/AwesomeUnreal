@@ -44,7 +44,7 @@ export function ueVersionScore(ueVersions: string[]): number {
   for (const v of ueVersions) {
     const minorMatch = v.match(/^(\d+)\.(\d+)$/);
     if (minorMatch) {
-      const score = Number(minorMatch[1]) * 100 + Number(minorMatch[2]);
+      const score = Number(minorMatch[1]) * 100 + Number(minorMatch[2]) + 0.5;
       if (score > best) best = score;
       continue;
     }

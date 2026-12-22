@@ -56,6 +56,9 @@ describe('Sidebar filters and search-preserving Back button', () => {
     expect(indexHtml).not.toContain('class="card-author"');
     expect(indexHtml).toContain('aria-controls="filter-sidebar"');
     expect(indexHtml).toContain('data-sort-key="popular"');
+    expect(indexHtml).not.toContain('data-sort-key="readme"');
+    expect(indexHtml).toContain('archived-ribbon');
+    expect(indexHtml).toContain('Older versions');
     expect(detailHtml).toContain('class="plugin-hero"');
     expect(detailHtml).toContain('maintainer-avatar-hang');
     expect(detailHtml).toContain('latestRelease');

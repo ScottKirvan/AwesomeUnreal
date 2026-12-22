@@ -324,14 +324,15 @@ const websiteHref = authorProfile?.websiteUrl
                   {r.latestRelease?.tagName && `Version ${r.latestRelease.tagName}`}
                   {r.latestRelease?.tagName && (r.defaultBranchCommittedAt || r.lastPushedAt) && ' · '}
                   {(r.defaultBranchCommittedAt || r.lastPushedAt) &&
-                    `${r.latestRelease?.tagName ? '' : 'Updated '}${new Date(
+                    new Date(
                       r.defaultBranchCommittedAt || r.lastPushedAt || '',
-                    ).toLocaleDateString('en-US', { dateStyle: 'medium' })}`}
+                    ).toLocaleDateString('en-US', { dateStyle: 'medium' })}
                 </div>
               )}
             </div>
 
             <a href={`${base}/resources/${r.id}/`} class="card-thumb-link" tabindex="-1">
+              {r.isArchived && <span class="archived-ribbon" aria-hidden="true">ARCHIVED</span>}
               {r.imageUrl ? (
                 <>
                   <img
@@ -376,6 +377,7 @@ const websiteHref = authorProfile?.websiteUrl
                   {r.license}
                 </a>
               )}
+              {r.isArchived && <span class="badge badge-red">Archived</span>}
             </div>
           </article>
         ))}
@@ -759,11 +761,29 @@ const websiteHref = authorProfile?.websiteUrl
     overflow-wrap: anywhere;
   }
   .card-thumb-link {
+    position: relative;
     display: block;
     border-radius: 6px;
     overflow: hidden;
     border: 1px solid var(--border);
     background: var(--bg);
+  }
+  .archived-ribbon {
+    position: absolute;
+    top: 14px;
+    right: -32px;
+    z-index: 3;
+    width: 120px;
+    text-align: center;
+    padding: 0.16rem 0;
+    transform: rotate(35deg);
+    background: rgba(220, 38, 38, 0.9);
+    color: #fff;
+    font-size: 0.62rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    pointer-events: none;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
   }
   .card-thumb {
     width: 100%;

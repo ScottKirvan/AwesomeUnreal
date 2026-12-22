@@ -20,6 +20,8 @@ describe('header navigation and left filter sidebar', () => {
     expect(layout).toContain('>Members</a>');
     expect(layout).toContain('Suggest New');
     expect(layout).toContain('>Settings</a>');
+    expect(layout).toContain('Privacy Policy');
+    expect(layout).toContain('https://www.scottkirvan.com/AwesomeUnreal/privacy');
   });
 
   it('renders the left-hand filter sidebar in index.astro', () => {

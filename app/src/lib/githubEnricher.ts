@@ -117,6 +117,9 @@ query ($owner: String!, $name: String!) {
       name
       publishedAt
       url
+      releaseAssets(first: 20) {
+        nodes { name }
+      }
     }
     fundingLinks { platform url }
     owner {
@@ -157,6 +160,9 @@ interface GraphQLRepoResponse {
         name?: string | null;
         publishedAt?: string | null;
         url?: string;
+        releaseAssets?: {
+          nodes?: Array<{ name?: string | null }>;
+        } | null;
       } | null;
       fundingLinks?: Array<{ platform?: string; url?: string }>;
       owner?: {
@@ -183,6 +189,7 @@ interface GraphQLRepoExtras {
   customImageUrl: string | null;
   defaultBranchCommittedAt: string | null;
   latestRelease: CatalogResource['latestRelease'];
+  releaseAssetNames: string[];
   authorProfile: AuthorProfile | null;
   failure: EnrichFailure | null;
 }
@@ -214,6 +221,7 @@ async function fetchGraphQLRepoExtras(
         customImageUrl: null,
         defaultBranchCommittedAt: null,
         latestRelease: null,
+        releaseAssetNames: [],
         authorProfile: null,
         failure,
       };
@@ -226,6 +234,7 @@ async function fetchGraphQLRepoExtras(
         customImageUrl: null,
         defaultBranchCommittedAt: null,
         latestRelease: null,
+        releaseAssetNames: [],
         authorProfile: null,
         failure: {
           reason: 'rate_limited',
@@ -253,6 +262,9 @@ async function fetchGraphQLRepoExtras(
         : null;
     const defaultBranchCommittedAt = repoNode?.defaultBranchRef?.target?.committedDate ?? null;
     const rel = repoNode?.latestRelease;
+    const releaseAssetNames = (rel?.releaseAssets?.nodes ?? [])
+      .map((n) => n?.name)
+      .filter((n): n is string => Boolean(n));
     const latestRelease =
       rel?.tagName && rel?.url
         ? {
@@ -289,6 +301,7 @@ async function fetchGraphQLRepoExtras(
       customImageUrl,
       defaultBranchCommittedAt,
       latestRelease,
+      releaseAssetNames,
       authorProfile,
       failure: null,
     };
@@ -298,6 +311,7 @@ async function fetchGraphQLRepoExtras(
       customImageUrl: null,
       defaultBranchCommittedAt: null,
       latestRelease: null,
+      releaseAssetNames: [],
       authorProfile: null,
       failure: describeThrownError(err, GRAPHQL_URL, 'funding'),
     };
@@ -446,17 +460,26 @@ export async function enrichEntry(
   let customImageUrl: string | null = null;
   let defaultBranchCommittedAt: string | null = null;
   let latestRelease: CatalogResource['latestRelease'] = null;
+  let releaseAssetNames: string[] = [];
   let authorProfile: AuthorProfile | null = null;
   if (options.token) {
     const graphql = await fetchGraphQLRepoExtras(owner, repo, options.token, fetchFn);
     customImageUrl = graphql.customImageUrl;
     defaultBranchCommittedAt = graphql.defaultBranchCommittedAt;
     latestRelease = graphql.latestRelease;
+    releaseAssetNames = graphql.releaseAssetNames;
     authorProfile = graphql.authorProfile;
     if (fundingLinks.length === 0) {
       fundingLinks = graphql.links;
       failure = graphql.failure;
     }
+  }
+  if (
+    upluginMeta &&
+    !upluginMeta.hasPrebuiltBinaries &&
+    releaseAssetNames.some((n) => /\.(?:zip|7z|rar|tar\.gz)$/i.test(n))
+  ) {
+    upluginMeta.hasPrebuiltBinaries = true;
   }
   const readmePath =
     treePaths.find((p) => /^readme\.(?:md|markdown)$/i.test(p)) ??
@@ -483,6 +506,7 @@ export async function enrichEntry(
     readme: rawReadme,
     topics: repoData.topics ?? [],
     requiredPlugins: upluginMeta?.plugins ?? [],
+    releaseAssets: releaseAssetNames,
   });
 
   const readmeHtml = rawReadme

@@ -103,6 +103,14 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
                 Suggest New
               </a>
               <a href={`${base}/settings/`} class="dropdown-item">Settings</a>
+              <a
+                href="https://www.scottkirvan.com/AwesomeUnreal/privacy"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="dropdown-item"
+              >
+                Privacy Policy
+              </a>
             </div>
           </div>
         </nav>
@@ -272,18 +280,19 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
               <path d="M19 17V5a2 2 0 0 0-2-2H4"></path>
             </svg>
           </button>
-          <button
-            type="button"
+          <a
             class="about-footer-icon"
-            disabled
-            aria-label="Privacy (coming soon)"
-            title="Privacy (coming soon)"
+            href="https://www.scottkirvan.com/AwesomeUnreal/privacy"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Privacy"
+            title="Privacy"
           >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
               <path d="m9 12 2 2 4-4"></path>
             </svg>
-          </button>
+          </a>
           <a
             class="about-footer-icon"
             href="https://github.com/ScottKirvan/AwesomeUnreal"

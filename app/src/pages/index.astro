@@ -26,6 +26,9 @@ for (const r of catalog.resources) {
 
 const licenses = Array.from(licenseCounts.keys()).sort();
 const ueVersions = sortUeVersionsDesc(Array.from(ueVersionCounts.keys()));
+const isPrimaryUeVersion = (v: string) => /^5\.([4-9]|\d{2,})$/.test(v) || v === '4.27';
+const primaryUeVersions = ueVersions.filter(isPrimaryUeVersion);
+const olderUeVersions = ueVersions.filter((v) => !isPrimaryUeVersion(v));
 const moduleScopes = [
   { value: 'runtime', label: 'Runtime' },
   { value: 'editor', label: 'Editor' },
@@ -171,7 +174,7 @@ const moduleScopes = [
             </summary>
             <ul class="tree-children" id="ue-filter-list">
               {
-                ueVersions.map((v) => (
+                primaryUeVersions.map((v) => (
                   <li>
                     <label class="tree-row tree-subrow checkbox-row">
                       <span class="tree-label">
@@ -182,6 +185,34 @@ const moduleScopes = [
                     </label>
                   </li>
                 ))
+              }
+              {
+                olderUeVersions.length > 0 && (
+                  <li>
+                    <details class="tree-group older-ue-group">
+                      <summary class="tree-row tree-subrow">
+                        <span class="tree-label">
+                          <span class="chevron" aria-hidden="true">›</span>
+                          <span>Older versions</span>
+                        </span>
+                        <span class="pill-count">{olderUeVersions.length}</span>
+                      </summary>
+                      <ul class="tree-children">
+                        {olderUeVersions.map((v) => (
+                          <li>
+                            <label class="tree-row tree-subrow checkbox-row">
+                              <span class="tree-label">
+                                <input type="checkbox" name="filter-ue" value={v} />
+                                <span>{v}</span>
+                              </span>
+                              <span class="pill-count">{ueVersionCounts.get(v) ?? 0}</span>
+                            </label>
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  </li>
+                )
               }
             </ul>
           </details>
@@ -268,12 +299,6 @@ const moduleScopes = [
                 <button type="button" class="tree-row tree-subrow is-active" data-sort-key="popular">
                   <span>Popular</span>
                   <span class="pill-count sort-dir-pill">↓</span>
-                </button>
-              </li>
-              <li>
-                <button type="button" class="tree-row tree-subrow" data-sort-key="readme">
-                  <span>README Order</span>
-                  <span class="pill-count sort-dir-pill" hidden></span>
                 </button>
               </li>
               <li>
@@ -403,15 +428,16 @@ const moduleScopes = [
                   {r.latestRelease?.tagName && `Version ${r.latestRelease.tagName}`}
                   {r.latestRelease?.tagName && (r.defaultBranchCommittedAt || r.lastPushedAt) && ' · '}
                   {(r.defaultBranchCommittedAt || r.lastPushedAt) &&
-                    `${r.latestRelease?.tagName ? '' : 'Updated '}${new Date(
+                    new Date(
                       r.defaultBranchCommittedAt || r.lastPushedAt || '',
-                    ).toLocaleDateString('en-US', { dateStyle: 'medium' })}`}
+                    ).toLocaleDateString('en-US', { dateStyle: 'medium' })}
                 </div>
               )
             }
           </div>
           <div class="card-thumb-wrap">
             <a href={`${base}/resources/${r.id}/`} class="card-thumb-link" tabindex="-1">
+              {r.isArchived && <span class="archived-ribbon" aria-hidden="true">ARCHIVED</span>}
               {
                 r.imageUrl ? (
                   <>
@@ -1341,11 +1367,33 @@ const moduleScopes = [
     margin-bottom: 0.45rem;
   }
   .card-thumb-link {
+    position: relative;
     display: block;
     border-radius: 6px;
     overflow: hidden;
     border: 1px solid var(--border);
     background: var(--bg);
+  }
+  .archived-ribbon {
+    position: absolute;
+    top: 14px;
+    right: -32px;
+    z-index: 3;
+    width: 120px;
+    text-align: center;
+    padding: 0.16rem 0;
+    transform: rotate(35deg);
+    background: rgba(220, 38, 38, 0.9);
+    color: #fff;
+    font-size: 0.62rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    pointer-events: none;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  }
+  .older-ue-group {
+    border-top: none;
+    padding: 0;
   }
   .card-avatar-hang {
     position: absolute;

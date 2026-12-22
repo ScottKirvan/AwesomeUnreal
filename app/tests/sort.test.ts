@@ -69,10 +69,11 @@ describe('sortItems', () => {
     expect(sortItems(items, 'ue', 'asc').map((i) => i.order)).toEqual([0, 1, 2]);
   });
 
-  it('scores UE versions numerically', () => {
-    expect(ueVersionScore(['UE5', '5.7'])).toBe(507);
+  it('scores UE versions numerically with 5.0 above UE5', () => {
+    expect(ueVersionScore(['UE5', '5.7'])).toBe(507.5);
+    expect(ueVersionScore(['5.0'])).toBe(500.5);
     expect(ueVersionScore(['UE5'])).toBe(500);
-    expect(ueVersionScore(['UE4', '4.27'])).toBe(427);
+    expect(ueVersionScore(['UE4', '4.27'])).toBe(427.5);
     expect(ueVersionScore([])).toBe(-1);
   });
 
@@ -118,10 +119,11 @@ describe('sortItems', () => {
     );
   });
 
-  it('sorts UE versions descending with 5.9 on top', () => {
-    expect(sortUeVersionsDesc(['4.27', 'UE5', '5.5', '5.9', 'UE4'])).toEqual([
+  it('sorts UE versions descending with 5.9 on top and UE5 under 5.0', () => {
+    expect(sortUeVersionsDesc(['4.27', 'UE5', '5.5', '5.9', '5.0', 'UE4'])).toEqual([
       '5.9',
       '5.5',
+      '5.0',
       'UE5',
       '4.27',
       'UE4',

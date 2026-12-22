@@ -164,6 +164,7 @@ export interface UeVersionSignals {
   readme?: string | null;
   topics?: string[];
   requiredPlugins?: string[];
+  releaseAssets?: string[];
 }
 
 export function inferUeVersions(signals: UeVersionSignals): string[] {
@@ -175,13 +176,14 @@ export function inferUeVersions(signals: UeVersionSignals): string[] {
     readme = null,
     topics = [],
     requiredPlugins = [],
+    releaseAssets = [],
   } = signals;
 
   if (engineVersion) {
     const match = engineVersion.match(/^(\d+)\.(\d+)/);
     if (match) {
       versions.add(`UE${match[1]}`);
-      versions.add(`${match[1]}.${match[2]}`);
+      versions.add(`${match[1]}.${Number(match[2])}`);
     }
   }
 
@@ -189,13 +191,14 @@ export function inferUeVersions(signals: UeVersionSignals): string[] {
     versions.add('UE4');
   }
 
-  const combinedText = [description, topics.join(' '), readme ?? ''].join('\n');
+  const combinedText = [description, topics.join(' '), releaseAssets.join(' '), readme ?? ''].join('\n');
   const textMatches = combinedText.matchAll(/\b(?:UE|Unreal\s+Engine)\s*([45](?:\.\d+)?)\b/gi);
   for (const m of textMatches) {
     const ver = m[1];
     if (ver.includes('.')) {
-      versions.add(`UE${ver[0]}`);
-      versions.add(ver);
+      const [maj, min] = ver.split('.');
+      versions.add(`UE${maj}`);
+      versions.add(`${maj}.${Number(min)}`);
     } else {
       versions.add(`UE${ver}`);
     }
@@ -208,6 +211,11 @@ export function inferUeVersions(signals: UeVersionSignals): string[] {
       versions.add('UE4');
     }
   }
+
+  // Drop generic UE5/UE4 when specific 5.x/4.x versions are already known
+  const list = Array.from(versions);
+  if (list.some((v) => /^5\.\d+$/.test(v))) versions.delete('UE5');
+  if (list.some((v) => /^4\.\d+$/.test(v))) versions.delete('UE4');
 
   return Array.from(versions);
 }

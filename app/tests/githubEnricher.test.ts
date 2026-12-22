@@ -77,7 +77,7 @@ describe('enrichEntry', () => {
     ]);
     expect(resource.hasBuildCs).toBe(true);
     expect(resource.moduleType).toBe('runtime');
-    expect(resource.ueVersions).toEqual(['UE5', '5.5']);
+    expect(resource.ueVersions).toEqual(['5.5']);
     expect(resource.upluginMeta?.upluginPath).toBe('Plugins/Bar/Bar.uplugin');
     expect(resource.aiReviewSummary).toEqual({
       status: 'stub',
