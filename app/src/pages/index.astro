@@ -106,12 +106,10 @@ const maintainers = Array.from(maintainerMap.values()).sort((a, b) => b.totalSta
           </span>
         </button>
 
-        <button
-          type="button"
+        <a
+          href={`${base}/news/`}
           class="top-section-row"
           data-section="news"
-          role="tab"
-          aria-selected="false"
         >
           <span class="tree-label">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -123,10 +121,9 @@ const maintainers = Array.from(maintainerMap.values()).sort((a, b) => b.totalSta
             <span>News</span>
           </span>
           <span class="top-section-right">
-            <span class="check-badge" aria-hidden="true">✓</span>
-            <span class="pill-count">Soon</span>
+            <span class="pill-count">Preview</span>
           </span>
-        </button>
+        </a>
 
         <button
           type="button"
