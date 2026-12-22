@@ -349,6 +349,8 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
   let zoom = centerNodeId ? 1.0 : 0.52;
   let rotY = 0.25;
   let rotX = 0.48;
+  let orbitSpeed = 0.0012;
+  let lastInteractionAt = 0;
   let hoveredNode: SimNode | null = null;
   let draggedNode: SimNode | null = null;
   let isPanning = false;
@@ -431,8 +433,17 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       energy,
     });
 
-    if (mode === '3d' && !isPanning && !draggedNode && !hoveredNode) {
-      rotY += 0.0012;
+    const isInteracting =
+      Boolean(isPanning || draggedNode || hoveredNode) ||
+      Date.now() - lastInteractionAt < 3500;
+    if (mode === '3d') {
+      if (isInteracting) {
+        orbitSpeed *= 0.9;
+        if (orbitSpeed < 0.00001) orbitSpeed = 0;
+      } else {
+        orbitSpeed += (0.0012 - orbitSpeed) * 0.025;
+      }
+      rotY += orbitSpeed;
     }
 
     ctx.save();
@@ -608,6 +619,7 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
   }
 
   function handlePointerDown(e: PointerEvent) {
+    lastInteractionAt = Date.now();
     const rect = canvas.getBoundingClientRect();
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
@@ -628,6 +640,9 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
   }
 
   function handlePointerMove(e: PointerEvent) {
+    if (isPanning || draggedNode) {
+      lastInteractionAt = Date.now();
+    }
     const rect = canvas.getBoundingClientRect();
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
@@ -705,6 +720,7 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
   }
 
   function handleWheel(e: WheelEvent) {
+    lastInteractionAt = Date.now();
     e.preventDefault();
     const factor = e.deltaY < 0 ? 1.12 : 0.89;
     zoom = Math.max(0.2, Math.min(4.5, zoom * factor));
