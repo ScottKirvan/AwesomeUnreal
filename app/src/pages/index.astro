@@ -44,6 +44,7 @@ interface MaintainerSummary {
   bio: string;
   company: string;
   pluginCount: number;
+  contributedCount: number;
   totalStars: number;
 }
 
@@ -70,11 +71,38 @@ for (const r of catalog.resources) {
       bio: r.authorProfile?.bio ?? '',
       company: r.authorProfile?.company ?? '',
       pluginCount: 1,
+      contributedCount: 0,
       totalStars: r.githubStars ?? 0,
     });
   }
 }
-const maintainers = Array.from(maintainerMap.values()).sort((a, b) => b.totalStars - a.totalStars);
+for (const r of catalog.resources) {
+  const ownerKey = (r.githubOwner ?? '').toLowerCase();
+  for (const c of r.contributors ?? []) {
+    if (c.isBot) continue;
+    const cKey = c.login.toLowerCase();
+    if (cKey === ownerKey) continue;
+    const existing = maintainerMap.get(cKey);
+    if (existing) {
+      existing.contributedCount += 1;
+    } else {
+      maintainerMap.set(cKey, {
+        slug: cKey,
+        owner: c.login,
+        displayName: c.login,
+        avatarUrl: c.avatarUrl || `https://github.com/${c.login}.png?size=96`,
+        bio: '',
+        company: '',
+        pluginCount: 0,
+        contributedCount: 1,
+        totalStars: 0,
+      });
+    }
+  }
+}
+const maintainers = Array.from(maintainerMap.values()).sort(
+  (a, b) => b.totalStars - a.totalStars || b.contributedCount - a.contributedCount,
+);
 
 const newsJournal = loadNewsJournal();
 const newsItemMap = new Map<string, NewsItem>();
@@ -471,8 +499,10 @@ const searchableNewsItems = Array.from(newsItemMap.values());
                 <div class="maintainer-info">
                   <div class="maintainer-name">{m.displayName}</div>
                   <div class="maintainer-meta">
-                    @{m.owner} · {m.pluginCount} plugin{m.pluginCount === 1 ? '' : 's'} · ★{' '}
-                    {m.totalStars.toLocaleString()}
+                    @{m.owner}
+                    {m.pluginCount > 0 ? ` · ${m.pluginCount} plugin${m.pluginCount === 1 ? '' : 's'}` : ''}
+                    {m.contributedCount > 0 ? ` · ${m.contributedCount} contrib${m.contributedCount === 1 ? '' : 's'}` : ''}
+                    {m.totalStars > 0 ? ` · ★ ${m.totalStars.toLocaleString()}` : ''}
                   </div>
                 </div>
               </a>
@@ -551,6 +581,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
           data-name={r.name.toLowerCase()}
           data-desc={r.description.toLowerCase()}
           data-owner={(r.githubOwner ?? '').toLowerCase()}
+          data-contributors={(r.contributors ?? []).filter((c) => !c.isBot).map((c) => c.login.toLowerCase()).join(',')}
           data-topics={(r.topics ?? []).join(',').toLowerCase()}
           data-category={r.categorySlug}
           data-ue={r.ueVersions.join(',')}
@@ -910,6 +941,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
         (ds.desc ?? '').includes(q) ||
         (ds.owner ?? '').includes(q) ||
         (ds.author ?? '').includes(q) ||
+        (ds.contributors ?? '').includes(q) ||
         (ds.topics ?? '').includes(q);
       const matchesCat = selectedCats.size === 0 || selectedCats.has(ds.category ?? '');
       const matchesUe =
