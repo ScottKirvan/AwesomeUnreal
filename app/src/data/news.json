@@ -1,10 +1,11 @@
 {
-  "generatedAt": "2026-12-22T08:01:30.100Z",
+  "generatedAt": "2026-12-22T08:05:30.770Z",
   "sourcesOk": [
     "Unreal Engine News",
     "Epic Dev Forums",
     "Tom Looman",
     "Ben UI",
+    "Orfeas Eleftheriou",
     "Unreal Engine (YouTube)",
     "William Faucher (YouTube)",
     "Unreal Sensei (YouTube)",
@@ -13,9 +14,7 @@
     "Game Developer",
     "GameDev.net"
   ],
-  "sourcesFailed": [
-    "Orfeas Eleftheriou"
-  ],
+  "sourcesFailed": [],
   "lead": {
     "id": "unreal-engine-yt-0",
     "title": "In case you missed it, our Year in Review 2026 stream VoD is available now 🎞️.",
@@ -68,17 +67,7 @@
       "url": "https://forums.unrealengine.com/t/3dmaster025-aluminum-railing-panel-with-glass-infill-and-brown-posts/2886010",
       "imageUrl": "https://d3kjluh73b9h9o.cloudfront.net/optimized/4X/c/5/c/c5c6f27da88b4cca0a995a7ff20e0f123946692f_2_690x388.png",
       "hearts": 18
-    }
-  ],
-  "quote": {
-    "quote": "“Brown Bag Films made Dasher, its holiday special for Disney Junior and Disney+, entirely in Unreal Engine, keyframe animation included. Find out how moving to a real-time pipeline affected…”",
-    "attribution": "Unreal Engine News via Unreal Engine News",
-    "sectionLabel": "Official & Engine",
-    "articleTitle": "On, Dasher! Inside Brown Bag Films’ all-in Unreal Engine pipeline",
-    "url": "https://www.unrealengine.com/spotlights/on-dasher-inside-brown-bag-films-all-in-unreal-engine-pipeline",
-    "imageUrl": "https://cms-assets.unrealengine.com/AiKUh5PQCTaOFnmJDZJBfz/cmxjceebu2o8c07omldoodaoo"
-  },
-  "spotlight": [
+    },
     {
       "id": "gamesindustry-biz-14",
       "title": "Epic Games COO says Grand Theft Auto 6's features are not \"out of reach of AI\".",
@@ -104,6 +93,187 @@
       "url": "https://www.youtube.com/watch?v=rnu9iscspL8",
       "imageUrl": "https://i.ytimg.com/vi/rnu9iscspL8/hqdefault.jpg",
       "hearts": 32
+    },
+    {
+      "id": "game-developer-30",
+      "title": "How Unreal Engine helped this narrative designer build a strong portfolio piece.",
+      "summary": "A case study in how game writers can expand their Unreal Engine skillset.",
+      "section": "industry",
+      "sectionLabel": "Industry & Press",
+      "source": "Game Developer",
+      "author": "Liliya Chuzhova",
+      "publishedAt": "2026-12-08",
+      "url": "https://www.gamedeveloper.com/programming/how-unreal-engine-helped-this-narrative-designer-build-a-strong-portfolio-piece",
+      "imageUrl": "https://eu-images.contentstack.com/v3/assets/blt740a130ae3c5d529/bltdfa5500129954884/6b16d743d73037e5d99080df/unrealenginefeatured.jpg?width=720&quality=80&disable=upscale",
+      "hearts": 30
+    }
+  ],
+  "quote": {
+    "quote": "“Brown Bag Films made ‘Dasher,’ its holiday special for Disney+, entirely in Unreal Engine, keyframe animation included. In this interview with the studio, we explore how moving to a real-time…”",
+    "attribution": "Unreal Engine via Unreal Engine (YouTube)",
+    "sectionLabel": "Official & Engine",
+    "articleTitle": "On, Dasher! Inside Brown Bag Films’ all-in Unreal Engine pipeline",
+    "url": "https://www.youtube.com/watch?v=-Bh2oy_v2Ok",
+    "imageUrl": "https://i.ytimg.com/vi/-Bh2oy_v2Ok/hqdefault.jpg"
+  },
+  "spotlight": [
+    {
+      "id": "william-faucher-yt-0",
+      "title": "Mask away Single Layer Water in UE5 | Two-Minute Tuesday.",
+      "summary": "Learn how we can mask out that pesky water that clips into boats and similar issues in Unreal Engine 5's Single Layer Water. Get EasyWaterscape here:…",
+      "section": "tutorials",
+      "sectionLabel": "Tutorials & Video",
+      "source": "William Faucher (YouTube)",
+      "author": "William Faucher",
+      "publishedAt": "2026-11-03",
+      "url": "https://www.youtube.com/watch?v=uWjFHTERySk",
+      "imageUrl": "https://i.ytimg.com/vi/uWjFHTERySk/hqdefault.jpg",
+      "hearts": 33
+    },
+    {
+      "id": "orfeas-cpp-0",
+      "title": "Resolving Crashes on Shipping Builds.",
+      "summary": "While our game may be running without any issues in the editor or even in development builds, sometimes we need to resolve crashes that may take place in shipping configurations only. In this…",
+      "section": "tutorials",
+      "sectionLabel": "C++ Tutorials",
+      "source": "Orfeas Eleftheriou",
+      "author": "Οrfeas",
+      "publishedAt": "2024-08-31",
+      "url": "https://www.orfeasel.com/resolving-crashes-on-shipping-builds/?utm_source=rss&utm_medium=rss&utm_campaign=resolving-crashes-on-shipping-builds",
+      "imageUrl": "https://i0.wp.com/www.orfeasel.com/wp-content/uploads/2024/08/run-config.png?resize=980%2C211&ssl=1",
+      "hearts": 26
+    },
+    {
+      "id": "unreal-engine-rss-1",
+      "title": "On, Dasher! Inside Brown Bag Films’ all-in Unreal Engine pipeline.",
+      "summary": "Brown Bag Films made Dasher, its holiday special for Disney Junior and Disney+, entirely in Unreal Engine, keyframe animation included. Find out how moving to a real-time pipeline affected…",
+      "section": "official",
+      "sectionLabel": "Official & Engine",
+      "source": "Unreal Engine News",
+      "author": "Unreal Engine News",
+      "publishedAt": "2026-12-18",
+      "url": "https://www.unrealengine.com/spotlights/on-dasher-inside-brown-bag-films-all-in-unreal-engine-pipeline",
+      "imageUrl": "https://cms-assets.unrealengine.com/AiKUh5PQCTaOFnmJDZJBfz/cmxjceebu2o8c07omldoodaoo",
+      "hearts": 42
+    },
+    {
+      "id": "unreal-engine-rss-2",
+      "title": "Unreal Fest Returns to Seattle in June 2027: Call for Proposals Now Open.",
+      "summary": "Call for Proposals for Unreal Fest Seattle 2027 is now open. Interested in presenting a session at the event? Apply today and join us in the Emerald City for our flagship Unreal Fest of 2027.",
+      "section": "official",
+      "sectionLabel": "Official & Engine",
+      "source": "Unreal Engine News",
+      "author": "Unreal Engine News",
+      "publishedAt": "2026-12-17",
+      "url": "https://www.unrealengine.com/events/apply-to-present-at-unreal-fest-seattle-2027",
+      "imageUrl": "https://cms-assets.unrealengine.com/AiKUh5PQCTaOFnmJDZJBfz/cmxi01j352dcr07mwsduybqzp",
+      "hearts": 42
+    },
+    {
+      "id": "unreal-engine-yt-1",
+      "title": "A Deep Dive into Verse, the New Verse VM, and Predicts | Creating in Fortnite.",
+      "summary": "Join members of the Verse language team, Russell Johnston, Kirill Zorin, and Saam Barati, as they answer all your questions about Verse and predicts. The Verse language team has recently shipped…",
+      "section": "official",
+      "sectionLabel": "Official & Engine",
+      "source": "Unreal Engine (YouTube)",
+      "author": "Unreal Engine",
+      "publishedAt": "2026-12-18",
+      "url": "https://www.youtube.com/watch?v=Gowd0we_TEE",
+      "imageUrl": "https://i.ytimg.com/vi/Gowd0we_TEE/hqdefault.jpg",
+      "hearts": 37
+    },
+    {
+      "id": "unreal-engine-yt-2",
+      "title": "Creating a 3D Model with Unreal Canvas in UE 5.9.",
+      "summary": "This video demonstrates how to generate a 3D static mesh from an image using Unreal Canvas. Unreal Canvas is a feature introduced in Unreal Engine 5.9 that enables you and AI agents to create…",
+      "section": "official",
+      "sectionLabel": "Official & Engine",
+      "source": "Unreal Engine (YouTube)",
+      "author": "Unreal Engine",
+      "publishedAt": "2026-12-18",
+      "url": "https://www.youtube.com/watch?v=HWGwg49i6Vk",
+      "imageUrl": "https://i.ytimg.com/vi/HWGwg49i6Vk/hqdefault.jpg",
+      "hearts": 37
+    }
+  ],
+  "moreFeatured": [
+    {
+      "id": "epic-dev-forums-1",
+      "title": "3DMASTER025 - Turned Wooden Baluster Post with Vase-Shaped Midsection.",
+      "summary": "A single turned wooden baluster post in a light natural wood tone, with a square cap block, a slender vase-shaped turned midsection and a plain square base. A component for assembling stair…",
+      "section": "official",
+      "sectionLabel": "Official & Engine",
+      "source": "Epic Dev Forums",
+      "author": "3DMASTER025",
+      "publishedAt": "2026-12-22",
+      "url": "https://forums.unrealengine.com/t/3dmaster025-turned-wooden-baluster-post-with-vase-shaped-midsection/2886009",
+      "imageUrl": "https://d3kjluh73b9h9o.cloudfront.net/optimized/4X/4/5/1/4517380e2f52e9fcdea13eabaca2c0cf87f344b0_2_690x388.png",
+      "hearts": 18
+    },
+    {
+      "id": "unreal-sensei-yt-1",
+      "title": "Why Unreal Engine 5.9 is Actually a BIG Deal.",
+      "summary": "Unreal Engine 5.9 launched and it adds AI 3D generation directly in the engine with Unreal Canvas, a new visual node graph for connecting different AIs. It also introduces new improvements to…",
+      "section": "tutorials",
+      "sectionLabel": "Tutorials & Video",
+      "source": "Unreal Sensei (YouTube)",
+      "author": "Unreal Sensei",
+      "publishedAt": "2026-12-14",
+      "url": "https://www.youtube.com/watch?v=CWDVGdsoUlE",
+      "imageUrl": "https://i.ytimg.com/vi/CWDVGdsoUlE/hqdefault.jpg",
+      "hearts": 33
+    },
+    {
+      "id": "gamesindustry-biz-28",
+      "title": "AI-powered game engine Immens announces \"initial investment\" and shows first trailer.",
+      "summary": "AI-powered 3D game engine Immens, developed by a veteran team from Epic Games including the former lead evangelist for Unreal Engine, has debuted its first trailer , and announced an unspecified…",
+      "section": "industry",
+      "sectionLabel": "Industry & Press",
+      "source": "GamesIndustry.biz",
+      "author": "Sophie McEvoy",
+      "publishedAt": "2026-12-14",
+      "url": "https://www.gamesindustry.biz/ai-powered-game-engine-immens-announces-initial-investment-and-shows-first-trailer",
+      "imageUrl": "https://assetsio.gnwcdn.com/immens.webp?width=690&quality=85&format=jpg&auto=webp",
+      "hearts": 30
+    },
+    {
+      "id": "gamefromscratch-yt-7",
+      "title": "Unreal Engine 5.9 Released with MASSIVE EULA Changes.",
+      "summary": "Unreal Engine just released Unreal Engine 5.9, the highly polarizing primarily AI developed release of UE (that was never planned to happen). Several features from UE 6 were backported to UE 5,…",
+      "section": "tutorials",
+      "sectionLabel": "Video & Digests",
+      "source": "Gamefromscratch",
+      "author": "Gamefromscratch",
+      "publishedAt": "2026-12-10",
+      "url": "https://www.youtube.com/watch?v=XYNCOvoKK1I",
+      "imageUrl": "https://i.ytimg.com/vi/XYNCOvoKK1I/hqdefault.jpg",
+      "hearts": 32
+    },
+    {
+      "id": "game-developer-48",
+      "title": "Epic Games no longer plans to include Blueprints or Actor Gameplay Framework in Unreal Engine 6.",
+      "summary": "Until recently Epic had maintained that both features would initially remain options in Unreal Engine with plans to wind down the features over time, but now Blueprints and the Actor Gameplay…",
+      "section": "industry",
+      "sectionLabel": "Industry & Press",
+      "source": "Game Developer",
+      "author": "Imran Khan",
+      "publishedAt": "2026-11-23",
+      "url": "https://www.gamedeveloper.com/programming/unreal-engine-6-to-remove-blueprints-and-actor-gameplay-framework-from-the-beginning",
+      "imageUrl": "https://eu-images.contentstack.com/v3/assets/blt740a130ae3c5d529/blt2bb89e8a3c4c9774/66fc3ca5f7ab65a57f7c37e6/unreal_engine5.jpg?width=720&quality=80&disable=upscale",
+      "hearts": 30
+    },
+    {
+      "id": "unreal-engine-yt-3",
+      "title": "Verse Loops, For & Case Expressions Explained.",
+      "summary": "\"How to repeat code in Verse with loop and for expressions, and how to branch on a value with case. #UEFN #Verse #FortniteCreative #Fortnite\"",
+      "section": "official",
+      "sectionLabel": "Official & Engine",
+      "source": "Unreal Engine (YouTube)",
+      "author": "Unreal Engine",
+      "publishedAt": "2026-12-18",
+      "url": "https://www.youtube.com/watch?v=gaJr5kEMD8U",
+      "imageUrl": "https://i.ytimg.com/vi/gaJr5kEMD8U/hqdefault.jpg",
+      "hearts": 37
     }
   ],
   "sections": [

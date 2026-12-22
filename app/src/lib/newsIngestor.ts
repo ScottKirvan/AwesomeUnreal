@@ -18,6 +18,7 @@ export interface NewsJournalData {
   featured: NewsItem[];
   quote: NewsQuote;
   spotlight: NewsItem[];
+  moreFeatured?: NewsItem[];
   sections: NewsSectionGroup[];
 }
 
@@ -336,18 +337,23 @@ export function buildJournalLayout(
   const lead = withImages[0] ?? ranked[0] ?? fallback.lead;
   usedIds.add(lead.id);
 
-  const featured = pickDiverseItems(ranked, 3, usedIds, true, [lead.source]);
+  const featured = pickDiverseItems(ranked, 6, usedIds, true, [lead.source]);
   while (featured.length < 3 && fallback.featured[featured.length]) {
     featured.push(fallback.featured[featured.length]);
   }
 
-  const spotlight = pickDiverseItems(ranked, 2, usedIds, true, [
+  const spotlight = pickDiverseItems(ranked, 6, usedIds, true, [
     lead.source,
     ...featured.map((f) => f.source),
   ]);
   while (spotlight.length < 2 && fallback.spotlight[spotlight.length]) {
     spotlight.push(fallback.spotlight[spotlight.length]);
   }
+
+  const moreFeatured = pickDiverseItems(ranked, 6, usedIds, true, [
+    lead.source,
+    ...spotlight.map((s) => s.source),
+  ]);
 
   const quoteItem =
     ranked.find((i) => !usedIds.has(i.id) && i.summary.length >= 60) ?? null;
@@ -382,6 +388,7 @@ export function buildJournalLayout(
     featured,
     quote,
     spotlight,
+    moreFeatured,
     sections,
   };
 }

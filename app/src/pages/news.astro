@@ -4,7 +4,14 @@ import { formatNewsDate, loadNewsJournal } from '../lib/news.js';
 
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 const journal = loadNewsJournal();
-const { lead: NEWS_LEAD, featured: NEWS_FEATURED, quote: NEWS_QUOTE, spotlight: NEWS_SPOTLIGHT, sections: NEWS_SECTIONS } = journal;
+const {
+  lead: NEWS_LEAD,
+  featured: NEWS_FEATURED,
+  quote: NEWS_QUOTE,
+  spotlight: NEWS_SPOTLIGHT,
+  moreFeatured: NEWS_MORE_FEATURED = [],
+  sections: NEWS_SECTIONS,
+} = journal;
 ---
 
 <Layout
@@ -230,6 +237,62 @@ const { lead: NEWS_LEAD, featured: NEWS_FEATURED, quote: NEWS_QUOTE, spotlight: 
         }
       </div>
     </section>
+
+    {
+      NEWS_MORE_FEATURED.length > 0 && (
+        <section class="news-featured-grid news-more-grid" aria-label="More featured stories">
+          {NEWS_MORE_FEATURED.map((item, idx) => (
+            <article class="news-card" data-section={item.section}>
+              <a
+                href={item.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="news-thumb-frame"
+                aria-label={item.title}
+              >
+                {item.imageUrl ? (
+                  <>
+                    <img
+                      src={item.imageUrl}
+                      alt={item.title}
+                      class="news-thumb-img"
+                      loading="lazy"
+                      onerror="this.hidden=true; this.nextElementSibling.hidden=false;"
+                    />
+                    <div class={`news-art news-art-tint-${(idx % 3) + 1}`} hidden>
+                      <div class="news-art-grid"></div>
+                      <div class="news-art-glow"></div>
+                      <span class="news-art-tag">{item.source}</span>
+                    </div>
+                  </>
+                ) : (
+                  <div class={`news-art news-art-tint-${(idx % 3) + 1}`}>
+                    <div class="news-art-grid"></div>
+                    <div class="news-art-glow"></div>
+                    <span class="news-art-tag">{item.source}</span>
+                  </div>
+                )}
+              </a>
+              <div class="news-eyebrow">
+                {item.sectionLabel} · {formatNewsDate(item.publishedAt)}
+              </div>
+              <p class="news-card-blurb">
+                <a
+                  href={item.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="news-inline-title"
+                >
+                  {item.title}
+                </a>{' '}
+                <span class="news-editorial-copy">{item.summary}</span>
+              </p>
+              <div class="news-byline">{item.author}</div>
+            </article>
+          ))}
+        </section>
+      )
+    }
 
     <section class="news-directory" aria-label="News sections">
       {
@@ -573,6 +636,10 @@ const { lead: NEWS_LEAD, featured: NEWS_FEATURED, quote: NEWS_QUOTE, spotlight: 
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 1.5rem;
+  }
+  .news-more-grid {
+    padding-top: 1.75rem;
+    border-top: 1px solid var(--border);
   }
   .news-directory {
     display: grid;
