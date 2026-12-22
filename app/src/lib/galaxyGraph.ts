@@ -53,6 +53,8 @@ export interface GalaxyOptions {
   nodes: GalaxyNode[];
   edges: GalaxyEdge[];
   centerNodeId?: string;
+  centerOffsetX?: number;
+  centerOffsetY?: number;
   showLabelsByDefault?: boolean;
   onHover?: (node: GalaxyNode | null, screenX: number, screenY: number) => void;
   onSelect?: (node: GalaxyNode) => void;
@@ -66,6 +68,7 @@ const KIND_COLORS: Record<GalaxyNodeKind, { core: string; glow: string }> = {
 
 export interface GalaxyController {
   setVisibleIds: (visibleIds: Set<string> | null) => void;
+  setCenterOffset: (offsetX: number, offsetY?: number) => void;
   zoomBy: (factor: number) => void;
   resetView: () => void;
   destroy: () => void;
@@ -245,6 +248,7 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
   if (!ctx) {
     return {
       setVisibleIds: () => {},
+      setCenterOffset: () => {},
       zoomBy: () => {},
       resetView: () => {},
       destroy: () => {},
@@ -286,6 +290,8 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
 
   let camX = 0;
   let camY = 0;
+  let centerOffsetX = options.centerOffsetX ?? 0;
+  let centerOffsetY = options.centerOffsetY ?? 0;
   let zoom = centerNodeId ? 1.0 : 0.52;
   let hoveredNode: SimNode | null = null;
   let draggedNode: SimNode | null = null;
@@ -299,8 +305,8 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
 
   function screenToWorld(sx: number, sy: number) {
     return {
-      x: (sx - width / 2) / zoom + camX,
-      y: (sy - height / 2) / zoom + camY,
+      x: (sx - (width / 2 + centerOffsetX)) / zoom + camX,
+      y: (sy - (height / 2 + centerOffsetY)) / zoom + camY,
     };
   }
 
@@ -374,8 +380,8 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       ctx.fill();
     }
 
-    // World transform
-    ctx.translate(width / 2, height / 2);
+    // World transform (centered in open canvas space)
+    ctx.translate(width / 2 + centerOffsetX, height / 2 + centerOffsetY);
     ctx.scale(zoom, zoom);
     ctx.translate(-camX, -camY);
 
@@ -387,13 +393,10 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
     for (const e of simEdges) {
       if (!e.visible) continue;
       const isLit = hoveredNode && (e.a.id === hoveredNode.id || e.b.id === hoveredNode.id);
-      if (hoveredNode && !isLit) {
-        ctx.strokeStyle = 'rgba(148, 163, 184, 0.045)';
-        ctx.lineWidth = 0.6 / zoom;
-      } else if (isLit) {
+      if (isLit) {
         ctx.strokeStyle =
-          e.kind === 'maintains' ? 'rgba(251, 191, 36, 0.65)' : 'rgba(45, 212, 191, 0.7)';
-        ctx.lineWidth = 1.6 / zoom;
+          e.kind === 'maintains' ? 'rgba(251, 191, 36, 0.88)' : 'rgba(45, 212, 191, 0.9)';
+        ctx.lineWidth = 2.0 / zoom;
       } else {
         ctx.strokeStyle =
           e.kind === 'maintains' ? 'rgba(148, 163, 184, 0.16)' : 'rgba(45, 212, 191, 0.18)';
@@ -405,20 +408,19 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       ctx.stroke();
     }
 
-    // Nodes
+    // Nodes (brighten focused nodes instead of dimming the rest)
     for (const n of simNodes) {
       if (!n.visible) continue;
       const isHovered = hoveredNode?.id === n.id;
       const isNeighbor = hoverNeighbors?.has(n.id) ?? false;
-      const dimmed = Boolean(hoveredNode && !isHovered && !isNeighbor);
+      const isFocused = isHovered || isNeighbor;
       const colors = KIND_COLORS[n.kind];
 
-      ctx.globalAlpha = dimmed ? 0.2 : 1;
-
-      if (isHovered || isNeighbor || n.degree >= 2 || n.kind === 'member') {
-        const glowR = n.radius * (isHovered ? 3.2 : 2.3);
+      if (isFocused || n.degree >= 2 || n.kind === 'member') {
+        const glowR = n.radius * (isHovered ? 4.0 : isNeighbor ? 3.2 : 2.3);
         const grad = ctx.createRadialGradient(n.x, n.y, n.radius * 0.2, n.x, n.y, glowR);
-        grad.addColorStop(0, colors.glow);
+        grad.addColorStop(0, isFocused ? 'rgba(255, 255, 255, 0.55)' : colors.glow);
+        grad.addColorStop(0.45, colors.glow);
         grad.addColorStop(1, 'transparent');
         ctx.fillStyle = grad;
         ctx.beginPath();
@@ -426,22 +428,28 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
         ctx.fill();
       }
 
+      const drawRadius = isHovered ? n.radius * 1.35 : isNeighbor ? n.radius * 1.15 : n.radius;
       ctx.fillStyle = colors.core;
       ctx.beginPath();
-      ctx.arc(n.x, n.y, isHovered ? n.radius * 1.25 : n.radius, 0, Math.PI * 2);
+      ctx.arc(n.x, n.y, drawRadius, 0, Math.PI * 2);
       ctx.fill();
 
-      if (isHovered || n.degree >= 3 || n.pinned) {
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      if (isFocused) {
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+        ctx.lineWidth = 1.4 / zoom;
+        ctx.stroke();
+      }
+
+      if (isFocused || n.degree >= 3 || n.pinned) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
         ctx.beginPath();
-        ctx.arc(n.x, n.y, Math.max(1.2, n.radius * 0.36), 0, Math.PI * 2);
+        ctx.arc(n.x, n.y, Math.max(1.2, drawRadius * 0.4), 0, Math.PI * 2);
         ctx.fill();
       }
 
       const showLabel =
-        isHovered ||
-        isNeighbor ||
-        (showLabelsByDefault && !dimmed) ||
+        isFocused ||
+        showLabelsByDefault ||
         (zoom >= 1.2 && n.degree >= 2) ||
         zoom >= 1.85;
       if (showLabel) {
@@ -569,6 +577,10 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
         }
       }
       energy = Math.max(energy, 0.55);
+    },
+    setCenterOffset(offsetX: number, offsetY = 0) {
+      centerOffsetX = offsetX;
+      centerOffsetY = offsetY;
     },
     zoomBy(factor: number) {
       zoom = Math.max(0.2, Math.min(4.5, zoom * factor));
