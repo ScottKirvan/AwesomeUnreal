@@ -32,6 +32,7 @@ export interface SimNode extends GalaxyNode {
   degree: number;
   visible: boolean;
   pinned?: boolean;
+  focus: number;
 }
 
 export interface SimEdge extends GalaxyEdge {
@@ -60,10 +61,22 @@ export interface GalaxyOptions {
   onSelect?: (node: GalaxyNode) => void;
 }
 
-const KIND_COLORS: Record<GalaxyNodeKind, { core: string; glow: string }> = {
-  member: { core: '#60a5fa', glow: 'rgba(96, 165, 250, 0.42)' },
-  dev: { core: '#2dd4bf', glow: 'rgba(45, 212, 191, 0.36)' },
-  plugin: { core: '#fbbf24', glow: 'rgba(251, 191, 36, 0.32)' },
+const KIND_COLORS: Record<GalaxyNodeKind, { core: string; glow: string; neon: string }> = {
+  member: {
+    core: '#38f6ff',
+    glow: 'rgba(56, 246, 255, 0.48)',
+    neon: 'rgba(56, 246, 255, 0.9)',
+  },
+  dev: {
+    core: '#ffd166',
+    glow: 'rgba(255, 209, 102, 0.46)',
+    neon: 'rgba(255, 224, 130, 0.92)',
+  },
+  plugin: {
+    core: '#c084fc',
+    glow: 'rgba(192, 132, 252, 0.4)',
+    neon: 'rgba(216, 180, 254, 0.88)',
+  },
 };
 
 export interface GalaxyController {
@@ -107,6 +120,7 @@ export function createSimulationState(
       degree,
       visible: true,
       pinned: isCenter,
+      focus: 0,
     };
   });
 
@@ -273,6 +287,7 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
     options.edges,
     centerNodeId,
   );
+  const nodeById = new Map(simNodes.map((n) => [n.id, n]));
 
   // Deterministic background starfield
   const bgStars: BgStar[] = Array.from({ length: centerNodeId ? 90 : 220 }, (_, i) => {
@@ -340,10 +355,10 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
     ctx.scale(dpr, dpr);
 
     // Deep-space cosmos backdrop
-    ctx.fillStyle = '#06080f';
+    ctx.fillStyle = '#04060c';
     ctx.fillRect(0, 0, width, height);
 
-    // Subtle astrophysics nebula washes
+    // Dimmed astrophysics nebula washes so foreground nodes pop cleanly
     const neb1 = ctx.createRadialGradient(
       width * 0.25,
       height * 0.3,
@@ -352,7 +367,7 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       height * 0.3,
       width * 0.55,
     );
-    neb1.addColorStop(0, 'rgba(20, 184, 166, 0.08)');
+    neb1.addColorStop(0, 'rgba(20, 184, 166, 0.032)');
     neb1.addColorStop(1, 'transparent');
     ctx.fillStyle = neb1;
     ctx.fillRect(0, 0, width, height);
@@ -365,15 +380,15 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       height * 0.65,
       width * 0.55,
     );
-    neb2.addColorStop(0, 'rgba(59, 130, 246, 0.09)');
+    neb2.addColorStop(0, 'rgba(99, 102, 241, 0.038)');
     neb2.addColorStop(1, 'transparent');
     ctx.fillStyle = neb2;
     ctx.fillRect(0, 0, width, height);
 
-    // Twinkling background starfield
+    // Dimmed twinkling background starfield
     const t = timeMs * 0.0015;
     for (const s of bgStars) {
-      const tw = s.alpha * (0.65 + 0.35 * Math.sin(t + s.phase));
+      const tw = s.alpha * 0.42 * (0.65 + 0.35 * Math.sin(t + s.phase));
       ctx.fillStyle = `rgba(226, 232, 240, ${tw.toFixed(3)})`;
       ctx.beginPath();
       ctx.arc(s.x * width, s.y * height, s.r, 0, Math.PI * 2);
@@ -385,21 +400,51 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
     ctx.scale(zoom, zoom);
     ctx.translate(-camX, -camY);
 
-    const hoverNeighbors = hoveredNode
-      ? (adjacency.get(hoveredNode.id) ?? new Set<string>())
-      : null;
+    // Multi-generation BFS hop distances from hoveredNode (0 = hovered, 1 = neighbors, 2 = 2nd gen, 3 = 3rd gen)
+    const hopMap = new Map<string, number>();
+    if (hoveredNode) {
+      hopMap.set(hoveredNode.id, 0);
+      const queue: string[] = [hoveredNode.id];
+      let head = 0;
+      while (head < queue.length) {
+        const cur = queue[head++];
+        const d = hopMap.get(cur) ?? 0;
+        if (d >= 3) continue;
+        for (const nb of adjacency.get(cur) ?? []) {
+          const nbNode = nodeById.get(nb);
+          if (!nbNode || !nbNode.visible || hopMap.has(nb)) continue;
+          hopMap.set(nb, d + 1);
+          queue.push(nb);
+        }
+      }
+    }
 
-    // Edges
+    const HOP_TARGETS = [1.0, 0.62, 0.32, 0.14];
+    for (const n of simNodes) {
+      if (!n.visible) {
+        n.focus = 0;
+        continue;
+      }
+      const hop = hopMap.get(n.id);
+      const target = hop !== undefined ? HOP_TARGETS[hop] : 0;
+      n.focus += (target - n.focus) * 0.18;
+      if (n.focus < 0.005 && target === 0) n.focus = 0;
+    }
+
+    // Edges (smooth animated neon brightening across generations)
     for (const e of simEdges) {
       if (!e.visible) continue;
-      const isLit = hoveredNode && (e.a.id === hoveredNode.id || e.b.id === hoveredNode.id);
-      if (isLit) {
+      const edgeFocus = Math.min(e.a.focus, e.b.focus);
+      if (edgeFocus > 0.02) {
+        const alpha = 0.18 + edgeFocus * 0.72;
         ctx.strokeStyle =
-          e.kind === 'maintains' ? 'rgba(251, 191, 36, 0.88)' : 'rgba(45, 212, 191, 0.9)';
-        ctx.lineWidth = 2.0 / zoom;
+          e.kind === 'maintains'
+            ? `rgba(255, 209, 102, ${alpha.toFixed(3)})`
+            : `rgba(56, 246, 255, ${alpha.toFixed(3)})`;
+        ctx.lineWidth = (0.85 + edgeFocus * 1.45) / zoom;
       } else {
         ctx.strokeStyle =
-          e.kind === 'maintains' ? 'rgba(148, 163, 184, 0.16)' : 'rgba(45, 212, 191, 0.18)';
+          e.kind === 'maintains' ? 'rgba(255, 209, 102, 0.14)' : 'rgba(192, 132, 252, 0.16)';
         ctx.lineWidth = 0.85 / zoom;
       }
       ctx.beginPath();
@@ -408,55 +453,56 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       ctx.stroke();
     }
 
-    // Nodes (brighten focused nodes instead of dimming the rest)
+    // Nodes (neon glow + animated multi-gen focus scaling, rest stay steady)
     for (const n of simNodes) {
       if (!n.visible) continue;
-      const isHovered = hoveredNode?.id === n.id;
-      const isNeighbor = hoverNeighbors?.has(n.id) ?? false;
-      const isFocused = isHovered || isNeighbor;
+      const f = n.focus;
       const colors = KIND_COLORS[n.kind];
 
-      if (isFocused || n.degree >= 2 || n.kind === 'member') {
-        const glowR = n.radius * (isHovered ? 4.0 : isNeighbor ? 3.2 : 2.3);
-        const grad = ctx.createRadialGradient(n.x, n.y, n.radius * 0.2, n.x, n.y, glowR);
-        grad.addColorStop(0, isFocused ? 'rgba(255, 255, 255, 0.55)' : colors.glow);
-        grad.addColorStop(0.45, colors.glow);
-        grad.addColorStop(1, 'transparent');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(n.x, n.y, glowR, 0, Math.PI * 2);
-        ctx.fill();
+      // Ambient neon corona + animated focus bloom
+      const glowR = n.radius * (2.3 + f * 2.2);
+      const grad = ctx.createRadialGradient(n.x, n.y, n.radius * 0.15, n.x, n.y, glowR);
+      if (f > 0.05) {
+        grad.addColorStop(0, `rgba(255, 255, 255, ${(f * 0.72).toFixed(3)})`);
+        grad.addColorStop(0.35, colors.neon);
+      } else {
+        grad.addColorStop(0, colors.glow);
       }
+      grad.addColorStop(1, 'transparent');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, glowR, 0, Math.PI * 2);
+      ctx.fill();
 
-      const drawRadius = isHovered ? n.radius * 1.35 : isNeighbor ? n.radius * 1.15 : n.radius;
+      const drawRadius = n.radius * (1 + f * 0.35);
       ctx.fillStyle = colors.core;
       ctx.beginPath();
       ctx.arc(n.x, n.y, drawRadius, 0, Math.PI * 2);
       ctx.fill();
 
-      if (isFocused) {
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
-        ctx.lineWidth = 1.4 / zoom;
+      if (f > 0.08) {
+        ctx.strokeStyle = `rgba(255, 255, 255, ${(f * 0.92).toFixed(3)})`;
+        ctx.lineWidth = (1.1 + f * 0.5) / zoom;
         ctx.stroke();
       }
 
-      if (isFocused || n.degree >= 3 || n.pinned) {
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+      if (f > 0.25 || n.degree >= 2 || n.pinned) {
+        ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.95, 0.55 + f * 0.4).toFixed(3)})`;
         ctx.beginPath();
         ctx.arc(n.x, n.y, Math.max(1.2, drawRadius * 0.4), 0, Math.PI * 2);
         ctx.fill();
       }
 
       const showLabel =
-        isFocused ||
+        f > 0.45 ||
         showLabelsByDefault ||
         (zoom >= 1.2 && n.degree >= 2) ||
         zoom >= 1.85;
       if (showLabel) {
-        ctx.font = `${isHovered ? 600 : 500} ${Math.max(9.5, 11 / Math.sqrt(zoom))}px system-ui, -apple-system, sans-serif`;
-        ctx.fillStyle = isHovered ? '#ffffff' : 'rgba(226, 232, 240, 0.88)';
+        ctx.font = `${f > 0.7 ? 600 : 500} ${Math.max(9.5, 11 / Math.sqrt(zoom))}px system-ui, -apple-system, sans-serif`;
+        ctx.fillStyle = f > 0.7 ? '#ffffff' : 'rgba(226, 232, 240, 0.9)';
         ctx.textAlign = 'center';
-        ctx.fillText(n.label, n.x, n.y - n.radius - 5 / zoom);
+        ctx.fillText(n.label, n.x, n.y - drawRadius - 5 / zoom);
       }
     }
 
