@@ -237,29 +237,46 @@ export function parseUeVersionRank(v: string): number | null {
 
 export const UE_NO_VERSION_RGB: [number, number, number] = [28, 16, 16];
 
-// Blackbody color temperature stops: sub-1000K dark brown/red -> red -> orange -> yellow -> ~5600K white
-const HEAT_STOPS: Array<[number, number, number]> = [
-  [92, 26, 18],    // 0.00: <1000K dark ember brown-red (oldest 4.x)
-  [175, 38, 22],   // 0.20: ~1200K deep red
-  [230, 82, 24],   // 0.40: ~1900K red-orange
-  [250, 148, 42],  // 0.60: ~2700K warm orange
-  [255, 214, 102], // 0.80: ~3800K warm yellow
-  [255, 250, 242], // 1.00: ~5600K daylight white (newest 5.x)
-];
+function linearToSrgbByte(c: number): number {
+  const clamped = Math.max(0, Math.min(1, c));
+  const srgb =
+    clamped <= 0.0031308
+      ? 12.92 * clamped
+      : 1.055 * Math.pow(clamped, 1 / 2.4) - 0.055;
+  return Math.round(Math.max(0, Math.min(1, srgb)) * 255);
+}
 
-/** Interpolate a normalized [0, 1] value across a heatmap spectrum. */
+/**
+ * Unreal Engine MaterialExpressionBlackBody(Temp) mapped across [850K .. 5600K],
+ * using the CIE 1960 Planckian locus (1000K-15000K), XYZ->Linear RGB matrix,
+ * sub-1600K luminance falloff, and linear->sRGB encoding.
+ */
 export function ueHeatColor(t: number): [number, number, number] {
   const clamped = Math.max(0, Math.min(1, t));
-  const scaled = clamped * (HEAT_STOPS.length - 1);
-  const idx = Math.min(HEAT_STOPS.length - 2, Math.floor(scaled));
-  const frac = scaled - idx;
-  const [r1, g1, b1] = HEAT_STOPS[idx];
-  const [r2, g2, b2] = HEAT_STOPS[idx + 1];
-  return [
-    Math.round(r1 + (r2 - r1) * frac),
-    Math.round(g1 + (g2 - g1) * frac),
-    Math.round(b1 + (b2 - b1) * frac),
-  ];
+  const tempK = 850 + clamped * (5600 - 850);
+  const locusTemp = Math.max(1000, tempK);
+  const t2 = locusTemp * locusTemp;
+
+  const u =
+    (0.860117757 + 1.54118254e-4 * locusTemp + 1.28641212e-7 * t2) /
+    (1.0 + 8.42420235e-4 * locusTemp + 7.08145163e-7 * t2);
+  const v =
+    (0.317398726 + 4.22806245e-5 * locusTemp + 4.20481691e-8 * t2) /
+    (1.0 - 2.89741816e-5 * locusTemp + 1.61456053e-7 * t2);
+
+  const denom = 2.0 * u - 8.0 * v + 12.0;
+  const x = (3.0 * u) / denom;
+  const y = (2.0 * v) / denom;
+  const X = x / y;
+  const Y = 1.0;
+  const Z = (1.0 - x - y) / y;
+
+  const falloff = tempK < 1600 ? 0.14 + 0.86 * Math.pow((tempK - 850) / 750, 1.4) : 1.0;
+  const linR = Math.max(0, Math.min(1, 3.2404542 * X - 1.5371385 * Y - 0.4985314 * Z)) * falloff;
+  const linG = Math.max(0, Math.min(1, -0.9692660 * X + 1.8760108 * Y + 0.0415560 * Z)) * falloff;
+  const linB = Math.max(0, Math.min(1, 0.0556434 * X - 0.2040259 * Y + 1.0572252 * Z)) * falloff;
+
+  return [linearToSrgbByte(linR), linearToSrgbByte(linG), linearToSrgbByte(linB)];
 }
 
 function hashString(s: string): number {
