@@ -39,6 +39,7 @@ export interface GalaxyVisualSettings {
   clusterLayout: boolean;
   starScale: number;
   glowIntensity: number;
+  glowSpread: number;
   spikeStrength: number;
   twinkleAmount: number;
   edgeOpacity: number;
@@ -62,6 +63,7 @@ export const DEFAULT_GALAXY_SETTINGS: GalaxyVisualSettings = {
   clusterLayout: false,
   starScale: 1.0,
   glowIntensity: 1.0,
+  glowSpread: 1.0,
   spikeStrength: 1.0,
   twinkleAmount: 1.0,
   edgeOpacity: 1.0,
@@ -1262,43 +1264,58 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       );
       const depthAlpha =
         mode === '3d' ? Math.max(0.6, Math.min(1, 0.65 + p.scale * 0.45)) : 1;
-      const glowBoost = resolveGlowBoost(n);
+      const glowBoost = Math.max(0, resolveGlowBoost(n));
+      const glowSpread = Math.max(0, visualSettings.glowSpread);
       const radScale = Math.max(0.05, resolveRadiusScale(n));
 
-      const starPresence = Math.max(depthAlpha * Math.max(0.85, n.intensity) * twinkle * mb * Math.min(1.25, Math.max(0.35, glowBoost)), f);
-      ctx.globalAlpha = Math.max(0, Math.min(1, starPresence)) * p.nearFade;
+      const bodyAlpha = Math.max(depthAlpha * Math.max(0.85, n.intensity) * twinkle * mb, f) * p.nearFade;
+      const drawRadius = Math.max(0.6, p.r * radScale * (0.5 + mb * 0.1) * (1 + f * 0.35));
 
-      // Pure optical point-spread function (no hard circle edges)
-      const drawRadius = Math.max(0.3, p.r * radScale * (0.45 + mb * 0.1) * (1 + f * 0.35));
-      const glowR = Math.max(
-        0.5,
-        drawRadius *
-          (4.6 + f * 3.2) *
-          Math.max(0.05, 0.7 + glowBoost * 0.3) *
-          (0.94 + twinkle * 0.08),
-      );
-      const coreAlpha = Math.max(0, Math.min(1, (0.98 + f * 0.02) * twinkle));
-      const grad = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, glowR);
-      grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${coreAlpha.toFixed(3)})`);
-      grad.addColorStop(0.16, `rgba(${r}, ${g}, ${b}, ${(coreAlpha * 0.96).toFixed(3)})`);
-      grad.addColorStop(0.3, `rgba(${r}, ${g}, ${b}, ${(0.78 + f * 0.2).toFixed(3)})`);
-      grad.addColorStop(0.5, `rgba(${r}, ${g}, ${b}, ${(0.26 + f * 0.18).toFixed(3)})`);
-      grad.addColorStop(0.75, `rgba(${r}, ${g}, ${b}, 0.05)`);
-      grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
-      ctx.fillStyle = grad;
+      // 1. Star body: always visible at full node color & brightness even when glow is 0
+      const bodyR = Math.max(0.9, drawRadius * 1.15);
+      const bodyGrad = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, bodyR);
+      bodyGrad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 1)`);
+      bodyGrad.addColorStop(0.55, `rgba(${r}, ${g}, ${b}, 0.92)`);
+      bodyGrad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+      ctx.globalAlpha = Math.max(0, Math.min(1, bodyAlpha));
+      ctx.fillStyle = bodyGrad;
       ctx.beginPath();
-      ctx.arc(p.sx, p.sy, glowR, 0, Math.PI * 2);
+      ctx.arc(p.sx, p.sy, bodyR, 0, Math.PI * 2);
       ctx.fill();
 
-      // Extra additive core pass when glowBoost > 1 so hot/white stars punch through to full brightness
-      if (glowBoost > 1.05) {
-        const extraA = Math.min(0.85, (glowBoost - 1.0) * 0.65) * p.nearFade;
-        ctx.globalAlpha = extraA;
+      // 2. Outer glow halo: controlled independently by glowBoost & glowSpread
+      const glowR =
+        glowBoost > 0.01 && glowSpread > 0.01
+          ? Math.max(
+              bodyR,
+              drawRadius *
+                (4.2 + f * 3.2) *
+                (0.65 + glowBoost * 0.35) *
+                glowSpread *
+                (0.94 + twinkle * 0.08),
+            )
+          : bodyR;
+      if (glowBoost > 0.01 && glowSpread > 0.01) {
+        const haloAlpha = Math.max(0, Math.min(1, bodyAlpha * Math.min(1.25, glowBoost)));
+        const haloGrad = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, glowR);
+        haloGrad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${(0.85 * twinkle).toFixed(3)})`);
+        haloGrad.addColorStop(0.28, `rgba(${r}, ${g}, ${b}, ${(0.55 + f * 0.2).toFixed(3)})`);
+        haloGrad.addColorStop(0.6, `rgba(${r}, ${g}, ${b}, ${(0.18 + f * 0.14).toFixed(3)})`);
+        haloGrad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+        ctx.globalAlpha = haloAlpha;
+        ctx.fillStyle = haloGrad;
         ctx.beginPath();
-        ctx.arc(p.sx, p.sy, glowR * 0.45, 0, Math.PI * 2);
+        ctx.arc(p.sx, p.sy, glowR, 0, Math.PI * 2);
         ctx.fill();
-        ctx.globalAlpha = Math.max(0, Math.min(1, starPresence)) * p.nearFade;
+
+        if (glowBoost > 1.05) {
+          ctx.globalAlpha = Math.min(0.85, (glowBoost - 1.0) * 0.6) * p.nearFade;
+          ctx.beginPath();
+          ctx.arc(p.sx, p.sy, glowR * 0.45, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
+      ctx.globalAlpha = Math.max(0, Math.min(1, bodyAlpha));
 
       // Subtle 4-point telescope diffraction spikes on brightest / focused stars only
       if (

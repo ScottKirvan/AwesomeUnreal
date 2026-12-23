@@ -521,7 +521,11 @@ const graphPayload = JSON.stringify({
           </label>
           <label>
             <span>Glow Intensity <input type="number" step="any" class="v-num-input" id="val-glow" data-setting="glowIntensity" value="1.0" /></span>
-            <input type="range" id="v-glow" min="0.3" max="2.5" step="0.05" value="1" />
+            <input type="range" id="v-glow" min="0" max="2.5" step="0.05" value="1" />
+          </label>
+          <label>
+            <span>Glow Spread <input type="number" step="any" class="v-num-input" id="val-glow-spread" data-setting="glowSpread" value="1.0" /></span>
+            <input type="range" id="v-glow-spread" min="0" max="3" step="0.05" value="1" />
           </label>
           <label>
             <span>Diffraction Spikes <input type="number" step="any" class="v-num-input" id="val-spikes" data-setting="spikeStrength" value="1.0" /></span>
@@ -936,6 +940,7 @@ const graphPayload = JSON.stringify({
       const vNebulaOpacity = document.getElementById('v-nebula-opacity') as HTMLInputElement;
       const vStarScale = document.getElementById('v-star-scale') as HTMLInputElement;
       const vGlow = document.getElementById('v-glow') as HTMLInputElement;
+      const vGlowSpread = document.getElementById('v-glow-spread') as HTMLInputElement;
       const vSpikes = document.getElementById('v-spikes') as HTMLInputElement;
       const vTwinkle = document.getElementById('v-twinkle') as HTMLInputElement;
       const vEdges = document.getElementById('v-edges') as HTMLInputElement;
@@ -947,6 +952,7 @@ const graphPayload = JSON.stringify({
       const valNebula = document.getElementById('val-nebula') as HTMLInputElement;
       const valStarScale = document.getElementById('val-star-scale') as HTMLInputElement;
       const valGlow = document.getElementById('val-glow') as HTMLInputElement;
+      const valGlowSpread = document.getElementById('val-glow-spread') as HTMLInputElement;
       const valSpikes = document.getElementById('val-spikes') as HTMLInputElement;
       const valTwinkle = document.getElementById('val-twinkle') as HTMLInputElement;
       const valEdges = document.getElementById('val-edges') as HTMLInputElement;
@@ -1047,6 +1053,7 @@ const graphPayload = JSON.stringify({
         syncNumericPair(vNebulaOpacity, valNebula, s.nebulaOpacity);
         syncNumericPair(vStarScale, valStarScale, s.starScale);
         syncNumericPair(vGlow, valGlow, s.glowIntensity);
+        syncNumericPair(vGlowSpread, valGlowSpread, s.glowSpread ?? 1.0);
         syncNumericPair(vSpikes, valSpikes, s.spikeStrength);
         syncNumericPair(vTwinkle, valTwinkle, s.twinkleAmount);
         syncNumericPair(vEdges, valEdges, s.edgeOpacity);
@@ -1102,6 +1109,7 @@ const graphPayload = JSON.stringify({
           nebulaOpacity: Number(vNebulaOpacity.value),
           starScale: Number(vStarScale.value),
           glowIntensity: Number(vGlow.value),
+          glowSpread: Number(vGlowSpread.value),
           spikeStrength: Number(vSpikes.value),
           twinkleAmount: Number(vTwinkle.value),
           edgeOpacity: Number(vEdges.value),
