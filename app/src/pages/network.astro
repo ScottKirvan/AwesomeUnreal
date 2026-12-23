@@ -203,7 +203,7 @@ const graphPayload = JSON.stringify({
           <button id="galaxy-clear-btn" type="button" class="hud-clear-link">Clear</button>
         </div>
 
-        <div class="hud-legend">
+        <div id="hud-legend" class="hud-legend">
           <span class="legend-item"><i class="dot dot-member"></i>Member</span>
           <span class="legend-item"><i class="dot dot-maintainer"></i>Maintainer</span>
           <span class="legend-item"><i class="dot dot-contrib"></i>Contributor</span>
@@ -796,6 +796,63 @@ const graphPayload = JSON.stringify({
         }
       }
 
+      const hudLegend = document.getElementById('hud-legend') as HTMLElement | null;
+
+      function renderLegendItems(entries: Array<{ label: string; color: string }>) {
+        if (!hudLegend) return;
+        hudLegend.innerHTML = '';
+        for (const entry of entries) {
+          const span = document.createElement('span');
+          span.className = 'legend-item';
+          const dot = document.createElement('i');
+          dot.className = 'dot';
+          dot.style.background = entry.color;
+          dot.style.boxShadow = `0 0 6px ${entry.color}`;
+          span.append(dot, document.createTextNode(entry.label));
+          hudLegend.appendChild(span);
+        }
+      }
+
+      function syncLegend(colorBy: GalaxyVisualSettings['colorBy']) {
+        if (colorBy === 'recency') {
+          renderLegendItems([
+            { label: '<30d', color: '#38f6ff' },
+            { label: '<4m', color: '#34d399' },
+            { label: '<1y', color: '#facc15' },
+            { label: '<2y', color: '#fb923c' },
+            { label: '>2y / Dev', color: '#64748b' },
+          ]);
+          return;
+        }
+        if (colorBy === 'ue') {
+          renderLegendItems([
+            { label: 'UE 5.x', color: '#38bdf8' },
+            { label: 'UE 4.x', color: '#fb923c' },
+            { label: 'Other', color: '#a78bfa' },
+            { label: 'Dev', color: '#94a3b8' },
+          ]);
+          return;
+        }
+        if (colorBy === 'cluster') {
+          const top = controller.getClusters().slice(0, 6);
+          if (top.length > 0) {
+            renderLegendItems(
+              top.map((c) => ({
+                label: c.label,
+                color: `rgb(${c.colorRgb[0]}, ${c.colorRgb[1]}, ${c.colorRgb[2]})`,
+              })),
+            );
+            return;
+          }
+        }
+        renderLegendItems([
+          { label: 'Member', color: '#38f6ff' },
+          { label: 'Maintainer', color: '#ffd166' },
+          { label: 'Contributor', color: '#2dd4bf' },
+          { label: 'Plugin', color: '#c084fc' },
+        ]);
+      }
+
       function syncVisualControls(s: GalaxyVisualSettings) {
         vSizeBy.value = s.sizeBy;
         vColorBy.value = s.colorBy;
@@ -815,6 +872,7 @@ const graphPayload = JSON.stringify({
         syncNumericPair(vSpin, valSpin, s.spinSpeed);
         syncNumericPair(vRepulsion, valRepulsion, s.repulsion);
         syncNumericPair(vGravity, valGravity, s.centerGravity);
+        syncLegend(s.colorBy);
       }
 
       function applyAndSaveVisuals(partial: Partial<GalaxyVisualSettings>) {
