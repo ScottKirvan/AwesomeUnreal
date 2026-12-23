@@ -23,7 +23,7 @@ Presets are quick-start combinations of the controls below. Clicking one sets th
 | **Telescope** *(Default)* | Astronomy-inspired starlight with subtle diffraction spikes, twinkling, and role/category colors. |
 | **Nebula** | Enables **Louvain Clusters**, **Group by Cluster**, **Nebula Clouds**, and **Cluster Labels** to reveal community constellations. |
 | **Cooling Hubs** | Sizes & glows by **Network Reach** while coloring by **Recency** — huge cool/slate stars highlight well-connected hubs that haven't been updated in a long time. |
-| **Network Reach** | Sizes & glows by **Network Reach** and colors by **Node Role** to spotlight structural ecosystem hubs. |
+| **Network Reach** | Sizes & glows by **Network Reach** and colors by **Spectral Families** to spotlight structural ecosystem hubs. |
 | **Minimal** | Uniform star sizes, low glow, minimal spikes, and faint links for a clean structural overview. |
 
 ---
@@ -42,7 +42,6 @@ Presets are quick-start combinations of the controls below. Clicking one sets th
 - **Spectral Families (AutoQA)**: Astronomy-inspired palettes by role and AutoQA verification (cyan/blue **Members**, gold/amber **Maintainers**, mint/teal **Contributors**, violet/magenta **Plugins** with `.uplugin`, sky-blue generic **Resources**, and coral-red **Archived** repos).
 - **Louvain Clusters**: Colors stars by structural communities discovered automatically from the link graph (tightly interconnected devs + plugins share a color).
 - **Recency (Activity)**: Colors plugins by how recently they were pushed (`<30d` cyan → `<4m` emerald → `<1y` gold → `<2y` amber → `>2y` cool slate).
-- **Node Role**: Flat role colors (`Member`, `Maintainer`, `Contributor`, `Plugin`).
 - **UE Version**: Colors plugins by Unreal Engine version (`UE 5.x` blue, `UE 4.x` orange, `Other` lavender).
 
 ### `Glow by` (Halo Brightness)

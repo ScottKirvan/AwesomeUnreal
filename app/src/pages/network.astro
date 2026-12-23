@@ -396,7 +396,6 @@ const graphPayload = JSON.stringify({
               <option value="spectral">Spectral Families</option>
               <option value="cluster">Louvain Clusters</option>
               <option value="recency">Recency (Activity)</option>
-              <option value="kind">Node Role</option>
               <option value="ue">UE Version</option>
             </select>
           </label>
@@ -885,8 +884,7 @@ const graphPayload = JSON.stringify({
             return;
           }
         }
-        const title = colorBy === 'kind' ? 'Node Role (AutoQA)' : 'Spectral Families (AutoQA)';
-        renderLegendItems(title, [
+        renderLegendItems('Spectral Families (AutoQA)', [
           { label: 'Member', color: '#38f6ff' },
           { label: 'Maintainer', color: '#ffd166' },
           { label: 'Contributor', color: '#2dd4bf' },
@@ -898,7 +896,7 @@ const graphPayload = JSON.stringify({
 
       function syncVisualControls(s: GalaxyVisualSettings) {
         vSizeBy.value = s.sizeBy;
-        vColorBy.value = s.colorBy;
+        vColorBy.value = (s.colorBy as string) === 'kind' ? 'spectral' : s.colorBy;
         vGlowBy.value = s.glowBy;
         vOverlay.value = s.overlay;
         vShowNebula.checked = s.showNebula;

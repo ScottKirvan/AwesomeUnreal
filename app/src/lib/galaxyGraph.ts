@@ -23,7 +23,7 @@ export interface GalaxyNode {
 }
 
 export type SizeMetric = 'degree' | 'weight' | 'pagerank' | 'uniform';
-export type ColorScheme = 'spectral' | 'cluster' | 'kind' | 'ue' | 'recency';
+export type ColorScheme = 'spectral' | 'cluster' | 'ue' | 'recency';
 export type GlowMetric = 'focus' | 'pagerank' | 'weight' | 'degree';
 export type GraphOverlay = 'none' | 'bridges' | 'orphans' | 'archived' | 'flagged';
 
@@ -101,7 +101,7 @@ export const GALAXY_PRESETS: Record<string, Partial<GalaxyVisualSettings>> = {
   },
   pagerank: {
     sizeBy: 'pagerank',
-    colorBy: 'kind',
+    colorBy: 'spectral',
     glowBy: 'pagerank',
     showNebula: false,
     showClusterLabels: false,
@@ -643,14 +643,6 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       if (ageDays <= 365) return [250, 204, 21];  // warm gold (< 1y)
       if (ageDays <= 730) return [251, 146, 60];  // cooling amber (< 2y)
       return [100, 116, 139];                     // cold slate (> 2y)
-    }
-    if (cb === 'kind') {
-      if (n.kind === 'member') return [56, 246, 255];
-      if (n.kind === 'maintainer' || n.kind === 'dev') return [255, 209, 102];
-      if (n.kind === 'contributor') return [45, 212, 191];
-      if (n.archived) return [248, 113, 113];
-      if (n.hasUplugin === false) return [147, 197, 253];
-      return [192, 132, 252];
     }
     if (cb === 'ue') {
       if (n.kind !== 'plugin') return [148, 163, 184];
