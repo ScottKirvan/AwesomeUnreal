@@ -7,9 +7,22 @@ export default defineConfig({
   themeConfig: {
     nav: [
       { text: 'Home', link: '/' },
-      { text: 'Universe Guide', link: '/universe' },
-      { text: 'Privacy', link: '/privacy' },
       { text: 'GitHub', link: 'https://github.com/ScottKirvan/AwesomeUnreal' }
+    ],
+    sidebar: [
+      {
+        text: 'AwesomeUnreal Docs',
+        items: [
+          { text: 'Overview', link: '/' },
+          { text: 'Awesome Universe', link: '/universe' },
+        ]
+      },
+      {
+        text: 'Appendix',
+        items: [
+          { text: 'Privacy Policy', link: '/privacy' }
+        ]
+      }
     ],
     socialLinks: [
       { icon: 'github', link: 'https://github.com/ScottKirvan/AwesomeUnreal' },
