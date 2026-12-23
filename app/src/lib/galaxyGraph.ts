@@ -399,10 +399,16 @@ export function stepGalaxyPhysics(
         if (clusterPull > 0) {
           const cAngle = a.clusterId * 2.39996;
           const cDist = a.clusterId === 0 ? 0 : 110 + Math.sqrt(a.clusterId) * 90;
-          const targetX = Math.cos(cAngle) * cDist;
-          const targetY = Math.sin(cAngle) * cDist;
+          const nAngle = a.phase * 9.3 + ai * 2.39996;
+          const nSpread = 24;
+          const targetX = Math.cos(cAngle) * cDist + Math.cos(nAngle) * nSpread;
+          const targetY = Math.sin(cAngle) * cDist + Math.sin(nAngle) * nSpread;
           a.vx += (targetX - a.x) * clusterPull;
           a.vy += (targetY - a.y) * clusterPull;
+          if (is3D) {
+            const targetZ = Math.sin(a.clusterId * 1.9 + a.phase * 5.7) * 24;
+            a.vz += (targetZ - a.z) * clusterPull * 0.6;
+          }
         }
         if (is3D) a.vz += -a.z * diskFlattenGravity * matchedBoost;
       } else {
