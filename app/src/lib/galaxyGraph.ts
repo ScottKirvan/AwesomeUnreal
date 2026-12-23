@@ -246,12 +246,7 @@ function linearToSrgbByte(c: number): number {
   return Math.round(Math.max(0, Math.min(1, srgb)) * 255);
 }
 
-/**
- * Unreal Engine MaterialExpressionBlackBody(Temp) mapped across [850K .. 5600K],
- * using the CIE 1960 Planckian locus (1000K-15000K), XYZ->Linear RGB matrix,
- * sub-1600K luminance falloff, and linear->sRGB encoding.
- */
-export function ueHeatColor(t: number): [number, number, number] {
+function computeBlackBodyLinear(t: number): [number, number, number] {
   const clamped = Math.max(0, Math.min(1, t));
   const tempK = 850 + clamped * (5600 - 850);
   const locusTemp = Math.max(1000, tempK);
@@ -275,8 +270,24 @@ export function ueHeatColor(t: number): [number, number, number] {
   const linR = Math.max(0, Math.min(1, 3.2404542 * X - 1.5371385 * Y - 0.4985314 * Z)) * falloff;
   const linG = Math.max(0, Math.min(1, -0.9692660 * X + 1.8760108 * Y + 0.0415560 * Z)) * falloff;
   const linB = Math.max(0, Math.min(1, 0.0556434 * X - 0.2040259 * Y + 1.0572252 * Z)) * falloff;
+  return [linR, linG, linB];
+}
 
+/**
+ * Unreal Engine MaterialExpressionBlackBody(Temp) mapped across [850K .. 5600K],
+ * using the CIE 1960 Planckian locus (1000K-15000K), XYZ->Linear RGB matrix,
+ * sub-1600K luminance falloff, and linear->sRGB encoding.
+ */
+export function ueHeatColor(t: number): [number, number, number] {
+  const [linR, linG, linB] = computeBlackBodyLinear(t);
   return [linearToSrgbByte(linR), linearToSrgbByte(linG), linearToSrgbByte(linB)];
+}
+
+/** Relative luminance along the same Unreal BlackBody curve for Glow By scaling. */
+export function ueHeatGlow(t: number): number {
+  const [linR, linG, linB] = computeBlackBodyLinear(t);
+  const lum = 0.2126 * linR + 0.7152 * linG + 0.0722 * linB;
+  return 0.22 + lum * 2.05;
 }
 
 function hashString(s: string): number {
@@ -809,7 +820,7 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
     if (gb === 'ue') {
       if (n.maxUeRank === null) return 0.12 * g;
       const t = (n.maxUeRank - ueRankMin) / Math.max(1, ueRankMax - ueRankMin);
-      return (0.35 + Math.pow(t, 1.5) * 1.85) * g;
+      return ueHeatGlow(t) * g;
     }
     if (gb === 'pagerank') return (0.7 + n.pageRank * 1.15) * g;
     if (gb === 'weight') return (0.75 + Math.min(1.0, Math.log10(1 + n.weight) * 0.3)) * g;
