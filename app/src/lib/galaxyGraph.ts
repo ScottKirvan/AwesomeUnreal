@@ -22,9 +22,9 @@ export interface GalaxyNode {
   searchText?: string;
 }
 
-export type SizeMetric = 'degree' | 'weight' | 'pagerank' | 'uniform';
+export type SizeMetric = 'degree' | 'weight' | 'pagerank' | 'ue' | 'uniform';
 export type ColorScheme = 'spectral' | 'cluster' | 'ue' | 'recency';
-export type GlowMetric = 'focus' | 'pagerank' | 'weight' | 'degree';
+export type GlowMetric = 'focus' | 'pagerank' | 'weight' | 'degree' | 'ue';
 export type GraphOverlay = 'none' | 'bridges' | 'orphans' | 'archived' | 'flagged';
 
 export interface GalaxyVisualSettings {
@@ -122,6 +122,17 @@ export const GALAXY_PRESETS: Record<string, Partial<GalaxyVisualSettings>> = {
     twinkleAmount: 0.4,
     edgeOpacity: 0.4,
   },
+  ueVersion: {
+    sizeBy: 'ue',
+    colorBy: 'ue',
+    glowBy: 'ue',
+    showNebula: false,
+    showClusterLabels: false,
+    starScale: 1.15,
+    glowIntensity: 1.35,
+    spikeStrength: 1.2,
+    edgeOpacity: 0.55,
+  },
 };
 
 export interface GalaxyEdge {
@@ -215,14 +226,16 @@ const PLUGIN_PALETTE: Array<[number, number, number]> = [
   [56, 189, 248],  // cerulean-indigo
 ];
 
-/** Parse a UE version string (e.g. "5.9", "4.27", "UE5") into a comparable numeric rank. */
+/** Parse a UE version string (e.g. "5.9", "4.2", "UE5") into a comparable numeric rank matching sortUeVersionsDesc. */
 export function parseUeVersionRank(v: string): number | null {
-  const m = v.match(/(\d+)\.(\d+)/);
-  if (m) return Number(m[1]) * 100 + Number(m[2]);
-  if (/^UE5$/i.test(v)) return 505;
-  if (/^UE4$/i.test(v)) return 420;
+  const minorMatch = v.match(/^(\d+)\.(\d+)$/);
+  if (minorMatch) return Number(minorMatch[1]) * 100 + Number(minorMatch[2]) + 0.5;
+  const majorMatch = v.match(/^UE(\d+)$/i);
+  if (majorMatch) return Number(majorMatch[1]) * 100;
   return null;
 }
+
+export const UE_NO_VERSION_RGB: [number, number, number] = [28, 16, 16];
 
 // Blackbody color temperature stops: sub-1000K dark brown/red -> red -> orange -> yellow -> ~5600K white
 const HEAT_STOPS: Array<[number, number, number]> = [
@@ -749,7 +762,7 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       return [100, 116, 139];                     // cold slate (> 2y)
     }
     if (cb === 'ue') {
-      if (n.maxUeRank === null) return [100, 116, 139];
+      if (n.maxUeRank === null) return UE_NO_VERSION_RGB;
       const t = (n.maxUeRank - ueRankMin) / Math.max(1, ueRankMax - ueRankMin);
       return ueHeatColor(t);
     }
@@ -760,6 +773,11 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
     const sb = visualSettings.sizeBy;
     const s = visualSettings.starScale;
     if (sb === 'uniform') return (3.0 / Math.max(1, n.radius)) * s;
+    if (sb === 'ue') {
+      if (n.maxUeRank === null) return (2.0 / Math.max(1, n.radius)) * s;
+      const t = (n.maxUeRank - ueRankMin) / Math.max(1, ueRankMax - ueRankMin);
+      return ((2.5 + t * 4.5) / Math.max(1, n.radius)) * s;
+    }
     if (sb === 'pagerank') return (0.65 + n.pageRank * 1.45) * s;
     if (sb === 'weight') {
       const wScale = 0.65 + Math.min(1.4, Math.log10(1 + n.weight) * 0.38);
@@ -771,6 +789,11 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
   function resolveGlowBoost(n: SimNode): number {
     const gb = visualSettings.glowBy;
     const g = visualSettings.glowIntensity;
+    if (gb === 'ue') {
+      if (n.maxUeRank === null) return 0.12 * g;
+      const t = (n.maxUeRank - ueRankMin) / Math.max(1, ueRankMax - ueRankMin);
+      return (0.35 + Math.pow(t, 1.5) * 1.85) * g;
+    }
     if (gb === 'pagerank') return (0.7 + n.pageRank * 1.15) * g;
     if (gb === 'weight') return (0.75 + Math.min(1.0, Math.log10(1 + n.weight) * 0.3)) * g;
     if (gb === 'degree') return (0.75 + Math.min(1.0, Math.sqrt(n.degree) * 0.32)) * g;

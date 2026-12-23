@@ -428,6 +428,7 @@ const graphPayload = JSON.stringify({
           <button type="button" class="v-preset-btn" data-preset="telescope">Telescope</button>
           <button type="button" class="v-preset-btn" data-preset="nebula">Nebula</button>
           <button type="button" class="v-preset-btn" data-preset="coolingHubs">Cooling Hubs</button>
+          <button type="button" class="v-preset-btn" data-preset="ueVersion">UE Version</button>
           <button type="button" class="v-preset-btn" data-preset="pagerank">Network Reach</button>
           <button type="button" class="v-preset-btn" data-preset="minimal">Minimal</button>
         </div>
@@ -439,6 +440,7 @@ const graphPayload = JSON.stringify({
               <option value="degree">Connections</option>
               <option value="pagerank">Network Reach</option>
               <option value="weight">Stars / Weight</option>
+              <option value="ue">UE Version</option>
               <option value="uniform">Uniform</option>
             </select>
           </label>
@@ -458,6 +460,7 @@ const graphPayload = JSON.stringify({
               <option value="pagerank">Network Reach</option>
               <option value="weight">Stars / Weight</option>
               <option value="degree">Connections</option>
+              <option value="ue">UE Version</option>
             </select>
           </label>
           <label>
@@ -1002,8 +1005,8 @@ const graphPayload = JSON.stringify({
         if (colorBy === 'ue') {
           const spectrum = controller.getUeSpectrum();
           renderLegendItems('UE Version (Heatmap)', [
-            ...spectrum.slice(0, 10),
-            { label: 'Unspecified', color: '#64748b' },
+            ...spectrum,
+            { label: 'No UE Version', color: 'rgb(28, 16, 16)' },
           ]);
           return;
         }
