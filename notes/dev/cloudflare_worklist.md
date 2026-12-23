@@ -46,7 +46,19 @@
 
 ---
 
-## 5. Cutover Cleanup Checklist
+## 5. Community Reviews & Member Badges
+
+- **Current state:**
+  - **Reviews:** Deterministic 1–3 stub/example reviews (`app/src/lib/reviews.ts`) rendered on `/resources/[id]/` with a `GET /api/resources/:id` client-side hydration hook (`app/src/pages/resources/[id].astro`).
+  - **Badges:** Stage 1 static evaluation (`maintainer`, `contributor`, `experimentalist`, `maven`) from `app/src/lib/badges.ts` and `app/public/badges/manifest.json`; `/admin/badges/` commits patch icons via a browser-stored GitHub PAT.
+- **CF hooks needed:**
+  - [ ] Implement `GET /api/resources/:id` and `POST /api/reviews` in `worker/` backed by D1 `reviews` (`org.awesomeunreal.review`) so real user reviews replace the stub example reviews on `/resources/[id]/`.
+  - [ ] Store uploaded badge patch icons in R2 (`BUCKET`) and manifest overrides in D1/KV; protect `/admin/badges/` writes with Cloudflare Access instead of a browser-stored GitHub PAT.
+  - [ ] Persist and award Stage 2 badges in D1 (`og`, `supporter`, `hunter-seeker`, `night-owl`, `early-bird`, `stalker`, `frequent-visitor`, and beta-review `experimentalist` triggers; see [`gamification.md`](gamification.md)).
+
+---
+
+## 6. Cutover Cleanup Checklist
 
 - [ ] Remove `"Testing Data Only"` volatile banner from `app/src/pages/review.astro`.
 - [ ] Migrate any confirmed overrides from `app/src/data/curation.json` into D1 `curation_overrides` (keep `curation.json` as export/backup if desired).
