@@ -1,0 +1,373 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { getBadgeIconUrl, loadBadgeManifest } from '../../lib/badges.js';
+
+const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
+const manifest = loadBadgeManifest();
+const manifestJson = JSON.stringify(manifest);
+---
+
+<Layout
+  title="Badge Patch Manager — Awesome Unreal"
+  description="Preview and swap strat-style patch icons for Awesome Unreal member badges."
+>
+  <nav class="breadcrumb">
+    <a href={`${base}/settings/`}>← Settings</a>
+    <span>/</span>
+    <span>Badge Patch Manager</span>
+  </nav>
+
+  <section class="panel admin-badges-head">
+    <div class="head-row">
+      <div>
+        <h1>Badge Patch Manager</h1>
+        <p class="muted">
+          Swap strat-style patch icons (SVG, PNG, or WebP) for each member badge. With an admin PAT
+          saved in <a href={`${base}/settings/`}>Settings</a>, changes commit directly to
+          <code>app/public/badges/</code>.
+        </p>
+      </div>
+      <div class="head-actions">
+        <span id="pat-state-badge" class="badge">Checking admin mode…</span>
+        <button type="button" id="download-manifest-btn" class="btn">
+          Download manifest.json
+        </button>
+      </div>
+    </div>
+    <p id="admin-status" class="status-msg" role="status"></p>
+  </section>
+
+  <section class="badges-admin-grid" id="badges-admin-grid">
+    {
+      manifest.badges.map((b) => (
+        <article class="panel badge-admin-card" data-badge-id={b.id}>
+          <div class="badge-card-top">
+            <div class="patch-preview-frame" style={`--patch-accent: ${b.accent};`}>
+              <img
+                src={getBadgeIconUrl(base, b.icon, manifest.defaultIcon)}
+                alt={b.name}
+                width="56"
+                height="56"
+                class="patch-preview-img"
+              />
+            </div>
+            <div class="badge-card-info">
+              <div class="badge-title-row">
+                <h2>{b.name}</h2>
+                <span class={`badge ${b.stage === 'stage1' ? 'badge-green' : 'badge-amber'}`}>
+                  {b.stage === 'stage1' ? 'Stage 1' : 'Stage 2'}
+                </span>
+              </div>
+              <p class="muted small">{b.description}</p>
+              <div class="badge-file-meta">
+                <code>{b.icon}</code>
+              </div>
+            </div>
+          </div>
+
+          <div class="badge-card-actions">
+            <label class="btn file-btn">
+              Choose Icon
+              <input
+                type="file"
+                accept=".svg,.png,.webp,image/svg+xml,image/png,image/webp"
+                class="sr-only badge-file-input"
+              />
+            </label>
+            <button type="button" class="btn btn-primary badge-save-btn" disabled>
+              Save to Repo
+            </button>
+            <button type="button" class="btn badge-reset-btn">
+              Reset Default
+            </button>
+          </div>
+          <p class="row-status muted small"></p>
+        </article>
+      ))
+    }
+  </section>
+</Layout>
+
+<script id="badge-manifest-data" type="application/json" set:html={manifestJson} />
+
+<script>
+  const PAT_STORAGE_KEY = 'awesomeue_gh_pat';
+  const REPO_OWNER = 'ScottKirvan';
+  const REPO_NAME = 'AwesomeUnreal';
+  const BADGES_DIR = 'app/public/badges';
+
+  const patBadge = document.getElementById('pat-state-badge') as HTMLSpanElement;
+  const adminStatus = document.getElementById('admin-status') as HTMLParagraphElement;
+  const downloadBtn = document.getElementById('download-manifest-btn') as HTMLButtonElement;
+  const manifestDataEl = document.getElementById('badge-manifest-data');
+  const manifest = manifestDataEl ? JSON.parse(manifestDataEl.textContent || '{}') : { badges: [] };
+
+  const token = localStorage.getItem(PAT_STORAGE_KEY);
+  if (token) {
+    patBadge.className = 'badge badge-green';
+    patBadge.textContent = 'Admin PAT active';
+  } else {
+    patBadge.className = 'badge';
+    patBadge.textContent = 'Preview / Download only (no PAT)';
+  }
+
+  interface PendingUpload {
+    fileName: string;
+    base64: string;
+    dataUrl: string;
+  }
+  const pendingUploads = new Map<string, PendingUpload>();
+
+  function toBase64Bytes(bytes: Uint8Array): string {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 1) {
+      bin += String.fromCharCode(bytes[i]);
+    }
+    return btoa(bin);
+  }
+
+  function toBase64Utf8(text: string): string {
+    return toBase64Bytes(new TextEncoder().encode(text));
+  }
+
+  async function githubGetSha(repoPath: string, pat: string): Promise<string | undefined> {
+    const res = await fetch(
+      `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/contents/${repoPath}`,
+      {
+        headers: {
+          Accept: 'application/vnd.github+json',
+          Authorization: `Bearer ${pat}`,
+        },
+      },
+    );
+    if (res.status === 404) return undefined;
+    if (!res.ok) throw new Error(`GitHub lookup failed (${res.status})`);
+    const data = (await res.json()) as { sha?: string };
+    return data.sha;
+  }
+
+  async function githubPutFile(
+    repoPath: string,
+    base64Content: string,
+    message: string,
+    pat: string,
+  ): Promise<void> {
+    const sha = await githubGetSha(repoPath, pat);
+    const res = await fetch(
+      `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/contents/${repoPath}`,
+      {
+        method: 'PUT',
+        headers: {
+          Accept: 'application/vnd.github+json',
+          Authorization: `Bearer ${pat}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          message,
+          content: base64Content,
+          sha,
+        }),
+      },
+    );
+    if (!res.ok) {
+      const errText = await res.text();
+      throw new Error(`GitHub commit failed (${res.status}): ${errText.slice(0, 140)}`);
+    }
+  }
+
+  downloadBtn.addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify(manifest, null, 2) + '\n'], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'manifest.json';
+    a.click();
+    URL.revokeObjectURL(url);
+    adminStatus.textContent = 'Downloaded updated manifest.json.';
+  });
+
+  document.querySelectorAll('.badge-admin-card').forEach((cardEl) => {
+    const badgeId = cardEl.getAttribute('data-badge-id');
+    if (!badgeId) return;
+
+    const fileInput = cardEl.querySelector('.badge-file-input') as HTMLInputElement;
+    const previewImg = cardEl.querySelector('.patch-preview-img') as HTMLImageElement;
+    const fileMeta = cardEl.querySelector('.badge-file-meta code') as HTMLElement;
+    const saveBtn = cardEl.querySelector('.badge-save-btn') as HTMLButtonElement;
+    const resetBtn = cardEl.querySelector('.badge-reset-btn') as HTMLButtonElement;
+    const rowStatus = cardEl.querySelector('.row-status') as HTMLParagraphElement;
+
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files?.[0];
+      if (!file) return;
+
+      const extMatch = file.name.toLowerCase().match(/\.(svg|png|webp)$/);
+      const ext = extMatch ? extMatch[1] : 'svg';
+      const targetName = `${badgeId}.${ext}`;
+
+      const buf = new Uint8Array(await file.arrayBuffer());
+      const base64 = toBase64Bytes(buf);
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = String(reader.result || '');
+        previewImg.src = dataUrl;
+        fileMeta.textContent = targetName;
+        pendingUploads.set(badgeId, { fileName: targetName, base64, dataUrl });
+        const entry = manifest.badges.find((x: { id: string }) => x.id === badgeId);
+        if (entry) entry.icon = targetName;
+        saveBtn.disabled = !token;
+        rowStatus.textContent = token
+          ? `Staged ${targetName}. Click "Save to Repo" to commit.`
+          : `Previewing ${targetName}. Save an admin PAT in Settings to commit directly, or download manifest.json.`;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    resetBtn.addEventListener('click', () => {
+      pendingUploads.delete(badgeId);
+      const defaultFile = manifest.defaultIcon || 'default.svg';
+      const entry = manifest.badges.find((x: { id: string }) => x.id === badgeId);
+      if (entry) entry.icon = defaultFile;
+      fileMeta.textContent = defaultFile;
+      const baseUrl = import.meta.env.BASE_URL.replace(/\/+$/, '');
+      previewImg.src = `${baseUrl}/badges/${defaultFile}`;
+      saveBtn.disabled = !token;
+      rowStatus.textContent = `Reset to ${defaultFile}.`;
+    });
+
+    saveBtn.addEventListener('click', async () => {
+      if (!token) return;
+      saveBtn.disabled = true;
+      rowStatus.textContent = 'Committing to GitHub…';
+
+      try {
+        const pending = pendingUploads.get(badgeId);
+        if (pending) {
+          await githubPutFile(
+            `${BADGES_DIR}/${pending.fileName}`,
+            pending.base64,
+            `chore: update ${badgeId} badge patch icon`,
+            token,
+          );
+        }
+        await githubPutFile(
+          `${BADGES_DIR}/manifest.json`,
+          toBase64Utf8(JSON.stringify(manifest, null, 2) + '\n'),
+          `chore: update badge manifest for ${badgeId}`,
+          token,
+        );
+        pendingUploads.delete(badgeId);
+        rowStatus.textContent = 'Committed icon and manifest.json to main.';
+      } catch (err) {
+        rowStatus.textContent = err instanceof Error ? err.message : 'Failed to commit.';
+        saveBtn.disabled = false;
+      }
+    });
+  });
+</script>
+
+<style>
+  .breadcrumb {
+    display: flex;
+    gap: 0.5rem;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    margin-bottom: 1rem;
+  }
+  .admin-badges-head {
+    margin-bottom: 1.25rem;
+  }
+  .head-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+  }
+  .head-row h1 {
+    margin: 0 0 0.35rem;
+    font-size: 1.45rem;
+  }
+  .head-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .badges-admin-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+    gap: 1rem;
+  }
+  .badge-admin-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+  .badge-card-top {
+    display: flex;
+    gap: 0.85rem;
+    align-items: flex-start;
+  }
+  .patch-preview-frame {
+    flex-shrink: 0;
+    width: 68px;
+    height: 68px;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    border: 2px solid var(--patch-accent, var(--border));
+    background: var(--bg);
+  }
+  .patch-preview-img {
+    width: 52px;
+    height: 52px;
+    object-fit: contain;
+    display: block;
+  }
+  .badge-card-info {
+    min-width: 0;
+    flex: 1;
+  }
+  .badge-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    margin-bottom: 0.25rem;
+  }
+  .badge-title-row h2 {
+    margin: 0;
+    font-size: 1rem;
+  }
+  .badge-file-meta {
+    margin-top: 0.35rem;
+    font-size: 0.75rem;
+  }
+  .badge-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+  .file-btn {
+    cursor: pointer;
+  }
+  .row-status,
+  .status-msg {
+    margin: 0;
+    min-height: 1.1em;
+  }
+  .small {
+    font-size: 0.82rem;
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+</style>

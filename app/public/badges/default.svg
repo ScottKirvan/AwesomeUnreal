@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <!-- Bold strat-style tactical patch -->
+  <polygon
+    points="18,4 46,4 60,18 60,46 46,60 18,60 4,46 4,18"
+    fill="#111827"
+    stroke="#f59e0b"
+    stroke-width="4"
+    stroke-linejoin="miter"
+  />
+  <polygon
+    points="20,10 44,10 54,20 54,44 44,54 20,54 10,44 10,20"
+    fill="#1e293b"
+    stroke="#334155"
+    stroke-width="2"
+  />
+  <!-- Bold geometric chevron + core -->
+  <polygon points="32,16 46,30 40,30 32,22 24,30 18,30" fill="#f59e0b" />
+  <polygon points="32,27 46,41 40,41 32,33 24,41 18,41" fill="#e2e8f0" />
+  <rect x="28" y="44" width="8" height="4" fill="#f59e0b" />
+</svg>

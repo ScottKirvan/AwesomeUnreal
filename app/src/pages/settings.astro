@@ -19,9 +19,13 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 
     <ul class="scope-list">
       <li><strong>Repository:</strong> Only <code>ScottKirvan/AwesomeUnreal</code></li>
-      <li><strong>Permissions:</strong> Only <code>Actions: Read and write</code></li>
+      <li><strong>Permissions:</strong> <code>Actions: Read and write</code> (and <code>Contents: Read and write</code> for badge icon swaps)</li>
       <li><strong>Storage:</strong> Stored locally in this browser only (never sent anywhere except <code>api.github.com</code>)</li>
     </ul>
+
+    <p class="muted">
+      <a href={`${base}/admin/badges/`}>Open Badge Patch Manager →</a>
+    </p>
 
     <form id="pat-form" class="pat-form">
       <label for="pat-input">GitHub Fine-Grained PAT</label>
