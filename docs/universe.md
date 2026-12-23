@@ -16,7 +16,7 @@ Awesome Universe (`/network/`) is an interactive 3D/2D starfield of Unreal Engin
 
 ## Presets
 
-Presets are quick-start combinations of the controls below. Clicking one sets those knobs, and you can keep tweaking from there or click **Copy JSON** to save your setup.
+Presets are quick-start combinations of the controls below. Clicking one sets those knobs, and you can keep tweaking from there (settings save automatically in your browser).
 
 | Preset | What it shows |
 | :--- | :--- |
@@ -92,5 +92,4 @@ Every slider has an editable number box above it — click the number and type a
 
 ### Header Actions
 - **PNG**: Downloads a snapshot of the current canvas (`awesome-universe.png`).
-- **Copy JSON**: Copies your current `⚙ Visuals` settings as JSON.
 - **Reset**: Restores all visual and physics settings to defaults.

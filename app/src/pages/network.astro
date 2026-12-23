@@ -352,7 +352,6 @@ const graphPayload = JSON.stringify({
               ? Guide
             </a>
             <button type="button" id="v-png-btn" class="hud-clear-link">PNG</button>
-            <button type="button" id="v-copy-btn" class="hud-clear-link">Copy JSON</button>
             <button type="button" id="v-reset-btn" class="hud-clear-link">Reset</button>
           </div>
         </div>
@@ -957,19 +956,6 @@ const graphPayload = JSON.stringify({
         applyAndSaveVisuals({ ...DEFAULT_GALAXY_SETTINGS });
       });
 
-      const vCopyBtn = document.getElementById('v-copy-btn');
-      vCopyBtn?.addEventListener('click', async () => {
-        const json = JSON.stringify(controller.getVisualSettings(), null, 2);
-        try {
-          await navigator.clipboard.writeText(json);
-          vCopyBtn.textContent = 'Copied!';
-          setTimeout(() => {
-            vCopyBtn.textContent = 'Copy JSON';
-          }, 1500);
-        } catch {
-          // Ignore clipboard errors
-        }
-      });
       document.getElementById('v-png-btn')?.addEventListener('click', () => {
         const url = controller.exportPng();
         if (!url) return;

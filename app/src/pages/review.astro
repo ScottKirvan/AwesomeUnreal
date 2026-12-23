@@ -103,13 +103,8 @@ const counts = {
       </div>
       <div class="topbar-actions">
         <button type="button" id="clear-session-btn" class="btn btn-sm">Clear Session</button>
-        <button type="button" id="export-drafts-btn" class="btn btn-sm btn-primary">
-          Copy All Drafts
-        </button>
       </div>
     </header>
-
-    <pre id="export-preview" class="export-preview" hidden></pre>
 
     <div id="list-view" class="pr-box">
       <div class="pr-box-header">
@@ -321,7 +316,7 @@ const counts = {
         </div>
 
         <div class="detail-actions">
-          <button type="submit" class="btn btn-primary">Publish to Session &amp; Copy JSON</button>
+          <button type="submit" class="btn btn-primary">Save to Session</button>
           <button type="button" id="reset-item-btn" class="btn">Reset Item</button>
           <span id="d-save-status" class="small muted"></span>
         </div>
@@ -333,8 +328,6 @@ const counts = {
           </div>
           <div id="d-diff-list" class="diff-list"></div>
         </div>
-
-        <pre id="d-json-preview" class="export-preview"></pre>
       </form>
 
       <div class="panel timeline-panel">
@@ -481,7 +474,6 @@ const counts = {
   const dTimelineList = document.getElementById('d-timeline-list') as HTMLElement;
   const dCommentInput = document.getElementById('d-comment-input') as HTMLTextAreaElement;
   const dCommentBtn = document.getElementById('d-comment-btn') as HTMLButtonElement;
-  const dJsonPreview = document.getElementById('d-json-preview') as HTMLElement;
   const dSaveStatus = document.getElementById('d-save-status') as HTMLElement;
 
   const fDepName = document.getElementById('f-dep-name') as HTMLInputElement;
@@ -679,12 +671,11 @@ const counts = {
     applyTabFilter(activeTab);
   }
 
-  function refreshJsonPreview() {
+  function refreshDiff() {
     if (!activeKey) return;
     const item = byKey.get(activeKey);
     if (!item) return;
     renderDiff(item);
-    dJsonPreview.textContent = JSON.stringify({ [activeKey]: buildCurrentOverride(item) }, null, 2);
   }
 
   function openDetail(key: string, pushHash = true) {
@@ -756,7 +747,7 @@ const counts = {
       typeof f.isArchived === 'boolean' ? f.isArchived : item.enrichment.isArchived;
 
     renderTimeline(item);
-    refreshJsonPreview();
+    refreshDiff();
   }
 
   function closeDetail() {
@@ -796,7 +787,7 @@ const counts = {
           syncListView();
         }
       }
-      refreshJsonPreview();
+      refreshDiff();
     });
   });
 
@@ -823,10 +814,10 @@ const counts = {
     syncListView();
   });
 
-  document.getElementById('detail-form')?.addEventListener('input', refreshJsonPreview);
-  document.getElementById('detail-form')?.addEventListener('change', refreshJsonPreview);
+  document.getElementById('detail-form')?.addEventListener('input', refreshDiff);
+  document.getElementById('detail-form')?.addEventListener('change', refreshDiff);
 
-  document.getElementById('detail-form')?.addEventListener('submit', async (e) => {
+  document.getElementById('detail-form')?.addEventListener('submit', (e) => {
     e.preventDefault();
     if (!activeKey) return;
     const item = byKey.get(activeKey);
@@ -836,7 +827,7 @@ const counts = {
     const timeline = [...(prev?.timeline ?? [])];
     timeline.push({
       actor: 'you (session)',
-      action: `published ${entry.status} to volatile session`,
+      action: `saved ${entry.status} to volatile session`,
       detail: entry.note || undefined,
       at: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       kind: 'decision',
@@ -845,14 +836,7 @@ const counts = {
     saveDrafts(drafts);
     renderTimeline(item);
     syncListView();
-    const json = JSON.stringify({ [activeKey]: entry }, null, 2);
-    dJsonPreview.textContent = json;
-    try {
-      await navigator.clipboard.writeText(json);
-      dSaveStatus.textContent = 'Published to session & copied JSON!';
-    } catch {
-      dSaveStatus.textContent = 'Published to volatile session.';
-    }
+    dSaveStatus.textContent = 'Saved to volatile session.';
   });
 
   document.getElementById('reset-item-btn')?.addEventListener('click', () => {
@@ -869,25 +853,6 @@ const counts = {
     saveDrafts(drafts);
     syncListView();
     if (activeKey) openDetail(activeKey, false);
-  });
-
-  const exportBtn = document.getElementById('export-drafts-btn');
-  const exportPreview = document.getElementById('export-preview');
-  exportBtn?.addEventListener('click', async () => {
-    const json = JSON.stringify(drafts, null, 2);
-    if (exportPreview) {
-      exportPreview.hidden = false;
-      exportPreview.textContent = json;
-    }
-    try {
-      await navigator.clipboard.writeText(json);
-      exportBtn.textContent = 'Copied All Drafts!';
-      setTimeout(() => {
-        exportBtn.textContent = 'Copy All Drafts';
-      }, 1800);
-    } catch {
-      // Ignore clipboard failure
-    }
   });
 
   syncListView();
