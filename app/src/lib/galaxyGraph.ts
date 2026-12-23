@@ -16,6 +16,7 @@ export interface GalaxyNode {
   module?: string;
   archived?: boolean;
   flagged?: boolean;
+  hasUplugin?: boolean;
   createdAt?: string | null;
   pushedAt?: string | null;
   searchText?: string;
@@ -235,7 +236,13 @@ function pickStarColor(n: GalaxyNode, degree: number): [number, number, number] 
   if (n.kind === 'contributor') {
     return CONTRIBUTOR_PALETTE[h % CONTRIBUTOR_PALETTE.length];
   }
-  // Plugin: color family varies by category (or id if no category)
+  if (n.archived) {
+    return [248, 113, 113]; // crimson coral for archived resources
+  }
+  if (n.hasUplugin === false) {
+    return [147, 197, 253]; // sky blue for generic non-uplugin resources
+  }
+  // Plugin (.uplugin): color family varies by category (or id if no category)
   const catHash = hashString(n.category || n.id);
   return PLUGIN_PALETTE[catHash % PLUGIN_PALETTE.length];
 }
@@ -612,7 +619,7 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
     const ov = visualSettings.overlay;
     if (ov === 'none') return true;
     if (ov === 'bridges') return n.isBridge;
-    if (ov === 'orphans') return n.degree <= 1;
+    if (ov === 'orphans') return n.degree === 0;
     if (ov === 'archived') return Boolean(n.archived);
     if (ov === 'flagged') return Boolean(n.flagged);
     return true;
@@ -641,6 +648,8 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       if (n.kind === 'member') return [56, 246, 255];
       if (n.kind === 'maintainer' || n.kind === 'dev') return [255, 209, 102];
       if (n.kind === 'contributor') return [45, 212, 191];
+      if (n.archived) return [248, 113, 113];
+      if (n.hasUplugin === false) return [147, 197, 253];
       return [192, 132, 252];
     }
     if (cb === 'ue') {
@@ -1364,18 +1373,22 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
 
-    if (draggedNode && pointerMoved < 5) {
-      const clicked = draggedNode;
+    if (pointerMoved < 5) {
+      const hit = draggedNode ?? findNodeAt(sx, sy);
       draggedNode = null;
       isPanning = false;
-      canvas.style.cursor = 'pointer';
-      onSelect?.(clicked);
-      return;
-    }
-
-    if (!draggedNode && !isPanning && pointerMoved < 5) {
-      const hit = findNodeAt(sx, sy);
-      if (hit) onSelect?.(hit);
+      if (hit) {
+        canvas.style.cursor = 'pointer';
+        onSelect?.(hit);
+        return;
+      }
+      if (focusRootId) {
+        focusRootId = null;
+        rebuildFocusSet();
+        applyMatchState();
+        energy = Math.max(energy, 0.65);
+        onFocusChange?.(null);
+      }
     }
 
     draggedNode = null;

@@ -61,6 +61,7 @@ for (const r of catalog.resources) {
     module: r.moduleType,
     archived: r.isArchived,
     flagged: getCurationFlags(r.curation).some((f) => f !== 'standalone'),
+    hasUplugin: Boolean(r.upluginMeta),
     createdAt: r.repoCreatedAt ?? null,
     pushedAt: r.defaultBranchCommittedAt || r.lastPushedAt || null,
     searchText: `${r.name} ${r.description} ${r.githubOwner} ${(r.topics ?? []).join(' ')}`.toLowerCase(),
@@ -335,7 +336,7 @@ const graphPayload = JSON.stringify({
             <ul class="tree-children">
               <li>
                 <label class="checkbox-row">
-                  <input id="galaxy-show-archived" type="checkbox" />
+                  <input id="galaxy-show-archived" type="checkbox" checked />
                   <span>Include Archived</span>
                 </label>
               </li>
@@ -357,13 +358,17 @@ const graphPayload = JSON.stringify({
               href="https://www.scottkirvan.com/AwesomeUnreal/universe"
               target="_blank"
               rel="noopener noreferrer"
-              class="hud-clear-link"
+              class="hud-clear-link visuals-help-link"
               title="Open Awesome Universe settings guide"
+              aria-label="Open Awesome Universe settings guide"
             >
-              ? Guide
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"></circle>
+                <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+                <line x1="12" y1="17" x2="12.01" y2="17"></line>
+              </svg>
             </a>
             <button type="button" id="v-png-btn" class="hud-clear-link">PNG</button>
-            <button type="button" id="v-reset-btn" class="hud-clear-link">Reset</button>
           </div>
         </div>
 
@@ -409,7 +414,7 @@ const graphPayload = JSON.stringify({
             <select id="v-overlay">
               <option value="none">None</option>
               <option value="bridges">Bridge Nodes</option>
-              <option value="orphans">Orphans (≤1 link)</option>
+              <option value="orphans">Orphans (0 links)</option>
               <option value="archived">Archived</option>
               <option value="flagged">Flagged / EULA</option>
             </select>
@@ -609,22 +614,19 @@ const graphPayload = JSON.stringify({
           if (node) {
             focusExitLabel.textContent = `Focus: ${node.label}`;
             focusExitPill.hidden = false;
+            showSidePreview(node);
           } else {
             focusExitPill.hidden = true;
+            sidePreview.hidden = true;
           }
         },
         onSelect(node) {
           const vs = controller.getVisualSettings();
+          controller.setFocusRoot(node.id);
           if (vs.exploreMode) {
             controller.flyToNode(node.id);
-            showSidePreview(node);
-            return;
           }
-          if (vSidePreview.checked) {
-            showSidePreview(node);
-            return;
-          }
-          window.location.href = node.href;
+          showSidePreview(node);
         },
       });
 
@@ -760,10 +762,10 @@ const graphPayload = JSON.stringify({
       document.getElementById('galaxy-clear-btn')?.addEventListener('click', () => {
         searchEl.value = '';
         ueShowNone = false;
-        archEl.checked = false;
         filtersWrap.querySelectorAll('input[type="checkbox"]').forEach((el) => {
           (el as HTMLInputElement).checked = false;
         });
+        archEl.checked = true;
         applyGalaxyFilters();
       });
 
@@ -883,12 +885,14 @@ const graphPayload = JSON.stringify({
             return;
           }
         }
-        const title = colorBy === 'kind' ? 'Node Role' : 'Spectral Families';
+        const title = colorBy === 'kind' ? 'Node Role (AutoQA)' : 'Spectral Families (AutoQA)';
         renderLegendItems(title, [
           { label: 'Member', color: '#38f6ff' },
           { label: 'Maintainer', color: '#ffd166' },
           { label: 'Contributor', color: '#2dd4bf' },
-          { label: 'Plugin', color: '#c084fc' },
+          { label: 'Plugin (.uplugin)', color: '#c084fc' },
+          { label: 'Resource (other)', color: '#93c5fd' },
+          { label: 'Archived', color: '#f87171' },
         ]);
       }
 
@@ -1392,7 +1396,12 @@ const graphPayload = JSON.stringify({
       }
       .visuals-head-actions {
         display: flex;
+        align-items: center;
         gap: 0.55rem;
+      }
+      .visuals-help-link {
+        display: inline-flex;
+        align-items: center;
       }
       .visuals-presets {
         display: grid;

@@ -7,7 +7,7 @@ Awesome Universe (`/network/`) is an interactive 3D/2D starfield of Unreal Engin
 ## Navigation & Toolbar
 
 - **3D / 2D**: Switches between the spinning 3D spiral disk and a flat 2D layout.
-- **Mouse**: Drag to orbit (3D) or pan (2D); `Shift + drag` to pan in 3D; scroll wheel to zoom; **double-click** a star to enter **Focus Mode** (`Esc` to exit).
+- **Mouse**: Drag to orbit (3D) or pan (2D); `Shift + drag` to pan in 3D; scroll wheel to zoom; **click** a star to focus its N-hop neighborhood and open the corner preview card (click **Open ↗** in the card to visit its page, or click empty space / `Esc` to exit).
 - **Touch (Mobile)**: 1-finger drag to orbit/pan; **2-finger pinch** to zoom.
 - **`−` / `Reset` / `Fit` / `+`**: Zoom out, reset camera to default, **Fit** (auto-zoom to frame all visible/matched stars), and zoom in.
 - **Eyeball (Zen Mode)**: Hides all dialogs, sidebars, and other buttons so only the universe and the closed-eye button remain.
@@ -39,7 +39,7 @@ Presets are quick-start combinations of the controls below. Clicking one sets th
 ### `Color by` (Star Color & Legend)
 > **Note:** `Color by` only changes star colors (and updates the legend); it does not move stars around.
 
-- **Spectral Families**: Astronomy-inspired palettes by role + plugin category (cyan/blue **Members**, gold/amber **Maintainers**, mint/teal **Contributors**, violet/indigo/rose **Plugins** grouped by category).
+- **Spectral Families (AutoQA)**: Astronomy-inspired palettes by role and AutoQA verification (cyan/blue **Members**, gold/amber **Maintainers**, mint/teal **Contributors**, violet/magenta **Plugins** with `.uplugin`, sky-blue generic **Resources**, and coral-red **Archived** repos).
 - **Louvain Clusters**: Colors stars by structural communities discovered automatically from the link graph (tightly interconnected devs + plugins share a color).
 - **Recency (Activity)**: Colors plugins by how recently they were pushed (`<30d` cyan → `<4m` emerald → `<1y` gold → `<2y` amber → `>2y` cool slate).
 - **Node Role**: Flat role colors (`Member`, `Maintainer`, `Contributor`, `Plugin`).
@@ -57,7 +57,7 @@ Overlays keep the full universe visible while dimming non-matching stars into th
 
 - **None**: Normal display.
 - **Bridge Nodes**: Highlights developers/nodes that connect **2 or more** separate Louvain clusters.
-- **Orphans (≤1 link)**: Highlights isolated plugins/devs with at most one connection.
+- **Orphans (0 links)**: Highlights truly unlinked entries with zero connections.
 - **Archived**: Highlights GitHub repositories marked as archived.
 - **Flagged / EULA**: Highlights plugins flagged in `/review/` (external services, commercial dependencies, or royalty EULAs).
 
@@ -92,4 +92,3 @@ Every slider has an editable number box above it — click the number and type a
 
 ### Header Actions
 - **PNG**: Downloads a snapshot of the current canvas (`awesome-universe.png`).
-- **Reset**: Restores all visual and physics settings to defaults.
