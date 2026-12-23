@@ -22,8 +22,8 @@ Presets are quick-start combinations of the controls below. Clicking one sets th
 | :--- | :--- |
 | **Telescope** *(Default)* | Astronomy-inspired starlight with subtle diffraction spikes, twinkling, and role/category colors. |
 | **Nebula** | Enables **Louvain Clusters**, **Group by Cluster**, **Nebula Clouds**, and **Cluster Labels** to reveal community constellations. |
-| **Cooling Hubs** | Sizes & glows by **PageRank** while coloring by **Recency** — huge cool/slate stars highlight important plugins that haven't been updated in a long time. |
-| **PageRank** | Sizes & glows by **PageRank** and colors by **Node Role** to spotlight structural ecosystem hubs. |
+| **Cooling Hubs** | Sizes & glows by **Network Reach** while coloring by **Recency** — huge cool/slate stars highlight well-connected hubs that haven't been updated in a long time. |
+| **Network Reach** | Sizes & glows by **Network Reach** and colors by **Node Role** to spotlight structural ecosystem hubs. |
 | **Minimal** | Uniform star sizes, low glow, minimal spikes, and faint links for a clean structural overview. |
 
 ---
@@ -32,7 +32,7 @@ Presets are quick-start combinations of the controls below. Clicking one sets th
 
 ### `Size by` (Star Radius)
 - **Connections**: Total links connected to the star (how many contributors/plugins it touches).
-- **PageRank**: Network importance — a star connected to *other* well-connected hubs scores higher than one with the same number of isolated links.
+- **Network Reach**: Graph centrality (how deeply connected a star's neighborhood is across the ecosystem — especially meaningful for developers who contribute across multiple active plugins).
 - **Stars / Weight**: GitHub star count (for plugins) or contribution weight (for developers).
 - **Uniform**: All stars render at the same base size.
 
@@ -47,7 +47,7 @@ Presets are quick-start combinations of the controls below. Clicking one sets th
 
 ### `Glow by` (Halo Brightness)
 - **Focus / Hover**: Stars brighten when hovered or connected to a hovered star (3-hop focus ripple).
-- **PageRank / Stars / Connections**: Makes high-ranking stars shine brighter at all times.
+- **Network Reach / Stars / Connections**: Makes high-ranking stars shine brighter at all times.
 
 ---
 
