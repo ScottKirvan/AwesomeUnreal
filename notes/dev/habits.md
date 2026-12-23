@@ -1,0 +1,7 @@
+# Working Habits & Preferences
+
+Preferences recorded during working sessions with Scott. Keep this file updated as new habits emerge.
+
+1. **Trigger the GitHub build workflow on testable branches:** When a branch is ready to test, launch the `deploy-pages.yml` GitHub Actions workflow (`gh workflow run deploy-pages.yml --ref <branch>`) so the build/preview can be tested directly.
+2. **Hyperlink every issue and PR number:** Whenever mentioning an issue or PR number in responses, notes, or docs, format it as a clickable Markdown link (e.g., `[#75](https://github.com/ScottKirvan/AwesomeUnreal/pull/75)`).
+3. **Open and maintain PRs proactively:** When a task is complete and ready for testing (or potentially ready to merge to `main`), open the PR right away so it can be merged without an extra round-trip, and keep the PR up to date as work continues on the branch.

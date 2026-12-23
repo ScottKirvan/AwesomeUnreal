@@ -44,6 +44,7 @@ interface MaintainerSummary {
   avatarUrl: string;
   bio: string;
   company: string;
+  location: string;
   pluginCount: number;
   contributedCount: number;
   totalStars: number;
@@ -62,6 +63,7 @@ for (const r of catalog.resources) {
     else if (existing.displayName === existing.owner && createdBy) existing.displayName = createdBy;
     if (!existing.bio && r.authorProfile?.bio) existing.bio = r.authorProfile.bio;
     if (!existing.company && r.authorProfile?.company) existing.company = r.authorProfile.company;
+    if (!existing.location && r.authorProfile?.location) existing.location = r.authorProfile.location;
     if (r.authorProfile?.avatarUrl) existing.avatarUrl = r.authorProfile.avatarUrl;
   } else {
     maintainerMap.set(slug, {
@@ -71,6 +73,7 @@ for (const r of catalog.resources) {
       avatarUrl: r.authorProfile?.avatarUrl || `https://github.com/${r.githubOwner}.png?size=96`,
       bio: r.authorProfile?.bio ?? '',
       company: r.authorProfile?.company ?? '',
+      location: r.authorProfile?.location ?? '',
       pluginCount: 1,
       contributedCount: 0,
       totalStars: r.githubStars ?? 0,
@@ -94,6 +97,7 @@ for (const r of catalog.resources) {
         avatarUrl: c.avatarUrl || `https://github.com/${c.login}.png?size=96`,
         bio: '',
         company: '',
+        location: '',
         pluginCount: 0,
         contributedCount: 1,
         totalStars: 0,
@@ -487,6 +491,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
                 data-name={m.displayName.toLowerCase()}
                 data-bio={m.bio.toLowerCase()}
                 data-company={m.company.toLowerCase()}
+                data-location={m.location.toLowerCase()}
                 hidden
               >
                 <img
@@ -501,6 +506,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
                   <div class="maintainer-name">{m.displayName}</div>
                   <div class="maintainer-meta">
                     @{m.owner}
+                    {m.location ? ` · ${m.location}` : ''}
                     {m.pluginCount > 0 ? ` · ${m.pluginCount} plugin${m.pluginCount === 1 ? '' : 's'}` : ''}
                     {m.contributedCount > 0 ? ` · ${m.contributedCount} contrib${m.contributedCount === 1 ? '' : 's'}` : ''}
                     {m.totalStars > 0 ? ` · ★ ${m.totalStars.toLocaleString()}` : ''}
@@ -973,7 +979,8 @@ const searchableNewsItems = Array.from(newsItemMap.values());
         ((mds.owner ?? '').includes(q) ||
           (mds.name ?? '').includes(q) ||
           (mds.bio ?? '').includes(q) ||
-          (mds.company ?? '').includes(q));
+          (mds.company ?? '').includes(q) ||
+          (mds.location ?? '').includes(q));
       card.hidden = !matchesMaintainer;
       if (matchesMaintainer) visibleMaintainers += 1;
     }
