@@ -1011,6 +1011,10 @@ const graphPayload = JSON.stringify({
         if (colorBy === 'ue') {
           const spectrum = controller.getUeSpectrum();
           renderLegendItems('UE Version (Heatmap)', [
+            { label: 'Member', color: '#34d399' },
+            { label: 'Maintainer', color: '#c084fc' },
+            { label: 'Contributor', color: '#60a5fa' },
+            { label: 'Archived', color: '#64748b' },
             ...spectrum,
             { label: 'No UE Version', color: 'rgb(105, 4, 0)' },
           ]);

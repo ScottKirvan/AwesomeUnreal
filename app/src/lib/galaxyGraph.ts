@@ -815,6 +815,10 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       return [100, 116, 139];                     // cold slate (> 2y)
     }
     if (cb === 'ue') {
+      if (n.kind === 'member') return [52, 211, 153]; // green
+      if (n.kind === 'maintainer' || n.kind === 'dev') return [192, 132, 252]; // purple
+      if (n.kind === 'contributor') return [96, 165, 250]; // blue
+      if (n.archived) return [100, 116, 139]; // archived slate
       if (n.ueIndex === null) return UE_NO_VERSION_RGB;
       return ueHeatColor(ueIndexToT(n.ueIndex));
     }
