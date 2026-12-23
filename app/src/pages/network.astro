@@ -61,6 +61,9 @@ for (const r of catalog.resources) {
     module: r.moduleType,
     archived: r.isArchived,
     flagged: getCurationFlags(r.curation).some((f) => f !== 'standalone'),
+    hasUplugin: Boolean(r.upluginMeta),
+    createdAt: r.repoCreatedAt ?? null,
+    pushedAt: r.defaultBranchCommittedAt || r.lastPushedAt || null,
     searchText: `${r.name} ${r.description} ${r.githubOwner} ${(r.topics ?? []).join(' ')}`.toLowerCase(),
   });
 
@@ -167,8 +170,26 @@ const graphPayload = JSON.stringify({
           <div class="zoom-controls">
             <button id="zoom-out-btn" type="button" class="hud-btn" title="Zoom out">−</button>
             <button id="zoom-reset-btn" type="button" class="hud-btn" title="Reset view">Reset</button>
+            <button id="zoom-fit-btn" type="button" class="hud-btn" title="Auto-zoom to fit">Fit</button>
             <button id="zoom-in-btn" type="button" class="hud-btn" title="Zoom in">+</button>
           </div>
+          <button
+            id="toggle-zen-btn"
+            type="button"
+            class="hud-btn hud-eye-btn"
+            aria-label="Hide all UI"
+            aria-pressed="false"
+            title="Hide all UI"
+          >
+            <svg id="eye-open-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+              <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+            <svg id="eye-closed-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+              <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+              <line x1="1" y1="1" x2="23" y2="23"></line>
+            </svg>
+          </button>
         </div>
       </header>
 
@@ -181,13 +202,6 @@ const graphPayload = JSON.stringify({
             aria-label="Search Awesome Universe"
           />
           <button id="galaxy-clear-btn" type="button" class="hud-clear-link">Clear</button>
-        </div>
-
-        <div class="hud-legend">
-          <span class="legend-item"><i class="dot dot-member"></i>Member</span>
-          <span class="legend-item"><i class="dot dot-maintainer"></i>Maintainer</span>
-          <span class="legend-item"><i class="dot dot-contrib"></i>Contributor</span>
-          <span class="legend-item"><i class="dot dot-plugin"></i>Plugin</span>
         </div>
 
         <div id="galaxy-filters" class="hud-filters">
@@ -266,7 +280,58 @@ const graphPayload = JSON.stringify({
                   </details>
                 </li>
               )}
+              <li>
+                <label class="checkbox-row">
+                  <input type="checkbox" name="filter-ue" value="__none__" />
+                  <span>No UE Version</span>
+                </label>
+              </li>
             </ul>
+          </details>
+
+          <details class="tree-group">
+            <summary class="tree-row tree-group-summary">
+              <span class="tree-label">
+                <span class="chevron" aria-hidden="true">›</span>
+                <span>Role &amp; Type (AutoQA)</span>
+              </span>
+              <span class="pill-count">5</span>
+            </summary>
+            <ul class="tree-children">
+              <li><label class="checkbox-row"><input type="checkbox" name="filter-role" value="member" /><span>Member</span></label></li>
+              <li><label class="checkbox-row"><input type="checkbox" name="filter-role" value="maintainer" /><span>Maintainer</span></label></li>
+              <li><label class="checkbox-row"><input type="checkbox" name="filter-role" value="contributor" /><span>Contributor</span></label></li>
+              <li><label class="checkbox-row"><input type="checkbox" name="filter-role" value="plugin-uplugin" /><span>Plugin (.uplugin)</span></label></li>
+              <li><label class="checkbox-row"><input type="checkbox" name="filter-role" value="resource-other" /><span>Resource (other)</span></label></li>
+            </ul>
+          </details>
+
+          <details class="tree-group">
+            <summary class="tree-row tree-group-summary">
+              <span class="tree-label">
+                <span class="chevron" aria-hidden="true">›</span>
+                <span>Recency (Activity)</span>
+              </span>
+              <span class="pill-count">5</span>
+            </summary>
+            <ul class="tree-children">
+              <li><label class="checkbox-row"><input type="checkbox" name="filter-recency" value="active" /><span>Active (&lt; 30d)</span></label></li>
+              <li><label class="checkbox-row"><input type="checkbox" name="filter-recency" value="recent" /><span>Recent (&lt; 4m)</span></label></li>
+              <li><label class="checkbox-row"><input type="checkbox" name="filter-recency" value="warm" /><span>Warm (&lt; 1y)</span></label></li>
+              <li><label class="checkbox-row"><input type="checkbox" name="filter-recency" value="cooling" /><span>Cooling (&lt; 2y)</span></label></li>
+              <li><label class="checkbox-row"><input type="checkbox" name="filter-recency" value="dormant" /><span>Dormant (&gt; 2y / Dev)</span></label></li>
+            </ul>
+          </details>
+
+          <details class="tree-group">
+            <summary class="tree-row tree-group-summary">
+              <span class="tree-label">
+                <span class="chevron" aria-hidden="true">›</span>
+                <span>Louvain Clusters</span>
+              </span>
+              <span class="pill-count" id="cluster-filter-count">0</span>
+            </summary>
+            <ul class="tree-children" id="galaxy-cluster-list"></ul>
           </details>
 
           <details class="tree-group">
@@ -311,10 +376,28 @@ const graphPayload = JSON.stringify({
             </ul>
           </details>
 
-          <label class="checkbox-row archived-toggle">
-            <input id="galaxy-show-archived" type="checkbox" />
-            <span>Include Archived</span>
-          </label>
+          <details class="tree-group">
+            <summary class="tree-row tree-group-summary">
+              <span class="tree-label">
+                <span class="chevron" aria-hidden="true">›</span>
+                <span>Misc</span>
+              </span>
+              <span class="pill-count">1</span>
+            </summary>
+            <ul class="tree-children">
+              <li>
+                <label class="checkbox-row">
+                  <input id="galaxy-show-archived" type="checkbox" checked />
+                  <span>Include Archived</span>
+                </label>
+              </li>
+            </ul>
+          </details>
+        </div>
+
+        <div id="hud-legend-wrap" class="hud-legend-wrap">
+          <div id="hud-legend-title" class="hud-legend-title">Color Key · Spectral Families</div>
+          <div id="hud-legend" class="hud-legend"></div>
         </div>
       </aside>
 
@@ -322,15 +405,31 @@ const graphPayload = JSON.stringify({
         <div class="visuals-head">
           <strong>Visuals &amp; Universe</strong>
           <div class="visuals-head-actions">
-            <button type="button" id="v-copy-btn" class="hud-clear-link">Copy JSON</button>
-            <button type="button" id="v-reset-btn" class="hud-clear-link">Reset</button>
+            <a
+              href="https://www.scottkirvan.com/AwesomeUnreal/universe"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="hud-clear-link visuals-help-link"
+              title="Open Awesome Universe settings guide"
+              aria-label="Open Awesome Universe settings guide"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"></circle>
+                <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+                <line x1="12" y1="17" x2="12.01" y2="17"></line>
+              </svg>
+            </a>
+            <button type="button" id="v-png-btn" class="hud-clear-link">PNG</button>
+            <button type="button" id="v-copy-btn" class="hud-clear-link" title="Copy visuals, camera & filters JSON">Copy JSON</button>
           </div>
         </div>
 
         <div class="visuals-presets" role="group" aria-label="Visual presets">
           <button type="button" class="v-preset-btn" data-preset="telescope">Telescope</button>
           <button type="button" class="v-preset-btn" data-preset="nebula">Nebula</button>
-          <button type="button" class="v-preset-btn" data-preset="pagerank">PageRank</button>
+          <button type="button" class="v-preset-btn" data-preset="coolingHubs">Cooling Hubs</button>
+          <button type="button" class="v-preset-btn" data-preset="ueVersion">UE Version</button>
+          <button type="button" class="v-preset-btn" data-preset="pagerank">Network Reach</button>
           <button type="button" class="v-preset-btn" data-preset="minimal">Minimal</button>
         </div>
 
@@ -339,8 +438,9 @@ const graphPayload = JSON.stringify({
             Size by
             <select id="v-size-by">
               <option value="degree">Connections</option>
-              <option value="pagerank">PageRank</option>
+              <option value="pagerank">Network Reach</option>
               <option value="weight">Stars / Weight</option>
+              <option value="ue">UE Version</option>
               <option value="uniform">Uniform</option>
             </select>
           </label>
@@ -349,7 +449,7 @@ const graphPayload = JSON.stringify({
             <select id="v-color-by">
               <option value="spectral">Spectral Families</option>
               <option value="cluster">Louvain Clusters</option>
-              <option value="kind">Node Role</option>
+              <option value="recency">Recency (Activity)</option>
               <option value="ue">UE Version</option>
             </select>
           </label>
@@ -357,9 +457,10 @@ const graphPayload = JSON.stringify({
             Glow by
             <select id="v-glow-by">
               <option value="focus">Focus / Hover</option>
-              <option value="pagerank">PageRank</option>
+              <option value="pagerank">Network Reach</option>
               <option value="weight">Stars / Weight</option>
               <option value="degree">Connections</option>
+              <option value="ue">UE Version</option>
             </select>
           </label>
           <label>
@@ -367,7 +468,7 @@ const graphPayload = JSON.stringify({
             <select id="v-overlay">
               <option value="none">None</option>
               <option value="bridges">Bridge Nodes</option>
-              <option value="orphans">Orphans (≤1 link)</option>
+              <option value="orphans">Orphans (0 links)</option>
               <option value="archived">Archived</option>
               <option value="flagged">Flagged / EULA</option>
             </select>
@@ -383,47 +484,100 @@ const graphPayload = JSON.stringify({
             <input type="checkbox" id="v-cluster-labels" />
             <span>Cluster Labels</span>
           </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="v-cluster-layout" />
+            <span>Group by Cluster</span>
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="v-explore-mode" />
+            <span>Explore Mode (Fly-to)</span>
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="v-side-preview" />
+            <span>Side Preview Pane</span>
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="v-show-trail" />
+            <span>Session Trail</span>
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="v-show-timeline" />
+            <span>Timeline Playback</span>
+          </label>
         </div>
 
         <div class="visuals-sliders">
           <label>
-            <span>Nebula Opacity <em id="val-nebula">1.0</em></span>
+            <span>Focus Hops (dbl-click) <input type="number" step="1" class="v-num-input" id="val-focus-depth" data-setting="focusDepth" value="2" /></span>
+            <input type="range" id="v-focus-depth" min="1" max="4" step="1" value="2" />
+          </label>
+          <label>
+            <span>Nebula Opacity <input type="number" step="any" class="v-num-input" id="val-nebula" data-setting="nebulaOpacity" value="1.0" /></span>
             <input type="range" id="v-nebula-opacity" min="0" max="2" step="0.05" value="1" />
           </label>
           <label>
-            <span>Star Scale <em id="val-star-scale">1.0</em></span>
+            <span>Star Scale <input type="number" step="any" class="v-num-input" id="val-star-scale" data-setting="starScale" value="1.0" /></span>
             <input type="range" id="v-star-scale" min="0.5" max="2.5" step="0.05" value="1" />
           </label>
           <label>
-            <span>Glow Intensity <em id="val-glow">1.0</em></span>
-            <input type="range" id="v-glow" min="0.3" max="2.5" step="0.05" value="1" />
+            <span>Glow Intensity <input type="number" step="any" class="v-num-input" id="val-glow" data-setting="glowIntensity" value="1.0" /></span>
+            <input type="range" id="v-glow" min="0" max="2.5" step="0.05" value="1" />
           </label>
           <label>
-            <span>Diffraction Spikes <em id="val-spikes">1.0</em></span>
+            <span>Glow Spread <input type="number" step="any" class="v-num-input" id="val-glow-spread" data-setting="glowSpread" value="1.0" /></span>
+            <input type="range" id="v-glow-spread" min="0" max="3" step="0.05" value="1" />
+          </label>
+          <label>
+            <span>Diffraction Spikes <input type="number" step="any" class="v-num-input" id="val-spikes" data-setting="spikeStrength" value="1.0" /></span>
             <input type="range" id="v-spikes" min="0" max="2" step="0.05" value="1" />
           </label>
           <label>
-            <span>Twinkle <em id="val-twinkle">1.0</em></span>
+            <span>Twinkle <input type="number" step="any" class="v-num-input" id="val-twinkle" data-setting="twinkleAmount" value="1.0" /></span>
             <input type="range" id="v-twinkle" min="0" max="2" step="0.05" value="1" />
           </label>
           <label>
-            <span>Edge Opacity <em id="val-edges">1.0</em></span>
+            <span>Edge Opacity <input type="number" step="any" class="v-num-input" id="val-edges" data-setting="edgeOpacity" value="1.0" /></span>
             <input type="range" id="v-edges" min="0" max="2.5" step="0.05" value="1" />
           </label>
           <label>
-            <span>Orbit Spin <em id="val-spin">1.0</em></span>
+            <span>Orbit Spin <input type="number" step="any" class="v-num-input" id="val-spin" data-setting="spinSpeed" value="1.0" /></span>
             <input type="range" id="v-spin" min="0" max="3" step="0.1" value="1" />
           </label>
           <label>
-            <span>Repulsion <em id="val-repulsion">1.0</em></span>
+            <span>Repulsion <input type="number" step="any" class="v-num-input" id="val-repulsion" data-setting="repulsion" value="1.0" /></span>
             <input type="range" id="v-repulsion" min="0.4" max="2.5" step="0.05" value="1" />
           </label>
           <label>
-            <span>Center Gravity <em id="val-gravity">1.0</em></span>
+            <span>Center Gravity <input type="number" step="any" class="v-num-input" id="val-gravity" data-setting="centerGravity" value="1.0" /></span>
             <input type="range" id="v-gravity" min="0.3" max="2.5" step="0.05" value="1" />
           </label>
         </div>
       </aside>
+
+      <div id="focus-exit-pill" class="focus-exit-pill" hidden>
+        <span id="focus-exit-label">Focus Mode</span>
+        <button type="button" id="focus-exit-btn" class="hud-clear-link">Exit (Esc)</button>
+      </div>
+
+      <aside id="universe-side-preview" class="universe-side-preview" hidden>
+        <div class="sp-head">
+          <strong id="sp-title"></strong>
+          <button type="button" id="sp-close-btn" class="hud-clear-link">×</button>
+        </div>
+        <div id="sp-sub" class="sp-sub"></div>
+        <p id="sp-meta" class="sp-meta"></p>
+        <div class="sp-actions">
+          <button type="button" id="sp-focus-btn" class="hud-btn">Focus N-hop</button>
+          <button type="button" id="sp-fly-btn" class="hud-btn">Fly To</button>
+          <a id="sp-open-link" href="#" class="hud-btn hud-btn-accent">Open ↗</a>
+        </div>
+      </aside>
+
+      <div id="timeline-bar" class="timeline-bar" hidden>
+        <button type="button" id="tl-play-btn" class="hud-btn">▶ Play</button>
+        <input type="range" id="tl-slider" min="0" max="100" value="100" aria-label="Ecosystem timeline" />
+        <span id="tl-date-label" class="tl-date-label">All</span>
+      </div>
 
       <div id="galaxy-tooltip" class="galaxy-tooltip" hidden>
         <div id="tt-title" class="tt-title"></div>
@@ -464,6 +618,37 @@ const graphPayload = JSON.stringify({
         controller.setCenterOffset(hudVisible ? 155 : 0, 20);
       }
 
+      let selectedNodeForSide: GalaxyNode | null = null;
+      const focusExitPill = document.getElementById('focus-exit-pill') as HTMLElement;
+      const focusExitLabel = document.getElementById('focus-exit-label') as HTMLElement;
+      const sidePreview = document.getElementById('universe-side-preview') as HTMLElement;
+      const spTitle = document.getElementById('sp-title') as HTMLElement;
+      const spSub = document.getElementById('sp-sub') as HTMLElement;
+      const spMeta = document.getElementById('sp-meta') as HTMLElement;
+      const spOpenLink = document.getElementById('sp-open-link') as HTMLAnchorElement;
+
+      function showSidePreview(node: GalaxyNode) {
+        selectedNodeForSide = node;
+        spTitle.textContent = node.label;
+        spSub.textContent = node.sublabel ?? '';
+        spMeta.textContent = node.meta ?? '';
+        spOpenLink.href = node.href;
+        sidePreview.hidden = false;
+      }
+
+      document.getElementById('sp-close-btn')?.addEventListener('click', () => {
+        sidePreview.hidden = true;
+      });
+      document.getElementById('sp-focus-btn')?.addEventListener('click', () => {
+        if (selectedNodeForSide) controller.setFocusRoot(selectedNodeForSide.id);
+      });
+      document.getElementById('sp-fly-btn')?.addEventListener('click', () => {
+        if (selectedNodeForSide) controller.flyToNode(selectedNodeForSide.id);
+      });
+      document.getElementById('focus-exit-btn')?.addEventListener('click', () => {
+        controller.setFocusRoot(null);
+      });
+
       const controller = mountGalaxyGraph({
         canvas,
         nodes: payload.nodes,
@@ -483,8 +668,23 @@ const graphPayload = JSON.stringify({
           tooltipEl.style.top = `${Math.min(window.innerHeight - 110, sy + 14)}px`;
           tooltipEl.hidden = false;
         },
+        onFocusChange(node) {
+          if (node) {
+            focusExitLabel.textContent = `Focus: ${node.label}`;
+            focusExitPill.hidden = false;
+            showSidePreview(node);
+          } else {
+            focusExitPill.hidden = true;
+            sidePreview.hidden = true;
+          }
+        },
         onSelect(node) {
-          window.location.href = node.href;
+          const vs = controller.getVisualSettings();
+          controller.setFocusRoot(node.id);
+          if (vs.exploreMode) {
+            controller.flyToNode(node.id);
+          }
+          showSidePreview(node);
         },
       });
 
@@ -504,6 +704,7 @@ const graphPayload = JSON.stringify({
       document.getElementById('zoom-in-btn')?.addEventListener('click', () => controller.zoomBy(1.25));
       document.getElementById('zoom-out-btn')?.addEventListener('click', () => controller.zoomBy(0.8));
       document.getElementById('zoom-reset-btn')?.addEventListener('click', () => controller.resetView());
+      document.getElementById('zoom-fit-btn')?.addEventListener('click', () => controller.autoFit());
 
       let is3D = true;
       const toggle3DBtn = document.getElementById('toggle-3d-btn') as HTMLButtonElement | null;
@@ -526,35 +727,120 @@ const graphPayload = JSON.stringify({
         );
       }
 
+      const nodeClusterMap = new Map<string, string>();
+      const clusterListEl = document.getElementById('galaxy-cluster-list');
+      const clusterCountEl = document.getElementById('cluster-filter-count');
+      const initClusters = controller.getClusters();
+      if (clusterCountEl) clusterCountEl.textContent = String(initClusters.length);
+      if (clusterListEl) {
+        initClusters.forEach((cl) => {
+          const cid = String(cl.id);
+          cl.nodeIds.forEach((nid) => nodeClusterMap.set(nid, cid));
+          const li = document.createElement('li');
+          const lbl = document.createElement('label');
+          lbl.className = 'checkbox-row';
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.name = 'filter-cluster';
+          cb.value = cid;
+          const dot = document.createElement('i');
+          dot.style.display = 'inline-block';
+          dot.style.width = '8px';
+          dot.style.height = '8px';
+          dot.style.borderRadius = '999px';
+          dot.style.flex = '0 0 auto';
+          dot.style.background = `rgb(${cl.colorRgb[0]}, ${cl.colorRgb[1]}, ${cl.colorRgb[2]})`;
+          const span = document.createElement('span');
+          span.textContent = cl.label;
+          const cnt = document.createElement('span');
+          cnt.className = 'pill-count';
+          cnt.textContent = String(cl.nodeIds.length);
+          lbl.append(cb, dot, span, cnt);
+          li.appendChild(lbl);
+          clusterListEl.appendChild(li);
+        });
+      }
+
+      function getRecencyBucket(pushedAt?: string | null): string {
+        if (!pushedAt) return 'dormant';
+        const ms = Date.parse(pushedAt);
+        if (!Number.isFinite(ms)) return 'dormant';
+        const ageDays = Math.max(0, (Date.now() - ms) / 86_400_000);
+        if (ageDays <= 30) return 'active';
+        if (ageDays <= 120) return 'recent';
+        if (ageDays <= 365) return 'warm';
+        if (ageDays <= 730) return 'cooling';
+        return 'dormant';
+      }
+
       function applyGalaxyFilters() {
         const q = searchEl.value.trim().toLowerCase();
         const cats = getChecked('filter-cat');
         const ues = getChecked('filter-ue');
         const mods = getChecked('filter-module');
         const lics = getChecked('filter-license');
+        const roles = getChecked('filter-role');
+        const recencies = getChecked('filter-recency');
+        const clustersSel = getChecked('filter-cluster');
         const showArch = archEl.checked;
         const hasPluginFilters =
-          cats.size > 0 || ues.size > 0 || mods.size > 0 || lics.size > 0 || ueShowNone || !showArch;
+          cats.size > 0 ||
+          ues.size > 0 ||
+          mods.size > 0 ||
+          lics.size > 0 ||
+          roles.size > 0 ||
+          recencies.size > 0 ||
+          clustersSel.size > 0 ||
+          ueShowNone ||
+          !showArch;
 
         const matchingPlugins = new Set<string>();
         const matchingDevs = new Set<string>();
 
         for (const n of payload.nodes) {
+          const matchesCluster =
+            clustersSel.size === 0 || clustersSel.has(nodeClusterMap.get(n.id) ?? '');
           if (n.kind === 'plugin') {
             const matchesQ = !q || (n.searchText ?? '').includes(q);
             const matchesCat = cats.size === 0 || cats.has(n.category ?? '');
             const matchesUe = ueShowNone
               ? false
-              : ues.size === 0 || (n.ue ?? []).some((v) => ues.has(v));
+              : ues.size === 0 ||
+                ((n.ue ?? []).length === 0 && ues.has('__none__')) ||
+                (n.ue ?? []).some((v) => ues.has(v));
             const matchesMod = mods.size === 0 || mods.has(n.module ?? '');
             const matchesLic = lics.size === 0 || lics.has(n.license ?? '');
             const matchesArch = showArch || !n.archived;
-            if (matchesQ && matchesCat && matchesUe && matchesMod && matchesLic && matchesArch) {
+            const roleKey = n.hasUplugin === false ? 'resource-other' : 'plugin-uplugin';
+            const matchesRole = roles.size === 0 || roles.has(roleKey);
+            const matchesRecency =
+              recencies.size === 0 || recencies.has(getRecencyBucket(n.pushedAt));
+            if (
+              matchesQ &&
+              matchesCat &&
+              matchesUe &&
+              matchesMod &&
+              matchesLic &&
+              matchesArch &&
+              matchesRole &&
+              matchesRecency &&
+              matchesCluster
+            ) {
               matchingPlugins.add(n.id);
             }
           } else {
-            if (!q || (n.searchText ?? '').includes(q)) {
-              if (q || !hasPluginFilters) matchingDevs.add(n.id);
+            const devRole = n.kind === 'dev' ? 'maintainer' : n.kind;
+            const matchesRole = roles.size === 0 || roles.has(devRole);
+            const matchesRecency = recencies.size === 0 || recencies.has('dormant');
+            if (
+              (!q || (n.searchText ?? '').includes(q)) &&
+              matchesRole &&
+              matchesRecency &&
+              matchesCluster
+            ) {
+              if (q || roles.size > 0 || clustersSel.size > 0 || !hasPluginFilters) {
+                matchingDevs.add(n.id);
+              }
             }
           }
         }
@@ -562,19 +848,19 @@ const graphPayload = JSON.stringify({
         const visibleIds = new Set<string>();
         for (const pid of matchingPlugins) visibleIds.add(pid);
 
-        // Include devs connected to visible plugins, and plugins connected to searched devs
+        // Include devs connected to visible plugins, and plugins connected to searched/filtered devs
         for (const e of payload.edges) {
-          if (matchingPlugins.has(e.target)) {
+          if (matchingPlugins.has(e.target) && (roles.size === 0 || matchingDevs.has(e.source))) {
             visibleIds.add(e.source);
           }
-          if (q && matchingDevs.has(e.source)) {
+          if ((q || roles.size > 0 || clustersSel.size > 0) && matchingDevs.has(e.source)) {
             visibleIds.add(e.source);
             if (!hasPluginFilters || matchingPlugins.has(e.target)) {
               visibleIds.add(e.target);
             }
           }
         }
-        if (q) {
+        if (q || roles.size > 0 || clustersSel.size > 0) {
           for (const did of matchingDevs) visibleIds.add(did);
         }
 
@@ -619,10 +905,10 @@ const graphPayload = JSON.stringify({
       document.getElementById('galaxy-clear-btn')?.addEventListener('click', () => {
         searchEl.value = '';
         ueShowNone = false;
-        archEl.checked = false;
         filtersWrap.querySelectorAll('input[type="checkbox"]').forEach((el) => {
           (el as HTMLInputElement).checked = false;
         });
+        archEl.checked = true;
         applyGalaxyFilters();
       });
 
@@ -645,9 +931,16 @@ const graphPayload = JSON.stringify({
       const vOverlay = document.getElementById('v-overlay') as HTMLSelectElement;
       const vShowNebula = document.getElementById('v-show-nebula') as HTMLInputElement;
       const vClusterLabels = document.getElementById('v-cluster-labels') as HTMLInputElement;
+      const vClusterLayout = document.getElementById('v-cluster-layout') as HTMLInputElement;
+      const vExploreMode = document.getElementById('v-explore-mode') as HTMLInputElement;
+      const vSidePreview = document.getElementById('v-side-preview') as HTMLInputElement;
+      const vShowTrail = document.getElementById('v-show-trail') as HTMLInputElement;
+      const vShowTimeline = document.getElementById('v-show-timeline') as HTMLInputElement;
+      const vFocusDepth = document.getElementById('v-focus-depth') as HTMLInputElement;
       const vNebulaOpacity = document.getElementById('v-nebula-opacity') as HTMLInputElement;
       const vStarScale = document.getElementById('v-star-scale') as HTMLInputElement;
       const vGlow = document.getElementById('v-glow') as HTMLInputElement;
+      const vGlowSpread = document.getElementById('v-glow-spread') as HTMLInputElement;
       const vSpikes = document.getElementById('v-spikes') as HTMLInputElement;
       const vTwinkle = document.getElementById('v-twinkle') as HTMLInputElement;
       const vEdges = document.getElementById('v-edges') as HTMLInputElement;
@@ -655,32 +948,123 @@ const graphPayload = JSON.stringify({
       const vRepulsion = document.getElementById('v-repulsion') as HTMLInputElement;
       const vGravity = document.getElementById('v-gravity') as HTMLInputElement;
 
+      const valFocusDepth = document.getElementById('val-focus-depth') as HTMLInputElement;
+      const valNebula = document.getElementById('val-nebula') as HTMLInputElement;
+      const valStarScale = document.getElementById('val-star-scale') as HTMLInputElement;
+      const valGlow = document.getElementById('val-glow') as HTMLInputElement;
+      const valGlowSpread = document.getElementById('val-glow-spread') as HTMLInputElement;
+      const valSpikes = document.getElementById('val-spikes') as HTMLInputElement;
+      const valTwinkle = document.getElementById('val-twinkle') as HTMLInputElement;
+      const valEdges = document.getElementById('val-edges') as HTMLInputElement;
+      const valSpin = document.getElementById('val-spin') as HTMLInputElement;
+      const valRepulsion = document.getElementById('val-repulsion') as HTMLInputElement;
+      const valGravity = document.getElementById('val-gravity') as HTMLInputElement;
+
+      function syncNumericPair(rangeEl: HTMLInputElement, numEl: HTMLInputElement, val: number) {
+        rangeEl.value = String(val);
+        if (document.activeElement !== numEl) {
+          numEl.value = String(val);
+        }
+      }
+
+      const hudLegend = document.getElementById('hud-legend') as HTMLElement | null;
+      const hudLegendTitle = document.getElementById('hud-legend-title') as HTMLElement | null;
+
+      function renderLegendItems(
+        title: string,
+        entries: Array<{ label: string; color: string }>,
+      ) {
+        if (hudLegendTitle) hudLegendTitle.textContent = `Color Key · ${title}`;
+        if (!hudLegend) return;
+        hudLegend.innerHTML = '';
+        for (const entry of entries) {
+          const span = document.createElement('span');
+          span.className = 'legend-item';
+          const dot = document.createElement('i');
+          dot.className = 'dot';
+          dot.style.display = 'inline-block';
+          dot.style.width = '9px';
+          dot.style.height = '9px';
+          dot.style.borderRadius = '999px';
+          dot.style.flex = '0 0 auto';
+          dot.style.background = entry.color;
+          dot.style.boxShadow = `0 0 6px ${entry.color}`;
+          span.style.display = 'flex';
+          span.style.alignItems = 'center';
+          span.style.gap = '0.45rem';
+          span.append(dot, document.createTextNode(entry.label));
+          hudLegend.appendChild(span);
+        }
+      }
+
+      function syncLegend(colorBy: GalaxyVisualSettings['colorBy']) {
+        if (colorBy === 'recency') {
+          renderLegendItems('Recency (Activity)', [
+            { label: 'Active (< 30 days)', color: '#38f6ff' },
+            { label: 'Recent (< 4 months)', color: '#34d399' },
+            { label: 'Warm (< 1 year)', color: '#facc15' },
+            { label: 'Cooling (< 2 years)', color: '#fb923c' },
+            { label: 'Dormant (> 2y / Dev)', color: '#64748b' },
+          ]);
+          return;
+        }
+        if (colorBy === 'ue') {
+          const spectrum = controller.getUeSpectrum();
+          renderLegendItems('UE Version (Heatmap)', [
+            { label: 'Member', color: '#34d399' },
+            { label: 'Maintainer', color: '#c084fc' },
+            { label: 'Contributor', color: '#60a5fa' },
+            { label: 'Archived', color: '#64748b' },
+            ...spectrum,
+            { label: 'No UE Version', color: 'rgb(105, 4, 0)' },
+          ]);
+          return;
+        }
+        if (colorBy === 'cluster') {
+          const top = controller.getClusters().slice(0, 8);
+          if (top.length > 0) {
+            renderLegendItems(
+              'Louvain Clusters',
+              top.map((c) => ({
+                label: c.label,
+                color: `rgb(${c.colorRgb[0]}, ${c.colorRgb[1]}, ${c.colorRgb[2]})`,
+              })),
+            );
+            return;
+          }
+        }
+        renderLegendItems('Spectral Families (AutoQA)', [
+          { label: 'Member', color: '#38f6ff' },
+          { label: 'Maintainer', color: '#ffd166' },
+          { label: 'Contributor', color: '#2dd4bf' },
+          { label: 'Plugin (.uplugin)', color: '#c084fc' },
+          { label: 'Resource (other)', color: '#93c5fd' },
+          { label: 'Archived', color: '#f87171' },
+        ]);
+      }
+
       function syncVisualControls(s: GalaxyVisualSettings) {
         vSizeBy.value = s.sizeBy;
-        vColorBy.value = s.colorBy;
+        vColorBy.value = (s.colorBy as string) === 'kind' ? 'spectral' : s.colorBy;
         vGlowBy.value = s.glowBy;
         vOverlay.value = s.overlay;
         vShowNebula.checked = s.showNebula;
         vClusterLabels.checked = s.showClusterLabels;
-        vNebulaOpacity.value = String(s.nebulaOpacity);
-        vStarScale.value = String(s.starScale);
-        vGlow.value = String(s.glowIntensity);
-        vSpikes.value = String(s.spikeStrength);
-        vTwinkle.value = String(s.twinkleAmount);
-        vEdges.value = String(s.edgeOpacity);
-        vSpin.value = String(s.spinSpeed);
-        vRepulsion.value = String(s.repulsion);
-        vGravity.value = String(s.centerGravity);
-
-        (document.getElementById('val-nebula') as HTMLElement).textContent = s.nebulaOpacity.toFixed(2);
-        (document.getElementById('val-star-scale') as HTMLElement).textContent = s.starScale.toFixed(2);
-        (document.getElementById('val-glow') as HTMLElement).textContent = s.glowIntensity.toFixed(2);
-        (document.getElementById('val-spikes') as HTMLElement).textContent = s.spikeStrength.toFixed(2);
-        (document.getElementById('val-twinkle') as HTMLElement).textContent = s.twinkleAmount.toFixed(2);
-        (document.getElementById('val-edges') as HTMLElement).textContent = s.edgeOpacity.toFixed(2);
-        (document.getElementById('val-spin') as HTMLElement).textContent = s.spinSpeed.toFixed(1);
-        (document.getElementById('val-repulsion') as HTMLElement).textContent = s.repulsion.toFixed(2);
-        (document.getElementById('val-gravity') as HTMLElement).textContent = s.centerGravity.toFixed(2);
+        vClusterLayout.checked = s.clusterLayout;
+        vExploreMode.checked = s.exploreMode;
+        vShowTrail.checked = s.showTrail;
+        syncNumericPair(vFocusDepth, valFocusDepth, s.focusDepth);
+        syncNumericPair(vNebulaOpacity, valNebula, s.nebulaOpacity);
+        syncNumericPair(vStarScale, valStarScale, s.starScale);
+        syncNumericPair(vGlow, valGlow, s.glowIntensity);
+        syncNumericPair(vGlowSpread, valGlowSpread, s.glowSpread ?? 1.0);
+        syncNumericPair(vSpikes, valSpikes, s.spikeStrength);
+        syncNumericPair(vTwinkle, valTwinkle, s.twinkleAmount);
+        syncNumericPair(vEdges, valEdges, s.edgeOpacity);
+        syncNumericPair(vSpin, valSpin, s.spinSpeed);
+        syncNumericPair(vRepulsion, valRepulsion, s.repulsion);
+        syncNumericPair(vGravity, valGravity, s.centerGravity);
+        syncLegend(s.colorBy);
       }
 
       function applyAndSaveVisuals(partial: Partial<GalaxyVisualSettings>) {
@@ -705,7 +1089,16 @@ const graphPayload = JSON.stringify({
         syncVisualControls(DEFAULT_GALAXY_SETTINGS);
       }
 
-      visualsHud.addEventListener('input', () => {
+      visualsHud.addEventListener('input', (e) => {
+        const target = e.target as HTMLElement;
+        if (target instanceof HTMLInputElement && target.classList.contains('v-num-input')) {
+          const key = target.dataset.setting as keyof GalaxyVisualSettings | undefined;
+          const parsed = Number(target.value);
+          if (key && target.value.trim() !== '' && Number.isFinite(parsed)) {
+            applyAndSaveVisuals({ [key]: parsed } as Partial<GalaxyVisualSettings>);
+          }
+          return;
+        }
         applyAndSaveVisuals({
           sizeBy: vSizeBy.value as GalaxyVisualSettings['sizeBy'],
           colorBy: vColorBy.value as GalaxyVisualSettings['colorBy'],
@@ -713,9 +1106,14 @@ const graphPayload = JSON.stringify({
           overlay: vOverlay.value as GalaxyVisualSettings['overlay'],
           showNebula: vShowNebula.checked,
           showClusterLabels: vClusterLabels.checked,
+          clusterLayout: vClusterLayout.checked,
+          exploreMode: vExploreMode.checked,
+          showTrail: vShowTrail.checked,
+          focusDepth: Number(vFocusDepth.value),
           nebulaOpacity: Number(vNebulaOpacity.value),
           starScale: Number(vStarScale.value),
           glowIntensity: Number(vGlow.value),
+          glowSpread: Number(vGlowSpread.value),
           spikeStrength: Number(vSpikes.value),
           twinkleAmount: Number(vTwinkle.value),
           edgeOpacity: Number(vEdges.value),
@@ -737,17 +1135,123 @@ const graphPayload = JSON.stringify({
         applyAndSaveVisuals({ ...DEFAULT_GALAXY_SETTINGS });
       });
 
+      document.getElementById('v-png-btn')?.addEventListener('click', () => {
+        const url = controller.exportPng();
+        if (!url) return;
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'awesome-universe.png';
+        a.click();
+      });
+
       const vCopyBtn = document.getElementById('v-copy-btn');
       vCopyBtn?.addEventListener('click', async () => {
-        const json = JSON.stringify(controller.getVisualSettings(), null, 2);
+        const snapshot = {
+          visuals: controller.getVisualSettings(),
+          camera: controller.getCameraState(),
+          filters: {
+            search: searchEl.value.trim(),
+            categories: Array.from(getChecked('filter-cat')),
+            ueVersions: Array.from(getChecked('filter-ue')),
+            ueShowNone,
+            modules: Array.from(getChecked('filter-module')),
+            licenses: Array.from(getChecked('filter-license')),
+            roles: Array.from(getChecked('filter-role')),
+            recencies: Array.from(getChecked('filter-recency')),
+            clusters: Array.from(getChecked('filter-cluster')),
+            includeArchived: archEl.checked,
+          },
+        };
         try {
-          await navigator.clipboard.writeText(json);
+          await navigator.clipboard.writeText(JSON.stringify(snapshot, null, 2));
           vCopyBtn.textContent = 'Copied!';
           setTimeout(() => {
             vCopyBtn.textContent = 'Copy JSON';
           }, 1500);
         } catch {
           // Ignore clipboard errors
+        }
+      });
+
+      // Ecosystem Timeline Playback
+      const timelineBar = document.getElementById('timeline-bar') as HTMLElement;
+      const tlSlider = document.getElementById('tl-slider') as HTMLInputElement;
+      const tlPlayBtn = document.getElementById('tl-play-btn') as HTMLButtonElement;
+      const tlDateLabel = document.getElementById('tl-date-label') as HTMLElement;
+
+      const createdTimestamps = payload.nodes
+        .map((n) => (n.createdAt ? Date.parse(n.createdAt) : NaN))
+        .filter((ms) => Number.isFinite(ms))
+        .sort((a, b) => a - b);
+      const minTlMs = createdTimestamps[0] ?? Date.UTC(2016, 0, 1);
+      const maxTlMs = createdTimestamps[createdTimestamps.length - 1] ?? Date.now();
+      let tlTimer: number | null = null;
+
+      function applyTimelineFraction(pct: number) {
+        if (pct >= 100) {
+          tlDateLabel.textContent = 'All';
+          controller.setVisualSettings({ timelineCutoffMs: null });
+          return;
+        }
+        const cutoff = minTlMs + (maxTlMs - minTlMs) * (pct / 100);
+        const d = new Date(cutoff);
+        tlDateLabel.textContent = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+        controller.setVisualSettings({ timelineCutoffMs: cutoff });
+      }
+
+      vShowTimeline.addEventListener('change', () => {
+        timelineBar.hidden = !vShowTimeline.checked;
+        if (!vShowTimeline.checked) {
+          if (tlTimer) {
+            clearInterval(tlTimer);
+            tlTimer = null;
+            tlPlayBtn.textContent = '▶ Play';
+          }
+          tlSlider.value = '100';
+          applyTimelineFraction(100);
+        }
+      });
+
+      tlSlider.addEventListener('input', () => {
+        applyTimelineFraction(Number(tlSlider.value));
+      });
+
+      tlPlayBtn.addEventListener('click', () => {
+        if (tlTimer) {
+          clearInterval(tlTimer);
+          tlTimer = null;
+          tlPlayBtn.textContent = '▶ Play';
+          return;
+        }
+        if (Number(tlSlider.value) >= 100) tlSlider.value = '0';
+        tlPlayBtn.textContent = '⏸ Pause';
+        tlTimer = window.setInterval(() => {
+          const next = Math.min(100, Number(tlSlider.value) + 2);
+          tlSlider.value = String(next);
+          applyTimelineFraction(next);
+          if (next >= 100 && tlTimer) {
+            clearInterval(tlTimer);
+            tlTimer = null;
+            tlPlayBtn.textContent = '▶ Play';
+          }
+        }, 180);
+      });
+
+      // Zen / Hide-all-UI eyeball toggle
+      const zenBtn = document.getElementById('toggle-zen-btn') as HTMLButtonElement;
+      const eyeOpenIcon = document.getElementById('eye-open-icon') as SVGElement;
+      const eyeClosedIcon = document.getElementById('eye-closed-icon') as SVGElement;
+      zenBtn.addEventListener('click', () => {
+        const isZen = document.body.classList.toggle('zen-mode');
+        eyeOpenIcon.hidden = isZen;
+        eyeClosedIcon.hidden = !isZen;
+        zenBtn.setAttribute('aria-pressed', String(isZen));
+        zenBtn.setAttribute('aria-label', isZen ? 'Show UI' : 'Hide all UI');
+        zenBtn.title = isZen ? 'Show UI' : 'Hide all UI';
+        if (isZen) {
+          controller.setCenterOffset(0, 0);
+        } else {
+          syncCenterOffset();
         }
       });
     </script>
@@ -878,19 +1382,31 @@ const graphPayload = JSON.stringify({
       .hud-clear-link:hover {
         color: var(--text);
       }
+      .hud-legend-wrap {
+        margin-top: 0.45rem;
+        padding: 0.55rem 0.65rem;
+        background: rgba(6, 8, 15, 0.55);
+        border: 1px solid rgba(148, 163, 184, 0.16);
+        border-radius: 8px;
+      }
+      .hud-legend-title {
+        font-size: 0.72rem;
+        font-weight: 600;
+        color: #e2e8f0;
+        margin-bottom: 0.4rem;
+        letter-spacing: 0.02em;
+      }
       .hud-legend {
         display: flex;
-        justify-content: space-between;
-        font-size: 0.74rem;
+        flex-direction: column;
+        gap: 0.3rem;
+        font-size: 0.75rem;
         color: var(--text-muted);
-        padding: 0.35rem 0.5rem;
-        background: rgba(6, 8, 15, 0.55);
-        border-radius: 7px;
       }
       .legend-item {
-        display: inline-flex;
+        display: flex;
         align-items: center;
-        gap: 0.32rem;
+        gap: 0.45rem;
       }
       .dot {
         width: 8px;
@@ -1058,7 +1574,12 @@ const graphPayload = JSON.stringify({
       }
       .visuals-head-actions {
         display: flex;
+        align-items: center;
         gap: 0.55rem;
+      }
+      .visuals-help-link {
+        display: inline-flex;
+        align-items: center;
       }
       .visuals-presets {
         display: grid;
@@ -1116,15 +1637,136 @@ const graphPayload = JSON.stringify({
       .visuals-sliders label span {
         display: flex;
         justify-content: space-between;
+        align-items: center;
       }
-      .visuals-sliders em {
-        font-style: normal;
+      .v-num-input {
+        width: 64px;
+        background: rgba(15, 23, 42, 0.85);
         color: #93c5fd;
+        border: 1px solid rgba(148, 163, 184, 0.25);
+        border-radius: 5px;
+        padding: 0.1rem 0.3rem;
+        font-size: 0.74rem;
+        text-align: right;
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      .v-num-input:focus {
+        outline: none;
+        border-color: #38bdf8;
+        color: #fff;
       }
       .visuals-sliders input[type='range'] {
         width: 100%;
         accent-color: #38bdf8;
+      }
+      .focus-exit-pill {
+        position: fixed;
+        top: 3.7rem;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 15;
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        padding: 0.4rem 0.85rem;
+        border-radius: 999px;
+        background: rgba(10, 14, 24, 0.9);
+        border: 1px solid rgba(56, 189, 248, 0.55);
+        font-size: 0.8rem;
+        color: #f8fafc;
+      }
+      .universe-side-preview {
+        position: fixed;
+        bottom: 1rem;
+        right: 1rem;
+        z-index: 14;
+        width: 290px;
+        max-width: calc(100vw - 2rem);
+        background: rgba(10, 14, 24, 0.94);
+        backdrop-filter: blur(14px);
+        border: 1px solid rgba(96, 165, 250, 0.4);
+        border-radius: 12px;
+        padding: 0.85rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.45rem;
+      }
+      .universe-side-preview[hidden] {
+        display: none;
+      }
+      .sp-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        color: #fff;
+        font-size: 0.95rem;
+      }
+      .sp-sub {
+        font-size: 0.78rem;
+        color: #93c5fd;
+      }
+      .sp-meta {
+        margin: 0;
+        font-size: 0.8rem;
+        color: var(--text-muted);
+        line-height: 1.4;
+      }
+      .sp-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        margin-top: 0.25rem;
+      }
+      .timeline-bar {
+        position: fixed;
+        bottom: 1rem;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 14;
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        width: min(440px, calc(100vw - 2rem));
+        padding: 0.45rem 0.75rem;
+        border-radius: 10px;
+        background: rgba(10, 14, 24, 0.9);
+        backdrop-filter: blur(12px);
+        border: 1px solid rgba(148, 163, 184, 0.25);
+      }
+      .timeline-bar[hidden] {
+        display: none;
+      }
+      .timeline-bar input[type='range'] {
+        flex: 1 1 auto;
+        accent-color: #38bdf8;
+      }
+      .tl-date-label {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.78rem;
+        color: #93c5fd;
+        min-width: 52px;
+        text-align: right;
+      }
+      .hud-eye-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0.38rem 0.55rem;
+      }
+      body.zen-mode .topbar-left,
+      body.zen-mode .galaxy-stats,
+      body.zen-mode #toggle-visuals-btn,
+      body.zen-mode #toggle-3d-btn,
+      body.zen-mode .zoom-controls,
+      body.zen-mode .galaxy-hud,
+      body.zen-mode .galaxy-visuals-hud,
+      body.zen-mode .focus-exit-pill,
+      body.zen-mode .universe-side-preview,
+      body.zen-mode .timeline-bar {
+        display: none !important;
+      }
+      body.zen-mode .galaxy-topbar {
+        justify-content: flex-end;
       }
     </style>
   </body>

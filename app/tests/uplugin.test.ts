@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { deriveModuleScope, inferUeVersions, parseUpluginJson } from '../src/lib/uplugin.js';
+import {
+  deriveModuleScope,
+  inferUeVersions,
+  normalizeUeVersions,
+  parseUpluginJson,
+} from '../src/lib/uplugin.js';
 
 describe('parseUpluginJson', () => {
   it('parses subfolder .uplugin with trailing commas and detects prebuilt binaries', () => {
@@ -106,5 +111,13 @@ describe('inferUeVersions', () => {
 
   it('picks up Unreal Engine version from GitHub topics', () => {
     expect(inferUeVersions({ topics: ['unreal-engine-5', 'ue5'] })).toEqual(['UE5']);
+  });
+
+  it('normalizes legacy 5.00 and 5.0.0 version tags to 5.0 and deduplicates', () => {
+    expect(normalizeUeVersions(['5.00', '5.0', '5.0.0', '4.27', 'ue5'])).toEqual([
+      '5.0',
+      '4.27',
+      'UE5',
+    ]);
   });
 });

@@ -1,4 +1,5 @@
 import { analyzeGalaxy, type ClusterInfo } from './galaxyAnalytics.js';
+import { sortUeVersionsDesc, ueVersionScore } from './sort.js';
 
 export type GalaxyNodeKind = 'member' | 'maintainer' | 'contributor' | 'dev' | 'plugin';
 
@@ -16,12 +17,15 @@ export interface GalaxyNode {
   module?: string;
   archived?: boolean;
   flagged?: boolean;
+  hasUplugin?: boolean;
+  createdAt?: string | null;
+  pushedAt?: string | null;
   searchText?: string;
 }
 
-export type SizeMetric = 'degree' | 'weight' | 'pagerank' | 'uniform';
-export type ColorScheme = 'spectral' | 'cluster' | 'kind' | 'ue';
-export type GlowMetric = 'focus' | 'pagerank' | 'weight' | 'degree';
+export type SizeMetric = 'degree' | 'weight' | 'pagerank' | 'ue' | 'uniform';
+export type ColorScheme = 'spectral' | 'cluster' | 'ue' | 'recency';
+export type GlowMetric = 'focus' | 'pagerank' | 'weight' | 'degree' | 'ue';
 export type GraphOverlay = 'none' | 'bridges' | 'orphans' | 'archived' | 'flagged';
 
 export interface GalaxyVisualSettings {
@@ -32,14 +36,20 @@ export interface GalaxyVisualSettings {
   showNebula: boolean;
   nebulaOpacity: number;
   showClusterLabels: boolean;
+  clusterLayout: boolean;
   starScale: number;
   glowIntensity: number;
+  glowSpread: number;
   spikeStrength: number;
   twinkleAmount: number;
   edgeOpacity: number;
   spinSpeed: number;
   repulsion: number;
   centerGravity: number;
+  focusDepth: number;
+  exploreMode: boolean;
+  showTrail: boolean;
+  timelineCutoffMs: number | null;
 }
 
 export const DEFAULT_GALAXY_SETTINGS: GalaxyVisualSettings = {
@@ -50,14 +60,20 @@ export const DEFAULT_GALAXY_SETTINGS: GalaxyVisualSettings = {
   showNebula: false,
   nebulaOpacity: 1.0,
   showClusterLabels: false,
+  clusterLayout: false,
   starScale: 1.0,
   glowIntensity: 1.0,
+  glowSpread: 1.0,
   spikeStrength: 1.0,
   twinkleAmount: 1.0,
   edgeOpacity: 1.0,
   spinSpeed: 1.0,
   repulsion: 1.0,
   centerGravity: 1.0,
+  focusDepth: 2,
+  exploreMode: false,
+  showTrail: false,
+  timelineCutoffMs: null,
 };
 
 export const GALAXY_PRESETS: Record<string, Partial<GalaxyVisualSettings>> = {
@@ -69,14 +85,26 @@ export const GALAXY_PRESETS: Record<string, Partial<GalaxyVisualSettings>> = {
     showNebula: true,
     nebulaOpacity: 1.15,
     showClusterLabels: true,
+    clusterLayout: true,
     starScale: 1.05,
     glowIntensity: 1.25,
     spikeStrength: 0.75,
     edgeOpacity: 0.85,
   },
+  coolingHubs: {
+    sizeBy: 'pagerank',
+    colorBy: 'recency',
+    glowBy: 'pagerank',
+    showNebula: false,
+    showClusterLabels: false,
+    starScale: 1.25,
+    glowIntensity: 1.2,
+    spikeStrength: 1.1,
+    edgeOpacity: 0.6,
+  },
   pagerank: {
     sizeBy: 'pagerank',
-    colorBy: 'kind',
+    colorBy: 'spectral',
     glowBy: 'pagerank',
     showNebula: false,
     showClusterLabels: false,
@@ -96,6 +124,17 @@ export const GALAXY_PRESETS: Record<string, Partial<GalaxyVisualSettings>> = {
     spikeStrength: 0.25,
     twinkleAmount: 0.4,
     edgeOpacity: 0.4,
+  },
+  ueVersion: {
+    sizeBy: 'ue',
+    colorBy: 'ue',
+    glowBy: 'ue',
+    showNebula: false,
+    showClusterLabels: false,
+    starScale: 1.15,
+    glowIntensity: 1.35,
+    spikeStrength: 1.2,
+    edgeOpacity: 0.55,
   },
 };
 
@@ -127,6 +166,9 @@ export interface SimNode extends GalaxyNode {
   clusterId: number;
   clusterColorRgb: [number, number, number];
   isBridge: boolean;
+  createdMs: number | null;
+  pushedMs: number | null;
+  ueIndex: number | null;
 }
 
 export interface SimEdge extends GalaxyEdge {
@@ -155,6 +197,7 @@ export interface GalaxyOptions {
   mode?: '2d' | '3d';
   onHover?: (node: GalaxyNode | null, screenX: number, screenY: number) => void;
   onSelect?: (node: GalaxyNode) => void;
+  onFocusChange?: (node: GalaxyNode | null) => void;
 }
 
 const MEMBER_PALETTE: Array<[number, number, number]> = [
@@ -186,6 +229,82 @@ const PLUGIN_PALETTE: Array<[number, number, number]> = [
   [56, 189, 248],  // cerulean-indigo
 ];
 
+/** Parse a UE version string (e.g. "5.9", "4.2", "UE5") into a comparable numeric rank matching sortUeVersionsDesc. */
+export function parseUeVersionRank(v: string): number | null {
+  const minorMatch = v.match(/^(\d+)\.(\d+)$/);
+  if (minorMatch) return Number(minorMatch[1]) * 100 + Number(minorMatch[2]) + 0.5;
+  const majorMatch = v.match(/^UE(\d+)$/i);
+  if (majorMatch) return Number(majorMatch[1]) * 100;
+  return null;
+}
+
+export const UE_NO_VERSION_RGB: [number, number, number] = ueHeatColor(0);
+
+function linearToSrgbByte(c: number): number {
+  const clamped = Math.max(0, Math.min(1, c));
+  const srgb =
+    clamped <= 0.0031308
+      ? 12.92 * clamped
+      : 1.055 * Math.pow(clamped, 1 / 2.4) - 0.055;
+  return Math.round(Math.max(0, Math.min(1, srgb)) * 255);
+}
+
+function computeBlackBodyLinear(t: number): [number, number, number] {
+  const clamped = Math.max(0, Math.min(1, t));
+  const tempK = 850 + clamped * (6000 - 850);
+  const locusTemp = Math.max(1000, tempK);
+  const t2 = locusTemp * locusTemp;
+
+  const u =
+    (0.860117757 + 1.54118254e-4 * locusTemp + 1.28641212e-7 * t2) /
+    (1.0 + 8.42420235e-4 * locusTemp + 7.08145163e-7 * t2);
+  const v =
+    (0.317398726 + 4.22806245e-5 * locusTemp + 4.20481691e-8 * t2) /
+    (1.0 - 2.89741816e-5 * locusTemp + 1.61456053e-7 * t2);
+
+  const denom = 2.0 * u - 8.0 * v + 4.0;
+  const x = (3.0 * u) / denom;
+  const y = (2.0 * v) / denom;
+  const X = x / y;
+  const Y = 1.0;
+  const Z = (1.0 - x - y) / y;
+
+  const rawR = Math.max(0, 3.2404542 * X - 1.5371385 * Y - 0.4985314 * Z);
+  const rawG = Math.max(0, -0.9692660 * X + 1.8760108 * Y + 0.0415560 * Z);
+  const rawB = Math.max(0, 0.0556434 * X - 0.2040259 * Y + 1.0572252 * Z);
+  const peak = Math.max(1e-6, rawR, rawG, rawB);
+
+  const falloff = tempK < 1600 ? 0.14 + 0.86 * Math.pow((tempK - 850) / 750, 1.4) : 1.0;
+  let linR = (rawR / peak) * falloff;
+  let linG = (rawG / peak) * falloff;
+  let linB = (rawB / peak) * falloff;
+
+  // Boost saturated yellow/gold in the mid-band (~2500K-4500K) instead of pale peach
+  const yellowBell = Math.sin(Math.PI * Math.pow(clamped, 0.9));
+  linG = Math.min(linR, linG + 0.12 * yellowBell * falloff);
+  linB = Math.max(0, linB * (1 - 0.65 * yellowBell));
+
+  return [linR, linG, linB];
+}
+
+/**
+ * Unreal Engine MaterialExpressionBlackBody(Temp) mapped across [850K .. 5600K],
+ * using the CIE 1960 Planckian locus (1000K-15000K), XYZ->Linear RGB matrix,
+ * sub-1600K luminance falloff, and linear->sRGB encoding.
+ */
+export function ueHeatColor(t: number): [number, number, number] {
+  const [linR, linG, linB] = computeBlackBodyLinear(t);
+  return [linearToSrgbByte(linR), linearToSrgbByte(linG), linearToSrgbByte(linB)];
+}
+
+/** Glow multiplier along the BlackBody temperature curve (850K -> 10000K). */
+export function ueHeatGlow(t: number): number {
+  const clamped = Math.max(0, Math.min(1, t));
+  const [linR, linG, linB] = computeBlackBodyLinear(clamped);
+  const lum = 0.2126 * linR + 0.7152 * linG + 0.0722 * linB;
+  return 0.22 + (0.25 * lum + 0.75 * clamped) * 2.05;
+}
+
 function hashString(s: string): number {
   let h = 2166136261;
   for (let i = 0; i < s.length; i += 1) {
@@ -208,9 +327,26 @@ function pickStarColor(n: GalaxyNode, degree: number): [number, number, number] 
   if (n.kind === 'contributor') {
     return CONTRIBUTOR_PALETTE[h % CONTRIBUTOR_PALETTE.length];
   }
-  // Plugin: color family varies by category (or id if no category)
+  if (n.archived) {
+    return [248, 113, 113]; // crimson coral for archived resources
+  }
+  if (n.hasUplugin === false) {
+    return [147, 197, 253]; // sky blue for generic non-uplugin resources
+  }
+  // Plugin (.uplugin): color family varies by category (or id if no category)
   const catHash = hashString(n.category || n.id);
   return PLUGIN_PALETTE[catHash % PLUGIN_PALETTE.length];
+}
+
+export interface GalaxyCameraState {
+  mode: '2d' | '3d';
+  camX: number;
+  camY: number;
+  zoom: number;
+  rotX: number;
+  rotY: number;
+  centerOffsetX: number;
+  centerOffsetY: number;
 }
 
 export interface GalaxyController {
@@ -218,7 +354,15 @@ export interface GalaxyController {
   setMatchedIds: (matchedIds: Set<string> | null) => void;
   setVisualSettings: (partial: Partial<GalaxyVisualSettings>) => void;
   getVisualSettings: () => GalaxyVisualSettings;
+  getCameraState: () => GalaxyCameraState;
+  setCameraState: (partial: Partial<GalaxyCameraState>) => void;
   getClusters: () => ClusterInfo[];
+  getUeSpectrum: () => Array<{ label: string; color: string }>;
+  setFocusRoot: (nodeId: string | null) => void;
+  flyToNode: (nodeId: string) => void;
+  clearTrail: () => void;
+  exportPng: () => string;
+  autoFit: () => void;
   setCenterOffset: (offsetX: number, offsetY?: number) => void;
   setMode: (mode: '2d' | '3d') => void;
   zoomBy: (factor: number) => void;
@@ -236,6 +380,8 @@ export function createSimulationState(
   adjacency: Map<string, Set<string>>;
   nodeById: Map<string, SimNode>;
   clusters: ClusterInfo[];
+  ueSpectrum: Array<{ label: string; color: string }>;
+  ueTByIndex: number[];
 } {
   const analytics = analyzeGalaxy(nodes, edges);
   const clusterById = new Map(analytics.clusters.map((c) => [c.id, c]));
@@ -246,6 +392,31 @@ export function createSimulationState(
   }
 
   const spread = centerNodeId ? 48 : 34;
+  const ueLabelsSet = new Set<string>();
+  for (const n of nodes) {
+    for (const v of n.ue ?? []) {
+      if (v) ueLabelsSet.add(v);
+    }
+  }
+  const ueLabelsDesc = sortUeVersionsDesc(Array.from(ueLabelsSet));
+  const ueCount = ueLabelsDesc.length;
+  // Clamp 4.22 and everything below it to t = 0 (850K), and scale 4.23..5.9 linearly by equal index steps
+  const foundFloorPos = ueLabelsDesc.findIndex((label) => ueVersionScore([label]) <= 422.5);
+  const floorPos = foundFloorPos >= 0 ? foundFloorPos : Math.max(0, ueCount - 1);
+  const ueIndexByLabel = new Map<string, number>();
+  const ueTByIndex: number[] = new Array(ueCount).fill(0);
+  ueLabelsDesc.forEach((label, pos) => {
+    const idx = ueCount - 1 - pos;
+    ueIndexByLabel.set(label, idx);
+    ueTByIndex[idx] = pos >= floorPos ? 0 : (floorPos - pos) / Math.max(1, floorPos);
+  });
+  const ueSpectrum = ueLabelsDesc.map((label, pos) => {
+    const idx = ueCount - 1 - pos;
+    const t = ueTByIndex[idx] ?? 0;
+    const [r, g, b] = ueHeatColor(t);
+    return { label, color: `rgb(${r}, ${g}, ${b})` };
+  });
+
   const simNodes: SimNode[] = nodes.map((n, idx) => {
     const degree = degreeMap.get(n.id) ?? 0;
     const isCenter = Boolean(centerNodeId && n.id === centerNodeId);
@@ -286,6 +457,16 @@ export function createSimulationState(
       clusterColorRgb:
         clusterById.get(analytics.nodeCluster.get(n.id) ?? 0)?.colorRgb ?? [56, 189, 248],
       isBridge: analytics.bridgeNodeIds.has(n.id),
+      createdMs: n.createdAt ? Date.parse(n.createdAt) || null : null,
+      pushedMs: n.pushedAt ? Date.parse(n.pushedAt) || null : null,
+      ueIndex: (() => {
+        let best: number | null = null;
+        for (const v of n.ue ?? []) {
+          const idx = ueIndexByLabel.get(v);
+          if (idx !== undefined && (best === null || idx > best)) best = idx;
+        }
+        return best;
+      })(),
     };
   });
 
@@ -303,7 +484,20 @@ export function createSimulationState(
     adjacency.get(b.id)!.add(a.id);
   }
 
-  return { simNodes, simEdges, adjacency, nodeById, clusters: analytics.clusters };
+  // Propagate highest supported UE version index to developers and unversioned resources via neighbors
+  for (const n of simNodes) {
+    if (n.ueIndex !== null) continue;
+    let best: number | null = null;
+    for (const nbId of adjacency.get(n.id) ?? []) {
+      const nb = nodeById.get(nbId);
+      if (nb && nb.ueIndex !== null && (best === null || nb.ueIndex > best)) {
+        best = nb.ueIndex;
+      }
+    }
+    n.ueIndex = best;
+  }
+
+  return { simNodes, simEdges, adjacency, nodeById, clusters: analytics.clusters, ueSpectrum, ueTByIndex };
 }
 
 export function stepGalaxyPhysics(
@@ -316,8 +510,11 @@ export function stepGalaxyPhysics(
     energy?: number;
     repulsionScale?: number;
     gravityScale?: number;
+    clusterStrength?: number;
+    clusterOrbitAngle?: number;
   } = {},
 ): number {
+  const clusterOrbitAngle = opts.clusterOrbitAngle ?? 0;
   const activeNodes = simNodes.filter((n) => n.visible);
   const count = activeNodes.length;
   if (count === 0) return opts.energy ?? 0;
@@ -330,6 +527,8 @@ export function stepGalaxyPhysics(
   const gravity =
     (isLocal ? 0.008 : 0.002 / (1 + count * 0.0015)) * (opts.gravityScale ?? 1);
   const diskFlattenGravity = gravity * 4.2;
+  const clusterStrength = isLocal ? 0 : (opts.clusterStrength ?? 0);
+  const clusterPull = 0.011 * clusterStrength;
   const repulsion = (isLocal ? 3200 : is3D ? 4400 : 4200) * (opts.repulsionScale ?? 1);
   // Circular/spherical cutoff <= cellSize ensures zero orthogonal bias
   const cellSize = 240;
@@ -359,6 +558,21 @@ export function stepGalaxyPhysics(
         const matchedBoost = activeNodes.some((x) => !x.matched) ? 2.4 : 1;
         a.vx += -a.x * gravity * matchedBoost;
         a.vy += -a.y * gravity * matchedBoost;
+        if (clusterPull > 0) {
+          const cDist = a.clusterId === 0 ? 0 : 110 + Math.sqrt(a.clusterId) * 90;
+          const orbDelta = clusterOrbitAngle / (1 + Math.pow(cDist / 180, 0.75));
+          const cAngle = a.clusterId * 2.39996 + orbDelta;
+          const nAngle = a.phase * 9.3 + ai * 2.39996 + orbDelta;
+          const nSpread = 24;
+          const targetX = Math.cos(cAngle) * cDist + Math.cos(nAngle) * nSpread;
+          const targetY = Math.sin(cAngle) * cDist + Math.sin(nAngle) * nSpread;
+          a.vx += (targetX - a.x) * clusterPull;
+          a.vy += (targetY - a.y) * clusterPull;
+          if (is3D) {
+            const targetZ = Math.sin(a.clusterId * 1.9 + a.phase * 5.7) * 24;
+            a.vz += (targetZ - a.z) * clusterPull * 0.6;
+          }
+        }
         if (is3D) a.vz += -a.z * diskFlattenGravity * matchedBoost;
       } else {
         // Filtered-out nodes yield the center and settle softly into an outer ring
@@ -476,7 +690,7 @@ export function stepGalaxyPhysics(
 }
 
 export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
-  const { canvas, centerNodeId, showLabelsByDefault = false, onHover, onSelect } = options;
+  const { canvas, centerNodeId, showLabelsByDefault = false, onHover, onSelect, onFocusChange } = options;
   const ctx = canvas.getContext('2d');
   if (!ctx) {
     return {
@@ -484,7 +698,24 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       setMatchedIds: () => {},
       setVisualSettings: () => {},
       getVisualSettings: () => ({ ...DEFAULT_GALAXY_SETTINGS }),
+      getCameraState: () => ({
+        mode: '2d',
+        camX: 0,
+        camY: 0,
+        zoom: 0.52,
+        rotX: 0.72,
+        rotY: 0.12,
+        centerOffsetX: 0,
+        centerOffsetY: 0,
+      }),
+      setCameraState: () => {},
       getClusters: () => [],
+      getUeSpectrum: () => [],
+      setFocusRoot: () => {},
+      flyToNode: () => {},
+      clearTrail: () => {},
+      exportPng: () => '',
+      autoFit: () => {},
       setCenterOffset: () => {},
       setMode: () => {},
       zoomBy: () => {},
@@ -495,6 +726,12 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
 
   let visualSettings: GalaxyVisualSettings = { ...DEFAULT_GALAXY_SETTINGS };
   let baseMatchedIds: Set<string> | null = null;
+  let focusRootId: string | null = null;
+  let focusNeighborhoodSet: Set<string> | null = null;
+  let flyTargetNode: SimNode | null = null;
+  let flyTargetPos: { x: number; y: number } | null = null;
+  let flyTargetZoom: number | null = null;
+  const visitedTrail: string[] = [];
 
   let width = canvas.clientWidth || 800;
   let height = canvas.clientHeight || 600;
@@ -509,19 +746,53 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
   }
   resize();
 
-  const { simNodes, simEdges, adjacency, nodeById, clusters } = createSimulationState(
-    options.nodes,
-    options.edges,
-    centerNodeId,
-  );
+  const { simNodes, simEdges, adjacency, nodeById, clusters, ueSpectrum, ueTByIndex } =
+    createSimulationState(
+      options.nodes,
+      options.edges,
+      centerNodeId,
+    );
+
+  function ueIndexToT(idx: number): number {
+    return ueTByIndex[idx] ?? 0;
+  }
+
+  function rebuildFocusSet() {
+    if (!focusRootId || !nodeById.has(focusRootId)) {
+      focusNeighborhoodSet = null;
+      return;
+    }
+    const maxD = Math.max(0, Math.min(20, Math.round(visualSettings.focusDepth)));
+    const visited = new Set<string>([focusRootId]);
+    let frontier = [focusRootId];
+    for (let d = 0; d < maxD && frontier.length > 0; d++) {
+      const next: string[] = [];
+      for (const cur of frontier) {
+        for (const nb of adjacency.get(cur) ?? []) {
+          if (!visited.has(nb)) {
+            visited.add(nb);
+            next.push(nb);
+          }
+        }
+      }
+      frontier = next;
+    }
+    focusNeighborhoodSet = visited;
+  }
 
   function resolveOverlayMatch(n: SimNode): boolean {
+    if (visualSettings.timelineCutoffMs !== null && n.createdMs !== null) {
+      if (n.createdMs > visualSettings.timelineCutoffMs) return false;
+    }
+    if (focusNeighborhoodSet && !focusNeighborhoodSet.has(n.id)) {
+      return false;
+    }
     const baseOk = baseMatchedIds ? baseMatchedIds.has(n.id) : true;
     if (!baseOk) return false;
     const ov = visualSettings.overlay;
     if (ov === 'none') return true;
     if (ov === 'bridges') return n.isBridge;
-    if (ov === 'orphans') return n.degree <= 1;
+    if (ov === 'orphans') return n.degree === 0;
     if (ov === 'archived') return Boolean(n.archived);
     if (ov === 'flagged') return Boolean(n.flagged);
     return true;
@@ -537,18 +808,22 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
   function resolveNodeColor(n: SimNode): [number, number, number] {
     const cb = visualSettings.colorBy;
     if (cb === 'cluster') return n.clusterColorRgb;
-    if (cb === 'kind') {
-      if (n.kind === 'member') return [56, 246, 255];
-      if (n.kind === 'maintainer' || n.kind === 'dev') return [255, 209, 102];
-      if (n.kind === 'contributor') return [45, 212, 191];
-      return [192, 132, 252];
+    if (cb === 'recency') {
+      if (!n.pushedMs) return [100, 116, 139];
+      const ageDays = Math.max(0, (Date.now() - n.pushedMs) / 86_400_000);
+      if (ageDays <= 30) return [56, 246, 255];   // blazing cyan (< 30d)
+      if (ageDays <= 120) return [52, 211, 153];  // emerald (< 4m)
+      if (ageDays <= 365) return [250, 204, 21];  // warm gold (< 1y)
+      if (ageDays <= 730) return [251, 146, 60];  // cooling amber (< 2y)
+      return [100, 116, 139];                     // cold slate (> 2y)
     }
     if (cb === 'ue') {
-      if (n.kind !== 'plugin') return [148, 163, 184];
-      const ues = n.ue ?? [];
-      if (ues.some((v) => v.startsWith('5.'))) return [56, 189, 248];
-      if (ues.some((v) => v.startsWith('4.'))) return [251, 146, 60];
-      return [167, 139, 250];
+      if (n.kind === 'member') return [52, 211, 153]; // green
+      if (n.kind === 'maintainer' || n.kind === 'dev') return [192, 132, 252]; // purple
+      if (n.kind === 'contributor') return [96, 165, 250]; // blue
+      if (n.archived) return [100, 116, 139]; // archived slate
+      if (n.ueIndex === null) return UE_NO_VERSION_RGB;
+      return ueHeatColor(ueIndexToT(n.ueIndex));
     }
     return n.colorRgb;
   }
@@ -557,6 +832,11 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
     const sb = visualSettings.sizeBy;
     const s = visualSettings.starScale;
     if (sb === 'uniform') return (3.0 / Math.max(1, n.radius)) * s;
+    if (sb === 'ue') {
+      if (n.ueIndex === null) return (2.0 / Math.max(1, n.radius)) * s;
+      const t = ueIndexToT(n.ueIndex);
+      return ((2.5 + t * 4.5) / Math.max(1, n.radius)) * s;
+    }
     if (sb === 'pagerank') return (0.65 + n.pageRank * 1.45) * s;
     if (sb === 'weight') {
       const wScale = 0.65 + Math.min(1.4, Math.log10(1 + n.weight) * 0.38);
@@ -568,6 +848,10 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
   function resolveGlowBoost(n: SimNode): number {
     const gb = visualSettings.glowBy;
     const g = visualSettings.glowIntensity;
+    if (gb === 'ue') {
+      if (n.ueIndex === null) return ueHeatGlow(0) * g;
+      return ueHeatGlow(ueIndexToT(n.ueIndex)) * g;
+    }
     if (gb === 'pagerank') return (0.7 + n.pageRank * 1.15) * g;
     if (gb === 'weight') return (0.75 + Math.min(1.0, Math.log10(1 + n.weight) * 0.3)) * g;
     if (gb === 'degree') return (0.75 + Math.min(1.0, Math.sqrt(n.degree) * 0.32)) * g;
@@ -602,6 +886,7 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
   let rotX = 0.72;
   let skyDriftY = 0;
   let orbitSpeed = 0.0018;
+  let clusterOrbitAngle = 0;
   let lastInteractionAt = 0;
   let hoveredNode: SimNode | null = null;
   let draggedNode: SimNode | null = null;
@@ -687,6 +972,25 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
 
   function render(timeMs: number) {
     if (destroyed || !ctx) return;
+    if (flyTargetNode || flyTargetPos) {
+      const tx = flyTargetNode ? flyTargetNode.x : flyTargetPos!.x;
+      const ty = flyTargetNode ? flyTargetNode.y : flyTargetPos!.y;
+      camX += (tx - camX) * 0.12;
+      camY += (ty - camY) * 0.12;
+      if (flyTargetZoom !== null) {
+        zoom += (flyTargetZoom - zoom) * 0.12;
+      }
+      if (
+        Math.hypot(tx - camX, ty - camY) < 0.6 &&
+        (flyTargetZoom === null || Math.abs(flyTargetZoom - zoom) < 0.01)
+      ) {
+        flyTargetNode = null;
+        flyTargetPos = null;
+        flyTargetZoom = null;
+      }
+    }
+
+    const clusterModeActive = visualSettings.clusterLayout;
     energy = stepGalaxyPhysics(simNodes, simEdges, {
       isNeighborhood: Boolean(centerNodeId),
       is3D: mode === '3d',
@@ -694,20 +998,26 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       energy,
       repulsionScale: visualSettings.repulsion,
       gravityScale: visualSettings.centerGravity,
+      clusterStrength: clusterModeActive ? 1 : 0,
+      clusterOrbitAngle,
     });
 
     const isInteracting =
       Boolean(isPanning || draggedNode || hoveredNode) ||
       Date.now() - lastInteractionAt < 3500;
     if (mode === '3d') {
-      if (isInteracting || visualSettings.spinSpeed <= 0.01) {
+      if (isInteracting || Math.abs(visualSettings.spinSpeed) <= 0.01) {
         orbitSpeed *= 0.965;
-        if (orbitSpeed < 0.000005) orbitSpeed = 0;
+        if (Math.abs(orbitSpeed) < 0.000005) orbitSpeed = 0;
       } else {
         orbitSpeed += (0.0018 * visualSettings.spinSpeed - orbitSpeed) * 0.008;
       }
       // Differential galactic rotation around the short (Z) axis: inner core spins faster than outer rim
-      if (orbitSpeed > 0) {
+      if (Math.abs(orbitSpeed) > 0.000001) {
+        clusterOrbitAngle += orbitSpeed;
+        if (clusterModeActive) {
+          energy = Math.max(energy, 0.08);
+        }
         for (const n of simNodes) {
           if (!n.visible || n.pinned || n === draggedNode) continue;
           const r = Math.hypot(n.x, n.y);
@@ -926,12 +1236,25 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       const b = Math.round(184 + (cb - 184) * mb);
       const depthAlpha =
         mode === '3d' ? Math.max(0.35, Math.min(1, 0.45 + p.scale * 0.65)) : 1;
-      const twinkle = 1 - twAmp * 0.5 + twAmp * 0.5 * (0.65 * Math.sin(shimmerT + n.phase) + 0.35 * Math.sin(shimmerT * 2.3 + n.phase * 1.9));
-      ctx.globalAlpha = (0.14 + mb * (n.intensity * twinkle - 0.14)) * depthAlpha * p.nearFade;
-      const dimGlowR = Math.max(2.2, p.r * resolveRadiusScale(n) * (1.5 + mb * 0.6));
+      const twinkle = Math.max(
+        0.02,
+        1 -
+          twAmp * 0.5 +
+          twAmp *
+            0.5 *
+            (0.65 * Math.sin(shimmerT + n.phase) + 0.35 * Math.sin(shimmerT * 2.3 + n.phase * 1.9)),
+      );
+      ctx.globalAlpha =
+        Math.max(0, Math.min(1, 0.14 + mb * (n.intensity * twinkle - 0.14))) *
+        depthAlpha *
+        p.nearFade;
+      const dimGlowR = Math.max(
+        0.5,
+        p.r * Math.max(0.05, resolveRadiusScale(n)) * (1.5 + mb * 0.6),
+      );
       const dimGrad = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, dimGlowR);
-      dimGrad.addColorStop(0, `rgba(255, 255, 255, ${(0.35 + mb * 0.4).toFixed(2)})`);
-      dimGrad.addColorStop(0.22, `rgba(${r}, ${g}, ${b}, 0.75)`);
+      dimGrad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${(0.55 + mb * 0.35).toFixed(2)})`);
+      dimGrad.addColorStop(0.25, `rgba(${r}, ${g}, ${b}, 0.65)`);
       dimGrad.addColorStop(0.55, `rgba(${r}, ${g}, ${b}, 0.18)`);
       dimGrad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
       ctx.fillStyle = dimGrad;
@@ -950,49 +1273,90 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       const r = Math.round(148 + (cr - 148) * mb);
       const g = Math.round(163 + (cg - 163) * mb);
       const b = Math.round(184 + (cb - 184) * mb);
-      const twinkle =
+      const twinkle = Math.max(
+        0.02,
         1 -
-        twAmp +
-        twAmp *
-          (0.65 * Math.sin(shimmerT + n.phase) +
-            0.35 * Math.sin(shimmerT * 2.3 + n.phase * 1.9));
+          twAmp +
+          twAmp *
+            (0.65 * Math.sin(shimmerT + n.phase) +
+              0.35 * Math.sin(shimmerT * 2.3 + n.phase * 1.9)),
+      );
       const depthAlpha =
-        mode === '3d' ? Math.max(0.35, Math.min(1, 0.45 + p.scale * 0.65)) : 1;
-      const glowBoost = resolveGlowBoost(n);
-      const radScale = resolveRadiusScale(n);
+        mode === '3d' ? Math.max(0.6, Math.min(1, 0.65 + p.scale * 0.45)) : 1;
+      const glowBoost = Math.max(0, resolveGlowBoost(n));
+      const glowSpread = Math.max(0, visualSettings.glowSpread);
+      const radScale = Math.max(0.05, resolveRadiusScale(n));
 
-      ctx.globalAlpha =
-        Math.min(1, Math.max(depthAlpha * n.intensity * twinkle * mb * glowBoost, f)) * p.nearFade;
+      const bodyAlpha = Math.max(depthAlpha * Math.max(0.85, n.intensity) * twinkle * mb, f) * p.nearFade;
+      const drawRadius = Math.max(0.6, p.r * radScale * (0.5 + mb * 0.1) * (1 + f * 0.35));
 
-      // Pure optical point-spread function (no hard circle edges)
-      const drawRadius = Math.max(0.9, p.r * radScale * (0.45 + mb * 0.1) * (1 + f * 0.35));
-      const glowR = drawRadius * (4.6 + f * 3.2) * (0.7 + glowBoost * 0.3) * (0.94 + twinkle * 0.08);
-      const coreAlpha = Math.min(1, (0.88 + f * 0.12) * twinkle);
-      const grad = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, glowR);
-      grad.addColorStop(0, `rgba(255, 255, 255, ${coreAlpha.toFixed(3)})`);
-      grad.addColorStop(0.08, `rgba(255, 255, 255, ${(coreAlpha * 0.85).toFixed(3)})`);
-      grad.addColorStop(0.2, `rgba(${r}, ${g}, ${b}, ${(0.78 + f * 0.2).toFixed(3)})`);
-      grad.addColorStop(0.45, `rgba(${r}, ${g}, ${b}, ${(0.22 + f * 0.18).toFixed(3)})`);
-      grad.addColorStop(0.75, `rgba(${r}, ${g}, ${b}, 0.04)`);
-      grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
-      ctx.fillStyle = grad;
+      // 1. Star body: always visible at full node color & brightness even when glow is 0
+      const bodyR = Math.max(0.9, drawRadius * 1.15);
+      const bodyGrad = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, bodyR);
+      bodyGrad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 1)`);
+      bodyGrad.addColorStop(0.55, `rgba(${r}, ${g}, ${b}, 0.92)`);
+      bodyGrad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+      ctx.globalAlpha = Math.max(0, Math.min(1, bodyAlpha));
+      ctx.fillStyle = bodyGrad;
       ctx.beginPath();
-      ctx.arc(p.sx, p.sy, glowR, 0, Math.PI * 2);
+      ctx.arc(p.sx, p.sy, bodyR, 0, Math.PI * 2);
       ctx.fill();
+
+      // 2. Outer glow halo: controlled independently by glowBoost & glowSpread
+      const glowR =
+        glowBoost > 0.01 && glowSpread > 0.01
+          ? Math.max(
+              bodyR,
+              drawRadius *
+                (4.2 + f * 3.2) *
+                (0.65 + glowBoost * 0.35) *
+                glowSpread *
+                (0.94 + twinkle * 0.08),
+            )
+          : bodyR;
+      if (glowBoost > 0.01 && glowSpread > 0.01) {
+        const haloAlpha = Math.max(0, Math.min(1, bodyAlpha * Math.min(1.25, glowBoost)));
+        const haloGrad = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, glowR);
+        haloGrad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${(0.85 * twinkle).toFixed(3)})`);
+        haloGrad.addColorStop(0.28, `rgba(${r}, ${g}, ${b}, ${(0.55 + f * 0.2).toFixed(3)})`);
+        haloGrad.addColorStop(0.6, `rgba(${r}, ${g}, ${b}, ${(0.18 + f * 0.14).toFixed(3)})`);
+        haloGrad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+        ctx.globalAlpha = haloAlpha;
+        ctx.fillStyle = haloGrad;
+        ctx.beginPath();
+        ctx.arc(p.sx, p.sy, glowR, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (glowBoost > 1.05) {
+          ctx.globalAlpha = Math.min(0.85, (glowBoost - 1.0) * 0.6) * p.nearFade;
+          ctx.beginPath();
+          ctx.arc(p.sx, p.sy, glowR * 0.45, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.globalAlpha = Math.max(0, Math.min(1, bodyAlpha));
 
       // Subtle 4-point telescope diffraction spikes on brightest / focused stars only
       if (
         visualSettings.spikeStrength > 0.02 &&
         (f > 0.25 || n.pinned || n.intensity > 0.94)
       ) {
-        const spikeLen =
-          glowR * (1.25 + f * 0.75) * (0.5 + 0.5 * visualSettings.spikeStrength) * (0.92 + twinkle * 0.1);
-        const spikeAlpha = Math.min(
-          0.85,
-          (0.22 + f * 0.48 + (n.degree >= 3 ? 0.12 : 0)) *
-            visualSettings.spikeStrength *
-            twinkle *
-            mb,
+        const spikeLen = Math.max(
+          0.5,
+          glowR *
+            (1.25 + f * 0.75) *
+            Math.max(0.05, 0.5 + 0.5 * visualSettings.spikeStrength) *
+            (0.92 + twinkle * 0.1),
+        );
+        const spikeAlpha = Math.max(
+          0,
+          Math.min(
+            0.95,
+            (0.22 + f * 0.48 + (n.degree >= 3 ? 0.12 : 0)) *
+              visualSettings.spikeStrength *
+              twinkle *
+              mb,
+          ),
         );
         ctx.lineWidth = f > 0.35 ? 0.9 : 0.65;
 
@@ -1020,6 +1384,29 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
         ctx.lineTo(p.sx, p.sy + spikeLen);
         ctx.stroke();
       }
+    }
+
+    // Session Trail (path of visited stars)
+    if (visualSettings.showTrail && visitedTrail.length >= 2) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([5, 5]);
+      for (let ti = 1; ti < visitedTrail.length; ti++) {
+        const na = nodeById.get(visitedTrail[ti - 1]);
+        const nb = nodeById.get(visitedTrail[ti]);
+        if (!na || !nb) continue;
+        const pa = projected.get(na);
+        const pb = projected.get(nb);
+        if (!pa || !pb) continue;
+        const progress = ti / (visitedTrail.length - 1);
+        ctx.strokeStyle = `rgba(56, 246, 255, ${(0.25 + progress * 0.55).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.moveTo(pa.sx, pa.sy);
+        ctx.lineTo(pb.sx, pb.sy);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.globalCompositeOperation = 'source-over';
     }
 
     // Cluster Labels (optional Louvain community names)
@@ -1191,18 +1578,22 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
 
-    if (draggedNode && pointerMoved < 5) {
-      const clicked = draggedNode;
+    if (pointerMoved < 5) {
+      const hit = draggedNode ?? findNodeAt(sx, sy);
       draggedNode = null;
       isPanning = false;
-      canvas.style.cursor = 'pointer';
-      onSelect?.(clicked);
-      return;
-    }
-
-    if (!draggedNode && !isPanning && pointerMoved < 5) {
-      const hit = findNodeAt(sx, sy);
-      if (hit) onSelect?.(hit);
+      if (hit) {
+        canvas.style.cursor = 'pointer';
+        onSelect?.(hit);
+        return;
+      }
+      if (focusRootId) {
+        focusRootId = null;
+        rebuildFocusSet();
+        applyMatchState();
+        energy = Math.max(energy, 0.65);
+        onFocusChange?.(null);
+      }
     }
 
     draggedNode = null;
@@ -1212,9 +1603,33 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
 
   function handleWheel(e: WheelEvent) {
     lastInteractionAt = Date.now();
+    flyTargetNode = null;
+    flyTargetZoom = null;
     e.preventDefault();
     const factor = e.deltaY < 0 ? 1.12 : 0.89;
     zoom = Math.max(0.2, Math.min(4.5, zoom * factor));
+  }
+
+  function handleDblClick(e: MouseEvent) {
+    const rect = canvas.getBoundingClientRect();
+    const hit = findNodeAt(e.clientX - rect.left, e.clientY - rect.top);
+    if (!hit) return;
+    const nextId = focusRootId === hit.id ? null : hit.id;
+    focusRootId = nextId;
+    rebuildFocusSet();
+    applyMatchState();
+    energy = Math.max(energy, 0.7);
+    onFocusChange?.(nextId ? hit : null);
+  }
+
+  function handleKeyDown(e: KeyboardEvent) {
+    if (e.key === 'Escape' && focusRootId) {
+      focusRootId = null;
+      rebuildFocusSet();
+      applyMatchState();
+      energy = Math.max(energy, 0.65);
+      onFocusChange?.(null);
+    }
   }
 
   canvas.style.touchAction = 'none';
@@ -1224,6 +1639,8 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
   canvas.addEventListener('pointerup', handlePointerUp);
   canvas.addEventListener('pointercancel', handlePointerUp);
   canvas.addEventListener('wheel', handleWheel, { passive: false });
+  canvas.addEventListener('dblclick', handleDblClick);
+  window.addEventListener('keydown', handleKeyDown);
   window.addEventListener('resize', resize);
 
   rafId = requestAnimationFrame(render);
@@ -1253,18 +1670,108 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       const physicsChanged =
         (partial.repulsion !== undefined && partial.repulsion !== visualSettings.repulsion) ||
         (partial.centerGravity !== undefined &&
-          partial.centerGravity !== visualSettings.centerGravity);
+          partial.centerGravity !== visualSettings.centerGravity) ||
+        (partial.clusterLayout !== undefined &&
+          partial.clusterLayout !== visualSettings.clusterLayout);
+      const depthChanged =
+        partial.focusDepth !== undefined && partial.focusDepth !== visualSettings.focusDepth;
       const overlayChanged =
-        partial.overlay !== undefined && partial.overlay !== visualSettings.overlay;
+        (partial.overlay !== undefined && partial.overlay !== visualSettings.overlay) ||
+        (partial.timelineCutoffMs !== undefined &&
+          partial.timelineCutoffMs !== visualSettings.timelineCutoffMs);
       visualSettings = { ...visualSettings, ...partial };
-      if (overlayChanged) applyMatchState();
-      if (physicsChanged || overlayChanged) energy = Math.max(energy, 0.75);
+      if (depthChanged && focusRootId) rebuildFocusSet();
+      if (overlayChanged || depthChanged) applyMatchState();
+      if (physicsChanged || overlayChanged || depthChanged) energy = Math.max(energy, 0.75);
     },
     getVisualSettings() {
       return { ...visualSettings };
     },
     getClusters() {
       return clusters;
+    },
+    getUeSpectrum() {
+      return ueSpectrum.map(({ label, color }) => ({ label, color }));
+    },
+    setFocusRoot(nodeId: string | null) {
+      focusRootId = nodeId && nodeById.has(nodeId) ? nodeId : null;
+      rebuildFocusSet();
+      applyMatchState();
+      energy = Math.max(energy, 0.7);
+      onFocusChange?.(focusRootId ? nodeById.get(focusRootId) ?? null : null);
+    },
+    flyToNode(nodeId: string) {
+      const target = nodeById.get(nodeId);
+      if (!target) return;
+      flyTargetNode = target;
+      flyTargetZoom = Math.max(zoom, 1.35);
+      hoveredNode = target;
+      lastInteractionAt = Date.now();
+      if (visitedTrail[visitedTrail.length - 1] !== nodeId) {
+        visitedTrail.push(nodeId);
+      }
+      const p = projected.get(target);
+      onHover?.(target, p?.sx ?? width / 2, p?.sy ?? height / 2);
+    },
+    clearTrail() {
+      visitedTrail.length = 0;
+    },
+    exportPng() {
+      return canvas.toDataURL('image/png');
+    },
+    autoFit() {
+      const matched = simNodes.filter((n) => n.visible && n.matched);
+      const pool = matched.length > 0 ? matched : simNodes.filter((n) => n.visible);
+      if (pool.length === 0) return;
+
+      let minSx = Infinity;
+      let maxSx = -Infinity;
+      let minSy = Infinity;
+      let maxSy = -Infinity;
+      let projCount = 0;
+
+      for (const n of pool) {
+        const p = projected.get(n) ?? projectNode(n);
+        if (!p) continue;
+        const pad = Math.max(4, p.r * 2);
+        if (p.sx - pad < minSx) minSx = p.sx - pad;
+        if (p.sx + pad > maxSx) maxSx = p.sx + pad;
+        if (p.sy - pad < minSy) minSy = p.sy - pad;
+        if (p.sy + pad > maxSy) maxSy = p.sy + pad;
+        projCount += 1;
+      }
+
+      if (projCount === 0 || !Number.isFinite(minSx)) return;
+
+      const boxW = Math.max(30, maxSx - minSx);
+      const boxH = Math.max(30, maxSy - minSy);
+      const availW = Math.max(160, width - Math.abs(centerOffsetX) * 1.4 - 64);
+      const availH = Math.max(160, height - 120);
+      const zoomFactor = Math.min(availW / boxW, availH / boxH);
+      const fitZoom = Math.max(0.2, Math.min(4.5, zoom * zoomFactor));
+
+      // Shift camera so the drawn screen-space bounding box center lands on the viewport center
+      const boxCx = (minSx + maxSx) / 2;
+      const boxCy = (minSy + maxSy) / 2;
+      const targetCx = width / 2 + centerOffsetX;
+      const targetCy = height / 2 + centerOffsetY;
+      const vx = (boxCx - targetCx) / Math.max(0.15, zoom);
+      const vy = (boxCy - targetCy) / Math.max(0.15, zoom);
+
+      let dCamX = vx;
+      let dCamY = vy;
+      if (mode === '3d') {
+        const cosY = Math.cos(rotY);
+        const sinY = Math.sin(rotY);
+        const cosX = Math.cos(rotX);
+        const sinX = Math.sin(rotX);
+        dCamX = Math.abs(cosY) > 0.2 ? vx / cosY : vx * cosY;
+        dCamY = Math.abs(cosX) > 0.2 ? (vy + dCamX * sinY * sinX) / cosX : vy * cosX;
+      }
+
+      flyTargetNode = null;
+      flyTargetPos = { x: camX + dCamX, y: camY + dCamY };
+      flyTargetZoom = fitZoom;
     },
     setCenterOffset(offsetX: number, offsetY = 0) {
       centerOffsetX = offsetX;
@@ -1292,6 +1799,34 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       rotX = 0.72;
       zoom = centerNodeId ? 1.0 : 0.52;
     },
+    getCameraState(): GalaxyCameraState {
+      return {
+        mode,
+        camX: Number(camX.toFixed(2)),
+        camY: Number(camY.toFixed(2)),
+        zoom: Number(zoom.toFixed(4)),
+        rotX: Number(rotX.toFixed(4)),
+        rotY: Number(rotY.toFixed(4)),
+        centerOffsetX: Number(centerOffsetX.toFixed(2)),
+        centerOffsetY: Number(centerOffsetY.toFixed(2)),
+      };
+    },
+    setCameraState(partial: Partial<GalaxyCameraState>) {
+      if (partial.mode) mode = partial.mode;
+      if (typeof partial.camX === 'number' && Number.isFinite(partial.camX)) camX = partial.camX;
+      if (typeof partial.camY === 'number' && Number.isFinite(partial.camY)) camY = partial.camY;
+      if (typeof partial.zoom === 'number' && Number.isFinite(partial.zoom)) {
+        zoom = Math.max(0.2, Math.min(4.5, partial.zoom));
+      }
+      if (typeof partial.rotX === 'number' && Number.isFinite(partial.rotX)) rotX = partial.rotX;
+      if (typeof partial.rotY === 'number' && Number.isFinite(partial.rotY)) rotY = partial.rotY;
+      if (typeof partial.centerOffsetX === 'number' && Number.isFinite(partial.centerOffsetX)) {
+        centerOffsetX = partial.centerOffsetX;
+      }
+      if (typeof partial.centerOffsetY === 'number' && Number.isFinite(partial.centerOffsetY)) {
+        centerOffsetY = partial.centerOffsetY;
+      }
+    },
     destroy() {
       destroyed = true;
       cancelAnimationFrame(rafId);
@@ -1300,6 +1835,8 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       canvas.removeEventListener('pointerup', handlePointerUp);
       canvas.removeEventListener('pointercancel', handlePointerUp);
       canvas.removeEventListener('wheel', handleWheel);
+      canvas.removeEventListener('dblclick', handleDblClick);
+      window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('resize', resize);
     },
   };

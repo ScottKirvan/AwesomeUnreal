@@ -219,3 +219,24 @@ export function inferUeVersions(signals: UeVersionSignals): string[] {
 
   return Array.from(versions);
 }
+
+/** Normalize UE version tags (e.g. "5.00" -> "5.0") and deduplicate. */
+export function normalizeUeVersions(versions: string[]): string[] {
+  const out = new Set<string>();
+  for (const raw of versions) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const dotMatch = trimmed.match(/^(\d+)\.(\d+)/);
+    if (dotMatch) {
+      out.add(`${dotMatch[1]}.${Number(dotMatch[2])}`);
+      continue;
+    }
+    const majorMatch = trimmed.match(/^UE(\d+)$/i);
+    if (majorMatch) {
+      out.add(`UE${majorMatch[1]}`);
+      continue;
+    }
+    out.add(trimmed);
+  }
+  return Array.from(out);
+}

@@ -6,6 +6,7 @@ import type {
   CurationOverride,
   ParsedEntry,
 } from './types.js';
+import { normalizeUeVersions } from './uplugin.js';
 import { makeResourceId, normalizeSubjectUrl, parseGitHubRepo } from './url.js';
 
 export interface StagingEntryInput {
@@ -103,7 +104,7 @@ export function applyCurationOverrides(
       ...(f?.category !== undefined ? { category: f.category } : {}),
       ...(f?.categorySlug !== undefined ? { categorySlug: f.categorySlug } : {}),
       ...(f?.license !== undefined ? { license: f.license } : {}),
-      ...(f?.ueVersions !== undefined ? { ueVersions: f.ueVersions } : {}),
+      ...(f?.ueVersions !== undefined ? { ueVersions: normalizeUeVersions(f.ueVersions) } : {}),
       ...(f?.moduleType !== undefined ? { moduleType: f.moduleType } : {}),
       ...(f?.topics !== undefined ? { topics: f.topics } : {}),
       ...(f?.isArchived !== undefined ? { isArchived: f.isArchived } : {}),
