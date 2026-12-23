@@ -420,6 +420,7 @@ const graphPayload = JSON.stringify({
               </svg>
             </a>
             <button type="button" id="v-png-btn" class="hud-clear-link">PNG</button>
+            <button type="button" id="v-copy-btn" class="hud-clear-link" title="Copy visuals, camera & filters JSON">Copy JSON</button>
           </div>
         </div>
 
@@ -1126,6 +1127,35 @@ const graphPayload = JSON.stringify({
         a.href = url;
         a.download = 'awesome-universe.png';
         a.click();
+      });
+
+      const vCopyBtn = document.getElementById('v-copy-btn');
+      vCopyBtn?.addEventListener('click', async () => {
+        const snapshot = {
+          visuals: controller.getVisualSettings(),
+          camera: controller.getCameraState(),
+          filters: {
+            search: searchEl.value.trim(),
+            categories: Array.from(getChecked('filter-cat')),
+            ueVersions: Array.from(getChecked('filter-ue')),
+            ueShowNone,
+            modules: Array.from(getChecked('filter-module')),
+            licenses: Array.from(getChecked('filter-license')),
+            roles: Array.from(getChecked('filter-role')),
+            recencies: Array.from(getChecked('filter-recency')),
+            clusters: Array.from(getChecked('filter-cluster')),
+            includeArchived: archEl.checked,
+          },
+        };
+        try {
+          await navigator.clipboard.writeText(JSON.stringify(snapshot, null, 2));
+          vCopyBtn.textContent = 'Copied!';
+          setTimeout(() => {
+            vCopyBtn.textContent = 'Copy JSON';
+          }, 1500);
+        } catch {
+          // Ignore clipboard errors
+        }
       });
 
       // Ecosystem Timeline Playback

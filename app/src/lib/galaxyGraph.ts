@@ -282,11 +282,24 @@ function pickStarColor(n: GalaxyNode, degree: number): [number, number, number] 
   return PLUGIN_PALETTE[catHash % PLUGIN_PALETTE.length];
 }
 
+export interface GalaxyCameraState {
+  mode: '2d' | '3d';
+  camX: number;
+  camY: number;
+  zoom: number;
+  rotX: number;
+  rotY: number;
+  centerOffsetX: number;
+  centerOffsetY: number;
+}
+
 export interface GalaxyController {
   setVisibleIds: (visibleIds: Set<string> | null) => void;
   setMatchedIds: (matchedIds: Set<string> | null) => void;
   setVisualSettings: (partial: Partial<GalaxyVisualSettings>) => void;
   getVisualSettings: () => GalaxyVisualSettings;
+  getCameraState: () => GalaxyCameraState;
+  setCameraState: (partial: Partial<GalaxyCameraState>) => void;
   getClusters: () => ClusterInfo[];
   getUeSpectrum: () => Array<{ label: string; color: string }>;
   setFocusRoot: (nodeId: string | null) => void;
@@ -620,6 +633,17 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       setMatchedIds: () => {},
       setVisualSettings: () => {},
       getVisualSettings: () => ({ ...DEFAULT_GALAXY_SETTINGS }),
+      getCameraState: () => ({
+        mode: '2d',
+        camX: 0,
+        camY: 0,
+        zoom: 0.52,
+        rotX: 0.72,
+        rotY: 0.12,
+        centerOffsetX: 0,
+        centerOffsetY: 0,
+      }),
+      setCameraState: () => {},
       getClusters: () => [],
       getUeSpectrum: () => [],
       setFocusRoot: () => {},
@@ -1651,6 +1675,34 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       rotY = 0.12;
       rotX = 0.72;
       zoom = centerNodeId ? 1.0 : 0.52;
+    },
+    getCameraState(): GalaxyCameraState {
+      return {
+        mode,
+        camX: Number(camX.toFixed(2)),
+        camY: Number(camY.toFixed(2)),
+        zoom: Number(zoom.toFixed(4)),
+        rotX: Number(rotX.toFixed(4)),
+        rotY: Number(rotY.toFixed(4)),
+        centerOffsetX: Number(centerOffsetX.toFixed(2)),
+        centerOffsetY: Number(centerOffsetY.toFixed(2)),
+      };
+    },
+    setCameraState(partial: Partial<GalaxyCameraState>) {
+      if (partial.mode) mode = partial.mode;
+      if (typeof partial.camX === 'number' && Number.isFinite(partial.camX)) camX = partial.camX;
+      if (typeof partial.camY === 'number' && Number.isFinite(partial.camY)) camY = partial.camY;
+      if (typeof partial.zoom === 'number' && Number.isFinite(partial.zoom)) {
+        zoom = Math.max(0.2, Math.min(4.5, partial.zoom));
+      }
+      if (typeof partial.rotX === 'number' && Number.isFinite(partial.rotX)) rotX = partial.rotX;
+      if (typeof partial.rotY === 'number' && Number.isFinite(partial.rotY)) rotY = partial.rotY;
+      if (typeof partial.centerOffsetX === 'number' && Number.isFinite(partial.centerOffsetX)) {
+        centerOffsetX = partial.centerOffsetX;
+      }
+      if (typeof partial.centerOffsetY === 'number' && Number.isFinite(partial.centerOffsetY)) {
+        centerOffsetY = partial.centerOffsetY;
+      }
     },
     destroy() {
       destroyed = true;
