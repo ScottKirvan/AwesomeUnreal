@@ -7,6 +7,7 @@ export default defineConfig({
   themeConfig: {
     nav: [
       { text: 'Home', link: '/' },
+      { text: 'Universe Guide', link: '/universe' },
       { text: 'Privacy', link: '/privacy' },
       { text: 'GitHub', link: 'https://github.com/ScottKirvan/AwesomeUnreal' }
     ],
