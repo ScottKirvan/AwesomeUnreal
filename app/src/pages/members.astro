@@ -157,7 +157,7 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
 
 <Layout
   title="Members & Maintainers · Awesome Unreal"
-  description="Browse claimed members and open-source Unreal Engine plugin maintainers."
+  description="Browse claimed members and open-source Unreal Engine maintainers."
 >
   <div class="members-page">
     <section class="members-hero-band" aria-label="Featured members and maintainers">
@@ -176,7 +176,7 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
             <select id="member-sort" class="m-sort-select" aria-label="Sort members">
               <option value="popular">DEVmeter (Popular)</option>
               <option value="stars">Most Stars</option>
-              <option value="plugins">Most Plugins</option>
+              <option value="plugins">Most Maintained</option>
               <option value="name">Name (A–Z)</option>
             </select>
           </label>
@@ -255,7 +255,7 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
           id="member-search-input"
           type="search"
           class="member-search-input"
-          placeholder="Filter members by name, @handle, bio, or plugin…"
+          placeholder="Filter members by name, @handle, location, bio, or resource…"
           aria-label="Filter members"
         />
         <span id="member-count" class="member-count">
@@ -275,7 +275,8 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
               data-plugins={String(m.pluginCount)}
               data-name={m.displayName.toLowerCase()}
               data-handle={m.handle.toLowerCase()}
-              data-bio={`${m.bio} ${m.company} ${m.location}`.toLowerCase()}
+              data-bio={`${m.bio} ${m.company}`.toLowerCase()}
+              data-location={m.location.toLowerCase()}
               data-plugin-names={m.topPlugins.map((p) => p.name.toLowerCase()).join(' ')}
               data-claimed={m.claimed ? '1' : '0'}
               data-contributor={m.contributedCount > 0 ? '1' : '0'}
@@ -302,7 +303,9 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
                           : 'Contributor'}
                     </span>
                   </div>
-                  <div class="member-card-handle">@{m.handle}</div>
+                  <div class="member-card-handle">
+                    @{m.handle}{m.location ? ` · ${m.location}` : ''}
+                  </div>
                 </div>
               </a>
 
@@ -388,6 +391,7 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
         (ds.name ?? '').includes(q) ||
         (ds.handle ?? '').includes(q) ||
         (ds.bio ?? '').includes(q) ||
+        (ds.location ?? '').includes(q) ||
         (ds.pluginNames ?? '').includes(q);
       const show = matchesFilter && matchesQ;
       card.hidden = !show;

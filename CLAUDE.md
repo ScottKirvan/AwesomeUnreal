@@ -9,6 +9,9 @@ Stage 2 moves it to Cloudflare.
 This file is the primary context for every agent here. Record key files, commands and
 decisions as they emerge, in the same commit as the work they document.
 
+Session-level collaboration preferences and working habits are recorded in
+`notes/dev/habits.md`—keep it updated as new habits emerge.
+
 ## Working Conventions
 
 - Never commit or push to `main`: branch, then PR.

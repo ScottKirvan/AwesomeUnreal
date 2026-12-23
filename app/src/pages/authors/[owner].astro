@@ -278,7 +278,7 @@ const websiteHref = authorProfile?.websiteUrl
 
 <Layout
   title={`${displayName} (@${owner}) — Awesome Unreal`}
-  description={`Unreal Engine plugins and tools maintained by ${owner}.`}
+  description={`Unreal Engine resources and tools maintained by ${owner}.`}
 >
   <div class="preview-bar">
     <a href={`${base}/`} class="back-link">&larr; Back to Catalog</a>
@@ -363,7 +363,7 @@ const websiteHref = authorProfile?.websiteUrl
       </div>
     </div>
 
-    <!-- Tabs directly below banner (only Maintained Plugins active on unclaimed profiles) -->
+    <!-- Tabs directly below banner (only Maintained active on unclaimed profiles) -->
     <div class="profile-tabs" role="tablist" aria-label="Profile sections">
       <button type="button" role="tab" class="tab-btn" disabled title="Available once profile is claimed">
         Reviews <span class="tab-count">0</span>
@@ -375,7 +375,7 @@ const websiteHref = authorProfile?.websiteUrl
         Tech Stack
       </button>
       <button type="button" role="tab" class="tab-btn is-active" aria-selected="true">
-        Maintained Plugins <span class="tab-count">{resources.length}</span>
+        Maintained <span class="tab-count">{resources.length}</span>
       </button>
     </div>
 
@@ -419,7 +419,7 @@ const websiteHref = authorProfile?.websiteUrl
         <h2 class="sidebar-title">Community Stats</h2>
         <dl class="stats-list">
           <div class="stat-row">
-            <dt>Maintained Plugins</dt>
+            <dt>Maintained</dt>
             <dd>{resources.length}</dd>
           </div>
           <div class="stat-row">
@@ -474,11 +474,11 @@ const websiteHref = authorProfile?.websiteUrl
       )}
     </aside>
 
-    <section class="main-col" aria-label="Maintained and contributed plugins">
+    <section class="main-col" aria-label="Maintained and contributed resources">
       {resources.length > 0 && (
         <>
           <div class="panel-header">
-            <h2>Maintained Plugins</h2>
+            <h2>Maintained</h2>
             <span class="muted-note">Public repositories in the catalog</span>
           </div>
 
@@ -565,7 +565,7 @@ const websiteHref = authorProfile?.websiteUrl
       {contributedResources.length > 0 && (
         <>
           <div class="panel-header" style={resources.length > 0 ? 'margin-top: 2rem;' : undefined}>
-            <h2>Contributed Plugins ({contributedResources.length})</h2>
+            <h2>Contributed ({contributedResources.length})</h2>
             <span class="muted-note">Catalog repositories contributed to on GitHub</span>
           </div>
 

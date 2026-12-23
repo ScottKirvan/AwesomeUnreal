@@ -2,6 +2,7 @@
 import Layout from '../../layouts/Layout.astro';
 import { buildIntegrationSnippets, loadCatalog, loadReadmeHtml } from '../../lib/catalog.js';
 import { getCurationFlags } from '../../lib/curation.js';
+import { buildExampleReviews } from '../../lib/reviews.js';
 import { sortUeVersionsDesc } from '../../lib/sort.js';
 import type { CatalogResource } from '../../lib/types.js';
 
@@ -20,6 +21,7 @@ interface Props {
 const { resource } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 const readmeHtml = loadReadmeHtml(resource.readmeHtmlPath);
+const exampleReviews = buildExampleReviews(resource);
 const { submoduleCmd, uprojectJson } = buildIntegrationSnippets(resource);
 const enrichStatus = resource.enrichmentStatus ?? 'ok';
 const isEnrichFailed = enrichStatus !== 'ok';
@@ -480,11 +482,70 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
     </div>
   </section>
 
+  <section class="panel reviews-panel" id="community-reviews" data-resource-id={resource.id}>
+    <div class="reviews-head">
+      <h2>Community Reviews</h2>
+      <span id="reviews-example-badge" class="badge badge-amber">Example Reviews (Not Real)</span>
+    </div>
+    <p id="reviews-example-note" class="reviews-example-note">
+      Placeholder examples showing where community reviews and UE compatibility reports will appear.
+      They are replaced automatically when the first real review is submitted.
+    </p>
+    <div id="reviews-list" class="reviews-list">
+      {
+        exampleReviews.map((rev) => (
+          <article class="review-card is-example">
+            <div class="review-top">
+              <div class="review-rating-row">
+                <span class="review-stars" aria-label={`${rev.rating} out of 5 stars`}>
+                  {'★'.repeat(rev.rating)}
+                  {'☆'.repeat(5 - rev.rating)}
+                </span>
+                <strong class="review-title">{rev.title}</strong>
+              </div>
+              <span class="badge badge-amber">Example</span>
+            </div>
+            <p class="review-body">{rev.body}</p>
+            <div class="review-meta">
+              {rev.ueVersion && <span class="badge badge-green">UE {rev.ueVersion}</span>}
+              <span
+                class={`badge ${
+                  rev.compatStatus === 'works'
+                    ? 'badge-green'
+                    : rev.compatStatus === 'needs-patch'
+                      ? 'badge-amber'
+                      : 'badge-red'
+                }`}
+              >
+                {rev.compatStatus}
+              </span>
+              <span class="badge">{rev.platform}</span>
+              <span class="muted">
+                @{rev.authorHandle} · {new Date(rev.createdAt).toLocaleDateString('en-US', { dateStyle: 'medium' })}
+              </span>
+            </div>
+          </article>
+        ))
+      }
+    </div>
+  </section>
+
   <section class="panel readme-panel">
     <h2>README Preview</h2>
     {
       readmeHtml ? (
-        <div class="readme-body" set:html={readmeHtml} />
+        <>
+          <div id="readme-body" class="readme-body is-collapsed" set:html={readmeHtml} />
+          <button
+            type="button"
+            id="readme-toggle-btn"
+            class="readme-toggle-btn"
+            aria-expanded="false"
+            hidden
+          >
+            more...
+          </button>
+        </>
       ) : (
         <p class="muted">
           No README preview available.{' '}
@@ -547,6 +608,111 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
       }, 1500);
     });
   });
+
+  const readmeBody = document.getElementById('readme-body');
+  const readmeToggleBtn = document.getElementById('readme-toggle-btn') as HTMLButtonElement | null;
+  if (readmeBody && readmeToggleBtn) {
+    if (readmeBody.scrollHeight > readmeBody.clientHeight + 24) {
+      readmeToggleBtn.hidden = false;
+      readmeToggleBtn.addEventListener('click', () => {
+        const collapsed = readmeBody.classList.toggle('is-collapsed');
+        readmeToggleBtn.setAttribute('aria-expanded', String(!collapsed));
+        readmeToggleBtn.textContent = collapsed ? 'more...' : 'Show less';
+      });
+    } else {
+      readmeBody.classList.remove('is-collapsed');
+    }
+  }
+
+  // Stage 2 hydration: replace example reviews when Cloudflare Worker `/api/resources/:id` returns real reviews.
+  const reviewsSection = document.getElementById('community-reviews');
+  const reviewsList = document.getElementById('reviews-list');
+  const reviewsExampleBadge = document.getElementById('reviews-example-badge');
+  const reviewsExampleNote = document.getElementById('reviews-example-note');
+  const resourceIdForReviews = reviewsSection?.getAttribute('data-resource-id');
+
+  if (reviewsSection && reviewsList && resourceIdForReviews) {
+    fetch(`/api/resources/${encodeURIComponent(resourceIdForReviews)}`, {
+      headers: { Accept: 'application/json' },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const realReviews = Array.isArray(data?.reviews) ? data.reviews : [];
+        if (realReviews.length === 0) return;
+
+        if (reviewsExampleBadge) reviewsExampleBadge.hidden = true;
+        if (reviewsExampleNote) reviewsExampleNote.hidden = true;
+        reviewsList.textContent = '';
+
+        for (const rev of realReviews) {
+          const card = document.createElement('article');
+          card.className = 'review-card';
+
+          const top = document.createElement('div');
+          top.className = 'review-top';
+          const ratingRow = document.createElement('div');
+          ratingRow.className = 'review-rating-row';
+
+          const ratingNum = Math.max(1, Math.min(5, Number(rev.rating) || 5));
+          const stars = document.createElement('span');
+          stars.className = 'review-stars';
+          stars.setAttribute('aria-label', `${ratingNum} out of 5 stars`);
+          stars.textContent = '★'.repeat(ratingNum) + '☆'.repeat(5 - ratingNum);
+
+          const title = document.createElement('strong');
+          title.className = 'review-title';
+          title.textContent = String(rev.title || 'Community Review');
+
+          ratingRow.append(stars, title);
+          top.appendChild(ratingRow);
+
+          const body = document.createElement('p');
+          body.className = 'review-body';
+          body.textContent = String(rev.body || '');
+
+          const meta = document.createElement('div');
+          meta.className = 'review-meta';
+
+          if (rev.ue_version || rev.ueVersion) {
+            const ueBadge = document.createElement('span');
+            ueBadge.className = 'badge badge-green';
+            ueBadge.textContent = `UE ${rev.ue_version ?? rev.ueVersion}`;
+            meta.appendChild(ueBadge);
+          }
+
+          const compat = String(rev.compat_status ?? rev.compatStatus ?? 'works');
+          const compatBadge = document.createElement('span');
+          compatBadge.className = `badge ${
+            compat === 'works' ? 'badge-green' : compat === 'needs-patch' ? 'badge-amber' : 'badge-red'
+          }`;
+          compatBadge.textContent = compat;
+          meta.appendChild(compatBadge);
+
+          if (rev.platform) {
+            const platBadge = document.createElement('span');
+            platBadge.className = 'badge';
+            platBadge.textContent = String(rev.platform);
+            meta.appendChild(platBadge);
+          }
+
+          const author = document.createElement('span');
+          author.className = 'muted';
+          const handle = rev.authorHandle || rev.author_did || rev.authorDid || 'member';
+          const dateStr = rev.created_at || rev.createdAt;
+          const formattedDate = dateStr
+            ? new Date(dateStr).toLocaleDateString('en-US', { dateStyle: 'medium' })
+            : '';
+          author.textContent = formattedDate ? `@${handle} · ${formattedDate}` : `@${handle}`;
+          meta.appendChild(author);
+
+          card.append(top, body, meta);
+          reviewsList.appendChild(card);
+        }
+      })
+      .catch(() => {
+        // Static Stage 1 hosting has no `/api/*` endpoint; keep example reviews visible.
+      });
+  }
 
   // TEMPORARY (Stage 1): Presence of PAT in browser localStorage indicates admin mode.
   const PAT_STORAGE_KEY = 'awesomeue_gh_pat';
@@ -977,6 +1143,108 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
     border-radius: 8px;
     overflow-x: auto;
     font-size: 0.85rem;
+  }
+  .reviews-panel {
+    margin-bottom: 1.5rem;
+  }
+  .reviews-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+  }
+  .reviews-head h2 {
+    margin: 0;
+  }
+  .reviews-example-note {
+    margin: 0 0 1rem;
+    padding: 0.6rem 0.85rem;
+    border-radius: 8px;
+    border: 1px dashed var(--border);
+    background: var(--bg);
+    color: var(--text-muted);
+    font-size: 0.86rem;
+  }
+  .reviews-list {
+    display: grid;
+    gap: 0.85rem;
+  }
+  .review-card {
+    padding: 0.9rem 1rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+  }
+  .review-card.is-example {
+    border-style: dashed;
+  }
+  .review-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.45rem;
+  }
+  .review-rating-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .review-stars {
+    color: var(--amber, #f59e0b);
+    letter-spacing: 0.05em;
+    font-size: 0.95rem;
+  }
+  .review-title {
+    font-size: 0.95rem;
+  }
+  .review-body {
+    margin: 0 0 0.65rem;
+    font-size: 0.9rem;
+    line-height: 1.45;
+  }
+  .review-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.8rem;
+  }
+  .readme-body.is-collapsed {
+    max-height: 28rem;
+    overflow: hidden;
+    position: relative;
+  }
+  .readme-body.is-collapsed::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 4.5rem;
+    background: linear-gradient(to bottom, transparent, var(--surface));
+    pointer-events: none;
+  }
+  .readme-toggle-btn {
+    margin-top: 0.75rem;
+    padding: 0.4rem 0.9rem;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--accent);
+    font: inherit;
+    font-size: 0.86rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .readme-toggle-btn:hover {
+    border-color: var(--accent);
+    background: var(--surface-2, var(--surface));
   }
   .readme-body :global(img) {
     max-width: 100%;
