@@ -171,6 +171,23 @@ const graphPayload = JSON.stringify({
             <button id="zoom-reset-btn" type="button" class="hud-btn" title="Reset view">Reset</button>
             <button id="zoom-in-btn" type="button" class="hud-btn" title="Zoom in">+</button>
           </div>
+          <button
+            id="toggle-zen-btn"
+            type="button"
+            class="hud-btn hud-eye-btn"
+            aria-label="Hide all UI"
+            aria-pressed="false"
+            title="Hide all UI"
+          >
+            <svg id="eye-open-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+              <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+            <svg id="eye-closed-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+              <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+              <line x1="1" y1="1" x2="23" y2="23"></line>
+            </svg>
+          </button>
         </div>
       </header>
 
@@ -949,6 +966,24 @@ const graphPayload = JSON.stringify({
           }
         }, 180);
       });
+
+      // Zen / Hide-all-UI eyeball toggle
+      const zenBtn = document.getElementById('toggle-zen-btn') as HTMLButtonElement;
+      const eyeOpenIcon = document.getElementById('eye-open-icon') as SVGElement;
+      const eyeClosedIcon = document.getElementById('eye-closed-icon') as SVGElement;
+      zenBtn.addEventListener('click', () => {
+        const isZen = document.body.classList.toggle('zen-mode');
+        eyeOpenIcon.hidden = isZen;
+        eyeClosedIcon.hidden = !isZen;
+        zenBtn.setAttribute('aria-pressed', String(isZen));
+        zenBtn.setAttribute('aria-label', isZen ? 'Show UI' : 'Hide all UI');
+        zenBtn.title = isZen ? 'Show UI' : 'Hide all UI';
+        if (isZen) {
+          controller.setCenterOffset(0, 0);
+        } else {
+          syncCenterOffset();
+        }
+      });
     </script>
 
     <style>
@@ -1424,6 +1459,27 @@ const graphPayload = JSON.stringify({
         color: #93c5fd;
         min-width: 52px;
         text-align: right;
+      }
+      .hud-eye-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0.38rem 0.55rem;
+      }
+      body.zen-mode .topbar-left,
+      body.zen-mode .galaxy-stats,
+      body.zen-mode #toggle-visuals-btn,
+      body.zen-mode #toggle-3d-btn,
+      body.zen-mode .zoom-controls,
+      body.zen-mode .galaxy-hud,
+      body.zen-mode .galaxy-visuals-hud,
+      body.zen-mode .focus-exit-pill,
+      body.zen-mode .universe-side-preview,
+      body.zen-mode .timeline-bar {
+        display: none !important;
+      }
+      body.zen-mode .galaxy-topbar {
+        justify-content: flex-end;
       }
     </style>
   </body>
