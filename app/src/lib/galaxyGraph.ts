@@ -1,5 +1,5 @@
 import { analyzeGalaxy, type ClusterInfo } from './galaxyAnalytics.js';
-import { sortUeVersionsDesc } from './sort.js';
+import { sortUeVersionsDesc, ueVersionScore } from './sort.js';
 
 export type GalaxyNodeKind = 'member' | 'maintainer' | 'contributor' | 'dev' | 'plugin';
 
@@ -238,7 +238,7 @@ export function parseUeVersionRank(v: string): number | null {
   return null;
 }
 
-export const UE_NO_VERSION_RGB: [number, number, number] = [28, 16, 16];
+export const UE_NO_VERSION_RGB: [number, number, number] = ueHeatColor(0);
 
 function linearToSrgbByte(c: number): number {
   const clamped = Math.max(0, Math.min(1, c));
@@ -381,7 +381,7 @@ export function createSimulationState(
   nodeById: Map<string, SimNode>;
   clusters: ClusterInfo[];
   ueSpectrum: Array<{ label: string; color: string }>;
-  ueCount: number;
+  ueTByIndex: number[];
 } {
   const analytics = analyzeGalaxy(nodes, edges);
   const clusterById = new Map(analytics.clusters.map((c) => [c.id, c]));
@@ -400,13 +400,19 @@ export function createSimulationState(
   }
   const ueLabelsDesc = sortUeVersionsDesc(Array.from(ueLabelsSet));
   const ueCount = ueLabelsDesc.length;
+  // Clamp 4.22 and everything below it to t = 0 (850K), and scale 4.23..5.9 linearly by equal index steps
+  const foundFloorPos = ueLabelsDesc.findIndex((label) => ueVersionScore([label]) <= 422.5);
+  const floorPos = foundFloorPos >= 0 ? foundFloorPos : Math.max(0, ueCount - 1);
   const ueIndexByLabel = new Map<string, number>();
+  const ueTByIndex: number[] = new Array(ueCount).fill(0);
   ueLabelsDesc.forEach((label, pos) => {
-    ueIndexByLabel.set(label, ueCount - 1 - pos);
+    const idx = ueCount - 1 - pos;
+    ueIndexByLabel.set(label, idx);
+    ueTByIndex[idx] = pos >= floorPos ? 0 : (floorPos - pos) / Math.max(1, floorPos);
   });
   const ueSpectrum = ueLabelsDesc.map((label, pos) => {
     const idx = ueCount - 1 - pos;
-    const t = ueCount > 1 ? idx / (ueCount - 1) : 1;
+    const t = ueTByIndex[idx] ?? 0;
     const [r, g, b] = ueHeatColor(t);
     return { label, color: `rgb(${r}, ${g}, ${b})` };
   });
@@ -491,7 +497,7 @@ export function createSimulationState(
     n.ueIndex = best;
   }
 
-  return { simNodes, simEdges, adjacency, nodeById, clusters: analytics.clusters, ueSpectrum, ueCount };
+  return { simNodes, simEdges, adjacency, nodeById, clusters: analytics.clusters, ueSpectrum, ueTByIndex };
 }
 
 export function stepGalaxyPhysics(
@@ -737,7 +743,7 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
   }
   resize();
 
-  const { simNodes, simEdges, adjacency, nodeById, clusters, ueSpectrum, ueCount } =
+  const { simNodes, simEdges, adjacency, nodeById, clusters, ueSpectrum, ueTByIndex } =
     createSimulationState(
       options.nodes,
       options.edges,
@@ -745,7 +751,7 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
     );
 
   function ueIndexToT(idx: number): number {
-    return ueCount > 1 ? idx / (ueCount - 1) : 1;
+    return ueTByIndex[idx] ?? 0;
   }
 
   function rebuildFocusSet() {
@@ -836,7 +842,7 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
     const gb = visualSettings.glowBy;
     const g = visualSettings.glowIntensity;
     if (gb === 'ue') {
-      if (n.ueIndex === null) return 0.12 * g;
+      if (n.ueIndex === null) return ueHeatGlow(0) * g;
       return ueHeatGlow(ueIndexToT(n.ueIndex)) * g;
     }
     if (gb === 'pagerank') return (0.7 + n.pageRank * 1.15) * g;

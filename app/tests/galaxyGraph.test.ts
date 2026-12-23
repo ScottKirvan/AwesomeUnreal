@@ -144,4 +144,22 @@ describe('galaxyGraph physics simulation', () => {
     expect(ueSpectrum[3].color).toBe(`rgb(${ueHeatColor(0).join(', ')})`);
     expect(simNodes.map((n) => n.ueIndex)).toEqual([0, 1, 2, 3]);
   });
+
+  it('pins 4.22 and below to 850K (t=0) and scales 4.23+ linearly by equal steps', () => {
+    const nodes: GalaxyNode[] = [
+      { id: 'p0', label: 'p0', kind: 'plugin', href: '/p0', weight: 1, ue: ['UE4'] },
+      { id: 'p1', label: 'p1', kind: 'plugin', href: '/p1', weight: 1, ue: ['4.19'] },
+      { id: 'p2', label: 'p2', kind: 'plugin', href: '/p2', weight: 1, ue: ['4.22'] },
+      { id: 'p3', label: 'p3', kind: 'plugin', href: '/p3', weight: 1, ue: ['4.23'] },
+      { id: 'p4', label: 'p4', kind: 'plugin', href: '/p4', weight: 1, ue: ['5.9'] },
+    ];
+    const { ueSpectrum } = createSimulationState(nodes, []);
+    const coldRgb = `rgb(${ueHeatColor(0).join(', ')})`;
+    expect(ueSpectrum.map((e) => e.label)).toEqual(['5.9', '4.23', '4.22', '4.19', 'UE4']);
+    expect(ueSpectrum[0].color).toBe(`rgb(${ueHeatColor(1).join(', ')})`);
+    expect(ueSpectrum[1].color).toBe(`rgb(${ueHeatColor(0.5).join(', ')})`);
+    expect(ueSpectrum[2].color).toBe(coldRgb);
+    expect(ueSpectrum[3].color).toBe(coldRgb);
+    expect(ueSpectrum[4].color).toBe(coldRgb);
+  });
 });
