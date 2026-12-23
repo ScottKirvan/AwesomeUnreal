@@ -1261,13 +1261,12 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
               0.35 * Math.sin(shimmerT * 2.3 + n.phase * 1.9)),
       );
       const depthAlpha =
-        mode === '3d' ? Math.max(0.35, Math.min(1, 0.45 + p.scale * 0.65)) : 1;
+        mode === '3d' ? Math.max(0.6, Math.min(1, 0.65 + p.scale * 0.45)) : 1;
       const glowBoost = resolveGlowBoost(n);
       const radScale = Math.max(0.05, resolveRadiusScale(n));
 
-      ctx.globalAlpha =
-        Math.max(0, Math.min(1, Math.max(depthAlpha * n.intensity * twinkle * mb * glowBoost, f))) *
-        p.nearFade;
+      const starPresence = Math.max(depthAlpha * Math.max(0.85, n.intensity) * twinkle * mb * Math.min(1.25, Math.max(0.35, glowBoost)), f);
+      ctx.globalAlpha = Math.max(0, Math.min(1, starPresence)) * p.nearFade;
 
       // Pure optical point-spread function (no hard circle edges)
       const drawRadius = Math.max(0.3, p.r * radScale * (0.45 + mb * 0.1) * (1 + f * 0.35));
@@ -1278,18 +1277,28 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
           Math.max(0.05, 0.7 + glowBoost * 0.3) *
           (0.94 + twinkle * 0.08),
       );
-      const coreAlpha = Math.max(0, Math.min(1, (0.92 + f * 0.08) * twinkle));
+      const coreAlpha = Math.max(0, Math.min(1, (0.98 + f * 0.02) * twinkle));
       const grad = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, glowR);
       grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${coreAlpha.toFixed(3)})`);
-      grad.addColorStop(0.12, `rgba(${r}, ${g}, ${b}, ${(coreAlpha * 0.9).toFixed(3)})`);
-      grad.addColorStop(0.25, `rgba(${r}, ${g}, ${b}, ${(0.72 + f * 0.2).toFixed(3)})`);
-      grad.addColorStop(0.45, `rgba(${r}, ${g}, ${b}, ${(0.22 + f * 0.18).toFixed(3)})`);
-      grad.addColorStop(0.75, `rgba(${r}, ${g}, ${b}, 0.04)`);
+      grad.addColorStop(0.16, `rgba(${r}, ${g}, ${b}, ${(coreAlpha * 0.96).toFixed(3)})`);
+      grad.addColorStop(0.3, `rgba(${r}, ${g}, ${b}, ${(0.78 + f * 0.2).toFixed(3)})`);
+      grad.addColorStop(0.5, `rgba(${r}, ${g}, ${b}, ${(0.26 + f * 0.18).toFixed(3)})`);
+      grad.addColorStop(0.75, `rgba(${r}, ${g}, ${b}, 0.05)`);
       grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
       ctx.fillStyle = grad;
       ctx.beginPath();
       ctx.arc(p.sx, p.sy, glowR, 0, Math.PI * 2);
       ctx.fill();
+
+      // Extra additive core pass when glowBoost > 1 so hot/white stars punch through to full brightness
+      if (glowBoost > 1.05) {
+        const extraA = Math.min(0.85, (glowBoost - 1.0) * 0.65) * p.nearFade;
+        ctx.globalAlpha = extraA;
+        ctx.beginPath();
+        ctx.arc(p.sx, p.sy, glowR * 0.45, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = Math.max(0, Math.min(1, starPresence)) * p.nearFade;
+      }
 
       // Subtle 4-point telescope diffraction spikes on brightest / focused stars only
       if (
