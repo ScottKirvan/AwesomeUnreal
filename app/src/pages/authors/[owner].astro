@@ -1,5 +1,6 @@
 ---
 import Layout from '../../layouts/Layout.astro';
+import { evaluateMemberBadges, getBadgeIconUrl, loadBadgeManifest } from '../../lib/badges.js';
 import { loadCatalog } from '../../lib/catalog.js';
 import type { GalaxyEdge, GalaxyNode } from '../../lib/galaxyGraph.js';
 import { computeDevMeterScore, sortUeVersionsDesc } from '../../lib/sort.js';
@@ -256,6 +257,24 @@ const localGalaxyPayload = JSON.stringify({
   edges: localEdges,
 });
 
+const badgeManifest = loadBadgeManifest();
+const hasExperimentalOrBeta =
+  resources.some((r) => Boolean(r.upluginMeta?.isBetaVersion || r.upluginMeta?.isExperimentalVersion)) ||
+  contributedResources.some((c) =>
+    Boolean(c.resource.upluginMeta?.isBetaVersion || c.resource.upluginMeta?.isExperimentalVersion),
+  );
+const memberBadges = evaluateMemberBadges(
+  {
+    maintainedCount: resources.length,
+    contributedCount: contributedResources.length,
+    totalStars,
+    hasExperimentalOrBeta,
+  },
+  badgeManifest,
+);
+const earnedBadges = memberBadges.filter((b) => b.earned);
+const lockedBadges = memberBadges.filter((b) => !b.earned);
+
 function formatSocialLabel(provider: string, url: string): string {
   if (provider !== 'GENERIC') {
     return provider.charAt(0) + provider.slice(1).toLowerCase();
@@ -431,6 +450,46 @@ const websiteHref = authorProfile?.websiteUrl
             <dd>{totalForks.toLocaleString()}</dd>
           </div>
         </dl>
+      </div>
+
+      <div class="card sidebar-card">
+        <div class="constellation-head">
+          <h2 class="sidebar-title">Patches &amp; Badges</h2>
+          <span class="badge">{earnedBadges.length}/{memberBadges.length}</span>
+        </div>
+        <div class="patches-grid">
+          {earnedBadges.map((b) => (
+            <div
+              class="patch-tile is-earned"
+              title={`${b.name}: ${b.description}`}
+              style={`--patch-accent: ${b.accent};`}
+            >
+              <img
+                src={getBadgeIconUrl(base, b.icon, badgeManifest.defaultIcon)}
+                alt={b.name}
+                width="36"
+                height="36"
+                loading="lazy"
+              />
+              <span class="patch-label">{b.name}</span>
+            </div>
+          ))}
+          {lockedBadges.map((b) => (
+            <div
+              class="patch-tile is-locked"
+              title={`${b.name} (${b.stage === 'stage2' ? 'Stage 2' : 'Locked'}): ${b.description}`}
+            >
+              <img
+                src={getBadgeIconUrl(base, b.icon, badgeManifest.defaultIcon)}
+                alt={`${b.name} (locked)`}
+                width="36"
+                height="36"
+                loading="lazy"
+              />
+              <span class="patch-label">{b.name}</span>
+            </div>
+          ))}
+        </div>
       </div>
 
       <div class="card sidebar-card">
@@ -1154,6 +1213,40 @@ const websiteHref = authorProfile?.websiteUrl
     gap: 0.45rem;
     font-size: 0.78rem;
     color: var(--text-muted);
+  }
+  .patches-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+  .patch-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.45rem 0.25rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    text-align: center;
+  }
+  .patch-tile.is-earned {
+    border-color: var(--patch-accent, var(--accent));
+  }
+  .patch-tile.is-locked {
+    opacity: 0.38;
+    filter: grayscale(0.85);
+  }
+  .patch-tile img {
+    display: block;
+    width: 36px;
+    height: 36px;
+  }
+  .patch-label {
+    font-size: 0.68rem;
+    line-height: 1.15;
+    color: var(--text);
+    font-weight: 600;
   }
   @media (max-width: 900px) {
     .hero-identity {

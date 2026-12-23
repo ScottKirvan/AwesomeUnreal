@@ -1,5 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import { evaluateMemberBadges, getBadgeIconUrl, loadBadgeManifest } from '../lib/badges.js';
 import { loadCatalog } from '../lib/catalog.js';
 import { computeDevMeterScore } from '../lib/sort.js';
 import type { CatalogResource } from '../lib/types.js';
@@ -26,7 +27,10 @@ interface MemberEntry {
   rank: number;
   latestPushedAt: number;
   topPlugins: Array<{ id: string; name: string; imageUrl?: string | null }>;
+  earnedBadges: Array<{ id: string; name: string; description: string; iconUrl: string }>;
 }
+
+const badgeManifest = loadBadgeManifest();
 
 const byOwner = new Map<string, CatalogResource[]>();
 const contribByLogin = new Map<
@@ -100,6 +104,27 @@ for (const slug of allDevSlugs) {
 
   const handle = sorted.length > 0 ? primary.githubOwner : (contribData?.login ?? slug);
   const topMerged = [...sorted, ...sortedContribs.map((c) => c.resource)].slice(0, 3);
+  const hasExperimentalOrBeta =
+    sorted.some((r) => Boolean(r.upluginMeta?.isBetaVersion || r.upluginMeta?.isExperimentalVersion)) ||
+    sortedContribs.some((c) =>
+      Boolean(c.resource.upluginMeta?.isBetaVersion || c.resource.upluginMeta?.isExperimentalVersion),
+    );
+  const earnedBadges = evaluateMemberBadges(
+    {
+      maintainedCount: sorted.length,
+      contributedCount: sortedContribs.length,
+      totalStars,
+      hasExperimentalOrBeta,
+    },
+    badgeManifest,
+  )
+    .filter((b) => b.earned)
+    .map((b) => ({
+      id: b.id,
+      name: b.name,
+      description: b.description,
+      iconUrl: getBadgeIconUrl(base, b.icon, badgeManifest.defaultIcon),
+    }));
   members.push({
     slug,
     handle,
@@ -122,6 +147,7 @@ for (const slug of allDevSlugs) {
     rank: 0,
     latestPushedAt,
     topPlugins: topMerged.map((r) => ({ id: r.id, name: r.name, imageUrl: r.imageUrl })),
+    earnedBadges,
   });
 }
 
@@ -144,6 +170,22 @@ members.unshift({
   rank: 0,
   latestPushedAt: Date.now(),
   topPlugins: [],
+  earnedBadges: evaluateMemberBadges(
+    {
+      maintainedCount: 0,
+      contributedCount: 0,
+      totalStars: 0,
+      awardedIds: ['og'],
+    },
+    badgeManifest,
+  )
+    .filter((b) => b.earned)
+    .map((b) => ({
+      id: b.id,
+      name: b.name,
+      description: b.description,
+      iconUrl: getBadgeIconUrl(base, b.icon, badgeManifest.defaultIcon),
+    })),
 });
 
 members.sort((a, b) => b.popularScore - a.popularScore);
@@ -333,7 +375,23 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
                   {(m.pluginCount > 0 || m.contributedCount > 0) ? ' · ' : ''}★{' '}
                   {m.totalStars.toLocaleString()}
                 </span>
-                {m.sponsorable && <span class="sponsor-tag">♥ Sponsorable</span>}
+                <div class="member-foot-right">
+                  {m.earnedBadges.length > 0 && (
+                    <span class="member-patch-strip" aria-label="Earned badges">
+                      {m.earnedBadges.slice(0, 4).map((b) => (
+                        <img
+                          src={b.iconUrl}
+                          alt={b.name}
+                          title={`${b.name}: ${b.description}`}
+                          width="20"
+                          height="20"
+                          loading="lazy"
+                        />
+                      ))}
+                    </span>
+                  )}
+                  {m.sponsorable && <span class="sponsor-tag">♥ Sponsorable</span>}
+                </div>
               </div>
             </article>
           ))
@@ -730,8 +788,24 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 0.4rem;
     font-size: 0.75rem;
     color: var(--text-muted);
+  }
+  .member-foot-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+  .member-patch-strip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+  }
+  .member-patch-strip img {
+    width: 20px;
+    height: 20px;
+    display: block;
   }
   .sponsor-tag {
     color: var(--accent);
