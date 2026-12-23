@@ -169,6 +169,7 @@ const graphPayload = JSON.stringify({
           <div class="zoom-controls">
             <button id="zoom-out-btn" type="button" class="hud-btn" title="Zoom out">−</button>
             <button id="zoom-reset-btn" type="button" class="hud-btn" title="Reset view">Reset</button>
+            <button id="zoom-fit-btn" type="button" class="hud-btn" title="Auto-zoom to fit">Fit</button>
             <button id="zoom-in-btn" type="button" class="hud-btn" title="Zoom in">+</button>
           </div>
           <button
@@ -620,6 +621,7 @@ const graphPayload = JSON.stringify({
       document.getElementById('zoom-in-btn')?.addEventListener('click', () => controller.zoomBy(1.25));
       document.getElementById('zoom-out-btn')?.addEventListener('click', () => controller.zoomBy(0.8));
       document.getElementById('zoom-reset-btn')?.addEventListener('click', () => controller.resetView());
+      document.getElementById('zoom-fit-btn')?.addEventListener('click', () => controller.autoFit());
 
       let is3D = true;
       const toggle3DBtn = document.getElementById('toggle-3d-btn') as HTMLButtonElement | null;

@@ -247,6 +247,7 @@ export interface GalaxyController {
   flyToNode: (nodeId: string) => void;
   clearTrail: () => void;
   exportPng: () => string;
+  autoFit: () => void;
   setCenterOffset: (offsetX: number, offsetY?: number) => void;
   setMode: (mode: '2d' | '3d') => void;
   zoomBy: (factor: number) => void;
@@ -519,6 +520,7 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       flyToNode: () => {},
       clearTrail: () => {},
       exportPng: () => '',
+      autoFit: () => {},
       setCenterOffset: () => {},
       setMode: () => {},
       zoomBy: () => {},
@@ -532,6 +534,7 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
   let focusRootId: string | null = null;
   let focusNeighborhoodSet: Set<string> | null = null;
   let flyTargetNode: SimNode | null = null;
+  let flyTargetPos: { x: number; y: number } | null = null;
   let flyTargetZoom: number | null = null;
   const visitedTrail: string[] = [];
 
@@ -764,17 +767,20 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
 
   function render(timeMs: number) {
     if (destroyed || !ctx) return;
-    if (flyTargetNode) {
-      camX += (flyTargetNode.x - camX) * 0.1;
-      camY += (flyTargetNode.y - camY) * 0.1;
+    if (flyTargetNode || flyTargetPos) {
+      const tx = flyTargetNode ? flyTargetNode.x : flyTargetPos!.x;
+      const ty = flyTargetNode ? flyTargetNode.y : flyTargetPos!.y;
+      camX += (tx - camX) * 0.12;
+      camY += (ty - camY) * 0.12;
       if (flyTargetZoom !== null) {
-        zoom += (flyTargetZoom - zoom) * 0.08;
+        zoom += (flyTargetZoom - zoom) * 0.12;
       }
       if (
-        Math.hypot(flyTargetNode.x - camX, flyTargetNode.y - camY) < 0.6 &&
+        Math.hypot(tx - camX, ty - camY) < 0.6 &&
         (flyTargetZoom === null || Math.abs(flyTargetZoom - zoom) < 0.01)
       ) {
         flyTargetNode = null;
+        flyTargetPos = null;
         flyTargetZoom = null;
       }
     }
@@ -1467,6 +1473,52 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
     },
     exportPng() {
       return canvas.toDataURL('image/png');
+    },
+    autoFit() {
+      const matched = simNodes.filter((n) => n.visible && n.matched);
+      const pool = matched.length > 0 ? matched : simNodes.filter((n) => n.visible);
+      if (pool.length === 0) return;
+
+      let sumX = 0;
+      let sumY = 0;
+      for (const n of pool) {
+        sumX += n.x;
+        sumY += n.y;
+      }
+      const avgX = sumX / pool.length;
+      const avgY = sumY / pool.length;
+
+      const cosY = Math.cos(rotY);
+      const sinY = Math.sin(rotY);
+      const cosX = Math.cos(rotX);
+      const sinX = Math.sin(rotX);
+
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      for (const n of pool) {
+        const wx = n.x - avgX;
+        const wy = n.y - avgY;
+        const wz = n.z;
+        const px = mode === '3d' ? wx * cosY - wz * sinY : wx;
+        const z1 = mode === '3d' ? wx * sinY + wz * cosY : 0;
+        const py = mode === '3d' ? wy * cosX - z1 * sinX : wy;
+        if (px < minX) minX = px;
+        if (px > maxX) maxX = px;
+        if (py < minY) minY = py;
+        if (py > maxY) maxY = py;
+      }
+
+      const spanX = Math.max(80, maxX - minX);
+      const spanY = Math.max(80, maxY - minY);
+      const availW = Math.max(200, width - Math.abs(centerOffsetX) * 1.4 - 80);
+      const availH = Math.max(200, height - 130);
+      const fitZoom = Math.max(0.2, Math.min(3.2, Math.min(availW / spanX, availH / spanY)));
+
+      flyTargetNode = null;
+      flyTargetPos = { x: avgX, y: avgY };
+      flyTargetZoom = fitZoom;
     },
     setCenterOffset(offsetX: number, offsetY = 0) {
       centerOffsetX = offsetX;
