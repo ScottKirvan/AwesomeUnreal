@@ -835,8 +835,16 @@ const graphPayload = JSON.stringify({
           span.className = 'legend-item';
           const dot = document.createElement('i');
           dot.className = 'dot';
+          dot.style.display = 'inline-block';
+          dot.style.width = '9px';
+          dot.style.height = '9px';
+          dot.style.borderRadius = '999px';
+          dot.style.flex = '0 0 auto';
           dot.style.background = entry.color;
           dot.style.boxShadow = `0 0 6px ${entry.color}`;
+          span.style.display = 'flex';
+          span.style.alignItems = 'center';
+          span.style.gap = '0.45rem';
           span.append(dot, document.createTextNode(entry.label));
           hudLegend.appendChild(span);
         }
