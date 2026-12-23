@@ -1613,8 +1613,6 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       const pool = matched.length > 0 ? matched : simNodes.filter((n) => n.visible);
       if (pool.length === 0) return;
 
-      let sumX = 0;
-      let sumY = 0;
       let minSx = Infinity;
       let maxSx = -Infinity;
       let minSy = Infinity;
@@ -1622,8 +1620,6 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       let projCount = 0;
 
       for (const n of pool) {
-        sumX += n.x;
-        sumY += n.y;
         const p = projected.get(n) ?? projectNode(n);
         if (!p) continue;
         const pad = Math.max(4, p.r * 2);
@@ -1633,21 +1629,37 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
         if (p.sy + pad > maxSy) maxSy = p.sy + pad;
         projCount += 1;
       }
-      const avgX = sumX / pool.length;
-      const avgY = sumY / pool.length;
 
-      let fitZoom = zoom;
-      if (projCount > 0 && Number.isFinite(minSx)) {
-        const boxW = Math.max(30, maxSx - minSx);
-        const boxH = Math.max(30, maxSy - minSy);
-        const availW = Math.max(160, width - Math.abs(centerOffsetX) * 1.4 - 64);
-        const availH = Math.max(160, height - 120);
-        const zoomFactor = Math.min(availW / boxW, availH / boxH);
-        fitZoom = Math.max(0.2, Math.min(4.5, zoom * zoomFactor));
+      if (projCount === 0 || !Number.isFinite(minSx)) return;
+
+      const boxW = Math.max(30, maxSx - minSx);
+      const boxH = Math.max(30, maxSy - minSy);
+      const availW = Math.max(160, width - Math.abs(centerOffsetX) * 1.4 - 64);
+      const availH = Math.max(160, height - 120);
+      const zoomFactor = Math.min(availW / boxW, availH / boxH);
+      const fitZoom = Math.max(0.2, Math.min(4.5, zoom * zoomFactor));
+
+      // Shift camera so the drawn screen-space bounding box center lands on the viewport center
+      const boxCx = (minSx + maxSx) / 2;
+      const boxCy = (minSy + maxSy) / 2;
+      const targetCx = width / 2 + centerOffsetX;
+      const targetCy = height / 2 + centerOffsetY;
+      const vx = (boxCx - targetCx) / Math.max(0.15, zoom);
+      const vy = (boxCy - targetCy) / Math.max(0.15, zoom);
+
+      let dCamX = vx;
+      let dCamY = vy;
+      if (mode === '3d') {
+        const cosY = Math.cos(rotY);
+        const sinY = Math.sin(rotY);
+        const cosX = Math.cos(rotX);
+        const sinX = Math.sin(rotX);
+        dCamX = Math.abs(cosY) > 0.2 ? vx / cosY : vx * cosY;
+        dCamY = Math.abs(cosX) > 0.2 ? (vy + dCamX * sinY * sinX) / cosX : vy * cosX;
       }
 
       flyTargetNode = null;
-      flyTargetPos = { x: avgX, y: avgY };
+      flyTargetPos = { x: camX + dCamX, y: camY + dCamY };
       flyTargetZoom = fitZoom;
     },
     setCenterOffset(offsetX: number, offsetY = 0) {
