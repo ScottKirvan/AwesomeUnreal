@@ -1590,40 +1590,36 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
 
       let sumX = 0;
       let sumY = 0;
+      let minSx = Infinity;
+      let maxSx = -Infinity;
+      let minSy = Infinity;
+      let maxSy = -Infinity;
+      let projCount = 0;
+
       for (const n of pool) {
         sumX += n.x;
         sumY += n.y;
+        const p = projected.get(n) ?? projectNode(n);
+        if (!p) continue;
+        const pad = Math.max(4, p.r * 2);
+        if (p.sx - pad < minSx) minSx = p.sx - pad;
+        if (p.sx + pad > maxSx) maxSx = p.sx + pad;
+        if (p.sy - pad < minSy) minSy = p.sy - pad;
+        if (p.sy + pad > maxSy) maxSy = p.sy + pad;
+        projCount += 1;
       }
       const avgX = sumX / pool.length;
       const avgY = sumY / pool.length;
 
-      const cosY = Math.cos(rotY);
-      const sinY = Math.sin(rotY);
-      const cosX = Math.cos(rotX);
-      const sinX = Math.sin(rotX);
-
-      let minX = Infinity;
-      let maxX = -Infinity;
-      let minY = Infinity;
-      let maxY = -Infinity;
-      for (const n of pool) {
-        const wx = n.x - avgX;
-        const wy = n.y - avgY;
-        const wz = n.z;
-        const px = mode === '3d' ? wx * cosY - wz * sinY : wx;
-        const z1 = mode === '3d' ? wx * sinY + wz * cosY : 0;
-        const py = mode === '3d' ? wy * cosX - z1 * sinX : wy;
-        if (px < minX) minX = px;
-        if (px > maxX) maxX = px;
-        if (py < minY) minY = py;
-        if (py > maxY) maxY = py;
+      let fitZoom = zoom;
+      if (projCount > 0 && Number.isFinite(minSx)) {
+        const boxW = Math.max(30, maxSx - minSx);
+        const boxH = Math.max(30, maxSy - minSy);
+        const availW = Math.max(160, width - Math.abs(centerOffsetX) * 1.4 - 64);
+        const availH = Math.max(160, height - 120);
+        const zoomFactor = Math.min(availW / boxW, availH / boxH);
+        fitZoom = Math.max(0.2, Math.min(4.5, zoom * zoomFactor));
       }
-
-      const spanX = Math.max(80, maxX - minX);
-      const spanY = Math.max(80, maxY - minY);
-      const availW = Math.max(200, width - Math.abs(centerOffsetX) * 1.4 - 80);
-      const availH = Math.max(200, height - 130);
-      const fitZoom = Math.max(0.2, Math.min(3.2, Math.min(availW / spanX, availH / spanY)));
 
       flyTargetNode = null;
       flyTargetPos = { x: avgX, y: avgY };
