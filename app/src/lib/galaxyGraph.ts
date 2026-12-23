@@ -259,18 +259,20 @@ function computeBlackBodyLinear(t: number): [number, number, number] {
     (0.317398726 + 4.22806245e-5 * locusTemp + 4.20481691e-8 * t2) /
     (1.0 - 2.89741816e-5 * locusTemp + 1.61456053e-7 * t2);
 
-  const denom = 2.0 * u - 8.0 * v + 12.0;
+  const denom = 2.0 * u - 8.0 * v + 4.0;
   const x = (3.0 * u) / denom;
   const y = (2.0 * v) / denom;
   const X = x / y;
   const Y = 1.0;
   const Z = (1.0 - x - y) / y;
 
+  const rawR = Math.max(0, 3.2404542 * X - 1.5371385 * Y - 0.4985314 * Z);
+  const rawG = Math.max(0, -0.9692660 * X + 1.8760108 * Y + 0.0415560 * Z);
+  const rawB = Math.max(0, 0.0556434 * X - 0.2040259 * Y + 1.0572252 * Z);
+  const peak = Math.max(1e-6, rawR, rawG, rawB);
+
   const falloff = tempK < 1600 ? 0.14 + 0.86 * Math.pow((tempK - 850) / 750, 1.4) : 1.0;
-  const linR = Math.max(0, Math.min(1, 3.2404542 * X - 1.5371385 * Y - 0.4985314 * Z)) * falloff;
-  const linG = Math.max(0, Math.min(1, -0.9692660 * X + 1.8760108 * Y + 0.0415560 * Z)) * falloff;
-  const linB = Math.max(0, Math.min(1, 0.0556434 * X - 0.2040259 * Y + 1.0572252 * Z)) * falloff;
-  return [linR, linG, linB];
+  return [(rawR / peak) * falloff, (rawG / peak) * falloff, (rawB / peak) * falloff];
 }
 
 /**

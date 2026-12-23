@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   createSimulationState,
   stepGalaxyPhysics,
+  ueHeatColor,
+  ueHeatGlow,
   type GalaxyEdge,
   type GalaxyNode,
 } from '../src/lib/galaxyGraph.js';
@@ -97,5 +99,32 @@ describe('galaxyGraph physics simulation', () => {
       maxZ = Math.max(maxZ, Math.abs(n.z));
     }
     expect(maxZ).toBeGreaterThan(5);
+  });
+
+  it('produces a warm BlackBody ramp from dark red-brown to 5600K white and monotonic glow', () => {
+    const cold = ueHeatColor(0);
+    const mid = ueHeatColor(0.45);
+    const hot = ueHeatColor(1);
+
+    // Coldest (850K): dark ember red-brown, R > G > B, not cyan
+    expect(cold[0]).toBeGreaterThan(70);
+    expect(cold[0]).toBeLessThan(150);
+    expect(cold[0]).toBeGreaterThan(cold[1]);
+    expect(cold[1]).toBeGreaterThanOrEqual(cold[2]);
+    expect(cold[2]).toBeLessThan(20);
+
+    // Mid (~3000K): warm orange/amber, R > G > B
+    expect(mid[0]).toBeGreaterThan(230);
+    expect(mid[1]).toBeGreaterThan(120);
+    expect(mid[1]).toBeGreaterThan(mid[2]);
+
+    // Hottest (5600K): bright warm daylight white
+    expect(hot[0]).toBeGreaterThan(240);
+    expect(hot[1]).toBeGreaterThan(230);
+    expect(hot[2]).toBeGreaterThan(215);
+
+    // Glow increases monotonically along the BlackBody luminance curve
+    expect(ueHeatGlow(0)).toBeLessThan(ueHeatGlow(0.45));
+    expect(ueHeatGlow(0.45)).toBeLessThan(ueHeatGlow(1));
   });
 });
