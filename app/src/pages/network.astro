@@ -408,43 +408,43 @@ const graphPayload = JSON.stringify({
 
         <div class="visuals-sliders">
           <label>
-            <span>Focus Hops (dbl-click) <em id="val-focus-depth">2</em></span>
+            <span>Focus Hops (dbl-click) <input type="number" step="1" class="v-num-input" id="val-focus-depth" data-setting="focusDepth" value="2" /></span>
             <input type="range" id="v-focus-depth" min="1" max="4" step="1" value="2" />
           </label>
           <label>
-            <span>Nebula Opacity <em id="val-nebula">1.0</em></span>
+            <span>Nebula Opacity <input type="number" step="any" class="v-num-input" id="val-nebula" data-setting="nebulaOpacity" value="1.0" /></span>
             <input type="range" id="v-nebula-opacity" min="0" max="2" step="0.05" value="1" />
           </label>
           <label>
-            <span>Star Scale <em id="val-star-scale">1.0</em></span>
+            <span>Star Scale <input type="number" step="any" class="v-num-input" id="val-star-scale" data-setting="starScale" value="1.0" /></span>
             <input type="range" id="v-star-scale" min="0.5" max="2.5" step="0.05" value="1" />
           </label>
           <label>
-            <span>Glow Intensity <em id="val-glow">1.0</em></span>
+            <span>Glow Intensity <input type="number" step="any" class="v-num-input" id="val-glow" data-setting="glowIntensity" value="1.0" /></span>
             <input type="range" id="v-glow" min="0.3" max="2.5" step="0.05" value="1" />
           </label>
           <label>
-            <span>Diffraction Spikes <em id="val-spikes">1.0</em></span>
+            <span>Diffraction Spikes <input type="number" step="any" class="v-num-input" id="val-spikes" data-setting="spikeStrength" value="1.0" /></span>
             <input type="range" id="v-spikes" min="0" max="2" step="0.05" value="1" />
           </label>
           <label>
-            <span>Twinkle <em id="val-twinkle">1.0</em></span>
+            <span>Twinkle <input type="number" step="any" class="v-num-input" id="val-twinkle" data-setting="twinkleAmount" value="1.0" /></span>
             <input type="range" id="v-twinkle" min="0" max="2" step="0.05" value="1" />
           </label>
           <label>
-            <span>Edge Opacity <em id="val-edges">1.0</em></span>
+            <span>Edge Opacity <input type="number" step="any" class="v-num-input" id="val-edges" data-setting="edgeOpacity" value="1.0" /></span>
             <input type="range" id="v-edges" min="0" max="2.5" step="0.05" value="1" />
           </label>
           <label>
-            <span>Orbit Spin <em id="val-spin">1.0</em></span>
+            <span>Orbit Spin <input type="number" step="any" class="v-num-input" id="val-spin" data-setting="spinSpeed" value="1.0" /></span>
             <input type="range" id="v-spin" min="0" max="3" step="0.1" value="1" />
           </label>
           <label>
-            <span>Repulsion <em id="val-repulsion">1.0</em></span>
+            <span>Repulsion <input type="number" step="any" class="v-num-input" id="val-repulsion" data-setting="repulsion" value="1.0" /></span>
             <input type="range" id="v-repulsion" min="0.4" max="2.5" step="0.05" value="1" />
           </label>
           <label>
-            <span>Center Gravity <em id="val-gravity">1.0</em></span>
+            <span>Center Gravity <input type="number" step="any" class="v-num-input" id="val-gravity" data-setting="centerGravity" value="1.0" /></span>
             <input type="range" id="v-gravity" min="0.3" max="2.5" step="0.05" value="1" />
           </label>
         </div>
@@ -759,6 +759,24 @@ const graphPayload = JSON.stringify({
       const vRepulsion = document.getElementById('v-repulsion') as HTMLInputElement;
       const vGravity = document.getElementById('v-gravity') as HTMLInputElement;
 
+      const valFocusDepth = document.getElementById('val-focus-depth') as HTMLInputElement;
+      const valNebula = document.getElementById('val-nebula') as HTMLInputElement;
+      const valStarScale = document.getElementById('val-star-scale') as HTMLInputElement;
+      const valGlow = document.getElementById('val-glow') as HTMLInputElement;
+      const valSpikes = document.getElementById('val-spikes') as HTMLInputElement;
+      const valTwinkle = document.getElementById('val-twinkle') as HTMLInputElement;
+      const valEdges = document.getElementById('val-edges') as HTMLInputElement;
+      const valSpin = document.getElementById('val-spin') as HTMLInputElement;
+      const valRepulsion = document.getElementById('val-repulsion') as HTMLInputElement;
+      const valGravity = document.getElementById('val-gravity') as HTMLInputElement;
+
+      function syncNumericPair(rangeEl: HTMLInputElement, numEl: HTMLInputElement, val: number) {
+        rangeEl.value = String(val);
+        if (document.activeElement !== numEl) {
+          numEl.value = String(val);
+        }
+      }
+
       function syncVisualControls(s: GalaxyVisualSettings) {
         vSizeBy.value = s.sizeBy;
         vColorBy.value = s.colorBy;
@@ -768,27 +786,16 @@ const graphPayload = JSON.stringify({
         vClusterLabels.checked = s.showClusterLabels;
         vExploreMode.checked = s.exploreMode;
         vShowTrail.checked = s.showTrail;
-        vFocusDepth.value = String(s.focusDepth);
-        vNebulaOpacity.value = String(s.nebulaOpacity);
-        vStarScale.value = String(s.starScale);
-        vGlow.value = String(s.glowIntensity);
-        vSpikes.value = String(s.spikeStrength);
-        vTwinkle.value = String(s.twinkleAmount);
-        vEdges.value = String(s.edgeOpacity);
-        vSpin.value = String(s.spinSpeed);
-        vRepulsion.value = String(s.repulsion);
-        vGravity.value = String(s.centerGravity);
-
-        (document.getElementById('val-focus-depth') as HTMLElement).textContent = String(s.focusDepth);
-        (document.getElementById('val-nebula') as HTMLElement).textContent = s.nebulaOpacity.toFixed(2);
-        (document.getElementById('val-star-scale') as HTMLElement).textContent = s.starScale.toFixed(2);
-        (document.getElementById('val-glow') as HTMLElement).textContent = s.glowIntensity.toFixed(2);
-        (document.getElementById('val-spikes') as HTMLElement).textContent = s.spikeStrength.toFixed(2);
-        (document.getElementById('val-twinkle') as HTMLElement).textContent = s.twinkleAmount.toFixed(2);
-        (document.getElementById('val-edges') as HTMLElement).textContent = s.edgeOpacity.toFixed(2);
-        (document.getElementById('val-spin') as HTMLElement).textContent = s.spinSpeed.toFixed(1);
-        (document.getElementById('val-repulsion') as HTMLElement).textContent = s.repulsion.toFixed(2);
-        (document.getElementById('val-gravity') as HTMLElement).textContent = s.centerGravity.toFixed(2);
+        syncNumericPair(vFocusDepth, valFocusDepth, s.focusDepth);
+        syncNumericPair(vNebulaOpacity, valNebula, s.nebulaOpacity);
+        syncNumericPair(vStarScale, valStarScale, s.starScale);
+        syncNumericPair(vGlow, valGlow, s.glowIntensity);
+        syncNumericPair(vSpikes, valSpikes, s.spikeStrength);
+        syncNumericPair(vTwinkle, valTwinkle, s.twinkleAmount);
+        syncNumericPair(vEdges, valEdges, s.edgeOpacity);
+        syncNumericPair(vSpin, valSpin, s.spinSpeed);
+        syncNumericPair(vRepulsion, valRepulsion, s.repulsion);
+        syncNumericPair(vGravity, valGravity, s.centerGravity);
       }
 
       function applyAndSaveVisuals(partial: Partial<GalaxyVisualSettings>) {
@@ -813,7 +820,16 @@ const graphPayload = JSON.stringify({
         syncVisualControls(DEFAULT_GALAXY_SETTINGS);
       }
 
-      visualsHud.addEventListener('input', () => {
+      visualsHud.addEventListener('input', (e) => {
+        const target = e.target as HTMLElement;
+        if (target instanceof HTMLInputElement && target.classList.contains('v-num-input')) {
+          const key = target.dataset.setting as keyof GalaxyVisualSettings | undefined;
+          const parsed = Number(target.value);
+          if (key && target.value.trim() !== '' && Number.isFinite(parsed)) {
+            applyAndSaveVisuals({ [key]: parsed } as Partial<GalaxyVisualSettings>);
+          }
+          return;
+        }
         applyAndSaveVisuals({
           sizeBy: vSizeBy.value as GalaxyVisualSettings['sizeBy'],
           colorBy: vColorBy.value as GalaxyVisualSettings['colorBy'],
@@ -1299,11 +1315,23 @@ const graphPayload = JSON.stringify({
       .visuals-sliders label span {
         display: flex;
         justify-content: space-between;
+        align-items: center;
       }
-      .visuals-sliders em {
-        font-style: normal;
+      .v-num-input {
+        width: 64px;
+        background: rgba(15, 23, 42, 0.85);
         color: #93c5fd;
+        border: 1px solid rgba(148, 163, 184, 0.25);
+        border-radius: 5px;
+        padding: 0.1rem 0.3rem;
+        font-size: 0.74rem;
+        text-align: right;
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      .v-num-input:focus {
+        outline: none;
+        border-color: #38bdf8;
+        color: #fff;
       }
       .visuals-sliders input[type='range'] {
         width: 100%;

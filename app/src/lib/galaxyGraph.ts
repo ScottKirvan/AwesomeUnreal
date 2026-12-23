@@ -559,7 +559,7 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       focusNeighborhoodSet = null;
       return;
     }
-    const maxD = Math.max(1, Math.min(4, Math.round(visualSettings.focusDepth)));
+    const maxD = Math.max(0, Math.min(20, Math.round(visualSettings.focusDepth)));
     const visited = new Set<string>([focusRootId]);
     let frontier = [focusRootId];
     for (let d = 0; d < maxD && frontier.length > 0; d++) {
@@ -792,14 +792,14 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       Boolean(isPanning || draggedNode || hoveredNode) ||
       Date.now() - lastInteractionAt < 3500;
     if (mode === '3d') {
-      if (isInteracting || visualSettings.spinSpeed <= 0.01) {
+      if (isInteracting || Math.abs(visualSettings.spinSpeed) <= 0.01) {
         orbitSpeed *= 0.965;
-        if (orbitSpeed < 0.000005) orbitSpeed = 0;
+        if (Math.abs(orbitSpeed) < 0.000005) orbitSpeed = 0;
       } else {
         orbitSpeed += (0.0018 * visualSettings.spinSpeed - orbitSpeed) * 0.008;
       }
       // Differential galactic rotation around the short (Z) axis: inner core spins faster than outer rim
-      if (orbitSpeed > 0) {
+      if (Math.abs(orbitSpeed) > 0.000001) {
         for (const n of simNodes) {
           if (!n.visible || n.pinned || n === draggedNode) continue;
           const r = Math.hypot(n.x, n.y);
@@ -1018,9 +1018,22 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       const b = Math.round(184 + (cb - 184) * mb);
       const depthAlpha =
         mode === '3d' ? Math.max(0.35, Math.min(1, 0.45 + p.scale * 0.65)) : 1;
-      const twinkle = 1 - twAmp * 0.5 + twAmp * 0.5 * (0.65 * Math.sin(shimmerT + n.phase) + 0.35 * Math.sin(shimmerT * 2.3 + n.phase * 1.9));
-      ctx.globalAlpha = (0.14 + mb * (n.intensity * twinkle - 0.14)) * depthAlpha * p.nearFade;
-      const dimGlowR = Math.max(2.2, p.r * resolveRadiusScale(n) * (1.5 + mb * 0.6));
+      const twinkle = Math.max(
+        0.02,
+        1 -
+          twAmp * 0.5 +
+          twAmp *
+            0.5 *
+            (0.65 * Math.sin(shimmerT + n.phase) + 0.35 * Math.sin(shimmerT * 2.3 + n.phase * 1.9)),
+      );
+      ctx.globalAlpha =
+        Math.max(0, Math.min(1, 0.14 + mb * (n.intensity * twinkle - 0.14))) *
+        depthAlpha *
+        p.nearFade;
+      const dimGlowR = Math.max(
+        0.5,
+        p.r * Math.max(0.05, resolveRadiusScale(n)) * (1.5 + mb * 0.6),
+      );
       const dimGrad = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, dimGlowR);
       dimGrad.addColorStop(0, `rgba(255, 255, 255, ${(0.35 + mb * 0.4).toFixed(2)})`);
       dimGrad.addColorStop(0.22, `rgba(${r}, ${g}, ${b}, 0.75)`);
@@ -1042,24 +1055,33 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       const r = Math.round(148 + (cr - 148) * mb);
       const g = Math.round(163 + (cg - 163) * mb);
       const b = Math.round(184 + (cb - 184) * mb);
-      const twinkle =
+      const twinkle = Math.max(
+        0.02,
         1 -
-        twAmp +
-        twAmp *
-          (0.65 * Math.sin(shimmerT + n.phase) +
-            0.35 * Math.sin(shimmerT * 2.3 + n.phase * 1.9));
+          twAmp +
+          twAmp *
+            (0.65 * Math.sin(shimmerT + n.phase) +
+              0.35 * Math.sin(shimmerT * 2.3 + n.phase * 1.9)),
+      );
       const depthAlpha =
         mode === '3d' ? Math.max(0.35, Math.min(1, 0.45 + p.scale * 0.65)) : 1;
       const glowBoost = resolveGlowBoost(n);
-      const radScale = resolveRadiusScale(n);
+      const radScale = Math.max(0.05, resolveRadiusScale(n));
 
       ctx.globalAlpha =
-        Math.min(1, Math.max(depthAlpha * n.intensity * twinkle * mb * glowBoost, f)) * p.nearFade;
+        Math.max(0, Math.min(1, Math.max(depthAlpha * n.intensity * twinkle * mb * glowBoost, f))) *
+        p.nearFade;
 
       // Pure optical point-spread function (no hard circle edges)
-      const drawRadius = Math.max(0.9, p.r * radScale * (0.45 + mb * 0.1) * (1 + f * 0.35));
-      const glowR = drawRadius * (4.6 + f * 3.2) * (0.7 + glowBoost * 0.3) * (0.94 + twinkle * 0.08);
-      const coreAlpha = Math.min(1, (0.88 + f * 0.12) * twinkle);
+      const drawRadius = Math.max(0.3, p.r * radScale * (0.45 + mb * 0.1) * (1 + f * 0.35));
+      const glowR = Math.max(
+        0.5,
+        drawRadius *
+          (4.6 + f * 3.2) *
+          Math.max(0.05, 0.7 + glowBoost * 0.3) *
+          (0.94 + twinkle * 0.08),
+      );
+      const coreAlpha = Math.max(0, Math.min(1, (0.88 + f * 0.12) * twinkle));
       const grad = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, glowR);
       grad.addColorStop(0, `rgba(255, 255, 255, ${coreAlpha.toFixed(3)})`);
       grad.addColorStop(0.08, `rgba(255, 255, 255, ${(coreAlpha * 0.85).toFixed(3)})`);
@@ -1077,14 +1099,22 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
         visualSettings.spikeStrength > 0.02 &&
         (f > 0.25 || n.pinned || n.intensity > 0.94)
       ) {
-        const spikeLen =
-          glowR * (1.25 + f * 0.75) * (0.5 + 0.5 * visualSettings.spikeStrength) * (0.92 + twinkle * 0.1);
-        const spikeAlpha = Math.min(
-          0.85,
-          (0.22 + f * 0.48 + (n.degree >= 3 ? 0.12 : 0)) *
-            visualSettings.spikeStrength *
-            twinkle *
-            mb,
+        const spikeLen = Math.max(
+          0.5,
+          glowR *
+            (1.25 + f * 0.75) *
+            Math.max(0.05, 0.5 + 0.5 * visualSettings.spikeStrength) *
+            (0.92 + twinkle * 0.1),
+        );
+        const spikeAlpha = Math.max(
+          0,
+          Math.min(
+            0.95,
+            (0.22 + f * 0.48 + (n.degree >= 3 ? 0.12 : 0)) *
+              visualSettings.spikeStrength *
+              twinkle *
+              mb,
+          ),
         );
         ctx.lineWidth = f > 0.35 ? 0.9 : 0.65;
 
