@@ -224,13 +224,14 @@ export function parseUeVersionRank(v: string): number | null {
   return null;
 }
 
+// Blackbody color temperature stops: sub-1000K dark brown/red -> red -> orange -> yellow -> ~5600K white
 const HEAT_STOPS: Array<[number, number, number]> = [
-  [99, 102, 241],  // 0.00: deep indigo (oldest 4.x)
-  [56, 189, 248],  // 0.25: cool cyan
-  [52, 211, 153],  // 0.50: emerald
-  [250, 204, 21],  // 0.72: solar gold
-  [251, 146, 60],  // 0.86: warm orange
-  [244, 63, 94],   // 1.00: hot crimson-rose (newest 5.9)
+  [92, 26, 18],    // 0.00: <1000K dark ember brown-red (oldest 4.x)
+  [175, 38, 22],   // 0.20: ~1200K deep red
+  [230, 82, 24],   // 0.40: ~1900K red-orange
+  [250, 148, 42],  // 0.60: ~2700K warm orange
+  [255, 214, 102], // 0.80: ~3800K warm yellow
+  [255, 250, 242], // 1.00: ~5600K daylight white (newest 5.x)
 ];
 
 /** Interpolate a normalized [0, 1] value across a heatmap spectrum. */
