@@ -347,6 +347,7 @@ export function stepGalaxyPhysics(
     energy?: number;
     repulsionScale?: number;
     gravityScale?: number;
+    clusterStrength?: number;
   } = {},
 ): number {
   const activeNodes = simNodes.filter((n) => n.visible);
@@ -361,6 +362,8 @@ export function stepGalaxyPhysics(
   const gravity =
     (isLocal ? 0.008 : 0.002 / (1 + count * 0.0015)) * (opts.gravityScale ?? 1);
   const diskFlattenGravity = gravity * 4.2;
+  const clusterStrength = isLocal ? 0 : (opts.clusterStrength ?? 0);
+  const clusterPull = 0.011 * clusterStrength;
   const repulsion = (isLocal ? 3200 : is3D ? 4400 : 4200) * (opts.repulsionScale ?? 1);
   // Circular/spherical cutoff <= cellSize ensures zero orthogonal bias
   const cellSize = 240;
@@ -390,6 +393,14 @@ export function stepGalaxyPhysics(
         const matchedBoost = activeNodes.some((x) => !x.matched) ? 2.4 : 1;
         a.vx += -a.x * gravity * matchedBoost;
         a.vy += -a.y * gravity * matchedBoost;
+        if (clusterPull > 0) {
+          const cAngle = a.clusterId * 2.39996;
+          const cDist = a.clusterId === 0 ? 0 : 110 + Math.sqrt(a.clusterId) * 90;
+          const targetX = Math.cos(cAngle) * cDist;
+          const targetY = Math.sin(cAngle) * cDist;
+          a.vx += (targetX - a.x) * clusterPull;
+          a.vy += (targetY - a.y) * clusterPull;
+        }
         if (is3D) a.vz += -a.z * diskFlattenGravity * matchedBoost;
       } else {
         // Filtered-out nodes yield the center and settle softly into an outer ring
@@ -785,6 +796,8 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       }
     }
 
+    const clusterModeActive =
+      visualSettings.colorBy === 'cluster' || visualSettings.showNebula;
     energy = stepGalaxyPhysics(simNodes, simEdges, {
       isNeighborhood: Boolean(centerNodeId),
       is3D: mode === '3d',
@@ -792,6 +805,7 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       energy,
       repulsionScale: visualSettings.repulsion,
       gravityScale: visualSettings.centerGravity,
+      clusterStrength: clusterModeActive ? 1 : 0,
     });
 
     const isInteracting =
@@ -1430,7 +1444,9 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       const physicsChanged =
         (partial.repulsion !== undefined && partial.repulsion !== visualSettings.repulsion) ||
         (partial.centerGravity !== undefined &&
-          partial.centerGravity !== visualSettings.centerGravity);
+          partial.centerGravity !== visualSettings.centerGravity) ||
+        (partial.colorBy !== undefined && partial.colorBy !== visualSettings.colorBy) ||
+        (partial.showNebula !== undefined && partial.showNebula !== visualSettings.showNebula);
       const depthChanged =
         partial.focusDepth !== undefined && partial.focusDepth !== visualSettings.focusDepth;
       const overlayChanged =
