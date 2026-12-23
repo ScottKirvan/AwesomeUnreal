@@ -511,8 +511,10 @@ export function stepGalaxyPhysics(
     repulsionScale?: number;
     gravityScale?: number;
     clusterStrength?: number;
+    clusterOrbitAngle?: number;
   } = {},
 ): number {
+  const clusterOrbitAngle = opts.clusterOrbitAngle ?? 0;
   const activeNodes = simNodes.filter((n) => n.visible);
   const count = activeNodes.length;
   if (count === 0) return opts.energy ?? 0;
@@ -557,9 +559,10 @@ export function stepGalaxyPhysics(
         a.vx += -a.x * gravity * matchedBoost;
         a.vy += -a.y * gravity * matchedBoost;
         if (clusterPull > 0) {
-          const cAngle = a.clusterId * 2.39996;
           const cDist = a.clusterId === 0 ? 0 : 110 + Math.sqrt(a.clusterId) * 90;
-          const nAngle = a.phase * 9.3 + ai * 2.39996;
+          const orbDelta = clusterOrbitAngle / (1 + Math.pow(cDist / 180, 0.75));
+          const cAngle = a.clusterId * 2.39996 + orbDelta;
+          const nAngle = a.phase * 9.3 + ai * 2.39996 + orbDelta;
           const nSpread = 24;
           const targetX = Math.cos(cAngle) * cDist + Math.cos(nAngle) * nSpread;
           const targetY = Math.sin(cAngle) * cDist + Math.sin(nAngle) * nSpread;
@@ -883,6 +886,7 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
   let rotX = 0.72;
   let skyDriftY = 0;
   let orbitSpeed = 0.0018;
+  let clusterOrbitAngle = 0;
   let lastInteractionAt = 0;
   let hoveredNode: SimNode | null = null;
   let draggedNode: SimNode | null = null;
@@ -995,6 +999,7 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       repulsionScale: visualSettings.repulsion,
       gravityScale: visualSettings.centerGravity,
       clusterStrength: clusterModeActive ? 1 : 0,
+      clusterOrbitAngle,
     });
 
     const isInteracting =
@@ -1009,6 +1014,10 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       }
       // Differential galactic rotation around the short (Z) axis: inner core spins faster than outer rim
       if (Math.abs(orbitSpeed) > 0.000001) {
+        clusterOrbitAngle += orbitSpeed;
+        if (clusterModeActive) {
+          energy = Math.max(energy, 0.08);
+        }
         for (const n of simNodes) {
           if (!n.visible || n.pinned || n === draggedNode) continue;
           const r = Math.hypot(n.x, n.y);
