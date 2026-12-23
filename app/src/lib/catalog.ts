@@ -1,6 +1,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { applyCurationOverrides } from './curation.js';
+import { normalizeUeVersions } from './uplugin.js';
 import type { CatalogOutput, CatalogResource } from './types.js';
 
 export function loadCatalog(options: { includeRejected?: boolean } = {}): CatalogOutput {
@@ -16,7 +17,10 @@ export function loadCatalog(options: { includeRejected?: boolean } = {}): Catalo
   }
   const raw = readFileSync(catalogPath, 'utf8');
   const parsed = JSON.parse(raw) as CatalogOutput;
-  const overlaid = applyCurationOverrides(parsed.resources);
+  const overlaid = applyCurationOverrides(parsed.resources).map((r) => ({
+    ...r,
+    ueVersions: normalizeUeVersions(r.ueVersions ?? []),
+  }));
   const resources = options.includeRejected
     ? overlaid
     : overlaid.filter((r) => r.curation?.status !== 'rejected');
