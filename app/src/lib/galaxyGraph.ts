@@ -16,11 +16,13 @@ export interface GalaxyNode {
   module?: string;
   archived?: boolean;
   flagged?: boolean;
+  createdAt?: string | null;
+  pushedAt?: string | null;
   searchText?: string;
 }
 
 export type SizeMetric = 'degree' | 'weight' | 'pagerank' | 'uniform';
-export type ColorScheme = 'spectral' | 'cluster' | 'kind' | 'ue';
+export type ColorScheme = 'spectral' | 'cluster' | 'kind' | 'ue' | 'recency';
 export type GlowMetric = 'focus' | 'pagerank' | 'weight' | 'degree';
 export type GraphOverlay = 'none' | 'bridges' | 'orphans' | 'archived' | 'flagged';
 
@@ -40,6 +42,10 @@ export interface GalaxyVisualSettings {
   spinSpeed: number;
   repulsion: number;
   centerGravity: number;
+  focusDepth: number;
+  exploreMode: boolean;
+  showTrail: boolean;
+  timelineCutoffMs: number | null;
 }
 
 export const DEFAULT_GALAXY_SETTINGS: GalaxyVisualSettings = {
@@ -58,6 +64,10 @@ export const DEFAULT_GALAXY_SETTINGS: GalaxyVisualSettings = {
   spinSpeed: 1.0,
   repulsion: 1.0,
   centerGravity: 1.0,
+  focusDepth: 2,
+  exploreMode: false,
+  showTrail: false,
+  timelineCutoffMs: null,
 };
 
 export const GALAXY_PRESETS: Record<string, Partial<GalaxyVisualSettings>> = {
@@ -73,6 +83,17 @@ export const GALAXY_PRESETS: Record<string, Partial<GalaxyVisualSettings>> = {
     glowIntensity: 1.25,
     spikeStrength: 0.75,
     edgeOpacity: 0.85,
+  },
+  coolingHubs: {
+    sizeBy: 'pagerank',
+    colorBy: 'recency',
+    glowBy: 'pagerank',
+    showNebula: false,
+    showClusterLabels: false,
+    starScale: 1.25,
+    glowIntensity: 1.2,
+    spikeStrength: 1.1,
+    edgeOpacity: 0.6,
   },
   pagerank: {
     sizeBy: 'pagerank',
@@ -127,6 +148,8 @@ export interface SimNode extends GalaxyNode {
   clusterId: number;
   clusterColorRgb: [number, number, number];
   isBridge: boolean;
+  createdMs: number | null;
+  pushedMs: number | null;
 }
 
 export interface SimEdge extends GalaxyEdge {
@@ -155,6 +178,7 @@ export interface GalaxyOptions {
   mode?: '2d' | '3d';
   onHover?: (node: GalaxyNode | null, screenX: number, screenY: number) => void;
   onSelect?: (node: GalaxyNode) => void;
+  onFocusChange?: (node: GalaxyNode | null) => void;
 }
 
 const MEMBER_PALETTE: Array<[number, number, number]> = [
@@ -219,6 +243,10 @@ export interface GalaxyController {
   setVisualSettings: (partial: Partial<GalaxyVisualSettings>) => void;
   getVisualSettings: () => GalaxyVisualSettings;
   getClusters: () => ClusterInfo[];
+  setFocusRoot: (nodeId: string | null) => void;
+  flyToNode: (nodeId: string) => void;
+  clearTrail: () => void;
+  exportPng: () => string;
   setCenterOffset: (offsetX: number, offsetY?: number) => void;
   setMode: (mode: '2d' | '3d') => void;
   zoomBy: (factor: number) => void;
@@ -286,6 +314,8 @@ export function createSimulationState(
       clusterColorRgb:
         clusterById.get(analytics.nodeCluster.get(n.id) ?? 0)?.colorRgb ?? [56, 189, 248],
       isBridge: analytics.bridgeNodeIds.has(n.id),
+      createdMs: n.createdAt ? Date.parse(n.createdAt) || null : null,
+      pushedMs: n.pushedAt ? Date.parse(n.pushedAt) || null : null,
     };
   });
 
@@ -476,7 +506,7 @@ export function stepGalaxyPhysics(
 }
 
 export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
-  const { canvas, centerNodeId, showLabelsByDefault = false, onHover, onSelect } = options;
+  const { canvas, centerNodeId, showLabelsByDefault = false, onHover, onSelect, onFocusChange } = options;
   const ctx = canvas.getContext('2d');
   if (!ctx) {
     return {
@@ -485,6 +515,10 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       setVisualSettings: () => {},
       getVisualSettings: () => ({ ...DEFAULT_GALAXY_SETTINGS }),
       getClusters: () => [],
+      setFocusRoot: () => {},
+      flyToNode: () => {},
+      clearTrail: () => {},
+      exportPng: () => '',
       setCenterOffset: () => {},
       setMode: () => {},
       zoomBy: () => {},
@@ -495,6 +529,11 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
 
   let visualSettings: GalaxyVisualSettings = { ...DEFAULT_GALAXY_SETTINGS };
   let baseMatchedIds: Set<string> | null = null;
+  let focusRootId: string | null = null;
+  let focusNeighborhoodSet: Set<string> | null = null;
+  let flyTargetNode: SimNode | null = null;
+  let flyTargetZoom: number | null = null;
+  const visitedTrail: string[] = [];
 
   let width = canvas.clientWidth || 800;
   let height = canvas.clientHeight || 600;
@@ -515,7 +554,36 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
     centerNodeId,
   );
 
+  function rebuildFocusSet() {
+    if (!focusRootId || !nodeById.has(focusRootId)) {
+      focusNeighborhoodSet = null;
+      return;
+    }
+    const maxD = Math.max(1, Math.min(4, Math.round(visualSettings.focusDepth)));
+    const visited = new Set<string>([focusRootId]);
+    let frontier = [focusRootId];
+    for (let d = 0; d < maxD && frontier.length > 0; d++) {
+      const next: string[] = [];
+      for (const cur of frontier) {
+        for (const nb of adjacency.get(cur) ?? []) {
+          if (!visited.has(nb)) {
+            visited.add(nb);
+            next.push(nb);
+          }
+        }
+      }
+      frontier = next;
+    }
+    focusNeighborhoodSet = visited;
+  }
+
   function resolveOverlayMatch(n: SimNode): boolean {
+    if (visualSettings.timelineCutoffMs !== null && n.createdMs !== null) {
+      if (n.createdMs > visualSettings.timelineCutoffMs) return false;
+    }
+    if (focusNeighborhoodSet && !focusNeighborhoodSet.has(n.id)) {
+      return false;
+    }
     const baseOk = baseMatchedIds ? baseMatchedIds.has(n.id) : true;
     if (!baseOk) return false;
     const ov = visualSettings.overlay;
@@ -537,6 +605,15 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
   function resolveNodeColor(n: SimNode): [number, number, number] {
     const cb = visualSettings.colorBy;
     if (cb === 'cluster') return n.clusterColorRgb;
+    if (cb === 'recency') {
+      if (!n.pushedMs) return [100, 116, 139];
+      const ageDays = Math.max(0, (Date.now() - n.pushedMs) / 86_400_000);
+      if (ageDays <= 30) return [56, 246, 255];   // blazing cyan (< 30d)
+      if (ageDays <= 120) return [52, 211, 153];  // emerald (< 4m)
+      if (ageDays <= 365) return [250, 204, 21];  // warm gold (< 1y)
+      if (ageDays <= 730) return [251, 146, 60];  // cooling amber (< 2y)
+      return [100, 116, 139];                     // cold slate (> 2y)
+    }
     if (cb === 'kind') {
       if (n.kind === 'member') return [56, 246, 255];
       if (n.kind === 'maintainer' || n.kind === 'dev') return [255, 209, 102];
@@ -687,6 +764,21 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
 
   function render(timeMs: number) {
     if (destroyed || !ctx) return;
+    if (flyTargetNode) {
+      camX += (flyTargetNode.x - camX) * 0.1;
+      camY += (flyTargetNode.y - camY) * 0.1;
+      if (flyTargetZoom !== null) {
+        zoom += (flyTargetZoom - zoom) * 0.08;
+      }
+      if (
+        Math.hypot(flyTargetNode.x - camX, flyTargetNode.y - camY) < 0.6 &&
+        (flyTargetZoom === null || Math.abs(flyTargetZoom - zoom) < 0.01)
+      ) {
+        flyTargetNode = null;
+        flyTargetZoom = null;
+      }
+    }
+
     energy = stepGalaxyPhysics(simNodes, simEdges, {
       isNeighborhood: Boolean(centerNodeId),
       is3D: mode === '3d',
@@ -1022,6 +1114,29 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       }
     }
 
+    // Session Trail (path of visited stars)
+    if (visualSettings.showTrail && visitedTrail.length >= 2) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([5, 5]);
+      for (let ti = 1; ti < visitedTrail.length; ti++) {
+        const na = nodeById.get(visitedTrail[ti - 1]);
+        const nb = nodeById.get(visitedTrail[ti]);
+        if (!na || !nb) continue;
+        const pa = projected.get(na);
+        const pb = projected.get(nb);
+        if (!pa || !pb) continue;
+        const progress = ti / (visitedTrail.length - 1);
+        ctx.strokeStyle = `rgba(56, 246, 255, ${(0.25 + progress * 0.55).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.moveTo(pa.sx, pa.sy);
+        ctx.lineTo(pb.sx, pb.sy);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+
     // Cluster Labels (optional Louvain community names)
     if (visualSettings.showClusterLabels && clusters.length > 0) {
       ctx.globalCompositeOperation = 'source-over';
@@ -1212,9 +1327,33 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
 
   function handleWheel(e: WheelEvent) {
     lastInteractionAt = Date.now();
+    flyTargetNode = null;
+    flyTargetZoom = null;
     e.preventDefault();
     const factor = e.deltaY < 0 ? 1.12 : 0.89;
     zoom = Math.max(0.2, Math.min(4.5, zoom * factor));
+  }
+
+  function handleDblClick(e: MouseEvent) {
+    const rect = canvas.getBoundingClientRect();
+    const hit = findNodeAt(e.clientX - rect.left, e.clientY - rect.top);
+    if (!hit) return;
+    const nextId = focusRootId === hit.id ? null : hit.id;
+    focusRootId = nextId;
+    rebuildFocusSet();
+    applyMatchState();
+    energy = Math.max(energy, 0.7);
+    onFocusChange?.(nextId ? hit : null);
+  }
+
+  function handleKeyDown(e: KeyboardEvent) {
+    if (e.key === 'Escape' && focusRootId) {
+      focusRootId = null;
+      rebuildFocusSet();
+      applyMatchState();
+      energy = Math.max(energy, 0.65);
+      onFocusChange?.(null);
+    }
   }
 
   canvas.style.touchAction = 'none';
@@ -1224,6 +1363,8 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
   canvas.addEventListener('pointerup', handlePointerUp);
   canvas.addEventListener('pointercancel', handlePointerUp);
   canvas.addEventListener('wheel', handleWheel, { passive: false });
+  canvas.addEventListener('dblclick', handleDblClick);
+  window.addEventListener('keydown', handleKeyDown);
   window.addEventListener('resize', resize);
 
   rafId = requestAnimationFrame(render);
@@ -1254,17 +1395,48 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
         (partial.repulsion !== undefined && partial.repulsion !== visualSettings.repulsion) ||
         (partial.centerGravity !== undefined &&
           partial.centerGravity !== visualSettings.centerGravity);
+      const depthChanged =
+        partial.focusDepth !== undefined && partial.focusDepth !== visualSettings.focusDepth;
       const overlayChanged =
-        partial.overlay !== undefined && partial.overlay !== visualSettings.overlay;
+        (partial.overlay !== undefined && partial.overlay !== visualSettings.overlay) ||
+        (partial.timelineCutoffMs !== undefined &&
+          partial.timelineCutoffMs !== visualSettings.timelineCutoffMs);
       visualSettings = { ...visualSettings, ...partial };
-      if (overlayChanged) applyMatchState();
-      if (physicsChanged || overlayChanged) energy = Math.max(energy, 0.75);
+      if (depthChanged && focusRootId) rebuildFocusSet();
+      if (overlayChanged || depthChanged) applyMatchState();
+      if (physicsChanged || overlayChanged || depthChanged) energy = Math.max(energy, 0.75);
     },
     getVisualSettings() {
       return { ...visualSettings };
     },
     getClusters() {
       return clusters;
+    },
+    setFocusRoot(nodeId: string | null) {
+      focusRootId = nodeId && nodeById.has(nodeId) ? nodeId : null;
+      rebuildFocusSet();
+      applyMatchState();
+      energy = Math.max(energy, 0.7);
+      onFocusChange?.(focusRootId ? nodeById.get(focusRootId) ?? null : null);
+    },
+    flyToNode(nodeId: string) {
+      const target = nodeById.get(nodeId);
+      if (!target) return;
+      flyTargetNode = target;
+      flyTargetZoom = Math.max(zoom, 1.35);
+      hoveredNode = target;
+      lastInteractionAt = Date.now();
+      if (visitedTrail[visitedTrail.length - 1] !== nodeId) {
+        visitedTrail.push(nodeId);
+      }
+      const p = projected.get(target);
+      onHover?.(target, p?.sx ?? width / 2, p?.sy ?? height / 2);
+    },
+    clearTrail() {
+      visitedTrail.length = 0;
+    },
+    exportPng() {
+      return canvas.toDataURL('image/png');
     },
     setCenterOffset(offsetX: number, offsetY = 0) {
       centerOffsetX = offsetX;
@@ -1300,6 +1472,8 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       canvas.removeEventListener('pointerup', handlePointerUp);
       canvas.removeEventListener('pointercancel', handlePointerUp);
       canvas.removeEventListener('wheel', handleWheel);
+      canvas.removeEventListener('dblclick', handleDblClick);
+      window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('resize', resize);
     },
   };
