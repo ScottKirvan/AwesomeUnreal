@@ -249,7 +249,7 @@ function linearToSrgbByte(c: number): number {
 
 function computeBlackBodyLinear(t: number): [number, number, number] {
   const clamped = Math.max(0, Math.min(1, t));
-  const tempK = 850 + clamped * (5600 - 850);
+  const tempK = 850 + clamped * (6000 - 850);
   const locusTemp = Math.max(1000, tempK);
   const t2 = locusTemp * locusTemp;
 
@@ -273,7 +273,16 @@ function computeBlackBodyLinear(t: number): [number, number, number] {
   const peak = Math.max(1e-6, rawR, rawG, rawB);
 
   const falloff = tempK < 1600 ? 0.14 + 0.86 * Math.pow((tempK - 850) / 750, 1.4) : 1.0;
-  return [(rawR / peak) * falloff, (rawG / peak) * falloff, (rawB / peak) * falloff];
+  let linR = (rawR / peak) * falloff;
+  let linG = (rawG / peak) * falloff;
+  let linB = (rawB / peak) * falloff;
+
+  // Boost saturated yellow/gold in the mid-band (~2500K-4500K) instead of pale peach
+  const yellowBell = Math.sin(Math.PI * Math.pow(clamped, 0.9));
+  linG = Math.min(linR, linG + 0.12 * yellowBell * falloff);
+  linB = Math.max(0, linB * (1 - 0.65 * yellowBell));
+
+  return [linR, linG, linB];
 }
 
 /**
@@ -286,11 +295,12 @@ export function ueHeatColor(t: number): [number, number, number] {
   return [linearToSrgbByte(linR), linearToSrgbByte(linG), linearToSrgbByte(linB)];
 }
 
-/** Relative luminance along the same Unreal BlackBody curve for Glow By scaling. */
+/** Glow multiplier along the BlackBody temperature curve (850K -> 10000K). */
 export function ueHeatGlow(t: number): number {
-  const [linR, linG, linB] = computeBlackBodyLinear(t);
+  const clamped = Math.max(0, Math.min(1, t));
+  const [linR, linG, linB] = computeBlackBodyLinear(clamped);
   const lum = 0.2126 * linR + 0.7152 * linG + 0.0722 * linB;
-  return 0.22 + lum * 2.05;
+  return 0.22 + (0.25 * lum + 0.75 * clamped) * 2.05;
 }
 
 function hashString(s: string): number {
@@ -1222,8 +1232,8 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
         p.r * Math.max(0.05, resolveRadiusScale(n)) * (1.5 + mb * 0.6),
       );
       const dimGrad = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, dimGlowR);
-      dimGrad.addColorStop(0, `rgba(255, 255, 255, ${(0.35 + mb * 0.4).toFixed(2)})`);
-      dimGrad.addColorStop(0.22, `rgba(${r}, ${g}, ${b}, 0.75)`);
+      dimGrad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${(0.55 + mb * 0.35).toFixed(2)})`);
+      dimGrad.addColorStop(0.25, `rgba(${r}, ${g}, ${b}, 0.65)`);
       dimGrad.addColorStop(0.55, `rgba(${r}, ${g}, ${b}, 0.18)`);
       dimGrad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
       ctx.fillStyle = dimGrad;
@@ -1268,11 +1278,11 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
           Math.max(0.05, 0.7 + glowBoost * 0.3) *
           (0.94 + twinkle * 0.08),
       );
-      const coreAlpha = Math.max(0, Math.min(1, (0.88 + f * 0.12) * twinkle));
+      const coreAlpha = Math.max(0, Math.min(1, (0.92 + f * 0.08) * twinkle));
       const grad = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, glowR);
-      grad.addColorStop(0, `rgba(255, 255, 255, ${coreAlpha.toFixed(3)})`);
-      grad.addColorStop(0.08, `rgba(255, 255, 255, ${(coreAlpha * 0.85).toFixed(3)})`);
-      grad.addColorStop(0.2, `rgba(${r}, ${g}, ${b}, ${(0.78 + f * 0.2).toFixed(3)})`);
+      grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${coreAlpha.toFixed(3)})`);
+      grad.addColorStop(0.12, `rgba(${r}, ${g}, ${b}, ${(coreAlpha * 0.9).toFixed(3)})`);
+      grad.addColorStop(0.25, `rgba(${r}, ${g}, ${b}, ${(0.72 + f * 0.2).toFixed(3)})`);
       grad.addColorStop(0.45, `rgba(${r}, ${g}, ${b}, ${(0.22 + f * 0.18).toFixed(3)})`);
       grad.addColorStop(0.75, `rgba(${r}, ${g}, ${b}, 0.04)`);
       grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);

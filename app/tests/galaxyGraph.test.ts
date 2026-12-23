@@ -113,15 +113,15 @@ describe('galaxyGraph physics simulation', () => {
     expect(cold[1]).toBeGreaterThanOrEqual(cold[2]);
     expect(cold[2]).toBeLessThan(20);
 
-    // Mid (~3000K): warm orange/amber, R > G > B
-    expect(mid[0]).toBeGreaterThan(230);
-    expect(mid[1]).toBeGreaterThan(120);
-    expect(mid[1]).toBeGreaterThan(mid[2]);
+    // Mid (~3400K): saturated warm yellow, R > G > B
+    expect(mid[0]).toBeGreaterThan(240);
+    expect(mid[1]).toBeGreaterThan(180);
+    expect(mid[2]).toBeLessThan(110);
 
-    // Hottest (5600K): bright warm daylight white
+    // Hottest (6000K): bright warm-neutral daylight white
     expect(hot[0]).toBeGreaterThan(240);
     expect(hot[1]).toBeGreaterThan(230);
-    expect(hot[2]).toBeGreaterThan(215);
+    expect(hot[2]).toBeGreaterThan(225);
 
     // Glow increases monotonically along the BlackBody luminance curve
     expect(ueHeatGlow(0)).toBeLessThan(ueHeatGlow(0.45));
