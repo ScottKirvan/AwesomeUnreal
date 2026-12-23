@@ -407,6 +407,10 @@ const graphPayload = JSON.stringify({
             <span>Cluster Labels</span>
           </label>
           <label class="checkbox-row">
+            <input type="checkbox" id="v-cluster-layout" />
+            <span>Group by Cluster</span>
+          </label>
+          <label class="checkbox-row">
             <input type="checkbox" id="v-explore-mode" />
             <span>Explore Mode (Fly-to)</span>
           </label>
@@ -763,6 +767,7 @@ const graphPayload = JSON.stringify({
       const vOverlay = document.getElementById('v-overlay') as HTMLSelectElement;
       const vShowNebula = document.getElementById('v-show-nebula') as HTMLInputElement;
       const vClusterLabels = document.getElementById('v-cluster-labels') as HTMLInputElement;
+      const vClusterLayout = document.getElementById('v-cluster-layout') as HTMLInputElement;
       const vExploreMode = document.getElementById('v-explore-mode') as HTMLInputElement;
       const vSidePreview = document.getElementById('v-side-preview') as HTMLInputElement;
       const vShowTrail = document.getElementById('v-show-trail') as HTMLInputElement;
@@ -860,6 +865,7 @@ const graphPayload = JSON.stringify({
         vOverlay.value = s.overlay;
         vShowNebula.checked = s.showNebula;
         vClusterLabels.checked = s.showClusterLabels;
+        vClusterLayout.checked = s.clusterLayout;
         vExploreMode.checked = s.exploreMode;
         vShowTrail.checked = s.showTrail;
         syncNumericPair(vFocusDepth, valFocusDepth, s.focusDepth);
@@ -914,6 +920,7 @@ const graphPayload = JSON.stringify({
           overlay: vOverlay.value as GalaxyVisualSettings['overlay'],
           showNebula: vShowNebula.checked,
           showClusterLabels: vClusterLabels.checked,
+          clusterLayout: vClusterLayout.checked,
           exploreMode: vExploreMode.checked,
           showTrail: vShowTrail.checked,
           focusDepth: Number(vFocusDepth.value),

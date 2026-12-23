@@ -34,6 +34,7 @@ export interface GalaxyVisualSettings {
   showNebula: boolean;
   nebulaOpacity: number;
   showClusterLabels: boolean;
+  clusterLayout: boolean;
   starScale: number;
   glowIntensity: number;
   spikeStrength: number;
@@ -56,6 +57,7 @@ export const DEFAULT_GALAXY_SETTINGS: GalaxyVisualSettings = {
   showNebula: false,
   nebulaOpacity: 1.0,
   showClusterLabels: false,
+  clusterLayout: false,
   starScale: 1.0,
   glowIntensity: 1.0,
   spikeStrength: 1.0,
@@ -79,6 +81,7 @@ export const GALAXY_PRESETS: Record<string, Partial<GalaxyVisualSettings>> = {
     showNebula: true,
     nebulaOpacity: 1.15,
     showClusterLabels: true,
+    clusterLayout: true,
     starScale: 1.05,
     glowIntensity: 1.25,
     spikeStrength: 0.75,
@@ -796,8 +799,7 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       }
     }
 
-    const clusterModeActive =
-      visualSettings.colorBy === 'cluster' || visualSettings.showNebula;
+    const clusterModeActive = visualSettings.clusterLayout;
     energy = stepGalaxyPhysics(simNodes, simEdges, {
       isNeighborhood: Boolean(centerNodeId),
       is3D: mode === '3d',
@@ -1445,8 +1447,8 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
         (partial.repulsion !== undefined && partial.repulsion !== visualSettings.repulsion) ||
         (partial.centerGravity !== undefined &&
           partial.centerGravity !== visualSettings.centerGravity) ||
-        (partial.colorBy !== undefined && partial.colorBy !== visualSettings.colorBy) ||
-        (partial.showNebula !== undefined && partial.showNebula !== visualSettings.showNebula);
+        (partial.clusterLayout !== undefined &&
+          partial.clusterLayout !== visualSettings.clusterLayout);
       const depthChanged =
         partial.focusDepth !== undefined && partial.focusDepth !== visualSettings.focusDepth;
       const overlayChanged =
