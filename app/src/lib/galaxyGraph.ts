@@ -1,4 +1,5 @@
 import { analyzeGalaxy, type ClusterInfo } from './galaxyAnalytics.js';
+import { sortUeVersionsDesc } from './sort.js';
 
 export type GalaxyNodeKind = 'member' | 'maintainer' | 'contributor' | 'dev' | 'plugin';
 
@@ -165,7 +166,7 @@ export interface SimNode extends GalaxyNode {
   isBridge: boolean;
   createdMs: number | null;
   pushedMs: number | null;
-  maxUeRank: number | null;
+  ueIndex: number | null;
 }
 
 export interface SimEdge extends GalaxyEdge {
@@ -367,9 +368,8 @@ export function createSimulationState(
   adjacency: Map<string, Set<string>>;
   nodeById: Map<string, SimNode>;
   clusters: ClusterInfo[];
-  ueSpectrum: Array<{ label: string; rank: number; color: string }>;
-  ueRankMin: number;
-  ueRankMax: number;
+  ueSpectrum: Array<{ label: string; color: string }>;
+  ueCount: number;
 } {
   const analytics = analyzeGalaxy(nodes, edges);
   const clusterById = new Map(analytics.clusters.map((c) => [c.id, c]));
@@ -380,6 +380,25 @@ export function createSimulationState(
   }
 
   const spread = centerNodeId ? 48 : 34;
+  const ueLabelsSet = new Set<string>();
+  for (const n of nodes) {
+    for (const v of n.ue ?? []) {
+      if (v) ueLabelsSet.add(v);
+    }
+  }
+  const ueLabelsDesc = sortUeVersionsDesc(Array.from(ueLabelsSet));
+  const ueCount = ueLabelsDesc.length;
+  const ueIndexByLabel = new Map<string, number>();
+  ueLabelsDesc.forEach((label, pos) => {
+    ueIndexByLabel.set(label, ueCount - 1 - pos);
+  });
+  const ueSpectrum = ueLabelsDesc.map((label, pos) => {
+    const idx = ueCount - 1 - pos;
+    const t = ueCount > 1 ? idx / (ueCount - 1) : 1;
+    const [r, g, b] = ueHeatColor(t);
+    return { label, color: `rgb(${r}, ${g}, ${b})` };
+  });
+
   const simNodes: SimNode[] = nodes.map((n, idx) => {
     const degree = degreeMap.get(n.id) ?? 0;
     const isCenter = Boolean(centerNodeId && n.id === centerNodeId);
@@ -422,11 +441,11 @@ export function createSimulationState(
       isBridge: analytics.bridgeNodeIds.has(n.id),
       createdMs: n.createdAt ? Date.parse(n.createdAt) || null : null,
       pushedMs: n.pushedAt ? Date.parse(n.pushedAt) || null : null,
-      maxUeRank: (() => {
+      ueIndex: (() => {
         let best: number | null = null;
         for (const v of n.ue ?? []) {
-          const rank = parseUeVersionRank(v);
-          if (rank !== null && (best === null || rank > best)) best = rank;
+          const idx = ueIndexByLabel.get(v);
+          if (idx !== undefined && (best === null || idx > best)) best = idx;
         }
         return best;
       })(),
@@ -447,38 +466,20 @@ export function createSimulationState(
     adjacency.get(b.id)!.add(a.id);
   }
 
-  // Propagate highest supported UE version to developers and unversioned resources via neighbors
+  // Propagate highest supported UE version index to developers and unversioned resources via neighbors
   for (const n of simNodes) {
-    if (n.maxUeRank !== null) continue;
+    if (n.ueIndex !== null) continue;
     let best: number | null = null;
     for (const nbId of adjacency.get(n.id) ?? []) {
       const nb = nodeById.get(nbId);
-      if (nb && nb.maxUeRank !== null && (best === null || nb.maxUeRank > best)) {
-        best = nb.maxUeRank;
+      if (nb && nb.ueIndex !== null && (best === null || nb.ueIndex > best)) {
+        best = nb.ueIndex;
       }
     }
-    n.maxUeRank = best;
+    n.ueIndex = best;
   }
 
-  const ueRankByLabel = new Map<string, number>();
-  for (const n of simNodes) {
-    for (const v of n.ue ?? []) {
-      const r = parseUeVersionRank(v);
-      if (r !== null && !ueRankByLabel.has(v)) ueRankByLabel.set(v, r);
-    }
-  }
-  const allRanks = Array.from(ueRankByLabel.values());
-  const ueRankMin = allRanks.length > 0 ? Math.min(...allRanks) : 420;
-  const ueRankMax = allRanks.length > 0 ? Math.max(...allRanks) : 509;
-  const ueSpectrum = Array.from(ueRankByLabel.entries())
-    .sort((a, b) => b[1] - a[1])
-    .map(([label, rank]) => {
-      const t = (rank - ueRankMin) / Math.max(1, ueRankMax - ueRankMin);
-      const [r, g, b] = ueHeatColor(t);
-      return { label, rank, color: `rgb(${r}, ${g}, ${b})` };
-    });
-
-  return { simNodes, simEdges, adjacency, nodeById, clusters: analytics.clusters, ueSpectrum, ueRankMin, ueRankMax };
+  return { simNodes, simEdges, adjacency, nodeById, clusters: analytics.clusters, ueSpectrum, ueCount };
 }
 
 export function stepGalaxyPhysics(
@@ -724,12 +725,16 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
   }
   resize();
 
-  const { simNodes, simEdges, adjacency, nodeById, clusters, ueSpectrum, ueRankMin, ueRankMax } =
+  const { simNodes, simEdges, adjacency, nodeById, clusters, ueSpectrum, ueCount } =
     createSimulationState(
       options.nodes,
       options.edges,
       centerNodeId,
     );
+
+  function ueIndexToT(idx: number): number {
+    return ueCount > 1 ? idx / (ueCount - 1) : 1;
+  }
 
   function rebuildFocusSet() {
     if (!focusRootId || !nodeById.has(focusRootId)) {
@@ -792,9 +797,8 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       return [100, 116, 139];                     // cold slate (> 2y)
     }
     if (cb === 'ue') {
-      if (n.maxUeRank === null) return UE_NO_VERSION_RGB;
-      const t = (n.maxUeRank - ueRankMin) / Math.max(1, ueRankMax - ueRankMin);
-      return ueHeatColor(t);
+      if (n.ueIndex === null) return UE_NO_VERSION_RGB;
+      return ueHeatColor(ueIndexToT(n.ueIndex));
     }
     return n.colorRgb;
   }
@@ -804,8 +808,8 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
     const s = visualSettings.starScale;
     if (sb === 'uniform') return (3.0 / Math.max(1, n.radius)) * s;
     if (sb === 'ue') {
-      if (n.maxUeRank === null) return (2.0 / Math.max(1, n.radius)) * s;
-      const t = (n.maxUeRank - ueRankMin) / Math.max(1, ueRankMax - ueRankMin);
+      if (n.ueIndex === null) return (2.0 / Math.max(1, n.radius)) * s;
+      const t = ueIndexToT(n.ueIndex);
       return ((2.5 + t * 4.5) / Math.max(1, n.radius)) * s;
     }
     if (sb === 'pagerank') return (0.65 + n.pageRank * 1.45) * s;
@@ -820,9 +824,8 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
     const gb = visualSettings.glowBy;
     const g = visualSettings.glowIntensity;
     if (gb === 'ue') {
-      if (n.maxUeRank === null) return 0.12 * g;
-      const t = (n.maxUeRank - ueRankMin) / Math.max(1, ueRankMax - ueRankMin);
-      return ueHeatGlow(t) * g;
+      if (n.ueIndex === null) return 0.12 * g;
+      return ueHeatGlow(ueIndexToT(n.ueIndex)) * g;
     }
     if (gb === 'pagerank') return (0.7 + n.pageRank * 1.15) * g;
     if (gb === 'weight') return (0.75 + Math.min(1.0, Math.log10(1 + n.weight) * 0.3)) * g;

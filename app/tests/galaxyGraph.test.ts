@@ -127,4 +127,21 @@ describe('galaxyGraph physics simulation', () => {
     expect(ueHeatGlow(0)).toBeLessThan(ueHeatGlow(0.45));
     expect(ueHeatGlow(0.45)).toBeLessThan(ueHeatGlow(1));
   });
+
+  it('spaces ueSpectrum colors equally by ordered list index regardless of version gaps', () => {
+    const nodes: GalaxyNode[] = [
+      { id: 'p1', label: 'p1', kind: 'plugin', href: '/p1', weight: 1, ue: ['4.2'] },
+      { id: 'p2', label: 'p2', kind: 'plugin', href: '/p2', weight: 1, ue: ['4.27'] },
+      { id: 'p3', label: 'p3', kind: 'plugin', href: '/p3', weight: 1, ue: ['5.0'] },
+      { id: 'p4', label: 'p4', kind: 'plugin', href: '/p4', weight: 1, ue: ['5.9'] },
+    ];
+    const { ueSpectrum, simNodes } = createSimulationState(nodes, []);
+    expect(ueSpectrum.map((e) => e.label)).toEqual(['5.9', '5.0', '4.27', '4.2']);
+    // Indices 0..3 -> t = 0, 1/3, 2/3, 1
+    expect(ueSpectrum[0].color).toBe(`rgb(${ueHeatColor(1).join(', ')})`);
+    expect(ueSpectrum[1].color).toBe(`rgb(${ueHeatColor(2 / 3).join(', ')})`);
+    expect(ueSpectrum[2].color).toBe(`rgb(${ueHeatColor(1 / 3).join(', ')})`);
+    expect(ueSpectrum[3].color).toBe(`rgb(${ueHeatColor(0).join(', ')})`);
+    expect(simNodes.map((n) => n.ueIndex)).toEqual([0, 1, 2, 3]);
+  });
 });
