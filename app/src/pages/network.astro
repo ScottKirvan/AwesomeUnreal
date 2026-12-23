@@ -280,7 +280,58 @@ const graphPayload = JSON.stringify({
                   </details>
                 </li>
               )}
+              <li>
+                <label class="checkbox-row">
+                  <input type="checkbox" name="filter-ue" value="__none__" />
+                  <span>No UE Version</span>
+                </label>
+              </li>
             </ul>
+          </details>
+
+          <details class="tree-group">
+            <summary class="tree-row tree-group-summary">
+              <span class="tree-label">
+                <span class="chevron" aria-hidden="true">›</span>
+                <span>Role &amp; Type (AutoQA)</span>
+              </span>
+              <span class="pill-count">5</span>
+            </summary>
+            <ul class="tree-children">
+              <li><label class="checkbox-row"><input type="checkbox" name="filter-role" value="member" /><span>Member</span></label></li>
+              <li><label class="checkbox-row"><input type="checkbox" name="filter-role" value="maintainer" /><span>Maintainer</span></label></li>
+              <li><label class="checkbox-row"><input type="checkbox" name="filter-role" value="contributor" /><span>Contributor</span></label></li>
+              <li><label class="checkbox-row"><input type="checkbox" name="filter-role" value="plugin-uplugin" /><span>Plugin (.uplugin)</span></label></li>
+              <li><label class="checkbox-row"><input type="checkbox" name="filter-role" value="resource-other" /><span>Resource (other)</span></label></li>
+            </ul>
+          </details>
+
+          <details class="tree-group">
+            <summary class="tree-row tree-group-summary">
+              <span class="tree-label">
+                <span class="chevron" aria-hidden="true">›</span>
+                <span>Recency (Activity)</span>
+              </span>
+              <span class="pill-count">5</span>
+            </summary>
+            <ul class="tree-children">
+              <li><label class="checkbox-row"><input type="checkbox" name="filter-recency" value="active" /><span>Active (&lt; 30d)</span></label></li>
+              <li><label class="checkbox-row"><input type="checkbox" name="filter-recency" value="recent" /><span>Recent (&lt; 4m)</span></label></li>
+              <li><label class="checkbox-row"><input type="checkbox" name="filter-recency" value="warm" /><span>Warm (&lt; 1y)</span></label></li>
+              <li><label class="checkbox-row"><input type="checkbox" name="filter-recency" value="cooling" /><span>Cooling (&lt; 2y)</span></label></li>
+              <li><label class="checkbox-row"><input type="checkbox" name="filter-recency" value="dormant" /><span>Dormant (&gt; 2y / Dev)</span></label></li>
+            </ul>
+          </details>
+
+          <details class="tree-group">
+            <summary class="tree-row tree-group-summary">
+              <span class="tree-label">
+                <span class="chevron" aria-hidden="true">›</span>
+                <span>Louvain Clusters</span>
+              </span>
+              <span class="pill-count" id="cluster-filter-count">0</span>
+            </summary>
+            <ul class="tree-children" id="galaxy-cluster-list"></ul>
           </details>
 
           <details class="tree-group">
@@ -668,35 +719,120 @@ const graphPayload = JSON.stringify({
         );
       }
 
+      const nodeClusterMap = new Map<string, string>();
+      const clusterListEl = document.getElementById('galaxy-cluster-list');
+      const clusterCountEl = document.getElementById('cluster-filter-count');
+      const initClusters = controller.getClusters();
+      if (clusterCountEl) clusterCountEl.textContent = String(initClusters.length);
+      if (clusterListEl) {
+        initClusters.forEach((cl) => {
+          const cid = String(cl.id);
+          cl.nodeIds.forEach((nid) => nodeClusterMap.set(nid, cid));
+          const li = document.createElement('li');
+          const lbl = document.createElement('label');
+          lbl.className = 'checkbox-row';
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.name = 'filter-cluster';
+          cb.value = cid;
+          const dot = document.createElement('i');
+          dot.style.display = 'inline-block';
+          dot.style.width = '8px';
+          dot.style.height = '8px';
+          dot.style.borderRadius = '999px';
+          dot.style.flex = '0 0 auto';
+          dot.style.background = `rgb(${cl.colorRgb[0]}, ${cl.colorRgb[1]}, ${cl.colorRgb[2]})`;
+          const span = document.createElement('span');
+          span.textContent = cl.label;
+          const cnt = document.createElement('span');
+          cnt.className = 'pill-count';
+          cnt.textContent = String(cl.nodeIds.length);
+          lbl.append(cb, dot, span, cnt);
+          li.appendChild(lbl);
+          clusterListEl.appendChild(li);
+        });
+      }
+
+      function getRecencyBucket(pushedAt?: string | null): string {
+        if (!pushedAt) return 'dormant';
+        const ms = Date.parse(pushedAt);
+        if (!Number.isFinite(ms)) return 'dormant';
+        const ageDays = Math.max(0, (Date.now() - ms) / 86_400_000);
+        if (ageDays <= 30) return 'active';
+        if (ageDays <= 120) return 'recent';
+        if (ageDays <= 365) return 'warm';
+        if (ageDays <= 730) return 'cooling';
+        return 'dormant';
+      }
+
       function applyGalaxyFilters() {
         const q = searchEl.value.trim().toLowerCase();
         const cats = getChecked('filter-cat');
         const ues = getChecked('filter-ue');
         const mods = getChecked('filter-module');
         const lics = getChecked('filter-license');
+        const roles = getChecked('filter-role');
+        const recencies = getChecked('filter-recency');
+        const clustersSel = getChecked('filter-cluster');
         const showArch = archEl.checked;
         const hasPluginFilters =
-          cats.size > 0 || ues.size > 0 || mods.size > 0 || lics.size > 0 || ueShowNone || !showArch;
+          cats.size > 0 ||
+          ues.size > 0 ||
+          mods.size > 0 ||
+          lics.size > 0 ||
+          roles.size > 0 ||
+          recencies.size > 0 ||
+          clustersSel.size > 0 ||
+          ueShowNone ||
+          !showArch;
 
         const matchingPlugins = new Set<string>();
         const matchingDevs = new Set<string>();
 
         for (const n of payload.nodes) {
+          const matchesCluster =
+            clustersSel.size === 0 || clustersSel.has(nodeClusterMap.get(n.id) ?? '');
           if (n.kind === 'plugin') {
             const matchesQ = !q || (n.searchText ?? '').includes(q);
             const matchesCat = cats.size === 0 || cats.has(n.category ?? '');
             const matchesUe = ueShowNone
               ? false
-              : ues.size === 0 || (n.ue ?? []).some((v) => ues.has(v));
+              : ues.size === 0 ||
+                ((n.ue ?? []).length === 0 && ues.has('__none__')) ||
+                (n.ue ?? []).some((v) => ues.has(v));
             const matchesMod = mods.size === 0 || mods.has(n.module ?? '');
             const matchesLic = lics.size === 0 || lics.has(n.license ?? '');
             const matchesArch = showArch || !n.archived;
-            if (matchesQ && matchesCat && matchesUe && matchesMod && matchesLic && matchesArch) {
+            const roleKey = n.hasUplugin === false ? 'resource-other' : 'plugin-uplugin';
+            const matchesRole = roles.size === 0 || roles.has(roleKey);
+            const matchesRecency =
+              recencies.size === 0 || recencies.has(getRecencyBucket(n.pushedAt));
+            if (
+              matchesQ &&
+              matchesCat &&
+              matchesUe &&
+              matchesMod &&
+              matchesLic &&
+              matchesArch &&
+              matchesRole &&
+              matchesRecency &&
+              matchesCluster
+            ) {
               matchingPlugins.add(n.id);
             }
           } else {
-            if (!q || (n.searchText ?? '').includes(q)) {
-              if (q || !hasPluginFilters) matchingDevs.add(n.id);
+            const devRole = n.kind === 'dev' ? 'maintainer' : n.kind;
+            const matchesRole = roles.size === 0 || roles.has(devRole);
+            const matchesRecency = recencies.size === 0 || recencies.has('dormant');
+            if (
+              (!q || (n.searchText ?? '').includes(q)) &&
+              matchesRole &&
+              matchesRecency &&
+              matchesCluster
+            ) {
+              if (q || roles.size > 0 || clustersSel.size > 0 || !hasPluginFilters) {
+                matchingDevs.add(n.id);
+              }
             }
           }
         }
@@ -704,19 +840,19 @@ const graphPayload = JSON.stringify({
         const visibleIds = new Set<string>();
         for (const pid of matchingPlugins) visibleIds.add(pid);
 
-        // Include devs connected to visible plugins, and plugins connected to searched devs
+        // Include devs connected to visible plugins, and plugins connected to searched/filtered devs
         for (const e of payload.edges) {
-          if (matchingPlugins.has(e.target)) {
+          if (matchingPlugins.has(e.target) && (roles.size === 0 || matchingDevs.has(e.source))) {
             visibleIds.add(e.source);
           }
-          if (q && matchingDevs.has(e.source)) {
+          if ((q || roles.size > 0 || clustersSel.size > 0) && matchingDevs.has(e.source)) {
             visibleIds.add(e.source);
             if (!hasPluginFilters || matchingPlugins.has(e.target)) {
               visibleIds.add(e.target);
             }
           }
         }
-        if (q) {
+        if (q || roles.size > 0 || clustersSel.size > 0) {
           for (const did of matchingDevs) visibleIds.add(did);
         }
 
@@ -863,11 +999,10 @@ const graphPayload = JSON.stringify({
           return;
         }
         if (colorBy === 'ue') {
-          renderLegendItems('UE Version', [
-            { label: 'UE 5.x', color: '#38bdf8' },
-            { label: 'UE 4.x', color: '#fb923c' },
-            { label: 'Other / Unspecified', color: '#a78bfa' },
-            { label: 'Developers', color: '#94a3b8' },
+          const spectrum = controller.getUeSpectrum();
+          renderLegendItems('UE Version (Heatmap)', [
+            ...spectrum.slice(0, 10),
+            { label: 'Unspecified', color: '#64748b' },
           ]);
           return;
         }

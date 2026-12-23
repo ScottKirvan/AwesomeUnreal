@@ -42,7 +42,7 @@ Presets are quick-start combinations of the controls below. Clicking one sets th
 - **Spectral Families (AutoQA)**: Astronomy-inspired palettes by role and AutoQA verification (cyan/blue **Members**, gold/amber **Maintainers**, mint/teal **Contributors**, violet/magenta **Plugins** with `.uplugin`, sky-blue generic **Resources**, and coral-red **Archived** repos).
 - **Louvain Clusters**: Colors stars by structural communities discovered automatically from the link graph (tightly interconnected devs + plugins share a color).
 - **Recency (Activity)**: Colors plugins by how recently they were pushed (`<30d` cyan → `<4m` emerald → `<1y` gold → `<2y` amber → `>2y` cool slate).
-- **UE Version**: Colors plugins by Unreal Engine version (`UE 5.x` blue, `UE 4.x` orange, `Other` lavender).
+- **UE Version**: Maps the full spectrum of Unreal Engine versions across a heatmap (indigo for oldest 4.x → cyan → emerald → gold → orange → hot crimson for the latest 5.9). Developers and unversioned resources inherit the color of their highest supported connected UE version.
 
 ### `Glow by` (Halo Brightness)
 - **Focus / Hover**: Stars brighten when hovered or connected to a hovered star (3-hop focus ripple).

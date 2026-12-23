@@ -154,6 +154,7 @@ export interface SimNode extends GalaxyNode {
   isBridge: boolean;
   createdMs: number | null;
   pushedMs: number | null;
+  maxUeRank: number | null;
 }
 
 export interface SimEdge extends GalaxyEdge {
@@ -214,6 +215,39 @@ const PLUGIN_PALETTE: Array<[number, number, number]> = [
   [56, 189, 248],  // cerulean-indigo
 ];
 
+/** Parse a UE version string (e.g. "5.9", "4.27", "UE5") into a comparable numeric rank. */
+export function parseUeVersionRank(v: string): number | null {
+  const m = v.match(/(\d+)\.(\d+)/);
+  if (m) return Number(m[1]) * 100 + Number(m[2]);
+  if (/^UE5$/i.test(v)) return 505;
+  if (/^UE4$/i.test(v)) return 420;
+  return null;
+}
+
+const HEAT_STOPS: Array<[number, number, number]> = [
+  [99, 102, 241],  // 0.00: deep indigo (oldest 4.x)
+  [56, 189, 248],  // 0.25: cool cyan
+  [52, 211, 153],  // 0.50: emerald
+  [250, 204, 21],  // 0.72: solar gold
+  [251, 146, 60],  // 0.86: warm orange
+  [244, 63, 94],   // 1.00: hot crimson-rose (newest 5.9)
+];
+
+/** Interpolate a normalized [0, 1] value across a heatmap spectrum. */
+export function ueHeatColor(t: number): [number, number, number] {
+  const clamped = Math.max(0, Math.min(1, t));
+  const scaled = clamped * (HEAT_STOPS.length - 1);
+  const idx = Math.min(HEAT_STOPS.length - 2, Math.floor(scaled));
+  const frac = scaled - idx;
+  const [r1, g1, b1] = HEAT_STOPS[idx];
+  const [r2, g2, b2] = HEAT_STOPS[idx + 1];
+  return [
+    Math.round(r1 + (r2 - r1) * frac),
+    Math.round(g1 + (g2 - g1) * frac),
+    Math.round(b1 + (b2 - b1) * frac),
+  ];
+}
+
 function hashString(s: string): number {
   let h = 2166136261;
   for (let i = 0; i < s.length; i += 1) {
@@ -253,6 +287,7 @@ export interface GalaxyController {
   setVisualSettings: (partial: Partial<GalaxyVisualSettings>) => void;
   getVisualSettings: () => GalaxyVisualSettings;
   getClusters: () => ClusterInfo[];
+  getUeSpectrum: () => Array<{ label: string; color: string }>;
   setFocusRoot: (nodeId: string | null) => void;
   flyToNode: (nodeId: string) => void;
   clearTrail: () => void;
@@ -275,6 +310,9 @@ export function createSimulationState(
   adjacency: Map<string, Set<string>>;
   nodeById: Map<string, SimNode>;
   clusters: ClusterInfo[];
+  ueSpectrum: Array<{ label: string; rank: number; color: string }>;
+  ueRankMin: number;
+  ueRankMax: number;
 } {
   const analytics = analyzeGalaxy(nodes, edges);
   const clusterById = new Map(analytics.clusters.map((c) => [c.id, c]));
@@ -327,6 +365,14 @@ export function createSimulationState(
       isBridge: analytics.bridgeNodeIds.has(n.id),
       createdMs: n.createdAt ? Date.parse(n.createdAt) || null : null,
       pushedMs: n.pushedAt ? Date.parse(n.pushedAt) || null : null,
+      maxUeRank: (() => {
+        let best: number | null = null;
+        for (const v of n.ue ?? []) {
+          const rank = parseUeVersionRank(v);
+          if (rank !== null && (best === null || rank > best)) best = rank;
+        }
+        return best;
+      })(),
     };
   });
 
@@ -344,7 +390,38 @@ export function createSimulationState(
     adjacency.get(b.id)!.add(a.id);
   }
 
-  return { simNodes, simEdges, adjacency, nodeById, clusters: analytics.clusters };
+  // Propagate highest supported UE version to developers and unversioned resources via neighbors
+  for (const n of simNodes) {
+    if (n.maxUeRank !== null) continue;
+    let best: number | null = null;
+    for (const nbId of adjacency.get(n.id) ?? []) {
+      const nb = nodeById.get(nbId);
+      if (nb && nb.maxUeRank !== null && (best === null || nb.maxUeRank > best)) {
+        best = nb.maxUeRank;
+      }
+    }
+    n.maxUeRank = best;
+  }
+
+  const ueRankByLabel = new Map<string, number>();
+  for (const n of simNodes) {
+    for (const v of n.ue ?? []) {
+      const r = parseUeVersionRank(v);
+      if (r !== null && !ueRankByLabel.has(v)) ueRankByLabel.set(v, r);
+    }
+  }
+  const allRanks = Array.from(ueRankByLabel.values());
+  const ueRankMin = allRanks.length > 0 ? Math.min(...allRanks) : 420;
+  const ueRankMax = allRanks.length > 0 ? Math.max(...allRanks) : 509;
+  const ueSpectrum = Array.from(ueRankByLabel.entries())
+    .sort((a, b) => b[1] - a[1])
+    .map(([label, rank]) => {
+      const t = (rank - ueRankMin) / Math.max(1, ueRankMax - ueRankMin);
+      const [r, g, b] = ueHeatColor(t);
+      return { label, rank, color: `rgb(${r}, ${g}, ${b})` };
+    });
+
+  return { simNodes, simEdges, adjacency, nodeById, clusters: analytics.clusters, ueSpectrum, ueRankMin, ueRankMax };
 }
 
 export function stepGalaxyPhysics(
@@ -543,6 +620,7 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       setVisualSettings: () => {},
       getVisualSettings: () => ({ ...DEFAULT_GALAXY_SETTINGS }),
       getClusters: () => [],
+      getUeSpectrum: () => [],
       setFocusRoot: () => {},
       flyToNode: () => {},
       clearTrail: () => {},
@@ -578,11 +656,12 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
   }
   resize();
 
-  const { simNodes, simEdges, adjacency, nodeById, clusters } = createSimulationState(
-    options.nodes,
-    options.edges,
-    centerNodeId,
-  );
+  const { simNodes, simEdges, adjacency, nodeById, clusters, ueSpectrum, ueRankMin, ueRankMax } =
+    createSimulationState(
+      options.nodes,
+      options.edges,
+      centerNodeId,
+    );
 
   function rebuildFocusSet() {
     if (!focusRootId || !nodeById.has(focusRootId)) {
@@ -645,11 +724,9 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
       return [100, 116, 139];                     // cold slate (> 2y)
     }
     if (cb === 'ue') {
-      if (n.kind !== 'plugin') return [148, 163, 184];
-      const ues = n.ue ?? [];
-      if (ues.some((v) => v.startsWith('5.'))) return [56, 189, 248];
-      if (ues.some((v) => v.startsWith('4.'))) return [251, 146, 60];
-      return [167, 139, 250];
+      if (n.maxUeRank === null) return [100, 116, 139];
+      const t = (n.maxUeRank - ueRankMin) / Math.max(1, ueRankMax - ueRankMin);
+      return ueHeatColor(t);
     }
     return n.colorRgb;
   }
@@ -1476,6 +1553,9 @@ export function mountGalaxyGraph(options: GalaxyOptions): GalaxyController {
     },
     getClusters() {
       return clusters;
+    },
+    getUeSpectrum() {
+      return ueSpectrum.map(({ label, color }) => ({ label, color }));
     },
     setFocusRoot(nodeId: string | null) {
       focusRootId = nodeId && nodeById.has(nodeId) ? nodeId : null;
