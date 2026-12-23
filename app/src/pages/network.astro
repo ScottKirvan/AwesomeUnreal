@@ -203,13 +203,6 @@ const graphPayload = JSON.stringify({
           <button id="galaxy-clear-btn" type="button" class="hud-clear-link">Clear</button>
         </div>
 
-        <div id="hud-legend" class="hud-legend">
-          <span class="legend-item"><i class="dot dot-member"></i>Member</span>
-          <span class="legend-item"><i class="dot dot-maintainer"></i>Maintainer</span>
-          <span class="legend-item"><i class="dot dot-contrib"></i>Contributor</span>
-          <span class="legend-item"><i class="dot dot-plugin"></i>Plugin</span>
-        </div>
-
         <div id="galaxy-filters" class="hud-filters">
           {
             categoryGroups.map((group) => (
@@ -331,10 +324,28 @@ const graphPayload = JSON.stringify({
             </ul>
           </details>
 
-          <label class="checkbox-row archived-toggle">
-            <input id="galaxy-show-archived" type="checkbox" />
-            <span>Include Archived</span>
-          </label>
+          <details class="tree-group">
+            <summary class="tree-row tree-group-summary">
+              <span class="tree-label">
+                <span class="chevron" aria-hidden="true">›</span>
+                <span>Misc</span>
+              </span>
+              <span class="pill-count">1</span>
+            </summary>
+            <ul class="tree-children">
+              <li>
+                <label class="checkbox-row">
+                  <input id="galaxy-show-archived" type="checkbox" />
+                  <span>Include Archived</span>
+                </label>
+              </li>
+            </ul>
+          </details>
+        </div>
+
+        <div id="hud-legend-wrap" class="hud-legend-wrap">
+          <div id="hud-legend-title" class="hud-legend-title">Color Key · Spectral Families</div>
+          <div id="hud-legend" class="hud-legend"></div>
         </div>
       </aside>
 
@@ -810,8 +821,13 @@ const graphPayload = JSON.stringify({
       }
 
       const hudLegend = document.getElementById('hud-legend') as HTMLElement | null;
+      const hudLegendTitle = document.getElementById('hud-legend-title') as HTMLElement | null;
 
-      function renderLegendItems(entries: Array<{ label: string; color: string }>) {
+      function renderLegendItems(
+        title: string,
+        entries: Array<{ label: string; color: string }>,
+      ) {
+        if (hudLegendTitle) hudLegendTitle.textContent = `Color Key · ${title}`;
         if (!hudLegend) return;
         hudLegend.innerHTML = '';
         for (const entry of entries) {
@@ -828,28 +844,29 @@ const graphPayload = JSON.stringify({
 
       function syncLegend(colorBy: GalaxyVisualSettings['colorBy']) {
         if (colorBy === 'recency') {
-          renderLegendItems([
-            { label: '<30d', color: '#38f6ff' },
-            { label: '<4m', color: '#34d399' },
-            { label: '<1y', color: '#facc15' },
-            { label: '<2y', color: '#fb923c' },
-            { label: '>2y / Dev', color: '#64748b' },
+          renderLegendItems('Recency (Activity)', [
+            { label: 'Active (< 30 days)', color: '#38f6ff' },
+            { label: 'Recent (< 4 months)', color: '#34d399' },
+            { label: 'Warm (< 1 year)', color: '#facc15' },
+            { label: 'Cooling (< 2 years)', color: '#fb923c' },
+            { label: 'Dormant (> 2y / Dev)', color: '#64748b' },
           ]);
           return;
         }
         if (colorBy === 'ue') {
-          renderLegendItems([
+          renderLegendItems('UE Version', [
             { label: 'UE 5.x', color: '#38bdf8' },
             { label: 'UE 4.x', color: '#fb923c' },
-            { label: 'Other', color: '#a78bfa' },
-            { label: 'Dev', color: '#94a3b8' },
+            { label: 'Other / Unspecified', color: '#a78bfa' },
+            { label: 'Developers', color: '#94a3b8' },
           ]);
           return;
         }
         if (colorBy === 'cluster') {
-          const top = controller.getClusters().slice(0, 6);
+          const top = controller.getClusters().slice(0, 8);
           if (top.length > 0) {
             renderLegendItems(
+              'Louvain Clusters',
               top.map((c) => ({
                 label: c.label,
                 color: `rgb(${c.colorRgb[0]}, ${c.colorRgb[1]}, ${c.colorRgb[2]})`,
@@ -858,7 +875,8 @@ const graphPayload = JSON.stringify({
             return;
           }
         }
-        renderLegendItems([
+        const title = colorBy === 'kind' ? 'Node Role' : 'Spectral Families';
+        renderLegendItems(title, [
           { label: 'Member', color: '#38f6ff' },
           { label: 'Maintainer', color: '#ffd166' },
           { label: 'Contributor', color: '#2dd4bf' },
@@ -1174,19 +1192,31 @@ const graphPayload = JSON.stringify({
       .hud-clear-link:hover {
         color: var(--text);
       }
+      .hud-legend-wrap {
+        margin-top: 0.45rem;
+        padding: 0.55rem 0.65rem;
+        background: rgba(6, 8, 15, 0.55);
+        border: 1px solid rgba(148, 163, 184, 0.16);
+        border-radius: 8px;
+      }
+      .hud-legend-title {
+        font-size: 0.72rem;
+        font-weight: 600;
+        color: #e2e8f0;
+        margin-bottom: 0.4rem;
+        letter-spacing: 0.02em;
+      }
       .hud-legend {
         display: flex;
-        justify-content: space-between;
-        font-size: 0.74rem;
+        flex-direction: column;
+        gap: 0.3rem;
+        font-size: 0.75rem;
         color: var(--text-muted);
-        padding: 0.35rem 0.5rem;
-        background: rgba(6, 8, 15, 0.55);
-        border-radius: 7px;
       }
       .legend-item {
-        display: inline-flex;
+        display: flex;
         align-items: center;
-        gap: 0.32rem;
+        gap: 0.45rem;
       }
       .dot {
         width: 8px;
