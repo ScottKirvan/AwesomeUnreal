@@ -204,12 +204,12 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
               Release {resource.latestRelease.tagName}
             </a>
           )}
-          {(resource.defaultBranchCommittedAt || resource.lastPushedAt) && (
+          {resource.repoCreatedAt && (
             <span class="stat">
-              Updated{' '}
-              {new Date(
-                resource.defaultBranchCommittedAt || resource.lastPushedAt || '',
-              ).toLocaleDateString('en-US', { dateStyle: 'medium' })}
+              Created{' '}
+              {new Date(resource.repoCreatedAt).toLocaleDateString('en-US', {
+                dateStyle: 'medium',
+              })}
             </span>
           )}
         </div>
