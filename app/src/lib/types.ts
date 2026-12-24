@@ -129,6 +129,7 @@ export interface CodeReviewSlopWarning {
 export interface CodeReviewReport {
   scope: 'tree' | 'full';
   evaluatedAt: string;
+  branch?: string;
   overallScore?: number;
   slopWarning?: CodeReviewSlopWarning;
   buckets: CodeReviewScoreBucket[];
