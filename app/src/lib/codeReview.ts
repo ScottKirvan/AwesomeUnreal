@@ -4,6 +4,7 @@ import type {
   CodeReviewFinding,
   CodeReviewReport,
   CodeReviewScoreBucket,
+  CodeReviewSlopWarning,
 } from './types.js';
 
 export interface CheckoutFile {
@@ -447,6 +448,64 @@ function evaluateRepoHealthFromMeta(
       });
     }
   }
+}
+
+const AI_SLOP_TELL_RULES = new Set([
+  'cpp-try-catch',
+  'logtemp-spam',
+  'defensive-theater',
+  'tick-allocations',
+  'placeholder-todos',
+  'generated-header-order',
+  'jscpd-duplication',
+  'no-automation-tests',
+]);
+
+const AI_AGENT_INDICATOR_RULES = new Set([
+  'comment-prose-leak',
+  'restating-comments',
+  'step-narration-comments',
+  'comment-markdown-emoji',
+]);
+
+/**
+ * Flags unfinished/sloppy AI prototypes only when multiple UE hallucination or
+ * prototype tells co-occur with either low Code Quality or AI + big-bang signals.
+ */
+export function detectAiSlopWarning(
+  buckets: CodeReviewScoreBucket[],
+): CodeReviewSlopWarning | undefined {
+  const nonPassRules = new Set<string>();
+  for (const b of buckets) {
+    for (const f of b.findings) {
+      if (f.severity !== 'pass') nonPassRules.add(f.rule);
+    }
+  }
+
+  const slopTells = [...AI_SLOP_TELL_RULES].filter((r) => nonPassRules.has(r));
+  if (slopTells.length < 2) return undefined;
+
+  const qualityScore = buckets.find((b) => b.id === 'quality')?.score ?? 100;
+  const aiIndicators = [...AI_AGENT_INDICATOR_RULES].filter((r) => nonPassRules.has(r));
+  const hasBigBang = nonPassRules.has('git-big-bang-commits');
+
+  const lowQuality = qualityScore < 50;
+  const aiPlusBigBang = aiIndicators.length >= 1 && hasBigBang;
+  if (!lowQuality && !aiPlusBigBang) return undefined;
+
+  const triggers = [...slopTells, ...aiIndicators];
+  if (hasBigBang) triggers.push('git-big-bang-commits');
+
+  const reasons: string[] = [];
+  if (lowQuality) reasons.push(`Code Quality ${qualityScore}/100`);
+  if (aiPlusBigBang) reasons.push('AI coding agent comment indicators + big-bang commit shape');
+
+  return {
+    detected: true,
+    label: 'Suspected AI Slop / Unfinished Prototype',
+    summary: `Detected ${slopTells.length} Unreal prototype/hallucination tells (${slopTells.join(', ')}) alongside ${reasons.join(' and ')}.`,
+    triggers,
+  };
 }
 
 /**
@@ -1035,10 +1094,12 @@ export function scorePluginCheckout(
   evaluateRepoHealthFromMeta(meta, allTreePaths, findings, true);
 
   const buckets = finalizeBuckets(findings);
+  const slopWarning = detectAiSlopWarning(buckets);
   return {
     scope: 'full',
     evaluatedAt: new Date().toISOString(),
     overallScore: computeOverallScore(buckets),
+    ...(slopWarning ? { slopWarning } : {}),
     buckets,
   };
 }

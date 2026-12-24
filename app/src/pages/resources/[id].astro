@@ -376,6 +376,14 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
         </div>
       </div>
       {
+        codeReview?.slopWarning?.detected && (
+          <div class="cr-slop-warning" role="alert">
+            <span class="badge badge-amber">{codeReview.slopWarning.label}</span>
+            <p class="cr-slop-summary">{codeReview.slopWarning.summary}</p>
+          </div>
+        )
+      }
+      {
         codeReview ? (
           <div class="cr-bars" aria-label="Code review score breakdown">
             {
@@ -1334,6 +1342,22 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
     font-size: 0.88rem;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
+  }
+  .cr-slop-warning {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.35rem;
+    padding: 0.6rem 0.75rem;
+    margin-bottom: 0.75rem;
+    border-radius: 8px;
+    border: 1px solid rgba(210, 153, 34, 0.45);
+    background: rgba(210, 153, 34, 0.1);
+  }
+  .cr-slop-summary {
+    margin: 0;
+    font-size: 0.84rem;
+    color: var(--fg);
   }
   .cr-bars {
     display: grid;

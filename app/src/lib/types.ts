@@ -119,10 +119,18 @@ export interface CodeReviewScoreBucket {
   findings: CodeReviewFinding[];
 }
 
+export interface CodeReviewSlopWarning {
+  detected: boolean;
+  label: string;
+  summary: string;
+  triggers: string[];
+}
+
 export interface CodeReviewReport {
   scope: 'tree' | 'full';
   evaluatedAt: string;
   overallScore?: number;
+  slopWarning?: CodeReviewSlopWarning;
   buckets: CodeReviewScoreBucket[];
 }
 
