@@ -1,6 +1,7 @@
 ---
 import pkg from '../../package.json';
 import { loadCatalog } from '../lib/catalog.js';
+import { docsHref } from '../lib/siteAddress.js';
 import '../styles/global.css';
 
 interface Props {
@@ -107,7 +108,7 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
               </a>
               <a href={`${base}/settings/`} class="dropdown-item">Settings</a>
               <a
-                href="https://www.scottkirvan.com/AwesomeUnreal/privacy"
+                href={docsHref('privacy')}
                 target="_blank"
                 rel="noopener noreferrer"
                 class="dropdown-item"
@@ -177,7 +178,7 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
             </div>
             <a
               class="about-link-btn accent"
-              href="https://www.scottkirvan.com/AwesomeUnreal/"
+              href={docsHref('')}
               target="_blank"
               rel="noopener noreferrer"
             >
@@ -285,7 +286,7 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
           </button>
           <a
             class="about-footer-icon"
-            href="https://www.scottkirvan.com/AwesomeUnreal/privacy"
+            href={docsHref('privacy')}
             target="_blank"
             rel="noopener noreferrer"
             aria-label="Privacy"

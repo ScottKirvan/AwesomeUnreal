@@ -46,6 +46,7 @@ jobs:
         run: |
           node --input-type=module -e '
             import fs from "node:fs";
+            import { siteAddress } from "../site-address.mjs";
             const target = (process.env.INPUT_TARGET || "").trim();
             if (!target) { console.error("Missing target input"); process.exit(1); }
             let repoUrl = target;
@@ -55,7 +56,7 @@ jobs:
               if (fs.existsSync("public/catalog.json")) {
                 return JSON.parse(fs.readFileSync("public/catalog.json", "utf8"));
               }
-              const res = await fetch("https://scottkirvan.github.io/AwesomeUnreal/app/catalog.json");
+              const res = await fetch(new URL("catalog.json", siteAddress().appUrl));
               if (!res.ok) return null;
               return res.json();
             };

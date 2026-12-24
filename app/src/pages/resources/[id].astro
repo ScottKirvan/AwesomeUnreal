@@ -4,6 +4,7 @@ import { buildIntegrationSnippets, loadCatalog, loadReadmeHtml } from '../../lib
 import { formatCodeReviewMeta, scoreColor } from '../../lib/codeReview.js';
 import { getCurationFlags } from '../../lib/curation.js';
 import { buildExampleReviews } from '../../lib/reviews.js';
+import { docsHref } from '../../lib/siteAddress.js';
 import { sortUeVersionsDesc } from '../../lib/sort.js';
 import type { CatalogResource } from '../../lib/types.js';
 
@@ -399,7 +400,7 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
               <p class="cr-slop-summary">
                 {codeReview.slopWarning.summary}{' '}
                 <a
-                  href="https://scottkirvan.github.io/AwesomeUnreal/code-review.html#how-the-review-works"
+                  href={docsHref('code-review.html#how-the-review-works')}
                   target="_blank"
                   rel="noopener noreferrer"
                   class="small-link"
@@ -560,7 +561,7 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
         <div class="cr-breakdown-head">
           <h2>Code Review Summary</h2>
           <a
-            href="https://scottkirvan.github.io/AwesomeUnreal/code-review.html"
+            href={docsHref('code-review.html')}
             target="_blank"
             rel="noopener noreferrer"
             class="muted small-link"

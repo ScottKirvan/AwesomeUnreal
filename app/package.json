@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build && tsx scripts/verify-precache.ts",
+    "build": "tsx scripts/render-catalog-feeds.ts && astro build && tsx scripts/verify-precache.ts",
     "preview": "astro preview",
     "enrich": "tsx scripts/enrich.ts",
     "fetch-news": "tsx scripts/fetch-news.ts",

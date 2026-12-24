@@ -1,9 +1,10 @@
 import { defineConfig } from 'vitepress'
+import { siteAddress } from '../../site-address.mjs'
 
 export default defineConfig({
   title: "AwesomeUnreal",
   description: "TODO - Replace with your project description.",
-  base: '/AwesomeUnreal/',
+  base: siteAddress().docsBase,
   themeConfig: {
     nav: [
       { text: 'Home', link: '/' },

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { siteAddress } from '../../site-address.mjs';
 import type { CatalogOutput } from '../src/lib/types.js';
 import { startStaticServer, type StaticServer } from './staticServer.js';
 
@@ -27,12 +28,18 @@ async function waitForActiveServiceWorker(page: Page): Promise<string> {
   });
 }
 
+// Served by the Worker on the Cloudflare host, at the origin's root whatever the app base.
+const workerRoutes = ['/api/catalog', '/api/admin/images', '/mcp', '/feeds/rss.xml', '/admin/', '/admin/images'];
+
 let site: StaticServer;
 
 test.beforeAll(async () => {
   expect(resource, 'the build needs at least one catalog resource').toBeDefined();
   expect(readmePath, 'the build needs at least one README preview').toBeDefined();
-  site = await startStaticServer({ distDir, base });
+  expect(base, 'dist was built for a different SITE_HOST than this run selects').toBe(
+    siteAddress().appBase,
+  );
+  site = await startStaticServer({ distDir, base, dynamicPaths: workerRoutes });
 });
 
 test.afterAll(async () => {
@@ -150,6 +157,31 @@ test.describe('given the service worker is active and the browser is online', ()
       expect(await response?.text()).toContain('redeployed-marker');
     });
   }
+
+  test('when Worker routes are fetched and opened, then none of them is saved to any cache', async ({
+    page,
+  }) => {
+    await page.goto(site.origin + base);
+    await waitForActiveServiceWorker(page);
+
+    for (const route of workerRoutes) {
+      const url = `${site.origin}${route}?q=x`;
+      const status = await page.evaluate(async (target) => (await fetch(target)).status, url);
+      expect(status, route).toBe(200);
+    }
+    for (const route of workerRoutes) {
+      const response = await page.goto(`${site.origin}${route}?q=y`);
+      expect(response?.status(), route).toBe(200);
+    }
+    await page.goto(site.origin + base);
+
+    for (const route of workerRoutes) {
+      expect(await cachesHolding(page, site.origin + route), route).toEqual({
+        precache: false,
+        runtime: false,
+      });
+    }
+  });
 
   test('when a URL that does not exist is opened, then the server answers with the 404 page', async ({
     page,

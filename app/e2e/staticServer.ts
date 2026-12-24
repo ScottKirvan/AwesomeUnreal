@@ -30,6 +30,8 @@ export interface StaticServerOptions {
   base: string;
   /** Paths under `base` that answer 500, to simulate a broken deploy. */
   failingPaths?: readonly string[];
+  /** Absolute paths answered with 200 and a fresh body each time, standing in for Worker routes. */
+  dynamicPaths?: readonly string[];
 }
 
 function isFile(file: string): boolean {
@@ -41,6 +43,8 @@ function isFile(file: string): boolean {
 export async function startStaticServer(options: StaticServerOptions): Promise<StaticServer> {
   const { distDir, base } = options;
   const failing = new Set(options.failingPaths ?? []);
+  const dynamic = new Set(options.dynamicPaths ?? []);
+  let dynamicCount = 0;
   const requests: string[] = [];
   const overrides = new Map<string, string>();
 
@@ -53,6 +57,12 @@ export async function startStaticServer(options: StaticServerOptions): Promise<S
       response.end(readFileSync(file));
     };
 
+    if (dynamic.has(pathname)) {
+      dynamicCount += 1;
+      response.writeHead(200, { 'content-type': contentTypes['.json'] });
+      response.end(JSON.stringify({ path: pathname, n: dynamicCount }));
+      return;
+    }
     if (pathname === base.slice(0, -1)) {
       response.writeHead(301, { location: base });
       response.end();
