@@ -5,11 +5,16 @@ on:
     paths:
       - 'worker/**'
       - 'app/**'
+      - 'docs/**'
+      - 'site-address.*'
       - '.github/workflows/worker-ci.yml'
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    # The Worker serves the Cloudflare build; every step builds and checks that address.
+    env:
+      SITE_HOST: cloudflare
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -21,6 +26,7 @@ jobs:
           cache: 'npm'
           cache-dependency-path: |
             app/package-lock.json
+            docs/package-lock.json
             worker/package-lock.json
 
       # The Worker's acceptance tests serve the real app build. Enrichment needs the
@@ -31,6 +37,12 @@ jobs:
           cp -r ../worker/test/fixtures/app-public/. public/
           npm ci
           npm run build
+
+      - name: Build Docs
+        working-directory: docs
+        run: |
+          npm ci
+          npm run docs:build
 
       - name: Install, Typecheck, and Test Worker
         working-directory: worker
