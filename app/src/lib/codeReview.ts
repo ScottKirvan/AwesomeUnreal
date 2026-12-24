@@ -823,17 +823,7 @@ export function scorePluginCheckout(
       'quality',
       'info',
       'comment-prose-leak',
-      `Found ${typoLeakCount} non-ASCII typographic punctuation marks (em-dashes/smart quotes) in comments.`,
-      0,
-      0,
-    );
-  } else {
-    addCheck(
-      findings,
-      'quality',
-      'pass',
-      'comment-prose-leak',
-      `Comment typography clean (${typoLeakCount} non-ASCII prose marks).`,
+      `AI coding agent indicator: ${typoLeakCount} non-ASCII typographic punctuation marks in comments.`,
       0,
       0,
     );
@@ -844,7 +834,7 @@ export function scorePluginCheckout(
       'quality',
       'info',
       'restating-comments',
-      `${restatingCommentCount} comment(s) restate the adjacent line's identifiers.`,
+      `AI coding agent indicator: ${restatingCommentCount} comments restate adjacent identifiers.`,
       0,
       0,
     );
@@ -855,7 +845,7 @@ export function scorePluginCheckout(
       'quality',
       'info',
       'step-narration-comments',
-      `Found ${stepNarrationCount} step-narration comments (// Step 1:, // First, ...).`,
+      `AI coding agent indicator: ${stepNarrationCount} step-narration comments.`,
       0,
       0,
     );
@@ -866,7 +856,7 @@ export function scorePluginCheckout(
       'quality',
       'info',
       'comment-markdown-emoji',
-      `Found ${markdownOrEmojiCount} comment(s) with Markdown/emoji/banner clutter.`,
+      `AI coding agent indicator: ${markdownOrEmojiCount} comments with Markdown, emoji, or banner formatting.`,
       0,
       0,
     );
