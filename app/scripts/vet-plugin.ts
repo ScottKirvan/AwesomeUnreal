@@ -143,7 +143,10 @@ function main() {
     return;
   }
 
-  console.log(`Static Vet Report (${targetDir}) — ${files.length} files scanned`);
+  console.log(`Static Vet Report (${targetDir}) — ${files.length} files scanned (Overall: ${report.overallScore ?? 0}/100)`);
+  if (report.slopWarning?.detected) {
+    console.log(`\n[WARN] ${report.slopWarning.label}: ${report.slopWarning.summary}`);
+  }
   for (const bucket of report.buckets) {
     console.log(`\n[${bucket.label}] ${bucket.score}/100`);
     for (const f of bucket.findings) {

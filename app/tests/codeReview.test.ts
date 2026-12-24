@@ -311,6 +311,71 @@ describe('scorePluginCheckout', () => {
     expect(style?.findings.some((f) => f.rule === 'non-unreal-repo')).toBe(true);
     expect(style?.score).toBe(100);
   });
+
+  it('flags AI slop only when multiple UE slop tells co-occur with low quality or AI + big-bang signals', () => {
+    const aiNotSlop = scorePluginCheckout(
+      [
+        { path: 'MyPlugin.uplugin', content: JSON.stringify({ FriendlyName: 'MyPlugin' }) },
+        {
+          path: 'Source/MyPlugin/Public/Solver.h',
+          content: '#pragma once\n#include "CoreMinimal.h"\n#include "Solver.generated.h"\n',
+        },
+        {
+          path: 'Source/MyPlugin/Private/Solver.cpp',
+          content: [
+            'DEFINE_LOG_CATEGORY(LogSolver);',
+            '// Compute — delta',
+            '// Compute — velocity',
+            '// Compute — force',
+            ...Array.from({ length: 1600 }, (_, i) => `float v${i} = ${i}.0f;`),
+          ].join('\n'),
+        },
+        {
+          path: 'Tests/SolverTest.cpp',
+          content: 'IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSolverTest, "Solver.Smoke", EAutomationTestFlags::EditorContext)',
+        },
+      ],
+      {
+        license: 'MIT',
+        isArchived: false,
+        isFork: false,
+        lastPushedAt: new Date().toISOString(),
+        hasRelease: true,
+        gitHistory: { totalCommits: 5, top3CommitShare: 0.95, churnRatio: 0.1, busFactor: 1 },
+        externalTools: { lizardComplexFns: 12, cppcheckIssues: 5 },
+      },
+    );
+    expect(aiNotSlop.buckets.find((b) => b.id === 'quality')?.score).toBeLessThan(50);
+    expect(aiNotSlop.slopWarning).toBeUndefined();
+
+    const aiSlop = scorePluginCheckout(
+      [
+        { path: 'SlopPlugin.uplugin', content: JSON.stringify({ FriendlyName: 'SlopPlugin' }) },
+        {
+          path: 'Source/SlopPlugin/Private/SlopActor.cpp',
+          content: [
+            '// Step 1: Initialize',
+            '// Step 2: Run',
+            'void FSlop::Run() {',
+            '  try { UE_LOG(LogTemp, Warning, TEXT("a")); UE_LOG(LogTemp, Warning, TEXT("b")); UE_LOG(LogTemp, Warning, TEXT("c")); } catch (...) {}',
+            '}',
+          ].join('\n'),
+        },
+      ],
+      {
+        license: 'MIT',
+        isArchived: false,
+        isFork: false,
+        lastPushedAt: new Date().toISOString(),
+        hasRelease: true,
+        gitHistory: { totalCommits: 2, top3CommitShare: 1, churnRatio: 0.1, busFactor: 1 },
+      },
+    );
+    expect(aiSlop.slopWarning?.detected).toBe(true);
+    expect(aiSlop.slopWarning?.triggers).toEqual(
+      expect.arrayContaining(['cpp-try-catch', 'logtemp-spam', 'no-automation-tests', 'step-narration-comments', 'git-big-bang-commits']),
+    );
+  });
 });
 
 describe('scoreCatalogResource & scoreColor', () => {
