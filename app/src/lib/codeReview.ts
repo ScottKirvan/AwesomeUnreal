@@ -35,7 +35,8 @@ const BUCKET_LABELS: Record<CodeReviewBucketId, string> = {
   health: 'Repo Health',
 };
 
-const BINARY_OR_SCRIPT_RE = /\.(?:dll|exe|so|dylib|lib|a|bat|ps1|sh)$/i;
+const BINARY_OR_SCRIPT_RE = /\.(?:dll|exe|so|dylib|lib|a|bat|ps1|sh|py)$/i;
+const THIRD_PARTY_PATH_RE = /(?:^|\/)ThirdParty\//i;
 const BUILD_ARTIFACT_DIR_RE = /(?:^|\/)(?:Binaries|Intermediate|Saved|DerivedDataCache)\//i;
 const TEST_FILE_RE = /(?:^|\/)(?:Tests?|\.github\/workflows)\//i;
 const CI_WORKFLOW_RE = /^\.github\/workflows\/.+\.ya?ml$/i;
@@ -55,9 +56,9 @@ const BUILD_CS_CAPABILITIES: Array<{ re: RegExp; rule: string; label: string; pe
     penalty: 25,
   },
   {
-    re: /\b(?:Microsoft\.Win32\.Registry|DllImport)\b/,
+    re: /\b(?:Microsoft\.Win32\.Registry|DllImport|Assembly\.Load|Environment\.GetEnvironmentVariable)\b/,
     rule: 'buildcs-host-tamper',
-    label: 'Registry or native DllImport in Build.cs',
+    label: 'Registry, DllImport, Assembly.Load, or env probing in Build.cs',
     penalty: 25,
   },
 ];
@@ -76,20 +77,59 @@ const CPP_SAFETY_CAPABILITIES: Array<{ re: RegExp; rule: string; label: string; 
     penalty: 20,
   },
   {
-    re: /\b(?:WinHttp|curl_easy_init|ISocketSubsystem)\b/,
+    re: /\b(?:FHttpModule|WinHttp|curl_easy_init|ISocketSubsystem|connect\s*\()\b/,
     rule: 'cpp-network',
-    label: 'Low-level network or HTTP client calls',
+    label: 'Network, HTTP, or raw socket calls in C++',
     penalty: 12,
   },
   {
-    re: /(?:\.ssh\b|\\AppData\\|\\LocalAppData\\|USERPROFILE)/i,
+    re: /(?:FPlatformMisc::GetEnvironmentVariable|\.ssh\b|\\AppData\\|\\LocalAppData\\|USERPROFILE)/i,
     rule: 'cpp-host-paths',
-    label: 'Probes sensitive user/credential host paths',
+    label: 'Probes environment variables or sensitive host paths',
     penalty: 25,
+  },
+  {
+    re: /(?:[A-Za-z0-9+/]{120,}={0,2}|(?:0x[0-9a-fA-F]{2}\s*,\s*){32,})/,
+    rule: 'cpp-evasion-blob',
+    label: 'Long encoded base64 or hex byte array detected',
+    penalty: 20,
   },
 ];
 
 const TYPO_PROSE_LEAK_RE = /[\u2014\u2013\u2018\u2019\u201c\u201d\u2026]/g;
+
+/**
+ * Strips C/C++/C# comments so code-structure and capability rules don't false-positive on docs.
+ * Preserves newlines so line-based checks stay aligned.
+ */
+function stripComments(source: string): string {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
+    .replace(/\/\/[^\n]*/g, '');
+}
+
+/** Extracts comment text (full-line and trailing inline `//` comments) for prose/TODO checks. */
+function extractComments(source: string): string[] {
+  const comments: string[] = [];
+  const lines = source.split(/\r?\n/);
+  let inBlock = false;
+  for (const line of lines) {
+    if (inBlock) {
+      comments.push(line);
+      if (line.includes('*/')) inBlock = false;
+      continue;
+    }
+    const blockStart = line.indexOf('/*');
+    const lineComment = line.indexOf('//');
+    if (blockStart !== -1 && (lineComment === -1 || blockStart < lineComment)) {
+      comments.push(line.slice(blockStart));
+      if (!line.includes('*/', blockStart + 2)) inBlock = true;
+    } else if (lineComment !== -1) {
+      comments.push(line.slice(lineComment));
+    }
+  }
+  return comments;
+}
 
 export function clampScore(value: number): number {
   return Math.max(0, Math.min(100, Math.round(value)));
@@ -102,9 +142,7 @@ export function scoreColor(score: number): string {
   return `hsl(${hue}, 74%, 45%)`;
 }
 
-function finalizeBuckets(
-  findings: CodeReviewFinding[],
-): CodeReviewScoreBucket[] {
+function finalizeBuckets(findings: CodeReviewFinding[]): CodeReviewScoreBucket[] {
   const order: CodeReviewBucketId[] = ['safety', 'style', 'quality', 'health'];
   return order.map((id) => {
     const bucketFindings = findings.filter((f) => f.bucket === id);
@@ -129,8 +167,9 @@ function finalizeBuckets(
 }
 
 function scanBuildCsContent(content: string, filePath: string, findings: CodeReviewFinding[]) {
+  const codeOnly = stripComments(content);
   for (const cap of BUILD_CS_CAPABILITIES) {
-    if (cap.re.test(content)) {
+    if (cap.re.test(codeOnly)) {
       findings.push({
         bucket: 'safety',
         severity: 'fail',
@@ -143,67 +182,122 @@ function scanBuildCsContent(content: string, filePath: string, findings: CodeRev
   }
 }
 
-function evaluateRepoHealthFromMeta(meta: CheckoutMeta, treePaths: string[], findings: CodeReviewFinding[]) {
-  if (!meta.license) {
+function evaluateRepoHealthFromMeta(
+  meta: CheckoutMeta,
+  treePaths: string[],
+  findings: CodeReviewFinding[],
+  requireMeta = false,
+) {
+  const hasMeta =
+    meta.license !== undefined ||
+    meta.isArchived !== undefined ||
+    meta.lastPushedAt !== undefined ||
+    meta.hasRelease !== undefined;
+
+  if (requireMeta && !hasMeta) {
     findings.push({
       bucket: 'health',
       severity: 'warn',
-      rule: 'license-missing',
-      message: 'No OSS license detected.',
-      penalty: 25,
+      rule: 'repo-metadata-missing',
+      message: 'GitHub repository metadata (license, push date, archived, releases) not supplied.',
+      penalty: 20,
     });
-  } else if (meta.license === 'NOASSERTION') {
-    findings.push({
-      bucket: 'health',
-      severity: 'warn',
-      rule: 'license-custom',
-      message: 'Custom / non-OSI license (NOASSERTION).',
-      penalty: 15,
-    });
-  }
+  } else {
+    if (!meta.license) {
+      findings.push({
+        bucket: 'health',
+        severity: 'warn',
+        rule: 'license-missing',
+        message: 'No OSS license detected.',
+        penalty: 25,
+      });
+    } else if (meta.license === 'NOASSERTION') {
+      findings.push({
+        bucket: 'health',
+        severity: 'warn',
+        rule: 'license-custom',
+        message: 'Custom / non-OSI license (NOASSERTION).',
+        penalty: 15,
+      });
+    } else {
+      findings.push({
+        bucket: 'health',
+        severity: 'pass',
+        rule: 'license-clear',
+        message: `License: ${meta.license}.`,
+        penalty: 0,
+      });
+    }
 
-  if (meta.isArchived) {
-    findings.push({
-      bucket: 'health',
-      severity: 'fail',
-      rule: 'repo-archived',
-      message: 'Repository is archived upstream.',
-      penalty: 40,
-    });
-  }
+    if (meta.isArchived) {
+      findings.push({
+        bucket: 'health',
+        severity: 'fail',
+        rule: 'repo-archived',
+        message: 'Repository is archived upstream.',
+        penalty: 40,
+      });
+    }
 
-  if (meta.isFork) {
-    findings.push({
-      bucket: 'health',
-      severity: 'info',
-      rule: 'repo-fork',
-      message: 'Repository is a GitHub fork — verify against upstream fork rules.',
-      penalty: 10,
-    });
-  }
+    if (meta.isFork) {
+      findings.push({
+        bucket: 'health',
+        severity: 'info',
+        rule: 'repo-fork',
+        message: 'Repository is a GitHub fork — verify against upstream fork rules.',
+        penalty: 10,
+      });
+    }
 
-  if (meta.lastPushedAt) {
-    const pushedMs = Date.parse(meta.lastPushedAt);
-    const nowMs = meta.nowMs ?? Date.now();
-    if (Number.isFinite(pushedMs)) {
-      const daysOld = (nowMs - pushedMs) / 86_400_000;
-      if (daysOld > 730) {
-        findings.push({
-          bucket: 'health',
-          severity: 'warn',
-          rule: 'repo-stale-2y',
-          message: 'No commits in over 2 years.',
-          penalty: 25,
-        });
-      } else if (daysOld > 365) {
-        findings.push({
-          bucket: 'health',
-          severity: 'info',
-          rule: 'repo-stale-1y',
-          message: 'No commits in over 1 year.',
-          penalty: 10,
-        });
+    if (meta.lastPushedAt) {
+      const pushedMs = Date.parse(meta.lastPushedAt);
+      const nowMs = meta.nowMs ?? Date.now();
+      if (Number.isFinite(pushedMs)) {
+        const daysOld = Math.round((nowMs - pushedMs) / 86_400_000);
+        if (daysOld > 730) {
+          findings.push({
+            bucket: 'health',
+            severity: 'warn',
+            rule: 'repo-stale-2y',
+            message: `No commits in ${daysOld} days (> 2 years).`,
+            penalty: 25,
+          });
+        } else if (daysOld > 365) {
+          findings.push({
+            bucket: 'health',
+            severity: 'info',
+            rule: 'repo-stale-1y',
+            message: `No commits in ${daysOld} days (> 1 year).`,
+            penalty: 10,
+          });
+        } else {
+          findings.push({
+            bucket: 'health',
+            severity: 'pass',
+            rule: 'repo-active',
+            message: `Last commit ${daysOld} day(s) ago.`,
+            penalty: 0,
+          });
+        }
       }
+    }
+
+    if (meta.hasRelease === false) {
+      findings.push({
+        bucket: 'health',
+        severity: 'info',
+        rule: 'no-releases',
+        message: 'No tagged GitHub releases published.',
+        penalty: 5,
+      });
+    } else if (meta.hasRelease === true) {
+      findings.push({
+        bucket: 'health',
+        severity: 'pass',
+        rule: 'has-releases',
+        message: 'Tagged GitHub releases published.',
+        penalty: 0,
+      });
     }
   }
 
@@ -216,16 +310,27 @@ function evaluateRepoHealthFromMeta(meta: CheckoutMeta, treePaths: string[], fin
       message: 'No GitHub Actions CI workflows found.',
       penalty: 10,
     });
-  }
-
-  if (meta.hasRelease === false) {
+  } else if (hasCi) {
     findings.push({
       bucket: 'health',
-      severity: 'info',
-      rule: 'no-releases',
-      message: 'No tagged GitHub releases published.',
-      penalty: 5,
+      severity: 'pass',
+      rule: 'ci-present',
+      message: 'GitHub Actions CI workflow(s) present.',
+      penalty: 0,
     });
+  }
+
+  if (treePaths.length > 0) {
+    const hasChangelog = treePaths.some((p) => /(?:^|\/)changelog(?:\.md)?$/i.test(p));
+    if (!hasChangelog) {
+      findings.push({
+        bucket: 'health',
+        severity: 'info',
+        rule: 'changelog-missing',
+        message: 'No CHANGELOG file found.',
+        penalty: 5,
+      });
+    }
   }
 }
 
@@ -240,21 +345,33 @@ export function scorePluginCheckout(
   const treePaths = files.map((f) => f.path.replace(/\\/g, '/'));
 
   const binaryHits = treePaths.filter((p) => BINARY_OR_SCRIPT_RE.test(p));
-  if (binaryHits.length > 0) {
+  const nonThirdPartyBinaries = binaryHits.filter((p) => !THIRD_PARTY_PATH_RE.test(p));
+  const thirdPartyBinaries = binaryHits.filter((p) => THIRD_PARTY_PATH_RE.test(p));
+
+  if (nonThirdPartyBinaries.length > 0) {
     findings.push({
       bucket: 'safety',
       severity: 'fail',
       rule: 'unexpected-binaries',
-      message: `Found ${binaryHits.length} prebuilt binary or shell script file(s).`,
-      evidence: binaryHits.slice(0, 4).join(', '),
-      penalty: Math.min(45, 20 + binaryHits.length * 5),
+      message: `Found ${nonThirdPartyBinaries.length} prebuilt binary or script file(s) outside ThirdParty/.`,
+      evidence: nonThirdPartyBinaries.slice(0, 4).join(', '),
+      penalty: Math.min(45, 20 + nonThirdPartyBinaries.length * 5),
+    });
+  } else if (thirdPartyBinaries.length > 0) {
+    findings.push({
+      bucket: 'safety',
+      severity: 'warn',
+      rule: 'thirdparty-binaries',
+      message: `Found ${thirdPartyBinaries.length} binary/script file(s) inside ThirdParty/.`,
+      evidence: thirdPartyBinaries.slice(0, 4).join(', '),
+      penalty: 10,
     });
   } else {
     findings.push({
       bucket: 'safety',
       severity: 'pass',
       rule: 'unexpected-binaries',
-      message: '0 prebuilt binaries or shell scripts found.',
+      message: '0 prebuilt binaries or shell/Python scripts found.',
       penalty: 0,
     });
   }
@@ -326,6 +443,28 @@ export function scorePluginCheckout(
             evidence: normPath,
             penalty: 40,
           });
+        } else {
+          findings.push({
+            bucket: 'safety',
+            severity: 'pass',
+            rule: 'uplugin-build-steps',
+            message: '.uplugin has no PreBuildSteps/PostBuildSteps hooks.',
+            penalty: 0,
+          });
+        }
+        const modules = Array.isArray(parsed.Modules)
+          ? (parsed.Modules as Array<{ Type?: string; Name?: string }>)
+          : [];
+        const programMods = modules.filter((m) => m?.Type === 'Program');
+        if (programMods.length > 0) {
+          findings.push({
+            bucket: 'safety',
+            severity: 'warn',
+            rule: 'uplugin-program-module',
+            message: `.uplugin declares Program module(s): ${programMods.map((m) => m.Name ?? 'unknown').join(', ')}.`,
+            evidence: normPath,
+            penalty: 15,
+          });
         }
       } catch {
         findings.push({
@@ -344,12 +483,15 @@ export function scorePluginCheckout(
     }
 
     if (/\.(?:h|hpp|cpp|inl)$/i.test(normPath)) {
-      if (/\bIMPLEMENT_(?:SIMPLE|COMPLEX)_AUTOMATION_TEST\b/.test(content)) {
+      const codeOnly = stripComments(content);
+      const commentLines = extractComments(content);
+
+      if (/\bIMPLEMENT_(?:SIMPLE|COMPLEX)_AUTOMATION_TEST\b/.test(codeOnly)) {
         hasTests = true;
       }
 
       for (const cap of CPP_SAFETY_CAPABILITIES) {
-        if (cap.re.test(content)) {
+        if (cap.re.test(codeOnly)) {
           findings.push({
             bucket: 'safety',
             severity: 'warn',
@@ -362,35 +504,34 @@ export function scorePluginCheckout(
       }
 
       if (/\.h$/i.test(normPath)) {
-        if (!/#pragma\s+once/.test(content)) {
+        if (!/#pragma\s+once/.test(codeOnly)) {
           missingPragmaOnceCount += 1;
         }
-        const genMatch = content.match(/#include\s+"[^"]+\.generated\.h"/);
+        const genMatch = codeOnly.match(/#include\s+"[^"]+\.generated\.h"/);
         if (genMatch && genMatch.index !== undefined) {
-          const afterGen = content.slice(genMatch.index + genMatch[0].length);
+          const afterGen = codeOnly.slice(genMatch.index + genMatch[0].length);
           if (/#include\s+/.test(afterGen)) {
             generatedHeaderOrderCount += 1;
           }
         }
-        if (/#include\s+"Engine\.h"/.test(content)) {
+        if (/#include\s+"Engine\.h"/.test(codeOnly)) {
           engineHeaderIncludeCount += 1;
         }
-        const rawPtrHits = content.match(/UPROPERTY\([^)]*\)[\s\S]{0,120}\bU[A-Z][A-Za-z0-9_]*\s*\*/g);
+        const rawPtrHits = codeOnly.match(/UPROPERTY\([^)]*\)[\s\S]{0,120}\bU[A-Z][A-Za-z0-9_]*\s*\*/g);
         if (rawPtrHits) {
           rawUObjectPtrCount += rawPtrHits.length;
         }
       }
 
-      logTempCount += (content.match(/\bUE_LOG\s*\(\s*LogTemp\b/g) ?? []).length;
-      customLogCategoryCount += (content.match(/\bDEFINE_LOG_CATEGORY(?:_STATIC)?\b/g) ?? []).length;
-      tryCatchCount += (content.match(/\btry\s*\{/g) ?? []).length;
-      todoCount += (content.match(/\/\/\s*(?:TODO|FIXME|For now, just|Example usage)\b/gi) ?? []).length;
+      logTempCount += (codeOnly.match(/\bUE_LOG\s*\(\s*LogTemp\b/g) ?? []).length;
+      customLogCategoryCount += (codeOnly.match(/\bDEFINE_LOG_CATEGORY(?:_STATIC)?\b/g) ?? []).length;
+      tryCatchCount += (codeOnly.match(/\btry\s*\{/g) ?? []).length;
 
-      const commentLines = content
-        .split(/\r?\n/)
-        .filter((line) => /^\s*(?:\/\/|\/\*|\*)/.test(line));
-      for (const line of commentLines) {
-        const hits = line.match(TYPO_PROSE_LEAK_RE);
+      for (const cLine of commentLines) {
+        if (/\b(?:TODO|FIXME|For now, just|Example usage)\b/i.test(cLine)) {
+          todoCount += 1;
+        }
+        const hits = cLine.match(TYPO_PROSE_LEAK_RE);
         if (hits) typoLeakCount += hits.length;
       }
     }
@@ -399,13 +540,13 @@ export function scorePluginCheckout(
   const headerCount = files.filter((f) => /\.h$/i.test(f.path)).length;
   const cppCount = files.filter((f) => /\.(?:h|hpp|cpp|inl)$/i.test(f.path)).length;
   const buildCsCount = files.filter((f) => /\.(?:Build|Target)\.cs$/i.test(f.path)).length;
-  const safetyIssuesBefore = findings.filter((f) => f.bucket === 'safety' && f.penalty > 0).length;
+  const safetyIssues = findings.filter((f) => f.bucket === 'safety' && f.penalty > 0).length;
 
   findings.push({
     bucket: 'safety',
-    severity: safetyIssuesBefore === 0 ? 'pass' : 'info',
+    severity: safetyIssues === 0 ? 'pass' : 'info',
     rule: 'static-capability-scan',
-    message: `Scanned ${buildCsCount} Build/Target.cs and ${cppCount} C++ source file(s) for process, network, registry, and dynamic-load capabilities.`,
+    message: `Scanned ${buildCsCount} Build/Target.cs and ${cppCount} C++ source file(s) for process, network, registry, evasion, and dynamic-load capabilities.`,
     penalty: 0,
   });
 
@@ -566,7 +707,7 @@ export function scorePluginCheckout(
     );
   }
 
-  evaluateRepoHealthFromMeta(meta, treePaths, findings);
+  evaluateRepoHealthFromMeta(meta, treePaths, findings, true);
 
   return {
     scope: 'full',
@@ -576,7 +717,7 @@ export function scorePluginCheckout(
 }
 
 /**
- * Stage 1 catalog-level scoring from GitHub tree paths, metadata, and reviewSignals.
+ * Catalog-level tree/metadata helper (not used for full code review scores).
  */
 export function scoreCatalogResource(
   resource: Pick<
@@ -613,7 +754,7 @@ export function scoreCatalogResource(
       bucket: 'safety',
       severity: 'fail',
       rule: 'unexpected-binaries',
-      message: `Found ${binaryHits.length} prebuilt binary or shell script file(s) in repo tree.`,
+      message: `Found ${binaryHits.length} prebuilt binary or script file(s) in repo tree.`,
       evidence: binaryHits.slice(0, 4).join(', '),
       penalty: Math.min(45, 20 + binaryHits.length * 5),
     });
@@ -675,14 +816,6 @@ export function scoreCatalogResource(
       message: 'No Tests/ directory or CI workflow detected in repository tree.',
       penalty: 15,
     });
-  } else if (treePaths.length === 0 && (resource.contributors?.length ?? 0) <= 1) {
-    findings.push({
-      bucket: 'quality',
-      severity: 'info',
-      rule: 'unscanned-source',
-      message: 'Static source checkout not yet run (run vet-plugin.ts locally for full C++ scan).',
-      penalty: 10,
-    });
   }
 
   evaluateRepoHealthFromMeta(
@@ -697,6 +830,7 @@ export function scoreCatalogResource(
     },
     treePaths,
     findings,
+    false,
   );
 
   return {

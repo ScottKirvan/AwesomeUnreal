@@ -73,10 +73,37 @@ jobs:
             git -C /tmp/vet-target checkout "$TARGET_REF"
           fi
 
+      - name: Fetch GitHub repo health metadata
+        env:
+          REPO_URL: ${{ steps.resolve.outputs.repo_url }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const m = (process.env.REPO_URL || "").match(/github\.com\/([^/]+)\/([^/]+?)(?:\.git|\/)?$/i);
+            if (!m) { fs.writeFileSync("/tmp/repo-meta.json", "{}"); process.exit(0); }
+            const [, owner, repo] = m;
+            const headers = { Accept: "application/vnd.github+json", "User-Agent": "AwesomeUnreal-CodeReview" };
+            if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+            const repoRes = await fetch(`https://api.github.com/repos/${owner}/${repo}`, { headers });
+            if (!repoRes.ok) { fs.writeFileSync("/tmp/repo-meta.json", "{}"); process.exit(0); }
+            const repoJson = await repoRes.json();
+            const relRes = await fetch(`https://api.github.com/repos/${owner}/${repo}/releases?per_page=1`, { headers });
+            const relJson = relRes.ok ? await relRes.json() : [];
+            const meta = {
+              license: repoJson.license?.spdx_id ?? null,
+              isArchived: Boolean(repoJson.archived),
+              isFork: Boolean(repoJson.fork),
+              lastPushedAt: repoJson.pushed_at ?? null,
+              hasRelease: Array.isArray(relJson) && relJson.length > 0,
+            };
+            fs.writeFileSync("/tmp/repo-meta.json", JSON.stringify(meta, null, 2));
+          '
+
       - name: Run static code review & write summary
         working-directory: app
         run: |
-          npx tsx scripts/vet-plugin.ts /tmp/vet-target --json > /tmp/code-review-report.json
+          npx tsx scripts/vet-plugin.ts /tmp/vet-target --meta /tmp/repo-meta.json --json > /tmp/code-review-report.json
           node --input-type=module -e '
             import fs from "node:fs";
             const report = JSON.parse(fs.readFileSync("/tmp/code-review-report.json", "utf8"));
