@@ -4,6 +4,7 @@ import type {
   CodeReviewFinding,
   CodeReviewReport,
   CodeReviewScoreBucket,
+  CodeReviewSeverity,
   CodeReviewSlopWarning,
 } from './types.js';
 
@@ -61,8 +62,11 @@ const BUCKET_LABELS: Record<CodeReviewBucketId, string> = {
   health: 'Repo Health',
 };
 
+const OPAQUE_BINARY_RE = /\.(?:dll|exe|so|dylib|lib|a)$/i;
+const HELPER_SCRIPT_RE = /\.(?:bat|ps1|sh|py)$/i;
 const BINARY_OR_SCRIPT_RE = /\.(?:dll|exe|so|dylib|lib|a|bat|ps1|sh|py)$/i;
 const THIRD_PARTY_PATH_RE = /(?:^|\/)ThirdParty\//i;
+const GITHUB_DIR_RE = /(?:^|\/)\.github\//i;
 const BUILD_ARTIFACT_DIR_RE = /(?:^|\/)(?:Binaries|Intermediate|Saved|DerivedDataCache)\//i;
 const TEST_FILE_RE = /(?:^|\/)(?:Tests?|\.github\/workflows)\//i;
 const CI_WORKFLOW_RE = /^\.github\/workflows\/.+\.ya?ml$/i;
@@ -71,7 +75,13 @@ const UE_TEST_FILE_RE = /(?:^|\/)Tests?\//i;
 const ALLAR_PREFIX_RE =
   /^(?:T|M|MI|MF|MPC|PM|SM|SK|SKEL|PHYS|BP|WBP|ABP|BPI|BI|E|F|S|A|AC|SC|GM|GS|PS|PC|HUD|DT|DA|CT|NS|NP|CS|MT|SND|SCW|LS|L|UMG)_/;
 
-const BUILD_CS_CAPABILITIES: Array<{ re: RegExp; rule: string; label: string; penalty: number }> = [
+const BUILD_CS_CAPABILITIES: Array<{
+  re: RegExp;
+  rule: string;
+  label: string;
+  penalty: number;
+  severity?: CodeReviewSeverity;
+}> = [
   {
     re: /\b(?:System\.Diagnostics\.Process|ProcessStartInfo|Process\.Start)\b/,
     rule: 'buildcs-process-spawn',
@@ -85,10 +95,17 @@ const BUILD_CS_CAPABILITIES: Array<{ re: RegExp; rule: string; label: string; pe
     penalty: 25,
   },
   {
-    re: /\b(?:Microsoft\.Win32\.Registry|DllImport|Assembly\.Load|Environment\.GetEnvironmentVariable)\b/,
+    re: /\b(?:Microsoft\.Win32\.Registry|DllImport|Assembly\.Load)\b/,
     rule: 'buildcs-host-tamper',
-    label: 'Registry, DllImport, Assembly.Load, or env probing in Build.cs',
+    label: 'Registry, DllImport, or Assembly.Load in Build.cs',
     penalty: 25,
+  },
+  {
+    re: /\bEnvironment\.GetEnvironmentVariable\b/,
+    rule: 'buildcs-env-var',
+    label: 'Reads environment variable(s) in Build.cs',
+    penalty: 0,
+    severity: 'info',
   },
   {
     re: /\b(?:File\.(?:WriteAllText|WriteAllBytes|AppendAllText|Copy|Move|Delete)|Directory\.(?:CreateDirectory|Delete)|StreamWriter)\b/,
@@ -295,7 +312,7 @@ function scanBuildCsContent(content: string, filePath: string, findings: CodeRev
       addCheck(
         findings,
         'safety',
-        'fail',
+        cap.severity ?? 'fail',
         cap.rule,
         cap.label,
         0,
@@ -559,7 +576,7 @@ export function scorePluginCheckout(
     addCheck(findings, 'safety', 'pass', 'symlink-escape', '0 escaping symlinks detected.', 35, 35);
   }
 
-  const binaryHits = treePaths.filter((p) => BINARY_OR_SCRIPT_RE.test(p));
+  const binaryHits = treePaths.filter((p) => OPAQUE_BINARY_RE.test(p));
   const nonThirdPartyBinaries = binaryHits.filter((p) => !THIRD_PARTY_PATH_RE.test(p));
   const thirdPartyBinaries = binaryHits.filter((p) => THIRD_PARTY_PATH_RE.test(p));
 
@@ -569,7 +586,7 @@ export function scorePluginCheckout(
       'safety',
       'fail',
       'unexpected-binaries',
-      `Found ${nonThirdPartyBinaries.length} prebuilt binary or script file(s) outside ThirdParty/.`,
+      `Found ${nonThirdPartyBinaries.length} prebuilt binary file(s) outside ThirdParty/.`,
       0,
       30,
       nonThirdPartyBinaries.slice(0, 4).join(', '),
@@ -580,7 +597,7 @@ export function scorePluginCheckout(
       'safety',
       'warn',
       'thirdparty-binaries',
-      `Found ${thirdPartyBinaries.length} binary/script file(s) inside ThirdParty/.`,
+      `Found ${thirdPartyBinaries.length} binary file(s) inside ThirdParty/.`,
       20,
       30,
       thirdPartyBinaries.slice(0, 4).join(', '),
@@ -591,9 +608,25 @@ export function scorePluginCheckout(
       'safety',
       'pass',
       'unexpected-binaries',
-      '0 prebuilt binaries or shell/Python scripts found.',
+      '0 prebuilt binaries found.',
       30,
       30,
+    );
+  }
+
+  const helperScripts = treePaths.filter(
+    (p) => HELPER_SCRIPT_RE.test(p) && !THIRD_PARTY_PATH_RE.test(p) && !GITHUB_DIR_RE.test(p),
+  );
+  if (helperScripts.length > 0) {
+    addCheck(
+      findings,
+      'safety',
+      'warn',
+      'helper-scripts-present',
+      `Found ${helperScripts.length} helper script(s) outside .github/ — move CI/packaging scripts into .github/scripts/ so they are excluded from plugin packaging and copies.`,
+      0,
+      10,
+      helperScripts.slice(0, 4).join(', '),
     );
   }
 
