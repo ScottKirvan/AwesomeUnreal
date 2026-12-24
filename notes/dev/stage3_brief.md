@@ -29,7 +29,7 @@ Layer decentralized, user-owned accounts (`atproto` OAuth + PDS write-through + 
 
 4. **Letterboxd-Style Community Actions & AppView:**
    - Implement `POST /api/reviews` (`org.awesomeunreal.review`, 1–5 stars, text review, and structured `{ ueVersion, status: "works" | "needs-patch" | "broken", platform }`) and `GET /api/ratings-summary` merged client-side onto static Astro cards (counting only each DID's most recent rating per `subjectUrl`).
-   - Implement `POST /api/code-reviews` (`org.awesomeunreal.codeReview` with commit-drift detection against `resources.head_sha`), `POST/GET /api/stacks` (`org.awesomeunreal.stack`), `POST/DELETE /api/watch` (`org.awesomeunreal.watch`), `POST/GET /api/feeds` (`org.awesomeunreal.feed`), and D1-only `POST/DELETE /api/webhooks/discord`.
+   - Implement `POST /api/code-reviews` (`org.awesomeunreal.codeReview` with commit-drift detection against the resource's `headSha` in `resources.record_json`), `POST/GET /api/stacks` (`org.awesomeunreal.stack`), `POST/DELETE /api/watch` (`org.awesomeunreal.watch`), `POST/GET /api/feeds` (`org.awesomeunreal.feed`), and D1-only `POST/DELETE /api/webhooks/discord`.
 
 5. **Producer Controls, Petitions & Stage 1 Cleanup:**
    - Implement `POST /api/author/listings/:id` (`org.awesomeunreal.authorMeta` for verified owners/co-maintainers; note `tier_1` repo manifest overrides free `authorMeta` fields when both exist).

@@ -587,4 +587,4 @@ Because `atproto` is an open network, anyone can write records to their own PDS.
    - Maintain a small config list of **trusted/maintainer DIDs** (for highlighted maintainer code reviews) and a **blocked DIDs list** (to drop spam/abusive accounts from D1 queries).
    - If a user deletes a record from their PDS (observed via Jetstream `delete` event), delete the corresponding row from D1 immediately.
 5. **Private App Data Stays in D1 (Not `atproto`):** Resource submission PR tracking, **Discord Webhook URLs**, and **GitHub OAuth verification tokens/links** belong in your D1 database keyed by the user's DID—never trust unverified identity claims in a public PDS record.
-6. **Verified Author Gate for `authorMeta`:** Only index/apply an `org.awesomeunreal.authorMeta` record if the `author_did` has a server-verified `github_links` entry in D1 whose `github_login` matches the listing's `github_owner`.
+6. **Verified Author Gate for `authorMeta`:** Only index/apply an `org.awesomeunreal.authorMeta` record if the `author_did` has a server-verified `github_links` entry in D1 whose `github_login` matches the listing's `githubOwner` (in `resources.record_json`).
