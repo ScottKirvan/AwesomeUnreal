@@ -595,8 +595,14 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
                         {f.severity.toUpperCase()}
                       </span>
                       <div class="cr-finding-body">
-                        <span>{f.message}</span>
-                        {f.evidence && <code class="cr-finding-evidence">{f.evidence}</code>}
+                        <span>
+                          {f.rule === 'gitleaks-secrets' && f.severity === 'fail'
+                            ? 'Potential secret or webhook detected (details restricted to admins, editors, and repo owner).'
+                            : f.message}
+                        </span>
+                        {f.evidence && f.rule !== 'gitleaks-secrets' && (
+                          <code class="cr-finding-evidence">{f.evidence}</code>
+                        )}
                       </div>
                       {(f.maxPoints ?? 0) > 0 ? (
                         <span class="cr-penalty">{f.earnedPoints ?? 0}/{f.maxPoints}</span>
