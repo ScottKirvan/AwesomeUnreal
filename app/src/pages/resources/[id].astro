@@ -396,9 +396,11 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
           <p class="muted">
             Full static code review has not been run on this repository yet.{' '}
             <a
+              id="admin-code-review-link"
               href="https://scottkirvan.github.io/AwesomeUnreal/code-review"
               target="_blank"
               rel="noopener noreferrer"
+              hidden
             >
               Run local check ↗
             </a>
@@ -819,6 +821,10 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
   // TEMPORARY (Stage 1): Presence of PAT in browser localStorage indicates admin mode.
   const PAT_STORAGE_KEY = 'awesomeue_gh_pat';
   const storedToken = localStorage.getItem(PAT_STORAGE_KEY);
+  const adminCodeReviewLink = document.getElementById('admin-code-review-link') as HTMLAnchorElement | null;
+  if (storedToken && adminCodeReviewLink) {
+    adminCodeReviewLink.hidden = false;
+  }
   const refreshBtn = document.getElementById('admin-refresh-btn') as HTMLButtonElement | null;
   const refreshDot = document.getElementById('admin-refresh-dot') as HTMLSpanElement | null;
   const refreshLabel = document.getElementById('admin-refresh-label') as HTMLSpanElement | null;
