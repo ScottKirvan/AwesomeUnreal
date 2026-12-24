@@ -93,7 +93,17 @@ jobs:
         run: |
           if curl -sSLf https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz -o /tmp/gitleaks.tar.gz 2>/dev/null; then
             tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
-            /tmp/gitleaks detect --source=/tmp/vet-target --report-format=json --report-path=/tmp/gitleaks.json --no-banner --exit-code=0 || true
+            cat << 'EOF' > /tmp/gitleaks.toml
+          [extend]
+          useDefault = true
+
+          [[allowlists]]
+          description = "Ignore Unreal Engine ProjectID GUIDs in Config/*.ini"
+          paths = ['''Config/.*\.ini$''']
+          regexTarget = "line"
+          regexes = ['''ProjectID\s*=\s*[A-Fa-f0-9]{32}''']
+          EOF
+            /tmp/gitleaks detect --source=/tmp/vet-target --config=/tmp/gitleaks.toml --report-format=json --report-path=/tmp/gitleaks.json --no-banner --exit-code=0 || true
           fi
 
       - name: Run external static tools (clang-format, cppcheck, lizard, jscpd, OSV, Scorecard)
@@ -110,9 +120,15 @@ jobs:
           # clang-format dry-run
           find "$SCAN_ROOT" -type f \( -name "*.h" -o -name "*.cpp" \) -print0 | xargs -0 -r clang-format --dry-run > /tmp/clang-format.txt 2>&1 || true
           CF_ISSUES=$(grep -c "warning:" /tmp/clang-format.txt || true)
-          # cppcheck
-          cppcheck --enable=warning,performance,portability --quiet "$SCAN_ROOT" > /tmp/cppcheck.txt 2>&1 || true
-          CPP_ISSUES=$(grep -c ":" /tmp/cppcheck.txt || true)
+          # cppcheck (only run when C/C++ translation units exist)
+          CPP_FILES=$(find "$SCAN_ROOT" -type f \( -name "*.cpp" -o -name "*.c" -o -name "*.cc" \))
+          if [ -n "$CPP_FILES" ]; then
+            cppcheck --enable=warning,performance,portability --quiet "$SCAN_ROOT" > /tmp/cppcheck.txt 2>&1 || true
+            CPP_ISSUES=$(grep -c ":" /tmp/cppcheck.txt || true)
+          else
+            : > /tmp/cppcheck.txt
+            CPP_ISSUES=0
+          fi
           # lizard complexity (CCN > 15, warnings only)
           lizard -C 15 -w "$SCAN_ROOT" > /tmp/lizard.txt 2>/dev/null || true
           LIZ_COMPLEX=$(grep -c ": warning:" /tmp/lizard.txt || true)
