@@ -955,9 +955,29 @@ export function scorePluginCheckout(
         addCheck(findings, 'quality', 'pass', 'cppcheck-issues', 'cppcheck: 0 static C++ issues.', 25, 25);
       }
     }
-    if (typeof tools.lizardComplexFns === 'number' && tools.lizardComplexFns > 0) {
-      const lost = Math.min(15, tools.lizardComplexFns * 3);
-      addCheck(findings, 'quality', 'info', 'lizard-complexity', `lizard flagged ${tools.lizardComplexFns} high-complexity function(s).`, 15 - lost, 15);
+    if (typeof tools.lizardComplexFns === 'number') {
+      if (tools.lizardComplexFns > 0) {
+        const lost = Math.min(30, tools.lizardComplexFns * 4);
+        addCheck(
+          findings,
+          'quality',
+          'warn',
+          'lizard-complexity',
+          `lizard flagged ${tools.lizardComplexFns} high-complexity function(s) (CCN > 15).`,
+          30 - lost,
+          30,
+        );
+      } else {
+        addCheck(
+          findings,
+          'quality',
+          'pass',
+          'lizard-complexity',
+          'lizard: 0 high-complexity functions (CCN > 15).',
+          30,
+          30,
+        );
+      }
     }
     if (typeof tools.jscpdDupPercent === 'number' && tools.jscpdDupPercent > 8) {
       addCheck(findings, 'quality', 'warn', 'jscpd-duplication', `jscpd detected ${tools.jscpdDupPercent.toFixed(1)}% duplicated code.`, 0, 15);
