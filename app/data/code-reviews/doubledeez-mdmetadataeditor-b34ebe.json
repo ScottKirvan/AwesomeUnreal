@@ -1,0 +1,300 @@
+{
+  "commitSha": "dab96710b991f641fe1b1717a466c00f8a48477b",
+  "codeReview": {
+    "scope": "full",
+    "evaluatedAt": "2026-12-24T09:28:04.919Z",
+    "overallScore": 84,
+    "buckets": [
+      {
+        "id": "safety",
+        "label": "Safety",
+        "score": 100,
+        "findings": [
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "symlink-escape",
+            "message": "0 escaping symlinks detected.",
+            "penalty": 0,
+            "earnedPoints": 35,
+            "maxPoints": 35
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "unexpected-binaries",
+            "message": "0 prebuilt binaries found.",
+            "penalty": 0,
+            "earnedPoints": 30,
+            "maxPoints": 30
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "gitmodules-present",
+            "message": "No .gitmodules external submodules.",
+            "penalty": 0,
+            "earnedPoints": 10,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "static-capability-scan",
+            "message": "Scanned 2 Build/Target.cs and 33 C++ source file(s) for process, network, file-write, registry, evasion, and dynamic-load capabilities.",
+            "penalty": 0
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "gitleaks-secrets",
+            "message": "Gitleaks: 0 secrets or webhooks detected.",
+            "penalty": 0,
+            "earnedPoints": 35,
+            "maxPoints": 35
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "osv-vulnerabilities",
+            "message": "OSV-Scanner: 0 known dependency vulnerabilities.",
+            "penalty": 0,
+            "earnedPoints": 30,
+            "maxPoints": 30
+          }
+        ]
+      },
+      {
+        "id": "quality",
+        "label": "Code Quality",
+        "score": 62,
+        "findings": [
+          {
+            "bucket": "quality",
+            "severity": "pass",
+            "rule": "monolithic-source-file",
+            "message": "All C++ source files are <= 1,500 lines.",
+            "penalty": 0,
+            "earnedPoints": 20,
+            "maxPoints": 20
+          },
+          {
+            "bucket": "quality",
+            "severity": "pass",
+            "rule": "cpp-try-catch",
+            "message": "0 C++ try/catch blocks found.",
+            "penalty": 0,
+            "earnedPoints": 30,
+            "maxPoints": 30
+          },
+          {
+            "bucket": "quality",
+            "severity": "pass",
+            "rule": "logtemp-spam",
+            "message": "Logging hygiene clean (0 LogTemp, 0 custom log categories).",
+            "penalty": 0,
+            "earnedPoints": 20,
+            "maxPoints": 20
+          },
+          {
+            "bucket": "quality",
+            "severity": "info",
+            "rule": "placeholder-todos",
+            "message": "Found 8 placeholder TODO/FIXME comments.",
+            "penalty": 8,
+            "earnedPoints": 2,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "quality",
+            "severity": "info",
+            "rule": "no-automation-tests",
+            "message": "No UE Automation tests or Tests/ directory detected.",
+            "penalty": 10,
+            "earnedPoints": 5,
+            "maxPoints": 15
+          },
+          {
+            "bucket": "quality",
+            "severity": "pass",
+            "rule": "git-incremental-history",
+            "message": "35 commits in git history.",
+            "penalty": 0,
+            "earnedPoints": 15,
+            "maxPoints": 15
+          },
+          {
+            "bucket": "quality",
+            "severity": "warn",
+            "rule": "cppcheck-issues",
+            "message": "cppcheck flagged 6 static C++ issue(s).",
+            "evidence": "Source/MDMetaDataEditor/Private/Config/MDMetaDataEditorConfig.h:36:2: error: There is an unknown macro here somewhere. Configuration is required. If UPROPERTY is a macro then please configure it. [unknownMacro] | Source/MDMetaDataEditor/Private/Config/MDMetaDataEditorUserConfig.h:22:2: error: There is an unknown macro here somewhere. Configuration is required. If UPROPERTY is a macro then please configure it. [unknownMacro] | Source/MDMetaDataEditor/Private/Types/MDMetaDataEditorPropertyType.h:17:1: error: There is an unknown macro here somewhere. Configuration is required. If UENUM is a macro then please configure it. [unknownMacro] | Source/MDMetaDataEditor/Private/Widgets/SMDMetaDataGameplayTagPicker.h:25:2: error: There is an unknown macro here somewhere. Configuration is required. If SLATE_END_ARGS is a macro then please configure it. [unknownMacro] | Source/MDMetaDataEditor/Private/Widgets/SMDMetaDataStringComboBox.h:18:2: error: There is an unknown macro here somewhere. Configuration is required. If SLATE_END_ARGS is a macro then please configure it. [unknownMacro] | Source/MDMetaDataEditor/Private/Widgets/SMDUserStructMetaDataEditor.h:57:2: error: There is an unknown macro here somewhere. Configuration is required. If SLATE_END_ARGS is a macro then please configure it. [unknownMacro]",
+            "penalty": 25,
+            "earnedPoints": 0,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "quality",
+            "severity": "warn",
+            "rule": "lizard-complexity",
+            "message": "lizard flagged 5 high-complexity function(s) (CCN > 15).",
+            "evidence": "Source/MDMetaDataEditor/Private/Types/MDMetaDataEditorPropertyType.cpp:133: warning: FMDMetaDataEditorPropertyType::DoesMatchProperty has 125 NLOC, 48 CCN, 719 token, 1 PARAM, 148 length, 0 ND | Source/MDMetaDataEditor/Private/Customizations/MDMetaDataEditorFieldView.cpp:275: warning: FMDMetaDataEditorFieldView::InitCategories has 72 NLOC, 16 CCN, 477 token, 2 PARAM, 77 length, 0 ND | Source/MDMetaDataEditor/Private/Customizations/MDMetaDataEditorFieldView.cpp:383: warning: FMDMetaDataEditorFieldView::AddMetadataValueEditor has 88 NLOC, 20 CCN, 622 token, 3 PARAM, 98 length, 0 ND | Source/MDMetaDataEditor/Private/Customizations/MDMetaDataEditorFieldView.cpp:854: warning: FMDMetaDataEditorFieldView::SetMetadataValue has 65 NLOC, 16 CCN, 368 token, 2 PARAM, 75 length, 0 ND | Source/MDMetaDataEditorGraph/Private/Extensions/MDMetaDataEditorBlueprintCompilerExtension.cpp:34: warning: MDMDEBCE_Private::InitFunctionNodeMetaData has 60 NLOC, 16 CCN, 337 token, 3 PARAM, 67 length, 0 ND",
+            "penalty": 20,
+            "earnedPoints": 10,
+            "maxPoints": 30
+          }
+        ]
+      },
+      {
+        "id": "style",
+        "label": "UE Style",
+        "score": 82,
+        "findings": [
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "committed-build-artifacts",
+            "message": "No Binaries/Intermediate/Saved artifacts committed.",
+            "penalty": 0,
+            "earnedPoints": 25,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "style",
+            "severity": "warn",
+            "rule": "uplugin-invalid-json",
+            "message": ".uplugin file is not valid JSON.",
+            "evidence": "MDMetaDataEditor.uplugin",
+            "penalty": 20
+          },
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "missing-pragma-once",
+            "message": "All 16 header(s) include #pragma once.",
+            "penalty": 0,
+            "earnedPoints": 20,
+            "maxPoints": 20
+          },
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "generated-header-order",
+            "message": "*.generated.h include ordering clean.",
+            "penalty": 0,
+            "earnedPoints": 25,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "engine-h-include",
+            "message": "No monolithic Engine.h header includes.",
+            "penalty": 0,
+            "earnedPoints": 15,
+            "maxPoints": 15
+          },
+          {
+            "bucket": "style",
+            "severity": "info",
+            "rule": "raw-uobject-ptr",
+            "message": "1 raw UObject* UPROPERTY field(s) instead of TObjectPtr<>.",
+            "penalty": 3,
+            "earnedPoints": 17,
+            "maxPoints": 20
+          },
+          {
+            "bucket": "style",
+            "severity": "info",
+            "rule": "epic-bool-prefix",
+            "message": "7 UPROPERTY bool field(s) missing 'b' prefix.",
+            "penalty": 10,
+            "earnedPoints": 0,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "style",
+            "severity": "info",
+            "rule": "clang-format-drift",
+            "message": "clang-format flagged 5227 formatting issue(s).",
+            "evidence": "Source/MDMetaDataEditor/Private/Types/MDMetaDataKey.cpp, Source/MDMetaDataEditor/Private/Types/MDMetaDataEditorPropertyType.h, Source/MDMetaDataEditor/Private/Types/MDMetaDataKey.h, Source/MDMetaDataEditor/Private/Types/MDMetaDataEditorPropertyType.cpp, Source/MDMetaDataEditor/Private/Customizations/MDMetaDataEditorVariableCustomization.h, Source/MDMetaDataEditor/Private/Customizations/MDMetaDataEditorCustomizationBase.cpp",
+            "penalty": 10,
+            "earnedPoints": 0,
+            "maxPoints": 10
+          }
+        ]
+      },
+      {
+        "id": "health",
+        "label": "Repo Health",
+        "score": 92,
+        "findings": [
+          {
+            "bucket": "health",
+            "severity": "info",
+            "rule": "git-bus-factor",
+            "message": "Bus factor: 1 contributor(s) account for 50%+ of commits.",
+            "penalty": 5,
+            "earnedPoints": 5,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "health",
+            "severity": "pass",
+            "rule": "license-clear",
+            "message": "License: Zlib.",
+            "penalty": 0,
+            "earnedPoints": 25,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "health",
+            "severity": "pass",
+            "rule": "repo-active",
+            "message": "Last commit 73 day(s) ago.",
+            "penalty": 0,
+            "earnedPoints": 25,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "health",
+            "severity": "pass",
+            "rule": "has-releases",
+            "message": "Tagged GitHub releases published.",
+            "penalty": 0,
+            "earnedPoints": 5,
+            "maxPoints": 5
+          },
+          {
+            "bucket": "health",
+            "severity": "pass",
+            "rule": "responsive-maintainer",
+            "message": "Median issue/PR response time is 111h.",
+            "penalty": 0
+          },
+          {
+            "bucket": "health",
+            "severity": "warn",
+            "rule": "unmerged-ue-fix-prs",
+            "message": "1 open PR(s) look like unmerged UE compatibility fixes.",
+            "penalty": 5
+          },
+          {
+            "bucket": "health",
+            "severity": "info",
+            "rule": "ci-missing",
+            "message": "No GitHub Actions CI workflows found.",
+            "penalty": 10
+          },
+          {
+            "bucket": "health",
+            "severity": "info",
+            "rule": "changelog-missing",
+            "message": "No CHANGELOG file found.",
+            "penalty": 5
+          }
+        ]
+      }
+    ]
+  }
+}
