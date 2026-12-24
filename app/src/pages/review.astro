@@ -1,6 +1,7 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import { loadCatalog } from '../lib/catalog.js';
+import { scoreCatalogResource, scoreColor } from '../lib/codeReview.js';
 import { getCurationFlags, loadCurationData } from '../lib/curation.js';
 import type { CatalogResource } from '../lib/types.js';
 
@@ -148,6 +149,7 @@ const counts = {
               const key = overrideKey(r);
               const flags = getCurationFlags(r.curation ?? curationData.overrides[key]);
               const ownerRepo = r.githubOwner ? `${r.githubOwner}/${r.githubRepo}` : r.id;
+              const cr = r.codeReview ?? scoreCatalogResource(r);
               return (
                 <button
                   type="button"
@@ -191,6 +193,25 @@ const counts = {
                           {(r.reviewSignals ?? []).length === 1 ? '' : 's'}
                         </span>
                       )}
+                    </div>
+                    <div class="pr-cr-mini-bars" aria-label="Code review scores">
+                      {cr.buckets.map((b) => (
+                        <span
+                          class="pr-cr-mini"
+                          title={`${b.label}: ${b.score}/100 (click to inspect on resource page)`}
+                        >
+                          <span class="pr-cr-mini-label">{b.label}</span>
+                          <span class="pr-cr-mini-track">
+                            <span
+                              class="pr-cr-mini-fill"
+                              style={`width: ${b.score}%; background: ${scoreColor(b.score)};`}
+                            />
+                          </span>
+                          <span class="pr-cr-mini-num" style={`color: ${scoreColor(b.score)};`}>
+                            {b.score}
+                          </span>
+                        </span>
+                      ))}
                     </div>
                   </div>
                 </button>
@@ -1286,6 +1307,36 @@ const counts = {
   .comment-compose-actions {
     display: flex;
     justify-content: flex-end;
+  }
+  .pr-cr-mini-bars {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.85rem;
+    margin-top: 0.45rem;
+  }
+  .pr-cr-mini {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+  }
+  .pr-cr-mini-track {
+    width: 44px;
+    height: 5px;
+    border-radius: 999px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    overflow: hidden;
+  }
+  .pr-cr-mini-fill {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+  }
+  .pr-cr-mini-num {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
   }
   .btn-sm {
     padding: 0.35rem 0.65rem;
