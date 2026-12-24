@@ -62,15 +62,15 @@ describe('formatEnrichFailureLog', () => {
     expect(log).toContain('fetch failed');
   });
 
-  it('says only the funding links were kept when only the funding lookup failed', () => {
-    const fundingOnly: EnrichFailureRecord = {
+  it('says only the GraphQL data was kept when only the GraphQL lookup failed', () => {
+    const graphqlOnly: EnrichFailureRecord = {
       ...rateLimited,
-      failure: { ...rateLimited.failure, stage: 'funding', url: 'https://api.github.com/graphql' },
+      failure: { ...rateLimited.failure, stage: 'graphql', url: 'https://api.github.com/graphql' },
     };
-    const log = formatEnrichFailureLog([fundingOnly]).join('\n');
-    expect(log).toContain('kept fresh data and last good funding links');
+    const log = formatEnrichFailureLog([graphqlOnly]).join('\n');
+    expect(log).toContain('kept fresh data and last good GraphQL data');
     expect(log).not.toContain('kept last good data');
-    expect(formatEnrichStepSummary([fundingOnly])).toContain('funding links only');
+    expect(formatEnrichStepSummary([graphqlOnly])).toContain('GraphQL data only');
   });
 
   it('emits a GitHub Actions warning annotation when the rate limit is hit', () => {

@@ -34,8 +34,8 @@ interface GitHubTreeResponse {
   tree?: Array<{ path?: string; type?: string }>;
 }
 
-// Which request failed: 'funding' failures leave the repo and tree data fresh.
-export type EnrichFailureStage = 'repo' | 'tree' | 'funding';
+// Which request failed: 'graphql' failures leave the repo and tree data fresh.
+export type EnrichFailureStage = 'repo' | 'tree' | 'graphql';
 
 export interface EnrichFailure {
   reason: EnrichmentFailureReason;
@@ -219,7 +219,7 @@ async function fetchGraphQLRepoExtras(
       }),
     });
     if (!res.ok) {
-      const failure = await describeFailedResponse(res, GRAPHQL_URL, 'funding');
+      const failure = await describeFailedResponse(res, GRAPHQL_URL, 'graphql');
       // The REST call already proved the repo exists, so a 404 here is an endpoint error.
       if (failure.reason === 'not_found') failure.reason = 'error';
       return {
@@ -244,7 +244,7 @@ async function fetchGraphQLRepoExtras(
         memberProfile: null,
         failure: {
           reason: 'rate_limited',
-          stage: 'funding',
+          stage: 'graphql',
           url: GRAPHQL_URL,
           httpStatus: res.status,
           detail: truncateDetail(rateLimitError.message ?? 'RATE_LIMITED'),
@@ -319,7 +319,7 @@ async function fetchGraphQLRepoExtras(
       latestRelease: null,
       releaseAssetNames: [],
       memberProfile: null,
-      failure: describeThrownError(err, GRAPHQL_URL, 'funding'),
+      failure: describeThrownError(err, GRAPHQL_URL, 'graphql'),
     };
   }
 }
@@ -512,9 +512,9 @@ export async function enrichEntry(
     latestRelease = graphql.latestRelease;
     releaseAssetNames = graphql.releaseAssetNames;
     memberProfile = graphql.memberProfile;
+    failure = graphql.failure;
     if (fundingLinks.length === 0) {
       fundingLinks = graphql.links;
-      failure = graphql.failure;
     }
   }
   if (

@@ -60,12 +60,17 @@ is set. The field maps to the D1 `resources.enrichment_status` column in
   repo or tree request, the previous record's data is published with the failure status
   (README text refreshed, `updatedAt` kept from the last good fetch). `not_found`
   publishes the placeholder instead. Each failure carries a `stage` (`repo` | `tree` |
-  `funding`) that decides this.
-- When only the GraphQL funding lookup fails, the fresh record
-  is published with only `fundingLinks` taken from the previous record, if there is one.
-  It still carries the failure status, so it's retried and reported.
+  `graphql`) that decides this.
+- When only the GraphQL lookup fails, the fresh record is published with the
+  GraphQL-derived data taken from the previous record, if there is one:
+  `defaultBranchCommittedAt`, `latestRelease`, `memberProfile` and `imageUrl` (the
+  fresh README image when the previous record had none); `fundingLinks` unless a
+  FUNDING.yml supplied fresh ones; and the previous `upluginMeta.hasPrebuiltBinaries`
+  and `ueVersions`, merged into the fresh ones because release assets only add those
+  signals. It still carries the failure status, so it's retried and reported, whether
+  or not the repo has a FUNDING.yml.
 - A failed git tree request (other than a 404 for a missing
-  branch or a 409 for an empty repo) or a rate-limited or failed GraphQL funding lookup
+  branch or a 409 for an empty repo) or a rate-limited or failed GraphQL lookup
   marks the entry failed. Failed `raw.githubusercontent.com` fetches (`.uplugin`, README,
   `FUNDING.yml`) stay non-fatal, as before.
 - The enrich step doesn't exit non-zero on failures. They surface as
