@@ -21,7 +21,12 @@ describe('Sidebar filters and search-preserving Back button', () => {
     const sidebar = sidebarMatch![0];
 
     expect(sidebar).not.toContain('<select');
+    expect(sidebar).toContain('name="filter-group"');
     expect(sidebar).toContain('name="filter-cat"');
+    expect(sidebar).toContain('data-filter-group="group"');
+    expect(indexHtml).toContain('data-category-group=');
+    expect(indexHtml).toContain('data-filter-key="categoryGroup"');
+    expect(detailHtml).toContain('resource.categoryGroup');
     expect(sidebar).toContain('name="filter-ue"');
     expect(sidebar).toContain('name="filter-module"');
     expect(sidebar).toContain('name="filter-license"');

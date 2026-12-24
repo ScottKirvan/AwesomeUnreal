@@ -201,6 +201,29 @@ const searchableNewsItems = Array.from(newsItemMap.values());
         </div>
 
         <div id="category-list" class="tree-nav">
+          <details class="tree-group" data-filter-group="group">
+            <summary class="tree-row tree-group-summary">
+              <span class="tree-label">
+                <span class="chevron" aria-hidden="true">›</span>
+                <span>Resource Type</span>
+              </span>
+              <span class="pill-count">{categoryGroups.length}</span>
+            </summary>
+            <ul class="tree-children">
+              {categoryGroups.map((group) => (
+                <li>
+                  <label class="tree-row tree-subrow checkbox-row">
+                    <span class="tree-label">
+                      <input type="checkbox" name="filter-group" value={group.id} />
+                      <span>{group.label}</span>
+                    </span>
+                    <span class="pill-count">{group.totalCount}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </details>
+
           {
             categoryGroups.map((group) => (
               <details class="tree-group" data-group-id={group.id}>
@@ -591,6 +614,9 @@ const searchableNewsItems = Array.from(newsItemMap.values());
           data-contributors={(r.contributors ?? []).filter((c) => !c.isBot).map((c) => c.login.toLowerCase()).join(',')}
           data-topics={(r.topics ?? []).join(',').toLowerCase()}
           data-category={r.categorySlug}
+          data-category-name={r.category.toLowerCase()}
+          data-category-group={r.categoryGroupSlug ?? ''}
+          data-category-group-name={(r.categoryGroup ?? '').toLowerCase()}
           data-ue={r.ueVersions.join(',')}
           data-license={r.license ?? ''}
           data-module={r.moduleType}
@@ -671,6 +697,16 @@ const searchableNewsItems = Array.from(newsItemMap.values());
           <p class="card-desc">{r.description || 'No description provided.'}</p>
 
           <div class="card-badges">
+            {r.categoryGroup && r.categoryGroupSlug && (
+              <a
+                href={`${base}/?categoryGroup=${encodeURIComponent(r.categoryGroupSlug)}`}
+                class="badge badge-accent badge-link"
+                data-filter-key="categoryGroup"
+                data-filter-val={r.categoryGroupSlug}
+              >
+                {r.categoryGroup}
+              </a>
+            )}
             <a
               href={`${base}/?category=${encodeURIComponent(r.categorySlug)}`}
               class="badge badge-accent badge-link"
@@ -893,6 +929,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
   function syncFromUrl() {
     const params = new URLSearchParams(window.location.search);
     qEl.value = params.get('q') ?? '';
+    setCheckedValues('filter-group', parseMultiParam(params, 'categoryGroup'));
     setCheckedValues('filter-cat', parseMultiParam(params, 'category'));
     setCheckedValues('filter-ue', parseMultiParam(params, 'ue'));
     setCheckedValues('filter-license', parseMultiParam(params, 'license'));
@@ -911,6 +948,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
 
   function applyFilters() {
     const q = qEl.value.trim().toLowerCase();
+    const selectedGroups = getCheckedValues('filter-group');
     const selectedCats = getCheckedValues('filter-cat');
     const selectedUes = getCheckedValues('filter-ue');
     const selectedLics = getCheckedValues('filter-license');
@@ -919,6 +957,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
 
     const params = new URLSearchParams();
     if (q) params.set('q', q);
+    if (selectedGroups.size > 0) params.set('categoryGroup', Array.from(selectedGroups).join(','));
     if (selectedCats.size > 0) params.set('category', Array.from(selectedCats).join(','));
     if (selectedUes.size > 0) params.set('ue', Array.from(selectedUes).join(','));
     if (selectedLics.size > 0) params.set('license', Array.from(selectedLics).join(','));
@@ -956,7 +995,10 @@ const searchableNewsItems = Array.from(newsItemMap.values());
         (ds.owner ?? '').includes(q) ||
         (ds.author ?? '').includes(q) ||
         (ds.contributors ?? '').includes(q) ||
-        (ds.topics ?? '').includes(q);
+        (ds.topics ?? '').includes(q) ||
+        (ds.categoryName ?? '').includes(q) ||
+        (ds.categoryGroupName ?? '').includes(q);
+      const matchesGroup = selectedGroups.size === 0 || selectedGroups.has(ds.categoryGroup ?? '');
       const matchesCat = selectedCats.size === 0 || selectedCats.has(ds.category ?? '');
       const matchesUe =
         activeUePreset === 'none'
@@ -966,7 +1008,8 @@ const searchableNewsItems = Array.from(newsItemMap.values());
       const matchesMod = selectedMods.size === 0 || selectedMods.has(ds.module ?? '');
       const matchesArch = showArchived || ds.archived !== '1';
 
-      const show = matchesQ && matchesCat && matchesUe && matchesLic && matchesMod && matchesArch;
+      const show =
+        matchesQ && matchesGroup && matchesCat && matchesUe && matchesLic && matchesMod && matchesArch;
       item.el.hidden = !show;
       if (show) visible += 1;
     }
@@ -1013,6 +1056,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
     }
 
     const chipData: Array<{ label: string; value: string; name: string }> = [
+      ...Array.from(selectedGroups).map((v) => ({ label: 'Type', value: v, name: 'filter-group' })),
       ...Array.from(selectedCats).map((v) => ({ label: 'Category', value: v, name: 'filter-cat' })),
       ...Array.from(selectedUes).map((v) => ({ label: 'UE', value: v, name: 'filter-ue' })),
       ...Array.from(selectedMods).map((v) => ({ label: 'Scope', value: v, name: 'filter-module' })),
@@ -1178,6 +1222,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
   clearFiltersBtn.addEventListener('click', () => {
     qEl.value = '';
     activeUePreset = null;
+    setCheckedValues('filter-group', new Set());
     setCheckedValues('filter-cat', new Set());
     setCheckedValues('filter-ue', new Set());
     setCheckedValues('filter-module', new Set());
@@ -1205,6 +1250,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
   });
 
   const filterInputNames: Record<string, string> = {
+    categoryGroup: 'filter-group',
     category: 'filter-cat',
     ue: 'filter-ue',
     license: 'filter-license',

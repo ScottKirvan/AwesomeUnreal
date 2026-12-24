@@ -82,6 +82,14 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
           }
           <p class="lead">{resource.description || 'No description provided.'}</p>
           <div class="badges">
+            {resource.categoryGroup && resource.categoryGroupSlug && (
+              <a
+                href={`${base}/?categoryGroup=${encodeURIComponent(resource.categoryGroupSlug)}`}
+                class="badge badge-accent badge-link"
+              >
+                {resource.categoryGroup}
+              </a>
+            )}
             <a
               href={`${base}/?category=${encodeURIComponent(resource.categorySlug)}`}
               class="badge badge-accent badge-link"
