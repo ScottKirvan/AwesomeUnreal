@@ -6,6 +6,7 @@ on:
     paths:
       - 'docs/**'
       - 'app/**'
+      - 'site-address.*'
       - '.github/workflows/deploy-pages.yml'
   schedule:
     # Each run refreshes the stalest 1/N of the catalog, N being the runs per day of this
