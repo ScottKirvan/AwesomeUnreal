@@ -1,7 +1,7 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import { loadCatalog } from '../lib/catalog.js';
-import { scoreCatalogResource, scoreColor } from '../lib/codeReview.js';
+import { scoreColor } from '../lib/codeReview.js';
 import { getCurationFlags, loadCurationData } from '../lib/curation.js';
 import type { CatalogResource } from '../lib/types.js';
 
@@ -149,7 +149,7 @@ const counts = {
               const key = overrideKey(r);
               const flags = getCurationFlags(r.curation ?? curationData.overrides[key]);
               const ownerRepo = r.githubOwner ? `${r.githubOwner}/${r.githubRepo}` : r.id;
-              const cr = r.codeReview ?? scoreCatalogResource(r);
+              const cr = r.codeReview?.scope === 'full' ? r.codeReview : null;
               return (
                 <button
                   type="button"
@@ -194,25 +194,27 @@ const counts = {
                         </span>
                       )}
                     </div>
-                    <div class="pr-cr-mini-bars" aria-label="Code review scores">
-                      {cr.buckets.map((b) => (
-                        <span
-                          class="pr-cr-mini"
-                          title={`${b.label}: ${b.score}/100 (click to inspect on resource page)`}
-                        >
-                          <span class="pr-cr-mini-label">{b.label}</span>
-                          <span class="pr-cr-mini-track">
-                            <span
-                              class="pr-cr-mini-fill"
-                              style={`width: ${b.score}%; background: ${scoreColor(b.score)};`}
-                            />
+                    {cr && (
+                      <div class="pr-cr-mini-bars" aria-label="Code review scores">
+                        {cr.buckets.map((b) => (
+                          <span
+                            class="pr-cr-mini"
+                            title={`${b.label}: ${b.score}/100`}
+                          >
+                            <span class="pr-cr-mini-label">{b.label}</span>
+                            <span class="pr-cr-mini-track">
+                              <span
+                                class="pr-cr-mini-fill"
+                                style={`width: ${b.score}%; background: ${scoreColor(b.score)};`}
+                              />
+                            </span>
+                            <span class="pr-cr-mini-num" style={`color: ${scoreColor(b.score)};`}>
+                              {b.score}
+                            </span>
                           </span>
-                          <span class="pr-cr-mini-num" style={`color: ${scoreColor(b.score)};`}>
-                            {b.score}
-                          </span>
-                        </span>
-                      ))}
-                    </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </button>
               );

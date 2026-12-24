@@ -249,29 +249,54 @@ export function scorePluginCheckout(
       evidence: binaryHits.slice(0, 4).join(', '),
       penalty: Math.min(45, 20 + binaryHits.length * 5),
     });
-  }
-
-  if (treePaths.some((p) => /(?:^|\/)\.gitmodules$/i.test(p))) {
+  } else {
     findings.push({
       bucket: 'safety',
-      severity: 'warn',
-      rule: 'gitmodules-present',
-      message: 'Contains .gitmodules external submodule references.',
-      penalty: 10,
+      severity: 'pass',
+      rule: 'unexpected-binaries',
+      message: '0 prebuilt binaries or shell scripts found.',
+      penalty: 0,
     });
   }
 
+  const hasGitmodules = treePaths.some((p) => /(?:^|\/)\.gitmodules$/i.test(p));
+  findings.push(
+    hasGitmodules
+      ? {
+          bucket: 'safety',
+          severity: 'warn',
+          rule: 'gitmodules-present',
+          message: 'Contains .gitmodules external submodule references.',
+          penalty: 10,
+        }
+      : {
+          bucket: 'safety',
+          severity: 'pass',
+          rule: 'gitmodules-present',
+          message: 'No .gitmodules external submodules.',
+          penalty: 0,
+        },
+  );
+
   const artifactDirs = treePaths.filter((p) => BUILD_ARTIFACT_DIR_RE.test(p));
-  if (artifactDirs.length > 0) {
-    findings.push({
-      bucket: 'style',
-      severity: 'warn',
-      rule: 'committed-build-artifacts',
-      message: 'Build artifacts (Binaries/Intermediate/Saved) committed to repo.',
-      evidence: artifactDirs[0],
-      penalty: 25,
-    });
-  }
+  findings.push(
+    artifactDirs.length > 0
+      ? {
+          bucket: 'style',
+          severity: 'warn',
+          rule: 'committed-build-artifacts',
+          message: 'Build artifacts (Binaries/Intermediate/Saved) committed to repo.',
+          evidence: artifactDirs[0],
+          penalty: 25,
+        }
+      : {
+          bucket: 'style',
+          severity: 'pass',
+          rule: 'committed-build-artifacts',
+          message: 'No Binaries/Intermediate/Saved artifacts committed.',
+          penalty: 0,
+        },
+  );
 
   let hasTests = treePaths.some((p) => UE_TEST_FILE_RE.test(p));
   let logTempCount = 0;
@@ -371,87 +396,174 @@ export function scorePluginCheckout(
     }
   }
 
-  if (missingPragmaOnceCount > 0) {
-    findings.push({
-      bucket: 'style',
-      severity: 'warn',
-      rule: 'missing-pragma-once',
-      message: `${missingPragmaOnceCount} header(s) missing #pragma once.`,
-      penalty: Math.min(20, missingPragmaOnceCount * 5),
-    });
-  }
-  if (generatedHeaderOrderCount > 0) {
-    findings.push({
-      bucket: 'style',
-      severity: 'warn',
-      rule: 'generated-header-order',
-      message: `${generatedHeaderOrderCount} header(s) include headers after *.generated.h.`,
-      penalty: Math.min(25, generatedHeaderOrderCount * 10),
-    });
-  }
-  if (engineHeaderIncludeCount > 0) {
-    findings.push({
-      bucket: 'style',
-      severity: 'info',
-      rule: 'engine-h-include',
-      message: `${engineHeaderIncludeCount} header(s) include monolithic Engine.h.`,
-      penalty: Math.min(15, engineHeaderIncludeCount * 5),
-    });
-  }
-  if (rawUObjectPtrCount > 0) {
-    findings.push({
-      bucket: 'style',
-      severity: 'info',
-      rule: 'raw-uobject-ptr',
-      message: `${rawUObjectPtrCount} raw UObject* UPROPERTY field(s) instead of TObjectPtr<>.`,
-      penalty: Math.min(20, rawUObjectPtrCount * 3),
-    });
-  }
+  const headerCount = files.filter((f) => /\.h$/i.test(f.path)).length;
+  const cppCount = files.filter((f) => /\.(?:h|hpp|cpp|inl)$/i.test(f.path)).length;
+  const buildCsCount = files.filter((f) => /\.(?:Build|Target)\.cs$/i.test(f.path)).length;
+  const safetyIssuesBefore = findings.filter((f) => f.bucket === 'safety' && f.penalty > 0).length;
 
-  if (tryCatchCount > 0) {
-    findings.push({
-      bucket: 'quality',
-      severity: 'fail',
-      rule: 'cpp-try-catch',
-      message: `Found ${tryCatchCount} C++ try/catch block(s) (exceptions are disabled by default in UE).`,
-      penalty: Math.min(35, tryCatchCount * 15),
-    });
-  }
-  if (logTempCount >= 3 && customLogCategoryCount === 0) {
-    findings.push({
-      bucket: 'quality',
-      severity: 'warn',
-      rule: 'logtemp-spam',
-      message: `Uses LogTemp ${logTempCount} times without a dedicated DEFINE_LOG_CATEGORY.`,
-      penalty: 20,
-    });
-  }
-  if (typoLeakCount >= 3) {
-    findings.push({
-      bucket: 'quality',
-      severity: 'info',
-      rule: 'comment-prose-leak',
-      message: `Found ${typoLeakCount} non-ASCII typographic punctuation marks (em-dashes/smart quotes) in comments.`,
-      penalty: Math.min(15, typoLeakCount * 2),
-    });
-  }
-  if (todoCount >= 4) {
-    findings.push({
-      bucket: 'quality',
-      severity: 'info',
-      rule: 'placeholder-todos',
-      message: `Found ${todoCount} placeholder TODO/FIXME comments.`,
-      penalty: Math.min(15, todoCount * 2),
-    });
-  }
-  if (!hasTests && files.some((f) => /\.(?:h|cpp)$/i.test(f.path))) {
-    findings.push({
-      bucket: 'quality',
-      severity: 'info',
-      rule: 'no-automation-tests',
-      message: 'No UE Automation tests or Tests/ directory detected.',
-      penalty: 10,
-    });
+  findings.push({
+    bucket: 'safety',
+    severity: safetyIssuesBefore === 0 ? 'pass' : 'info',
+    rule: 'static-capability-scan',
+    message: `Scanned ${buildCsCount} Build/Target.cs and ${cppCount} C++ source file(s) for process, network, registry, and dynamic-load capabilities.`,
+    penalty: 0,
+  });
+
+  findings.push(
+    missingPragmaOnceCount > 0
+      ? {
+          bucket: 'style',
+          severity: 'warn',
+          rule: 'missing-pragma-once',
+          message: `${missingPragmaOnceCount} of ${headerCount} header(s) missing #pragma once.`,
+          penalty: Math.min(20, missingPragmaOnceCount * 5),
+        }
+      : {
+          bucket: 'style',
+          severity: 'pass',
+          rule: 'missing-pragma-once',
+          message: `All ${headerCount} header(s) include #pragma once.`,
+          penalty: 0,
+        },
+  );
+  findings.push(
+    generatedHeaderOrderCount > 0
+      ? {
+          bucket: 'style',
+          severity: 'warn',
+          rule: 'generated-header-order',
+          message: `${generatedHeaderOrderCount} header(s) include headers after *.generated.h.`,
+          penalty: Math.min(25, generatedHeaderOrderCount * 10),
+        }
+      : {
+          bucket: 'style',
+          severity: 'pass',
+          rule: 'generated-header-order',
+          message: '*.generated.h include ordering clean.',
+          penalty: 0,
+        },
+  );
+  findings.push(
+    engineHeaderIncludeCount > 0
+      ? {
+          bucket: 'style',
+          severity: 'info',
+          rule: 'engine-h-include',
+          message: `${engineHeaderIncludeCount} header(s) include monolithic Engine.h.`,
+          penalty: Math.min(15, engineHeaderIncludeCount * 5),
+        }
+      : {
+          bucket: 'style',
+          severity: 'pass',
+          rule: 'engine-h-include',
+          message: 'No monolithic Engine.h header includes.',
+          penalty: 0,
+        },
+  );
+  findings.push(
+    rawUObjectPtrCount > 0
+      ? {
+          bucket: 'style',
+          severity: 'info',
+          rule: 'raw-uobject-ptr',
+          message: `${rawUObjectPtrCount} raw UObject* UPROPERTY field(s) instead of TObjectPtr<>.`,
+          penalty: Math.min(20, rawUObjectPtrCount * 3),
+        }
+      : {
+          bucket: 'style',
+          severity: 'pass',
+          rule: 'raw-uobject-ptr',
+          message: 'No raw UObject* UPROPERTY drift detected.',
+          penalty: 0,
+        },
+  );
+
+  findings.push(
+    tryCatchCount > 0
+      ? {
+          bucket: 'quality',
+          severity: 'fail',
+          rule: 'cpp-try-catch',
+          message: `Found ${tryCatchCount} C++ try/catch block(s) (exceptions are disabled by default in UE).`,
+          penalty: Math.min(35, tryCatchCount * 15),
+        }
+      : {
+          bucket: 'quality',
+          severity: 'pass',
+          rule: 'cpp-try-catch',
+          message: '0 C++ try/catch blocks found.',
+          penalty: 0,
+        },
+  );
+  findings.push(
+    logTempCount >= 3 && customLogCategoryCount === 0
+      ? {
+          bucket: 'quality',
+          severity: 'warn',
+          rule: 'logtemp-spam',
+          message: `Uses LogTemp ${logTempCount} times without a dedicated DEFINE_LOG_CATEGORY.`,
+          penalty: 20,
+        }
+      : {
+          bucket: 'quality',
+          severity: 'pass',
+          rule: 'logtemp-spam',
+          message: `Logging hygiene clean (${logTempCount} LogTemp, ${customLogCategoryCount} custom log categories).`,
+          penalty: 0,
+        },
+  );
+  findings.push(
+    typoLeakCount >= 3
+      ? {
+          bucket: 'quality',
+          severity: 'info',
+          rule: 'comment-prose-leak',
+          message: `Found ${typoLeakCount} non-ASCII typographic punctuation marks (em-dashes/smart quotes) in comments.`,
+          penalty: Math.min(15, typoLeakCount * 2),
+        }
+      : {
+          bucket: 'quality',
+          severity: 'pass',
+          rule: 'comment-prose-leak',
+          message: `Comment typography clean (${typoLeakCount} non-ASCII prose marks).`,
+          penalty: 0,
+        },
+  );
+  findings.push(
+    todoCount >= 4
+      ? {
+          bucket: 'quality',
+          severity: 'info',
+          rule: 'placeholder-todos',
+          message: `Found ${todoCount} placeholder TODO/FIXME comments.`,
+          penalty: Math.min(15, todoCount * 2),
+        }
+      : {
+          bucket: 'quality',
+          severity: 'pass',
+          rule: 'placeholder-todos',
+          message: `Placeholder comment count acceptable (${todoCount} TODO/FIXME).`,
+          penalty: 0,
+        },
+  );
+  if (cppCount > 0) {
+    findings.push(
+      hasTests
+        ? {
+            bucket: 'quality',
+            severity: 'pass',
+            rule: 'automation-tests',
+            message: 'UE Automation tests or Tests/ directory present.',
+            penalty: 0,
+          }
+        : {
+            bucket: 'quality',
+            severity: 'info',
+            rule: 'no-automation-tests',
+            message: 'No UE Automation tests or Tests/ directory detected.',
+            penalty: 10,
+          },
+    );
   }
 
   evaluateRepoHealthFromMeta(meta, treePaths, findings);
