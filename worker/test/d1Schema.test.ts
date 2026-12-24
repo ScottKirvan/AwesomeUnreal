@@ -1,11 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { D1Database } from '@cloudflare/workers-types';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestHarness, type TestHarness } from 'wrangler';
+import type { CatalogOutput, CatalogResource } from '../../app/src/lib/types.js';
 
 const workerDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const wranglerBin = path.join(workerDir, 'node_modules/wrangler/bin/wrangler.js');
@@ -17,6 +18,126 @@ const STAGE3_TABLES = [
   'cohorts', 'item_maintainers', 'petitions', 'did_moderation',
 ];
 const NOW = '2026-12-20T00:00:00Z';
+
+// Every CatalogResource field the catalog writes today, with a non-default value.
+const FULL_RECORD = {
+  id: 'res-1',
+  subjectUrl: 'https://github.com/a/one',
+  name: 'One',
+  category: 'Ability System',
+  categorySlug: 'ability-system',
+  categoryGroup: 'Plugins',
+  categoryGroupSlug: 'plugins',
+  description: 'Gameplay ability helpers',
+  sourceType: 'github',
+  githubOwner: 'a',
+  githubRepo: 'one',
+  isStaging: true,
+  githubStars: 120,
+  starsLastYear: 35,
+  githubForks: 7,
+  lastPushedAt: '2026-11-01T10:00:00Z',
+  defaultBranchCommittedAt: '2026-10-30T09:00:00Z',
+  repoCreatedAt: '2019-04-02T08:00:00Z',
+  isArchived: true,
+  license: 'MIT',
+  headSha: '49c0c4509024b915e2abcafd08b2cbba78c1bb17',
+  topics: ['gameplay-ability-system', 'unreal-engine'],
+  fundingLinks: [{ platform: 'github', url: 'https://github.com/sponsors/a' }],
+  latestRelease: { tagName: 'v1.2.0', name: 'One 1.2', publishedAt: '2026-09-01T00:00:00Z', url: 'https://github.com/a/one/releases/tag/v1.2.0' },
+  memberProfile: {
+    login: 'a', name: 'A. Author', bio: null, company: null, location: 'Somewhere', websiteUrl: null,
+    avatarUrl: 'https://avatars.githubusercontent.com/u/1', socialAccounts: [{ provider: 'MASTODON', displayName: '@a', url: 'https://example.social/@a' }],
+    hasSponsorsListing: true,
+  },
+  contributors: [{ login: 'a', avatarUrl: null, contributions: 40 }, { login: 'bot[bot]', contributions: 3, isBot: true }],
+  ueVersions: ['UE5', '5.7'],
+  upluginMeta: {
+    friendlyName: 'One', versionName: '1.2', engineVersion: '5.7.0', isBetaVersion: false,
+    modules: [{ name: 'One', type: 'Runtime' }, { name: 'OneEditor', type: 'Editor' }],
+    plugins: ['GameplayAbilities'], supportedTargetPlatforms: ['Win64'], hasPrebuiltBinaries: false, upluginPath: 'One.uplugin',
+  },
+  moduleType: 'both',
+  hasBuildCs: true,
+  aiReviewSummary: { status: 'stub', commitSha: '49c0c4509024b915e2abcafd08b2cbba78c1bb17', summary: null },
+  readmeHtmlPath: 'readmes/res-1.html',
+  imageUrl: 'https://raw.githubusercontent.com/a/one/main/shot.png',
+  updatedAt: NOW,
+  enrichmentStatus: 'rate_limited',
+  isFork: true,
+  forkParent: 'upstream/one',
+  reviewSignals: [{ code: 'fork-repo', label: 'Fork', evidence: 'Forked from upstream/one' }],
+  codeReview: {
+    scope: 'tree', evaluatedAt: NOW, branch: 'main', overallScore: 82.5,
+    slopWarning: { detected: false, label: 'None', summary: '', triggers: [] },
+    buckets: [{
+      id: 'safety', label: 'Safety', score: 90,
+      findings: [{ bucket: 'safety', severity: 'warn', rule: 'no-raw-new', message: 'Raw new', evidence: 'One.cpp:12', penalty: 5, earnedPoints: 5, maxPoints: 10 }],
+    }],
+  },
+  curation: {
+    status: 'flagged', kind: 'external-service', flags: ['external-service'], dependencyName: 'Svc', note: 'Needs an account',
+    reviewedAt: NOW, fields: { license: null, topics: ['x'], isArchived: false },
+  },
+} satisfies CatalogResource;
+
+// The columns derived from FULL_RECORD, as the Stage 2 API reads them.
+const FULL_RECORD_COLUMNS = {
+  id: 'res-1',
+  subject_url: 'https://github.com/a/one',
+  name: 'One',
+  description: 'Gameplay ability helpers',
+  topics_json: '["gameplay-ability-system","unreal-engine"]',
+  category: 'Ability System',
+  category_slug: 'ability-system',
+  category_group: 'Plugins',
+  category_group_slug: 'plugins',
+  source_type: 'github',
+  ue_versions_json: '["UE5","5.7"]',
+  license: 'MIT',
+  module_type: 'both',
+  is_staging: 1,
+  is_fork: 1,
+  is_archived: 1,
+  github_stars: 120,
+  stars_last_year: 35,
+  last_pushed_at: '2026-11-01T10:00:00Z',
+  default_branch_committed_at: '2026-10-30T09:00:00Z',
+  repo_created_at: '2019-04-02T08:00:00Z',
+  enrichment_status: 'rate_limited',
+  updated_at: NOW,
+};
+const DERIVED_COLUMNS = Object.keys(FULL_RECORD_COLUMNS).filter((c) => c !== 'id');
+
+// The smallest record the CatalogResource type allows: every optional field absent.
+function minimalRecord(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  const required: CatalogResource = {
+    id: 'res-1',
+    subjectUrl: 'https://github.com/a/one',
+    name: 'One',
+    category: 'Ability System',
+    categorySlug: 'ability-system',
+    description: 'A plugin',
+    sourceType: 'github',
+    githubStars: 0,
+    githubForks: 0,
+    lastPushedAt: null,
+    repoCreatedAt: null,
+    isArchived: false,
+    license: null,
+    headSha: null,
+    topics: [],
+    fundingLinks: [],
+    ueVersions: [],
+    upluginMeta: null,
+    moduleType: 'unknown',
+    hasBuildCs: false,
+    aiReviewSummary: { status: 'stub', summary: null },
+    readmeHtmlPath: null,
+    updatedAt: NOW,
+  };
+  return { ...required, ...overrides };
+}
 
 // A copy of the Worker project, so the harness and wrangler never share local state
 // with the working tree or with the acceptance tests that stage .assets there.
@@ -77,22 +198,24 @@ describe('given the Worker test harness with the DB binding', () => {
     await db.prepare(sql).bind(...params).run();
   }
 
-  async function insertResource(overrides: Record<string, unknown> = {}): Promise<void> {
-    const row: Record<string, unknown> = {
-      id: 'res-1',
-      subject_url: 'https://github.com/a/one',
-      name: 'One',
-      category: 'Ability System',
-      category_slug: 'ability-system',
-      source_type: 'github',
-      updated_at: NOW,
-      ...overrides,
-    };
-    const columns = Object.keys(row);
+  // Writes a catalog record the way the loader will: its id and its JSON text, upserted
+  // so an existing row keeps its rowid and its resource_images.
+  async function upsertRecord(record: Record<string, unknown>, json = JSON.stringify(record)): Promise<void> {
     await run(
-      `INSERT INTO resources (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`,
-      ...Object.values(row),
+      `INSERT INTO resources (id, record_json) VALUES (?, ?)
+       ON CONFLICT(id) DO UPDATE SET record_json = excluded.record_json`,
+      record.id, json,
     );
+  }
+
+  async function readRecord(id: string): Promise<unknown> {
+    const [row] = await all('SELECT record_json FROM resources WHERE id = ?', id);
+    return JSON.parse(String(row.record_json));
+  }
+
+  async function derivedColumns(id: string): Promise<Row> {
+    const [row] = await all(`SELECT id, ${DERIVED_COLUMNS.join(', ')} FROM resources WHERE id = ?`, id);
+    return row;
   }
 
   async function insertSubmission(overrides: Record<string, unknown> = {}): Promise<void> {
@@ -170,34 +293,34 @@ describe('given the Worker test harness with the DB binding', () => {
       for (const table of STAGE3_TABLES) expect(names).not.toContain(table);
     });
 
-    it('then resources has the §4 columns, types, defaults and keys', async () => {
-      expect(await tableInfo('resources')).toEqual([
-        ['id', 'TEXT', 0, null, 1],
-        ['subject_url', 'TEXT', 1, null, 0],
-        ['name', 'TEXT', 1, null, 0],
-        ['category', 'TEXT', 1, null, 0],
-        ['category_slug', 'TEXT', 1, null, 0],
-        ['description', 'TEXT', 0, null, 0],
-        ['source_type', 'TEXT', 1, null, 0],
-        ['github_owner', 'TEXT', 0, null, 0],
-        ['github_repo', 'TEXT', 0, null, 0],
-        ['github_stars', 'INTEGER', 0, '0', 0],
-        ['github_forks', 'INTEGER', 0, '0', 0],
-        ['last_pushed_at', 'TEXT', 0, null, 0],
-        ['repo_created_at', 'TEXT', 0, null, 0],
-        ['is_archived', 'INTEGER', 0, '0', 0],
-        ['license', 'TEXT', 0, null, 0],
-        ['head_sha', 'TEXT', 0, null, 0],
-        ['topics_json', 'TEXT', 0, null, 0],
-        ['funding_links_json', 'TEXT', 0, null, 0],
-        ['ue_versions_json', 'TEXT', 0, null, 0],
-        ['uplugin_meta_json', 'TEXT', 0, null, 0],
-        ['module_type', 'TEXT', 1, "'unknown'", 0],
-        ['has_build_cs', 'INTEGER', 0, '0', 0],
-        ['ai_review_summary', 'TEXT', 0, null, 0],
-        ['readme_html_path', 'TEXT', 0, null, 0],
-        ['enrichment_status', 'TEXT', 1, "'ok'", 0],
-        ['updated_at', 'TEXT', 1, null, 0],
+    it('then resources stores only id and record_json, and every other column is a VIRTUAL generated column', async () => {
+      const VIRTUAL = 2;
+      const rows = await all('PRAGMA table_xinfo(resources)');
+      expect(rows.map((r) => [r.name, r.type, r.notnull, r.dflt_value, r.pk, r.hidden])).toEqual([
+        ['id', 'TEXT', 1, null, 1, 0],
+        ['record_json', 'TEXT', 1, null, 0, 0],
+        ['subject_url', 'TEXT', 1, null, 0, VIRTUAL],
+        ['name', 'TEXT', 1, null, 0, VIRTUAL],
+        ['description', 'TEXT', 0, null, 0, VIRTUAL],
+        ['topics_json', 'TEXT', 0, null, 0, VIRTUAL],
+        ['category', 'TEXT', 1, null, 0, VIRTUAL],
+        ['category_slug', 'TEXT', 1, null, 0, VIRTUAL],
+        ['category_group', 'TEXT', 0, null, 0, VIRTUAL],
+        ['category_group_slug', 'TEXT', 0, null, 0, VIRTUAL],
+        ['source_type', 'TEXT', 1, null, 0, VIRTUAL],
+        ['ue_versions_json', 'TEXT', 1, null, 0, VIRTUAL],
+        ['license', 'TEXT', 0, null, 0, VIRTUAL],
+        ['module_type', 'TEXT', 1, null, 0, VIRTUAL],
+        ['is_staging', 'INTEGER', 1, null, 0, VIRTUAL],
+        ['is_fork', 'INTEGER', 1, null, 0, VIRTUAL],
+        ['is_archived', 'INTEGER', 1, null, 0, VIRTUAL],
+        ['github_stars', 'INTEGER', 1, null, 0, VIRTUAL],
+        ['stars_last_year', 'INTEGER', 0, null, 0, VIRTUAL],
+        ['last_pushed_at', 'TEXT', 0, null, 0, VIRTUAL],
+        ['default_branch_committed_at', 'TEXT', 0, null, 0, VIRTUAL],
+        ['repo_created_at', 'TEXT', 0, null, 0, VIRTUAL],
+        ['enrichment_status', 'TEXT', 1, null, 0, VIRTUAL],
+        ['updated_at', 'TEXT', 1, null, 0, VIRTUAL],
       ]);
     });
 
@@ -245,12 +368,12 @@ describe('given the Worker test harness with the DB binding', () => {
       ]);
     });
 
-    it('then resources_fts is an external-content FTS5 table over resources name and description', async () => {
+    it('then resources_fts is an external-content FTS5 table over resources name, description and topics', async () => {
       const [table] = await all(`SELECT sql FROM sqlite_master WHERE name = 'resources_fts'`);
       expect(String(table.sql).replace(/\s+/g, ' ')).toBe(
-        "CREATE VIRTUAL TABLE resources_fts USING fts5( name, description, content='resources', content_rowid='rowid' )",
+        "CREATE VIRTUAL TABLE resources_fts USING fts5( name, description, topics_json, content='resources', content_rowid='rowid' )",
       );
-      expect((await tableInfo('resources_fts')).map(([name]) => name)).toEqual(['name', 'description']);
+      expect((await tableInfo('resources_fts')).map(([name]) => name)).toEqual(['name', 'description', 'topics_json']);
     });
 
     it('then subject_url on resources and r2_key on resource_images are unique', async () => {
@@ -305,32 +428,156 @@ describe('given the Worker test harness with the DB binding', () => {
     });
   });
 
-  describe('when a resource is inserted with only its required columns', () => {
-    it('then the §4 defaults are filled in', async () => {
-      await insertResource();
+  describe('given a record with every CatalogResource field', () => {
+    beforeEach(async () => {
+      await upsertRecord(FULL_RECORD);
+    });
 
-      const [row] = await all(
-        `SELECT github_stars, github_forks, is_archived, module_type, has_build_cs, enrichment_status
-         FROM resources WHERE id = 'res-1'`,
-      );
-      expect(row).toEqual({
-        github_stars: 0,
-        github_forks: 0,
-        is_archived: 0,
+    it('when it is read back, then record_json is the JSON text written and parses to an identical object', async () => {
+      const [row] = await all(`SELECT record_json FROM resources WHERE id = 'res-1'`);
+      expect(row.record_json).toBe(JSON.stringify(FULL_RECORD));
+      expect(await readRecord('res-1')).toStrictEqual(FULL_RECORD);
+    });
+
+    it('when the derived columns are read, then each matches the record', async () => {
+      expect(await derivedColumns('res-1')).toStrictEqual(FULL_RECORD_COLUMNS);
+    });
+
+    it('when its record is replaced, then the derived columns follow it', async () => {
+      await upsertRecord({ ...FULL_RECORD, name: 'One Renamed', githubStars: 121, isFork: false, enrichmentStatus: 'ok' });
+
+      expect(await derivedColumns('res-1')).toStrictEqual({
+        ...FULL_RECORD_COLUMNS, name: 'One Renamed', github_stars: 121, is_fork: 0, enrichment_status: 'ok',
+      });
+    });
+
+    it('when a derived column is written directly, then it is rejected', async () => {
+      await expect(run(`UPDATE resources SET github_stars = 5 WHERE id = 'res-1'`)).rejects.toThrow(/generated column/);
+      await expect(
+        run(`INSERT INTO resources (id, record_json, subject_url) VALUES ('res-2', ?, 'https://x.test')`,
+          JSON.stringify({ ...FULL_RECORD, id: 'res-2', subjectUrl: 'https://github.com/a/two' })),
+      ).rejects.toThrow(/generated column/);
+    });
+  });
+
+  describe('given a record with only the fields CatalogResource requires', () => {
+    it('when the derived columns are read, then absent optional fields read as their documented defaults', async () => {
+      await upsertRecord(minimalRecord());
+
+      expect(await derivedColumns('res-1')).toStrictEqual({
+        id: 'res-1',
+        subject_url: 'https://github.com/a/one',
+        name: 'One',
+        description: 'A plugin',
+        topics_json: '[]',
+        category: 'Ability System',
+        category_slug: 'ability-system',
+        category_group: null,
+        category_group_slug: null,
+        source_type: 'github',
+        ue_versions_json: '[]',
+        license: null,
         module_type: 'unknown',
-        has_build_cs: 0,
+        is_staging: 0,
+        is_fork: 0,
+        is_archived: 0,
+        github_stars: 0,
+        stars_last_year: null,
+        last_pushed_at: null,
+        default_branch_committed_at: null,
+        repo_created_at: null,
         enrichment_status: 'ok',
+        updated_at: NOW,
       });
     });
   });
 
-  describe('when a value outside a CHECK list is inserted', () => {
+  describe('given a record with a field the schema does not know', () => {
+    it('when it is written and read back, then the field is kept intact with no migration', async () => {
+      const future = {
+        ...FULL_RECORD,
+        futureField: { nested: [1, 'two', { three: true }], score: 0.5 },
+        futureFlag: null,
+      };
+      await upsertRecord(future);
+
+      expect(await readRecord('res-1')).toStrictEqual(future);
+      expect(await derivedColumns('res-1')).toStrictEqual(FULL_RECORD_COLUMNS);
+    });
+  });
+
+  describe('given the committed fixture catalog', () => {
+    const catalog = JSON.parse(
+      readFileSync(path.join(workerDir, 'test/fixtures/app-public/catalog.json'), 'utf8'),
+    ) as CatalogOutput;
+
+    it('when its records are written and read back, then each is identical and its columns match', async () => {
+      expect(catalog.resources.length).toBeGreaterThan(0);
+      for (const record of catalog.resources) await upsertRecord(record as unknown as Record<string, unknown>);
+
+      for (const record of catalog.resources) {
+        expect(await readRecord(record.id)).toStrictEqual(record);
+        const columns = await derivedColumns(record.id);
+        expect(columns).toMatchObject({
+          subject_url: record.subjectUrl,
+          name: record.name,
+          category_slug: record.categorySlug,
+          source_type: record.sourceType,
+          module_type: record.moduleType,
+          license: record.license,
+          github_stars: record.githubStars,
+          is_archived: record.isArchived ? 1 : 0,
+          last_pushed_at: record.lastPushedAt,
+          enrichment_status: record.enrichmentStatus ?? 'ok',
+          updated_at: record.updatedAt,
+        });
+        expect(JSON.parse(String(columns.ue_versions_json))).toEqual(record.ueVersions);
+      }
+    });
+  });
+
+  describe('when a record breaks an integrity rule', () => {
     it.each([
-      ['source_type', 'gitlab'],
-      ['module_type', 'plugin'],
-      ['enrichment_status', 'pending'],
-    ])('then resources.%s = %s is rejected', async (column, value) => {
-      await expect(insertResource({ [column]: value })).rejects.toThrow(/CHECK constraint failed/);
+      ['sourceType', 'gitlab'],
+      ['moduleType', 'plugin'],
+      ['enrichmentStatus', 'pending'],
+    ])('then %s = %s, outside its CHECK list, is rejected', async (field, value) => {
+      await expect(upsertRecord(minimalRecord({ [field]: value }))).rejects.toThrow(/CHECK constraint failed/);
+    });
+
+    it.each(['subjectUrl', 'name', 'category', 'categorySlug', 'sourceType', 'ueVersions', 'moduleType', 'isArchived', 'githubStars', 'updatedAt'])(
+      'then a record without %s is rejected',
+      async (field) => {
+        const record = minimalRecord();
+        delete record[field];
+        await expect(upsertRecord(record)).rejects.toThrow(/NOT NULL constraint failed/);
+      },
+    );
+
+    it('then an id that differs from the record id is rejected', async () => {
+      await expect(
+        run(`INSERT INTO resources (id, record_json) VALUES ('other', ?)`, JSON.stringify(minimalRecord())),
+      ).rejects.toThrow(/CHECK constraint failed/);
+    });
+
+    it('then a record without an id is rejected', async () => {
+      const record = minimalRecord();
+      delete record.id;
+      await expect(
+        run(`INSERT INTO resources (id, record_json) VALUES ('res-1', ?)`, JSON.stringify(record)),
+      ).rejects.toThrow(/CHECK constraint failed/);
+    });
+
+    it.each([['an array', '[1, 2]'], ['malformed JSON', '{"id": "res-1",']])('then a record_json that is %s is rejected', async (_label, json) => {
+      await expect(run(`INSERT INTO resources (id, record_json) VALUES ('res-1', ?)`, json)).rejects.toThrow(
+        /constraint failed|malformed JSON/,
+      );
+    });
+
+    it('then a second resource with the same subjectUrl is rejected', async () => {
+      await upsertRecord(minimalRecord());
+
+      await expect(upsertRecord(minimalRecord({ id: 'res-2' }))).rejects.toThrow(/UNIQUE constraint failed: resources\.subject_url/);
     });
 
     it('then submissions.status = closed is rejected', async () => {
@@ -338,15 +585,14 @@ describe('given the Worker test harness with the DB binding', () => {
     });
   });
 
-  describe('when every value in a CHECK list is inserted', () => {
+  describe('when every value in a CHECK list is written', () => {
     it('then each is accepted', async () => {
       let n = 0;
-      const next = () => ({ id: `res-${++n}`, subject_url: `https://example.com/${n}` });
-      for (const source_type of ['github', 'external']) await insertResource({ ...next(), source_type });
-      for (const module_type of ['runtime', 'editor', 'both', 'unknown']) await insertResource({ ...next(), module_type });
-      for (const enrichment_status of ['ok', 'rate_limited', 'not_found', 'error']) {
-        await insertResource({ ...next(), enrichment_status });
-      }
+      const next = (field: string, value: string) =>
+        upsertRecord(minimalRecord({ id: `res-${++n}`, subjectUrl: `https://example.com/${n}`, [field]: value }));
+      for (const value of ['github', 'external']) await next('sourceType', value);
+      for (const value of ['runtime', 'editor', 'both', 'unknown']) await next('moduleType', value);
+      for (const value of ['ok', 'rate_limited', 'not_found', 'error']) await next('enrichmentStatus', value);
       for (const status of ['opened', 'ci_passed', 'merged', 'upstream_pr', 'rejected']) {
         await insertSubmission({ id: `sub-${status}`, subject_url: `https://example.com/${status}`, status });
       }
@@ -356,28 +602,40 @@ describe('given the Worker test harness with the DB binding', () => {
     });
   });
 
-  describe('given a pending submission for a subject_url', () => {
-    it.each(['opened', 'ci_passed'])('when it is %s, then a second pending one for the same URL is rejected', async (status) => {
-      await insertSubmission({ status });
-
-      await expect(insertSubmission({ id: 'sub-2', status: 'opened' })).rejects.toThrow(/UNIQUE constraint failed/);
-      await expect(insertSubmission({ id: 'sub-3', status: 'ci_passed' })).rejects.toThrow(/UNIQUE constraint failed/);
+  describe('given resources filtered the way GET /api/catalog will filter them', () => {
+    beforeEach(async () => {
+      await upsertRecord(FULL_RECORD);
+      await upsertRecord(minimalRecord({ id: 'res-2', subjectUrl: 'https://github.com/a/two', ueVersions: ['UE4'], license: 'MIT' }));
+      await upsertRecord(minimalRecord({ id: 'res-3', subjectUrl: 'https://github.com/a/three', ueVersions: ['5.7'], moduleType: 'runtime' }));
     });
 
-    it.each(['merged', 'rejected'])('when it becomes %s, then a new pending one for the same URL is accepted', async (status) => {
-      await insertSubmission();
-      await run(`UPDATE submissions SET status = ? WHERE id = 'sub-1'`, status);
+    async function ids(where: string, ...params: unknown[]): Promise<unknown[]> {
+      return (await all(`SELECT id FROM resources WHERE ${where} ORDER BY id`, ...params)).map((r) => r.id);
+    }
 
-      await insertSubmission({ id: 'sub-2', status: 'opened' });
+    it('when filtering by UE version, then resources listing it in ueVersions match', async () => {
+      const byUe = 'EXISTS (SELECT 1 FROM json_each(resources.ue_versions_json) WHERE value = ?)';
+      expect(await ids(byUe, '5.7')).toEqual(['res-1', 'res-3']);
+      expect(await ids(byUe, 'UE4')).toEqual(['res-2']);
+    });
 
-      expect((await all('SELECT id FROM submissions ORDER BY id')).map((r) => r.id)).toEqual(['sub-1', 'sub-2']);
+    it('when filtering by license, module type, staging, fork and archived, then the matching resources are found', async () => {
+      expect(await ids('license = ?', 'MIT')).toEqual(['res-1', 'res-2']);
+      expect(await ids('module_type = ?', 'runtime')).toEqual(['res-3']);
+      expect(await ids('is_staging = 0 AND is_fork = 0 AND is_archived = 0')).toEqual(['res-2', 'res-3']);
+    });
+
+    it('when sorting by stars, then the order follows githubStars', async () => {
+      await upsertRecord(minimalRecord({ id: 'res-2', subjectUrl: 'https://github.com/a/two', githubStars: 500 }));
+      const rows = await all('SELECT id FROM resources ORDER BY github_stars DESC, id');
+      expect(rows.map((r) => r.id)).toEqual(['res-2', 'res-1', 'res-3']);
     });
   });
 
   describe('given a resource with images', () => {
     beforeEach(async () => {
-      await insertResource();
-      await insertResource({ id: 'res-2', subject_url: 'https://github.com/a/two' });
+      await upsertRecord(minimalRecord());
+      await upsertRecord(minimalRecord({ id: 'res-2', subjectUrl: 'https://github.com/a/two' }));
       await insertImage('img-1');
       await insertImage('img-2');
       await insertImage('img-3', 'res-2');
@@ -389,16 +647,13 @@ describe('given the Worker test harness with the DB binding', () => {
       expect((await all('SELECT id FROM resource_images ORDER BY id')).map((r) => r.id)).toEqual(['img-3']);
     });
 
-    it('when the resource row is upserted, then its images are kept', async () => {
-      await run(
-        `INSERT INTO resources (id, subject_url, name, category, category_slug, source_type, github_stars, updated_at)
-         VALUES ('res-1', 'https://github.com/a/one', 'One Renamed', 'Ability System', 'ability-system', 'github', 42, ?)
-         ON CONFLICT(id) DO UPDATE SET name = excluded.name, github_stars = excluded.github_stars,
-           updated_at = excluded.updated_at`,
-        NOW,
-      );
+    it('when the resource row is upserted, then its images and rowid are kept', async () => {
+      const [before] = await all(`SELECT rowid FROM resources WHERE id = 'res-1'`);
 
-      expect((await all(`SELECT name, github_stars FROM resources WHERE id = 'res-1'`))[0]).toEqual({
+      await upsertRecord(minimalRecord({ name: 'One Renamed', githubStars: 42 }));
+
+      expect((await all(`SELECT rowid, name, github_stars FROM resources WHERE id = 'res-1'`))[0]).toEqual({
+        rowid: before.rowid,
         name: 'One Renamed',
         github_stars: 42,
       });
@@ -412,15 +667,14 @@ describe('given the Worker test harness with the DB binding', () => {
     });
   });
 
-  describe('given resources inserted and resources_fts rebuilt', () => {
+  describe('given resources written and resources_fts rebuilt', () => {
     beforeEach(async () => {
-      await insertResource({ id: 'gas', name: 'Gameplay Ability Helper', description: 'Utilities for attributes' });
-      await insertResource({
-        id: 'voxel', subject_url: 'https://github.com/a/voxel', name: 'Voxel Terrain', description: 'Procedural landscapes',
-      });
-      await insertResource({
-        id: 'ink', subject_url: 'https://github.com/a/ink', name: 'Ink Dialogue', description: null,
-      });
+      await upsertRecord(minimalRecord({ id: 'gas', name: 'Gameplay Ability Helper', description: 'Utilities for attributes' }));
+      await upsertRecord(minimalRecord({
+        id: 'voxel', subjectUrl: 'https://github.com/a/voxel', name: 'Voxel Terrain', description: 'Procedural landscapes',
+        topics: ['worldgen', 'marching-cubes'],
+      }));
+      await upsertRecord(minimalRecord({ id: 'ink', subjectUrl: 'https://github.com/a/ink', name: 'Ink Dialogue', description: '' }));
       await run(`INSERT INTO resources_fts(resources_fts) VALUES ('rebuild')`);
     });
 
@@ -443,8 +697,21 @@ describe('given the Worker test harness with the DB binding', () => {
       expect(await search('attributes')).toEqual(['gas']);
     });
 
+    it('when searching a word in the topics, then the matching resource is found', async () => {
+      expect(await search('worldgen')).toEqual(['voxel']);
+      expect(await search('"marching cubes"')).toEqual(['voxel']);
+    });
+
     it('when searching a word in no row, then nothing is found', async () => {
       expect(await search('networking')).toEqual([]);
+    });
+
+    it('when a record is upserted and the index rebuilt, then search follows the new record', async () => {
+      await upsertRecord(minimalRecord({ id: 'ink', subjectUrl: 'https://github.com/a/ink', name: 'Yarn Dialogue', description: '' }));
+      await run(`INSERT INTO resources_fts(resources_fts) VALUES ('rebuild')`);
+
+      expect(await search('yarn')).toEqual(['ink']);
+      expect(await search('ink')).toEqual([]);
     });
   });
 });

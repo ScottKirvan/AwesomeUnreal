@@ -88,42 +88,48 @@ Every admin request is checked twice: Access at the edge, and the Worker verifyi
 ## 4. D1 Database Schema (SQLite)
 
 ```sql
--- 1. Enriched Catalog (synced from Data Fork + GitHub; matches Stage 1 CatalogResource)
+-- 1. Enriched Catalog (synced from Data Fork + GitHub)
+-- One row per Stage 1 CatalogResource. record_json holds the record exactly as written to
+-- catalog.json, so a new catalog field needs no migration. Every other column is a VIRTUAL
+-- generated column derived from it (computed on read, never stored) for the filters, sorts,
+-- search and integrity rules of the Stage 2 API. A new filter or sort adds one with
+-- ALTER TABLE ADD COLUMN, which SQLite allows for VIRTUAL columns.
 CREATE TABLE resources (
-  id TEXT PRIMARY KEY,              -- slug + short hash of canonical subject_url
-  subject_url TEXT UNIQUE NOT NULL, -- canonicalized URL
-  name TEXT NOT NULL,
-  category TEXT NOT NULL,
-  category_slug TEXT NOT NULL,
-  description TEXT,
-  source_type TEXT NOT NULL CHECK (source_type IN ('github', 'external')),
-  github_owner TEXT,
-  github_repo TEXT,
-  github_stars INTEGER DEFAULT 0,
-  github_forks INTEGER DEFAULT 0,
-  last_pushed_at TEXT,
-  repo_created_at TEXT,
-  is_archived INTEGER DEFAULT 0,
-  license TEXT,
-  head_sha TEXT,                    -- for codeReview commit-drift detection
-  topics_json TEXT,                 -- GitHub repo topics array
-  funding_links_json TEXT,          -- [{ platform, url }] from FUNDING.yml / GraphQL
-  ue_versions_json TEXT,            -- e.g. ["UE5", "5.7"]
-  uplugin_meta_json TEXT,           -- parsed .uplugin metadata
-  module_type TEXT NOT NULL DEFAULT 'unknown'
+  id TEXT NOT NULL PRIMARY KEY      -- a PRIMARY KEY can't be generated, so the CHECK ties it to record_json
+    CHECK (id IS record_json ->> '$.id'),
+  record_json TEXT NOT NULL
+    CHECK (json_valid(record_json) AND json_type(record_json) = 'object'),
+  subject_url TEXT AS (record_json ->> '$.subjectUrl') NOT NULL UNIQUE,
+  name TEXT AS (record_json ->> '$.name') NOT NULL,
+  description TEXT AS (record_json ->> '$.description'),
+  topics_json TEXT AS (record_json -> '$.topics'),  -- searched by resources_fts
+  category TEXT AS (record_json ->> '$.category') NOT NULL,
+  category_slug TEXT AS (record_json ->> '$.categorySlug') NOT NULL,
+  category_group TEXT AS (record_json ->> '$.categoryGroup'),
+  category_group_slug TEXT AS (record_json ->> '$.categoryGroupSlug'),
+  source_type TEXT AS (record_json ->> '$.sourceType') NOT NULL
+    CHECK (source_type IN ('github', 'external')),
+  ue_versions_json TEXT AS (record_json -> '$.ueVersions') NOT NULL, -- ?ue= matches with json_each
+  license TEXT AS (record_json ->> '$.license'),
+  module_type TEXT AS (record_json ->> '$.moduleType') NOT NULL
     CHECK (module_type IN ('runtime', 'editor', 'both', 'unknown')),
-  has_build_cs INTEGER DEFAULT 0,
-  ai_review_summary TEXT,           -- JSON stub or summary
-  readme_html_path TEXT,            -- static asset path of the sanitized README ('readmes/<id>.html'); CatalogResource.readmeHtmlPath
-  enrichment_status TEXT NOT NULL DEFAULT 'ok'
-    CHECK (enrichment_status IN ('ok', 'rate_limited', 'not_found', 'error')), -- CatalogResource.enrichmentStatus; absent = 'ok'
-  updated_at TEXT NOT NULL
+  is_staging INTEGER AS (coalesce(record_json ->> '$.isStaging', 0)) NOT NULL,
+  is_fork INTEGER AS (coalesce(record_json ->> '$.isFork', 0)) NOT NULL,
+  is_archived INTEGER AS (record_json ->> '$.isArchived') NOT NULL,
+  github_stars INTEGER AS (record_json ->> '$.githubStars') NOT NULL,
+  stars_last_year INTEGER AS (record_json ->> '$.starsLastYear'), -- NULL = not fetched
+  last_pushed_at TEXT AS (record_json ->> '$.lastPushedAt'),
+  default_branch_committed_at TEXT AS (record_json ->> '$.defaultBranchCommittedAt'),
+  repo_created_at TEXT AS (record_json ->> '$.repoCreatedAt'),
+  enrichment_status TEXT AS (coalesce(record_json ->> '$.enrichmentStatus', 'ok')) NOT NULL
+    CHECK (enrichment_status IN ('ok', 'rate_limited', 'not_found', 'error')),
+  updated_at TEXT AS (record_json ->> '$.updatedAt') NOT NULL
 );
 
 -- Full-text search for GET /api/catalog?q= (external-content FTS5 over resources).
 -- The catalog load rebuilds it after writing rows: INSERT INTO resources_fts(resources_fts) VALUES ('rebuild');
 CREATE VIRTUAL TABLE resources_fts USING fts5(
-  name, description, content='resources', content_rowid='rowid'
+  name, description, topics_json, content='resources', content_rowid='rowid'
 );
 
 -- 2. atproto AppView: Reviews & UE Compatibility
@@ -332,6 +338,13 @@ CREATE TABLE did_moderation (
   updated_at TEXT NOT NULL
 );
 ```
+
+**`resources` notes.** Storing each record as JSON with the API's columns derived from it is Scott's decision. The details below are `[Proposed — unconfirmed]`:
+- The loader writes only `id` and `record_json`, upserting with `INSERT ... ON CONFLICT(id) DO UPDATE SET record_json = excluded.record_json`. That keeps the row's `rowid` (which `resources_fts` uses) and its `resource_images`. Writing a derived column directly is an error.
+- Derived columns are `VIRTUAL`, not `STORED`, so nothing is stored twice. A `STORED` column can't be added later with `ALTER TABLE ADD COLUMN` ([SQLite: Generated Columns](https://www.sqlite.org/gencol.html)).
+- Optional fields whose absence has a documented meaning read as that meaning: `isStaging` and `isFork` as `0`, `enrichmentStatus` as `'ok'`. Other absent optional fields read as `NULL`.
+- The only index on `resources` is the `subject_url` uniqueness. The catalog is small enough to scan, and on D1 every index adds a row written on each upsert that touches it ([D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/)), against the Free plan's daily limit. Add an index on a derived column when a query needs one.
+- `0001_stage2.sql` must match the Stage 2 statements above exactly; `worker/test/schemaSpec.test.ts` fails if they drift apart.
 
 ---
 
