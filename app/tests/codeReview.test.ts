@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   scoreCatalogResource,
@@ -144,5 +146,16 @@ describe('scoreCatalogResource & scoreColor', () => {
     expect(scoreColor(0)).toBe('hsl(0, 74%, 45%)');
     expect(scoreColor(50)).toBe('hsl(60, 74%, 45%)');
     expect(scoreColor(100)).toBe('hsl(120, 74%, 45%)');
+  });
+});
+
+describe('code-review.yml workflow', () => {
+  it('supports admin workflow_dispatch and autoQA repository_dispatch', () => {
+    const wfPath = path.resolve(process.cwd(), '../.github/workflows/code-review.yml');
+    const yamlText = readFileSync(wfPath, 'utf8');
+    expect(yamlText).toContain('workflow_dispatch:');
+    expect(yamlText).toContain('repository_dispatch:');
+    expect(yamlText).toContain('autoqa-code-review');
+    expect(yamlText).toContain('vet-plugin.ts');
   });
 });
