@@ -12,12 +12,6 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   <section class="settings-panel">
     <h1>Settings</h1>
 
-    <ul class="scope-list">
-      <li><strong>Repository:</strong> Only <code>ScottKirvan/AwesomeUnreal</code></li>
-      <li><strong>Permissions:</strong> <code>Actions: Read and write</code> (and <code>Contents: Read and write</code> for badge icon swaps)</li>
-      <li><strong>Storage:</strong> Stored locally in this browser only (never sent anywhere except <code>api.github.com</code>)</li>
-    </ul>
-
     <p class="muted">
       <a href={`${base}/admin/badges/`}>Open Badge Manager →</a>
     </p>
@@ -98,12 +92,6 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   .muted {
     color: var(--text-muted);
     font-size: 0.9rem;
-  }
-  .scope-list {
-    color: var(--text-muted);
-    font-size: 0.875rem;
-    padding-left: 1.2rem;
-    margin: 0.75rem 0 1.25rem;
   }
   .pat-form {
     display: flex;
