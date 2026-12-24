@@ -285,6 +285,32 @@ describe('scorePluginCheckout', () => {
     const staleRules = stale.buckets.find((b) => b.id === 'health')?.findings.map((f) => f.rule);
     expect(staleRules).toEqual(expect.arrayContaining(['license-missing', 'repo-stale-2y', 'no-releases']));
   });
+
+  it('scopes checks to .uplugin root, flags monolithic files, and skips UE style on non-Unreal repos', () => {
+    const hugeCpp = Array.from({ length: 1600 }, (_, i) => `int v${i} = ${i};`).join('\n');
+    const scoped = scorePluginCheckout(
+      [
+        { path: 'Unity/Editor/UnityPlugin.dll' },
+        { path: 'Unreal/MyPlugin/MyPlugin.uplugin', content: JSON.stringify({ FriendlyName: 'MyPlugin' }) },
+        { path: 'Unreal/MyPlugin/Source/Big.cpp', content: hugeCpp },
+        { path: '.github/workflows/ci.yml', content: 'name: CI' },
+      ],
+      { license: 'MIT', isArchived: false, isFork: false, lastPushedAt: new Date().toISOString(), hasRelease: true },
+    );
+    const safety = scoped.buckets.find((b) => b.id === 'safety');
+    expect(safety?.findings.some((f) => f.rule === 'unexpected-binaries')).toBe(true);
+    expect(safety?.findings.find((f) => f.rule === 'unexpected-binaries')?.severity).toBe('pass');
+    const quality = scoped.buckets.find((b) => b.id === 'quality');
+    expect(quality?.findings.some((f) => f.rule === 'monolithic-source-file')).toBe(true);
+
+    const nonUnreal = scorePluginCheckout(
+      [{ path: 'src/math.cpp', content: 'int add(int a, int b) { return a + b; }' }],
+      { license: 'MIT', isArchived: false, isFork: false, lastPushedAt: new Date().toISOString(), hasRelease: true },
+    );
+    const style = nonUnreal.buckets.find((b) => b.id === 'style');
+    expect(style?.findings.some((f) => f.rule === 'non-unreal-repo')).toBe(true);
+    expect(style?.score).toBe(100);
+  });
 });
 
 describe('scoreCatalogResource & scoreColor', () => {
