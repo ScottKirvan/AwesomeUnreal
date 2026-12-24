@@ -71,16 +71,16 @@ for (const r of catalog.resources) {
     const devKey = r.githubOwner.toLowerCase();
     const devId = `dev:${devKey}`;
     if (!nodeMap.has(devId)) {
-      const display = r.authorProfile?.name || r.upluginMeta?.createdBy || r.githubOwner;
+      const display = r.memberProfile?.name || r.upluginMeta?.createdBy || r.githubOwner;
       nodeMap.set(devId, {
         id: devId,
         label: display,
         sublabel: `@${r.githubOwner} · Maintainer`,
         kind: 'maintainer',
-        href: `${base}/authors/${devKey}/`,
+        href: `${base}/members/${devKey}/`,
         weight: 1,
-        meta: r.authorProfile?.bio ?? '',
-        searchText: `${display} ${r.githubOwner} ${r.authorProfile?.bio ?? ''}`.toLowerCase(),
+        meta: r.memberProfile?.bio ?? '',
+        searchText: `${display} ${r.githubOwner} ${r.memberProfile?.bio ?? ''}`.toLowerCase(),
       });
     }
     edges.push({ source: devId, target: pluginId, kind: 'maintains', weight: 2 });
@@ -96,7 +96,7 @@ for (const r of catalog.resources) {
         label: c.login,
         sublabel: `@${c.login} · Contributor`,
         kind: 'contributor',
-        href: `${base}/authors/${cKey}/`,
+        href: `${base}/members/${cKey}/`,
         weight: 1,
         searchText: cKey,
       });

@@ -4,7 +4,7 @@ import { evaluateMemberBadges, getBadgeIconUrl, loadBadgeManifest } from '../../
 import { loadCatalog } from '../../lib/catalog.js';
 import type { GalaxyEdge, GalaxyNode } from '../../lib/galaxyGraph.js';
 import { computeDevMeterScore, sortUeVersionsDesc } from '../../lib/sort.js';
-import type { AuthorProfile, CatalogResource, FundingLink } from '../../lib/types.js';
+import type { CatalogResource, FundingLink, MemberProfile } from '../../lib/types.js';
 
 export function getStaticPaths() {
   const catalog = loadCatalog();
@@ -13,7 +13,7 @@ export function getStaticPaths() {
     {
       owner: string;
       displayName: string;
-      authorProfile: AuthorProfile | null;
+      memberProfile: MemberProfile | null;
       avatarUrl: string | null;
       resources: CatalogResource[];
       contributedResources: Array<{ resource: CatalogResource; contributions: number }>;
@@ -27,16 +27,16 @@ export function getStaticPaths() {
     const createdBy = r.upluginMeta?.createdBy;
     if (existing) {
       existing.resources.push(r);
-      if (!existing.authorProfile && r.authorProfile) existing.authorProfile = r.authorProfile;
-      if (!existing.avatarUrl && r.authorProfile?.avatarUrl) existing.avatarUrl = r.authorProfile.avatarUrl;
-      if (r.authorProfile?.name) existing.displayName = r.authorProfile.name;
+      if (!existing.memberProfile && r.memberProfile) existing.memberProfile = r.memberProfile;
+      if (!existing.avatarUrl && r.memberProfile?.avatarUrl) existing.avatarUrl = r.memberProfile.avatarUrl;
+      if (r.memberProfile?.name) existing.displayName = r.memberProfile.name;
       else if (!existing.displayName && createdBy) existing.displayName = createdBy;
     } else {
       byOwner.set(key, {
         owner: r.githubOwner,
-        displayName: r.authorProfile?.name || createdBy || r.githubOwner,
-        authorProfile: r.authorProfile ?? null,
-        avatarUrl: r.authorProfile?.avatarUrl ?? null,
+        displayName: r.memberProfile?.name || createdBy || r.githubOwner,
+        memberProfile: r.memberProfile ?? null,
+        avatarUrl: r.memberProfile?.avatarUrl ?? null,
         resources: [r],
         contributedResources: [],
       });
@@ -59,7 +59,7 @@ export function getStaticPaths() {
         byOwner.set(cKey, {
           owner: c.login,
           displayName: c.login,
-          authorProfile: null,
+          memberProfile: null,
           avatarUrl: c.avatarUrl ?? null,
           resources: [],
           contributedResources: [{ resource: r, contributions: c.contributions }],
@@ -112,7 +112,7 @@ export function getStaticPaths() {
       props: {
         owner: data.owner,
         displayName: data.displayName,
-        authorProfile: data.authorProfile,
+        memberProfile: data.memberProfile,
         avatarUrl: data.avatarUrl,
         resources: data.resources.sort((a, b) => b.githubStars - a.githubStars),
         contributedResources: data.contributedResources.sort(
@@ -138,7 +138,7 @@ interface OtherMember {
 interface Props {
   owner: string;
   displayName: string;
-  authorProfile: AuthorProfile | null;
+  memberProfile: MemberProfile | null;
   avatarUrl: string | null;
   resources: CatalogResource[];
   contributedResources: Array<{ resource: CatalogResource; contributions: number }>;
@@ -150,7 +150,7 @@ interface Props {
 const {
   owner,
   displayName,
-  authorProfile,
+  memberProfile,
   avatarUrl,
   resources,
   contributedResources,
@@ -171,7 +171,7 @@ for (const r of resources) {
   }
 }
 const sponsorLinks = Array.from(fundingMap.values());
-if (authorProfile?.hasSponsorsListing && !sponsorLinks.some((l) => l.platform === 'github')) {
+if (memberProfile?.hasSponsorsListing && !sponsorLinks.some((l) => l.platform === 'github')) {
   sponsorLinks.unshift({ platform: 'github', url: `https://github.com/sponsors/${owner}` });
 }
 
@@ -185,7 +185,7 @@ localNodeMap.set(centerNodeId, {
   label: displayName,
   sublabel: `@${owner}`,
   kind: 'dev',
-  href: `${base}/authors/${encodeURIComponent(centerKey)}/`,
+  href: `${base}/members/${encodeURIComponent(centerKey)}/`,
   weight: 4,
 });
 
@@ -209,7 +209,7 @@ for (const r of resources) {
         id: cid,
         label: c.login,
         kind: 'dev',
-        href: `${base}/authors/${encodeURIComponent(ck)}/`,
+        href: `${base}/members/${encodeURIComponent(ck)}/`,
         weight: 1,
       });
     }
@@ -243,7 +243,7 @@ for (const { resource: r, contributions } of contributedResources) {
         id: oid,
         label: r.githubOwner,
         kind: 'dev',
-        href: `${base}/authors/${encodeURIComponent(ok)}/`,
+        href: `${base}/members/${encodeURIComponent(ok)}/`,
         weight: 1.5,
       });
     }
@@ -288,10 +288,10 @@ function formatSocialLabel(provider: string, url: string): string {
   }
 }
 
-const websiteHref = authorProfile?.websiteUrl
-  ? authorProfile.websiteUrl.startsWith('http')
-    ? authorProfile.websiteUrl
-    : `https://${authorProfile.websiteUrl}`
+const websiteHref = memberProfile?.websiteUrl
+  ? memberProfile.websiteUrl.startsWith('http')
+    ? memberProfile.websiteUrl
+    : `https://${memberProfile.websiteUrl}`
   : null;
 ---
 
@@ -313,7 +313,7 @@ const websiteHref = authorProfile?.websiteUrl
       <div class="hero-identity">
         <div class="avatar-ring">
           <img
-            src={avatarUrl || authorProfile?.avatarUrl || `https://github.com/${owner}.png?size=160`}
+            src={avatarUrl || memberProfile?.avatarUrl || `https://github.com/${owner}.png?size=160`}
             alt={`${displayName} avatar`}
             class="avatar-img"
             width="112"
@@ -338,7 +338,7 @@ const websiteHref = authorProfile?.websiteUrl
             <span class="badge">Unclaimed</span>
             {sponsorLinks.length > 0 && <span class="badge badge-amber">Sponsorable</span>}
           </div>
-          {authorProfile?.bio && <p class="tagline">{authorProfile.bio}</p>}
+          {memberProfile?.bio && <p class="tagline">{memberProfile.bio}</p>}
         </div>
       </div>
 
@@ -356,7 +356,7 @@ const websiteHref = authorProfile?.websiteUrl
           <span>GitHub</span>
         </a>
 
-        {(authorProfile?.socialAccounts ?? []).map((soc) => (
+        {(memberProfile?.socialAccounts ?? []).map((soc) => (
           <a
             href={soc.url}
             target="_blank"
@@ -399,22 +399,22 @@ const websiteHref = authorProfile?.websiteUrl
     </div>
 
     <!-- Metadata strip -->
-    {(authorProfile?.company || authorProfile?.location || websiteHref) && (
+    {(memberProfile?.company || memberProfile?.location || websiteHref) && (
       <div class="metadata-strip">
-        {authorProfile?.company && (
-          <span class="meta-item headline-item">{authorProfile.company}</span>
+        {memberProfile?.company && (
+          <span class="meta-item headline-item">{memberProfile.company}</span>
         )}
-        {authorProfile?.company && authorProfile?.location && <span class="meta-sep" aria-hidden="true">·</span>}
-        {authorProfile?.location && (
+        {memberProfile?.company && memberProfile?.location && <span class="meta-sep" aria-hidden="true">·</span>}
+        {memberProfile?.location && (
           <span class="meta-item">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 1 1 18 0z" />
               <circle cx="12" cy="10" r="3" />
             </svg>
-            {authorProfile.location}
+            {memberProfile.location}
           </span>
         )}
-        {(authorProfile?.company || authorProfile?.location) && websiteHref && (
+        {(memberProfile?.company || memberProfile?.location) && websiteHref && (
           <span class="meta-sep" aria-hidden="true">·</span>
         )}
         {websiteHref && (
@@ -424,7 +424,7 @@ const websiteHref = authorProfile?.websiteUrl
               <line x1="2" y1="12" x2="22" y2="12" />
               <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
             </svg>
-            {authorProfile?.websiteUrl}
+            {memberProfile?.websiteUrl}
           </a>
         )}
       </div>
@@ -679,7 +679,7 @@ const websiteHref = authorProfile?.websiteUrl
             </div>
             <div class="dir-body">
               <div class="dir-avatar-wrap">
-                <a href={`${base}/authors/${encodeURIComponent(m.slug)}/`} class="dir-avatar-link">
+                <a href={`${base}/members/${encodeURIComponent(m.slug)}/`} class="dir-avatar-link">
                   <img
                     src={`https://github.com/${m.owner}.png?size=88`}
                     alt={m.displayName}
@@ -696,7 +696,7 @@ const websiteHref = authorProfile?.websiteUrl
               <div class="dir-identity">
                 <div class="dir-handle">@{m.owner}</div>
                 <h3 class="dir-name">
-                  <a href={`${base}/authors/${encodeURIComponent(m.slug)}/`}>{m.displayName}</a>
+                  <a href={`${base}/members/${encodeURIComponent(m.slug)}/`}>{m.displayName}</a>
                 </h3>
               </div>
               <p class="dir-headline">{m.topTopic}</p>

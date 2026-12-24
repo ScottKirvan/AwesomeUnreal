@@ -22,7 +22,7 @@
 - **Current state:** No live site pageview analytics (GitHub Pages does not expose visitor logs; only repo-level GitHub traffic is visible via API).
 - **CF hooks needed:**
   - [ ] Enable Cloudflare Web Analytics on the custom domain.
-  - [ ] Feed real pageview / outbound-click counts into popularity/ranking (`app/src/lib/sort.ts`, `DEVmeter` on `/members/` and `/authors/[login]/`, and `/news/` ranking).
+  - [ ] Feed real pageview / outbound-click counts into popularity/ranking (`app/src/lib/sort.ts`, `DEVmeter` on `/members/` and `/members/[login]/`, and `/news/` ranking).
 
 ---
 
