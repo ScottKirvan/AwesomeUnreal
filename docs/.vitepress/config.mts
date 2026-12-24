@@ -15,6 +15,7 @@ export default defineConfig({
         items: [
           { text: 'Overview', link: '/' },
           { text: 'Awesome Universe', link: '/universe' },
+          { text: 'Code Review Standards', link: '/code-review' },
         ]
       },
       {
