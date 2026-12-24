@@ -2,22 +2,8 @@
   "commitSha": "c6333451d66d4cebf68db710e952fd82a750d15d",
   "codeReview": {
     "scope": "full",
-    "evaluatedAt": "2026-12-24T08:40:20.861Z",
+    "evaluatedAt": "2026-12-24T09:16:12.397Z",
     "overallScore": 61,
-    "slopWarning": {
-      "detected": true,
-      "label": "Suspected AI Slop / Unfinished Prototype",
-      "summary": "Detected 5 Unreal prototype/hallucination tells (defensive-theater, tick-allocations, placeholder-todos, jscpd-duplication, no-automation-tests) alongside Code Quality 47/100.",
-      "triggers": [
-        "defensive-theater",
-        "tick-allocations",
-        "placeholder-todos",
-        "jscpd-duplication",
-        "no-automation-tests",
-        "restating-comments",
-        "comment-markdown-emoji"
-      ]
-    },
     "buckets": [
       {
         "id": "safety",
@@ -272,8 +258,9 @@
           {
             "bucket": "quality",
             "severity": "info",
-            "rule": "restating-comments",
-            "message": "AI coding agent indicator: 110 comments restate adjacent identifiers.",
+            "rule": "ai-attribution",
+            "message": "AI coding agent indicator: explicit AI attribution or agent config detected (1 source(s)).",
+            "evidence": "git commits (1): Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>",
             "penalty": 0,
             "earnedPoints": 0,
             "maxPoints": 0
@@ -282,7 +269,7 @@
             "bucket": "quality",
             "severity": "info",
             "rule": "comment-markdown-emoji",
-            "message": "AI coding agent indicator: 24 comments with Markdown, emoji, or banner formatting.",
+            "message": "AI coding agent indicator: 6 comments with Markdown or emoji formatting.",
             "penalty": 0,
             "earnedPoints": 0,
             "maxPoints": 0
