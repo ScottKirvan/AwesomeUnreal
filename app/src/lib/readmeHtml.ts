@@ -26,9 +26,17 @@ function isRelativeUrl(url: string): boolean {
   );
 }
 
+function resolveRepoPath(relativePath: string): string {
+  const resolved = new URL(relativePath.trim(), 'https://repo.invalid/');
+  return `${resolved.pathname.slice(1)}${resolved.search}${resolved.hash}`;
+}
+
 function toRawGitHubUrl(relativePath: string, owner: string, repo: string, branch: string): string {
-  const clean = relativePath.replace(/^\.?\//, '');
-  return `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${clean}`;
+  return `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${resolveRepoPath(relativePath)}`;
+}
+
+function toGitHubBlobUrl(relativePath: string, owner: string, repo: string, branch: string): string {
+  return `https://github.com/${owner}/${repo}/blob/${branch}/${resolveRepoPath(relativePath)}`;
 }
 
 function normalizeImageUrl(url: string, owner: string, repo: string, branch: string): string | null {
@@ -120,7 +128,17 @@ export function renderSanitizedReadme(
     },
     allowedSchemes: ['http', 'https', 'mailto'],
     transformTags: {
-      a: sanitizeHtml.simpleTransform('a', { rel: 'noopener noreferrer nofollow' }),
+      a: (tagName, attribs) => {
+        const href = attribs.href;
+        return {
+          tagName,
+          attribs: {
+            ...attribs,
+            ...(href && isRelativeUrl(href) ? { href: toGitHubBlobUrl(href, owner, repo, branch) } : {}),
+            rel: 'noopener noreferrer nofollow',
+          },
+        };
+      },
     },
   });
 }
