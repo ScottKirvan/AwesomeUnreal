@@ -43,17 +43,26 @@ jobs:
           INPUT_TARGET: ${{ inputs.target || github.event.client_payload.target }}
           INPUT_REF: ${{ inputs.ref || github.event.client_payload.ref }}
         run: |
-          export CF_ISSUES CPP_ISSUES LIZ_COMPLEX OSV_VULNS SC_SCORE
           node --input-type=module -e '
             import fs from "node:fs";
             const target = (process.env.INPUT_TARGET || "").trim();
             if (!target) { console.error("Missing target input"); process.exit(1); }
             let repoUrl = target;
             if (!/^https?:\/\//i.test(target)) {
-              const catalog = JSON.parse(fs.readFileSync("public/catalog.json", "utf8"));
+              let catalog;
+              if (fs.existsSync("public/catalog.json")) {
+                catalog = JSON.parse(fs.readFileSync("public/catalog.json", "utf8"));
+              } else {
+                const res = await fetch("https://scottkirvan.github.io/AwesomeUnreal/app/catalog.json");
+                if (!res.ok) {
+                  console.error("Failed to fetch live catalog.json:", res.status);
+                  process.exit(1);
+                }
+                catalog = await res.json();
+              }
               const hit = (catalog.resources || []).find((r) => r.id === target);
               if (!hit || !hit.subjectUrl) {
-                console.error("Resource not found in public/catalog.json:", target);
+                console.error("Resource not found in catalog.json:", target);
                 process.exit(1);
               }
               repoUrl = hit.subjectUrl;
