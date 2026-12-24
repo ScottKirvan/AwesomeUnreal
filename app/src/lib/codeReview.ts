@@ -535,18 +535,15 @@ export function scorePluginCheckout(
   const findings: CodeReviewFinding[] = [];
   const allTreePaths = files.map((f) => f.path.replace(/\\/g, '/'));
 
-  // Scope file-level checks to the shallowest .uplugin (or .uproject) directory when present.
+  // Scope file-level checks to the shallowest .uplugin directory when present.
   const upluginPaths = allTreePaths
     .filter((p) => /\.uplugin$/i.test(p))
     .sort((a, b) => a.split('/').length - b.split('/').length);
-  const uprojectPaths = allTreePaths
-    .filter((p) => /\.uproject$/i.test(p))
-    .sort((a, b) => a.split('/').length - b.split('/').length);
-  const primaryUnrealManifest = upluginPaths[0] ?? uprojectPaths[0] ?? null;
-  const isUnrealRepo = Boolean(primaryUnrealManifest);
+  const primaryUplugin = upluginPaths[0] ?? null;
+  const isUnrealRepo = Boolean(primaryUplugin);
   const pluginRoot =
-    primaryUnrealManifest && primaryUnrealManifest.includes('/')
-      ? `${primaryUnrealManifest.slice(0, primaryUnrealManifest.lastIndexOf('/'))}/`
+    primaryUplugin && primaryUplugin.includes('/')
+      ? `${primaryUplugin.slice(0, primaryUplugin.lastIndexOf('/'))}/`
       : '';
 
   const scopedFiles = pluginRoot

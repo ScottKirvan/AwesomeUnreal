@@ -311,9 +311,15 @@ describe('scorePluginCheckout', () => {
     expect(quality?.findings.some((f) => f.rule === 'monolithic-source-file')).toBe(true);
 
     const nonUnreal = scorePluginCheckout(
-      [{ path: 'src/math.cpp', content: 'int add(int a, int b) { return a + b; }' }],
+      [
+        { path: 'src/install.bat', content: '@echo off' },
+        { path: 'src/template/Demo.uproject', content: '{}' },
+      ],
       { license: 'MIT', isArchived: false, isFork: false, lastPushedAt: new Date().toISOString(), hasRelease: true },
     );
+    const nonUnrealSafety = nonUnreal.buckets.find((b) => b.id === 'safety');
+    expect(nonUnrealSafety?.findings.some((f) => f.rule === 'helper-scripts-present')).toBe(true);
+    expect(nonUnrealSafety?.findings.some((f) => f.rule === 'plugin-root-scope')).toBe(false);
     const style = nonUnreal.buckets.find((b) => b.id === 'style');
     expect(style?.findings.some((f) => f.rule === 'non-unreal-repo')).toBe(true);
     expect(style?.score).toBe(100);
