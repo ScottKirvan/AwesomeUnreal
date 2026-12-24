@@ -6,6 +6,7 @@ import type { CatalogOutput, CatalogResource, CodeReviewReport } from './types.j
 
 export interface SavedCodeReviewRecord {
   commitSha?: string;
+  branch?: string;
   codeReview: CodeReviewReport;
 }
 
@@ -45,7 +46,9 @@ export function loadCatalog(options: { includeRejected?: boolean } = {}): Catalo
       ueVersions: normalizeUeVersions(r.ueVersions ?? []),
       ...(saved
         ? {
-            codeReview: saved.codeReview,
+            codeReview: saved.branch
+              ? { ...saved.codeReview, branch: saved.branch }
+              : saved.codeReview,
             aiReviewSummary: {
               ...r.aiReviewSummary,
               ...(saved.commitSha ? { commitSha: saved.commitSha } : {}),

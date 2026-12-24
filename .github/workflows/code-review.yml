@@ -89,6 +89,11 @@ jobs:
             git -C /tmp/vet-target checkout "$TARGET_REF"
           fi
           echo "commit_sha=$(git -C /tmp/vet-target rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          BRANCH=$(git -C /tmp/vet-target rev-parse --abbrev-ref HEAD)
+          if [ "$BRANCH" = "HEAD" ] && [ -n "$TARGET_REF" ]; then
+            BRANCH="$TARGET_REF"
+          fi
+          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
 
       - name: Install static analysis tools
         run: |
@@ -328,6 +333,7 @@ jobs:
         env:
           RESOURCE_ID: ${{ steps.resolve.outputs.resource_id }}
           COMMIT_SHA: ${{ steps.checkout_target.outputs.commit_sha }}
+          BRANCH: ${{ steps.checkout_target.outputs.branch }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           node --input-type=module -e '
@@ -346,7 +352,11 @@ jobs:
             }
             const dir = path.join("app", "data", "code-reviews");
             fs.mkdirSync(dir, { recursive: true });
-            const payload = { commitSha: process.env.COMMIT_SHA || undefined, codeReview: report };
+            const payload = {
+              commitSha: process.env.COMMIT_SHA || undefined,
+              branch: process.env.BRANCH && process.env.BRANCH !== "HEAD" ? process.env.BRANCH : undefined,
+              codeReview: report,
+            };
             fs.writeFileSync(path.join(dir, `${id}.json`), JSON.stringify(payload, null, 2) + "\n");
           '
           git config user.name "github-actions[bot]"

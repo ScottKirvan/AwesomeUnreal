@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  formatCodeReviewMeta,
   scoreCatalogResource,
   scoreColor,
   scorePluginCheckout,
@@ -477,6 +478,21 @@ describe('scoreCatalogResource & scoreColor', () => {
     expect(scoreColor(0)).toBe('hsl(0, 74%, 45%)');
     expect(scoreColor(50)).toBe('hsl(60, 74%, 45%)');
     expect(scoreColor(100)).toBe('hsl(120, 74%, 45%)');
+  });
+
+  it('formats code review timestamp, branch, and short commit SHA', () => {
+    expect(
+      formatCodeReviewMeta(
+        { evaluatedAt: '2026-12-13T19:14:22.000Z', branch: 'main' },
+        'dab96710b991f641fe1b1717a466c00f8a48477b',
+      ),
+    ).toBe('2026-12-13 19:14 UTC, main (dab96710b9)');
+    expect(
+      formatCodeReviewMeta(
+        { evaluatedAt: '2026-12-13T19:14:22.000Z' },
+        'dab96710b991f641fe1b1717a466c00f8a48477b',
+      ),
+    ).toBe('2026-12-13 19:14 UTC, (dab96710b9)');
   });
 });
 

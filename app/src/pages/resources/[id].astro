@@ -1,7 +1,7 @@
 ---
 import Layout from '../../layouts/Layout.astro';
 import { buildIntegrationSnippets, loadCatalog, loadReadmeHtml } from '../../lib/catalog.js';
-import { scoreColor } from '../../lib/codeReview.js';
+import { formatCodeReviewMeta, scoreColor } from '../../lib/codeReview.js';
 import { getCurationFlags } from '../../lib/curation.js';
 import { buildExampleReviews } from '../../lib/reviews.js';
 import { sortUeVersionsDesc } from '../../lib/sort.js';
@@ -427,11 +427,9 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
             ))
           }
         </div>
-        {resource.aiReviewSummary.commitSha && (
-          <p class="muted cr-sha">
-            Head SHA: <code>{resource.aiReviewSummary.commitSha.slice(0, 10)}</code>
-          </p>
-        )}
+        <p class="muted cr-sha">
+          {formatCodeReviewMeta(codeReview, resource.aiReviewSummary.commitSha)}
+        </p>
       </section>
     )}
   </div>
