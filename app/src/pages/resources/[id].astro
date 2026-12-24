@@ -379,7 +379,17 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
         codeReview?.slopWarning?.detected && (
           <div class="cr-slop-warning" role="alert">
             <span class="badge badge-amber">{codeReview.slopWarning.label}</span>
-            <p class="cr-slop-summary">{codeReview.slopWarning.summary}</p>
+            <p class="cr-slop-summary">
+              {codeReview.slopWarning.summary}{' '}
+              <a
+                href="https://scottkirvan.github.io/AwesomeUnreal/code-review.html#how-the-review-works"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="small-link"
+              >
+                How this works ↗
+              </a>
+            </p>
           </div>
         )
       }
@@ -561,7 +571,7 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
             rel="noopener noreferrer"
             class="muted small-link"
           >
-            Standards &amp; local runner ↗
+            Code Review Guide &amp; Disclaimer ↗
           </a>
         </div>
         <div class="cr-details-list">
