@@ -97,6 +97,32 @@ export interface AiReviewStub {
   summary: string | null;
 }
 
+export type CodeReviewBucketId = 'safety' | 'style' | 'quality' | 'health';
+
+export type CodeReviewSeverity = 'pass' | 'info' | 'warn' | 'fail';
+
+export interface CodeReviewFinding {
+  bucket: CodeReviewBucketId;
+  severity: CodeReviewSeverity;
+  rule: string;
+  message: string;
+  evidence?: string;
+  penalty: number;
+}
+
+export interface CodeReviewScoreBucket {
+  id: CodeReviewBucketId;
+  label: string;
+  score: number;
+  findings: CodeReviewFinding[];
+}
+
+export interface CodeReviewReport {
+  scope: 'tree' | 'full';
+  evaluatedAt: string;
+  buckets: CodeReviewScoreBucket[];
+}
+
 export type EnrichmentFailureReason = 'rate_limited' | 'not_found' | 'error';
 
 export type EnrichmentStatus = 'ok' | EnrichmentFailureReason;
@@ -161,6 +187,7 @@ export interface CatalogResource extends ParsedEntry {
   isFork?: boolean;
   forkParent?: string;
   reviewSignals?: ReviewSignal[];
+  codeReview?: CodeReviewReport | null;
   curation?: CurationOverride | null;
 }
 

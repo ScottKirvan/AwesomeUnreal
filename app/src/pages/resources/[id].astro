@@ -1,6 +1,7 @@
 ---
 import Layout from '../../layouts/Layout.astro';
 import { buildIntegrationSnippets, loadCatalog, loadReadmeHtml } from '../../lib/catalog.js';
+import { scoreCatalogResource, scoreColor } from '../../lib/codeReview.js';
 import { getCurationFlags } from '../../lib/curation.js';
 import { buildExampleReviews } from '../../lib/reviews.js';
 import { sortUeVersionsDesc } from '../../lib/sort.js';
@@ -22,6 +23,7 @@ const { resource } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 const readmeHtml = loadReadmeHtml(resource.readmeHtmlPath);
 const exampleReviews = buildExampleReviews(resource);
+const codeReview = resource.codeReview ?? scoreCatalogResource(resource);
 const { submoduleCmd, uprojectJson } = buildIntegrationSnippets(resource);
 const enrichStatus = resource.enrichmentStatus ?? 'ok';
 const isEnrichFailed = enrichStatus !== 'ok';
@@ -357,13 +359,37 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
     </section>
 
     <section class="panel">
-      <h2>AI Code Review</h2>
-      <p class="muted">
-        <span class="badge badge-amber">Placeholder</span>
-        Automated AI code-review summaries are stubbed in Stage 1.
-      </p>
+      <div class="cr-head">
+        <h2>Code Review Scores</h2>
+        <span class="badge">{codeReview.scope === 'full' ? 'Full Checkout' : 'Tree Scan'}</span>
+      </div>
+      <div class="cr-bars" aria-label="Code review score breakdown">
+        {
+          codeReview.buckets.map((b) => (
+            <a
+              href={`#code-review-summary-${b.id}`}
+              class="cr-bar-link"
+              data-cr-bucket={b.id}
+              title={`Click to view ${b.label} findings (${b.score}/100)`}
+            >
+              <div class="cr-bar-top">
+                <span class="cr-bar-label">{b.label}</span>
+                <span class="cr-bar-value" style={`color: ${scoreColor(b.score)};`}>
+                  {b.score}/100
+                </span>
+              </div>
+              <div class="cr-bar-track" role="progressbar" aria-valuenow={b.score} aria-valuemin={0} aria-valuemax={100}>
+                <div
+                  class="cr-bar-fill"
+                  style={`width: ${b.score}%; background: ${scoreColor(b.score)};`}
+                />
+              </div>
+            </a>
+          ))
+        }
+      </div>
       {resource.aiReviewSummary.commitSha && (
-        <p class="muted">
+        <p class="muted cr-sha">
           Head SHA: <code>{resource.aiReviewSummary.commitSha.slice(0, 10)}</code>
         </p>
       )}
@@ -479,6 +505,52 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
         </button>
       </div>
       <pre><code>{uprojectJson}</code></pre>
+    </div>
+  </section>
+
+  <section class="panel code-review-breakdown" id="code-review-breakdown">
+    <div class="cr-breakdown-head">
+      <h2>Code Review Summary</h2>
+      <a
+        href="https://scottkirvan.github.io/AwesomeUnreal/code-review"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="muted small-link"
+      >
+        Standards &amp; local runner ↗
+      </a>
+    </div>
+    <div class="cr-details-list">
+      {
+        codeReview.buckets.map((b) => (
+          <details
+            id={`code-review-summary-${b.id}`}
+            class="cr-bucket-details"
+            open={b.score < 100}
+          >
+            <summary class="cr-bucket-summary">
+              <span class="cr-bucket-name">{b.label}</span>
+              <span class="cr-bucket-score" style={`color: ${scoreColor(b.score)};`}>
+                {b.score}/100
+              </span>
+            </summary>
+            <ul class="cr-findings-list">
+              {b.findings.map((f) => (
+                <li class={`cr-finding is-${f.severity}`}>
+                  <span class={`badge ${f.severity === 'fail' ? 'badge-red' : f.severity === 'warn' ? 'badge-amber' : f.severity === 'pass' ? 'badge-green' : ''}`}>
+                    {f.severity.toUpperCase()}
+                  </span>
+                  <div class="cr-finding-body">
+                    <span>{f.message}</span>
+                    {f.evidence && <code class="cr-finding-evidence">{f.evidence}</code>}
+                  </div>
+                  {f.penalty > 0 && <span class="cr-penalty">-{f.penalty}</span>}
+                </li>
+              ))}
+            </ul>
+          </details>
+        ))
+      }
     </div>
   </section>
 
@@ -623,6 +695,15 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
       readmeBody.classList.remove('is-collapsed');
     }
   }
+
+  document.querySelectorAll('.cr-bar-link').forEach((link) => {
+    link.addEventListener('click', () => {
+      const bucket = link.getAttribute('data-cr-bucket');
+      if (!bucket) return;
+      const details = document.getElementById(`code-review-summary-${bucket}`) as HTMLDetailsElement | null;
+      if (details) details.open = true;
+    });
+  });
 
   // Stage 2 hydration: replace example reviews when Cloudflare Worker `/api/resources/:id` returns real reviews.
   const reviewsSection = document.getElementById('community-reviews');
@@ -1143,6 +1224,126 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
     border-radius: 8px;
     overflow-x: auto;
     font-size: 0.85rem;
+  }
+  .cr-head,
+  .cr-breakdown-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+  }
+  .cr-head h2,
+  .cr-breakdown-head h2 {
+    margin: 0;
+  }
+  .cr-bars {
+    display: grid;
+    gap: 0.65rem;
+  }
+  .cr-bar-link {
+    display: block;
+    text-decoration: none;
+    color: inherit;
+    padding: 0.35rem 0.5rem;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .cr-bar-link:hover {
+    border-color: var(--border);
+    background: var(--bg);
+    text-decoration: none;
+  }
+  .cr-bar-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 0.84rem;
+    margin-bottom: 0.25rem;
+  }
+  .cr-bar-label {
+    font-weight: 600;
+  }
+  .cr-bar-value {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .cr-bar-track {
+    height: 8px;
+    border-radius: 999px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    overflow: hidden;
+  }
+  .cr-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width 0.25s ease;
+  }
+  .cr-sha {
+    margin: 0.75rem 0 0;
+  }
+  .code-review-breakdown {
+    margin-bottom: 1.5rem;
+  }
+  .small-link {
+    font-size: 0.84rem;
+  }
+  .cr-details-list {
+    display: grid;
+    gap: 0.6rem;
+  }
+  .cr-bucket-details {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+    padding: 0.6rem 0.85rem;
+  }
+  .cr-bucket-summary {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 0.92rem;
+    list-style: none;
+  }
+  .cr-bucket-score {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .cr-findings-list {
+    list-style: none;
+    margin: 0.65rem 0 0;
+    padding: 0.6rem 0 0;
+    border-top: 1px solid var(--border);
+    display: grid;
+    gap: 0.45rem;
+  }
+  .cr-finding {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    font-size: 0.85rem;
+  }
+  .cr-finding-body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+  .cr-finding-evidence {
+    font-size: 0.76rem;
+    color: var(--text-muted);
+    overflow-wrap: anywhere;
+  }
+  .cr-penalty {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--text-muted);
   }
   .reviews-panel {
     margin-bottom: 1.5rem;

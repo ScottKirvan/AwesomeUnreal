@@ -1,3 +1,4 @@
+import { scoreCatalogResource } from './codeReview.js';
 import { parseFundingYaml } from './funding.js';
 import { extractFirstReadmeImage, renderSanitizedReadme } from './readmeHtml.js';
 import { detectReviewSignals } from './reviewSignals.js';
@@ -461,6 +462,7 @@ export async function enrichEntry(
     upluginPaths.sort((a, b) => a.split('/').length - b.split('/').length)[0] ?? null;
 
   let upluginMeta: UpluginMeta | null = null;
+  let hasPreOrPostBuildSteps = false;
   if (primaryUpluginPath) {
     const rawUplugin = await fetchTextIfOk(
       `https://raw.githubusercontent.com/${owner}/${repo}/${defaultBranch}/${primaryUpluginPath}`,
@@ -468,10 +470,25 @@ export async function enrichEntry(
     );
     if (rawUplugin) {
       upluginMeta = parseUpluginJson(rawUplugin, primaryUpluginPath, treePaths);
+      try {
+        const rawJson = JSON.parse(rawUplugin) as Record<string, unknown>;
+        hasPreOrPostBuildSteps = Boolean(rawJson.PreBuildSteps || rawJson.PostBuildSteps);
+      } catch {
+        // Ignore malformed .uplugin JSON here; handled by parseUpluginJson.
+      }
     }
   }
 
-  const hasBuildCs = treePaths.some((p) => p.toLowerCase().endsWith('.build.cs'));
+  const buildCsPaths = treePaths.filter((p) => p.toLowerCase().endsWith('.build.cs'));
+  const hasBuildCs = buildCsPaths.length > 0;
+  const buildCsContents: string[] = [];
+  for (const bPath of buildCsPaths.slice(0, 2)) {
+    const rawBuildCs = await fetchTextIfOk(
+      `https://raw.githubusercontent.com/${owner}/${repo}/${defaultBranch}/${bPath}`,
+      fetchFn,
+    );
+    if (rawBuildCs) buildCsContents.push(rawBuildCs);
+  }
   const moduleType = upluginMeta ? deriveModuleScope(upluginMeta.modules) : 'unknown';
 
   const fundingPath = treePaths.find((p) => p.toLowerCase() === '.github/funding.yml');
@@ -575,6 +592,26 @@ export async function enrichEntry(
     customImageUrl ??
     (rawReadme ? extractFirstReadmeImage(rawReadme, owner, repo, defaultBranch) : null);
 
+  const codeReview = scoreCatalogResource(
+    {
+      license: repoMetadata.license,
+      isArchived: repoMetadata.isArchived,
+      isFork,
+      lastPushedAt: repoMetadata.lastPushedAt,
+      defaultBranchCommittedAt,
+      latestRelease,
+      hasBuildCs,
+      upluginMeta,
+      contributors,
+      reviewSignals,
+    },
+    {
+      treePaths,
+      hasPreOrPostBuildSteps,
+      buildCsContents,
+    },
+  );
+
   return {
     resource: {
       ...repoMetadata,
@@ -600,6 +637,7 @@ export async function enrichEntry(
       ...(isFork ? { isFork: true } : {}),
       ...(isFork && forkParent ? { forkParent } : {}),
       ...(reviewSignals.length > 0 ? { reviewSignals } : {}),
+      codeReview,
     },
     readmeHtml,
     failure,

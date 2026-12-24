@@ -55,6 +55,7 @@
   - [ ] Implement `GET /api/resources/:id` and `POST /api/reviews` in `worker/` backed by D1 `reviews` (`org.awesomeunreal.review`) so real user reviews replace the stub example reviews on `/resources/[id]/`.
   - [ ] Store uploaded badge patch icons in R2 (`BUCKET`) and manifest overrides in D1/KV; protect `/admin/badges/` writes with Cloudflare Access instead of a browser-stored GitHub PAT.
   - [ ] Persist and award Stage 2 badges in D1 (`og`, `supporter`, `hunter-seeker`, `night-owl`, `early-bird`, `stalker`, `frequent-visitor`, and beta-review `experimentalist` triggers; see [`gamification.md`](gamification.md)).
+  - [ ] Wire the 3-tier **Au Vetting** pipeline (`submitter → autoQA pass 1 → submitter diff → autoQA pass 2 code review → editor queue + blacklist + fork replacement rules`) and manual admin code-review triggers in `worker/` (see [`au_vetting.md`](au_vetting.md)).
 
 ---
 
