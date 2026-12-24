@@ -90,12 +90,11 @@ jobs:
           npm install -g jscpd >/dev/null
 
       - name: Gitleaks scan
-        uses: gitleaks/gitleaks-action@v2
-        continue-on-error: true
-        env:
-          GITLEAKS_CONFIG: ""
-        with:
-          args: detect --source=/tmp/vet-target --report-format=json --report-path=/tmp/gitleaks.json --no-banner
+        run: |
+          if curl -sSLf https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz -o /tmp/gitleaks.tar.gz 2>/dev/null; then
+            tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+            /tmp/gitleaks detect --source=/tmp/vet-target --report-format=json --report-path=/tmp/gitleaks.json --no-banner --exit-code=0 || true
+          fi
 
       - name: Run external static tools (clang-format, cppcheck, lizard, jscpd, OSV, Scorecard)
         env:
@@ -106,8 +105,8 @@ jobs:
           CF_ISSUES=$(find /tmp/vet-target -type f \( -name "*.h" -o -name "*.cpp" \) -print0 | xargs -0 -r clang-format --dry-run 2>&1 | grep -c "warning:" || true)
           # cppcheck
           CPP_ISSUES=$(cppcheck --enable=warning,performance,portability --quiet /tmp/vet-target 2>&1 | grep -c ":" || true)
-          # lizard complexity (CCN > 15)
-          LIZ_COMPLEX=$(lizard -C 15 /tmp/vet-target 2>/dev/null | grep -c "^ *[0-9]" || true)
+          # lizard complexity (CCN > 15, warnings only)
+          LIZ_COMPLEX=$(lizard -C 15 -w /tmp/vet-target 2>/dev/null | grep -c ": warning:" || true)
           # jscpd duplication
           mkdir -p /tmp/jscpd-out
           jscpd /tmp/vet-target --reporters json --output /tmp/jscpd-out --silent || true

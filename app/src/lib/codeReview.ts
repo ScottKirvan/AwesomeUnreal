@@ -67,7 +67,7 @@ const CI_WORKFLOW_RE = /^\.github\/workflows\/.+\.ya?ml$/i;
 const UE_TEST_FILE_RE = /(?:^|\/)Tests?\//i;
 
 const ALLAR_PREFIX_RE =
-  /^(?:T|M|MI|MPC|PM|SM|SK|SKEL|PHYS|BP|WBP|ABP|BPI|BI|E|F|S|A|AC|SC|GM|GS|PS|PC|HUD|DT|DA|CT|NS|NP|CS|MT|SND|SCW|LS|L|UMG)_/;
+  /^(?:T|M|MI|MF|MPC|PM|SM|SK|SKEL|PHYS|BP|WBP|ABP|BPI|BI|E|F|S|A|AC|SC|GM|GS|PS|PC|HUD|DT|DA|CT|NS|NP|CS|MT|SND|SCW|LS|L|UMG)_/;
 
 const BUILD_CS_CAPABILITIES: Array<{ re: RegExp; rule: string; label: string; penalty: number }> = [
   {
