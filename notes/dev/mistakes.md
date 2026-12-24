@@ -64,3 +64,13 @@ shortest wording that works, ideally one line. Keep `CLAUDE.md` lean, and compac
 when it isn't.
 
 **Missing test?** No. It's a process failure.
+
+## 2026-12-24: Opened a PR on upstream instead of the fork
+
+**What happened.** While working in the `awesome-unreal` Data Fork (which has both `origin` -> `ScottKirvan/awesome-unreal` and `upstream` -> `insthync/awesome-unreal`), `gh pr create` was run without `-R ScottKirvan/awesome-unreal`. `gh` defaulted to `upstream`, opening an unwanted PR ([insthync/awesome-unreal#73](https://github.com/insthync/awesome-unreal/pull/73)) on the upstream repo. It was closed immediately and re-opened on the fork ([ScottKirvan/awesome-unreal#12](https://github.com/ScottKirvan/awesome-unreal/pull/12)), but GitHub does not allow deleting closed PRs.
+
+**What changes.**
+- Run `gh repo set-default ScottKirvan/awesome-unreal` in any local fork checkout that also has an `upstream` remote.
+- Always pass `-R <owner>/<repo>` explicitly when running `gh pr create` in a repo with multiple remotes.
+
+**Missing test?** No. It's a process failure.
