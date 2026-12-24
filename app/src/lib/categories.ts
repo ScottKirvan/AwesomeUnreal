@@ -2,6 +2,8 @@ export interface CategoryInfo {
   name: string;
   slug: string;
   count: number;
+  group?: string;
+  groupSlug?: string;
 }
 
 export interface CategoryGroup {
@@ -85,6 +87,44 @@ const GROUP_DEFS: Array<{ id: string; label: string; slugs: string[] }> = [
 ];
 
 export function groupCategories(categories: CategoryInfo[]): CategoryGroup[] {
+  if (categories.some((c) => c.group && c.groupSlug)) {
+    const byGroup = new Map<string, { label: string; categories: CategoryInfo[] }>();
+    const ungrouped: CategoryInfo[] = [];
+
+    for (const c of categories) {
+      if (c.group && c.groupSlug) {
+        const entry = byGroup.get(c.groupSlug) ?? { label: c.group, categories: [] };
+        entry.categories.push(c);
+        byGroup.set(c.groupSlug, entry);
+      } else {
+        ungrouped.push(c);
+      }
+    }
+
+    const groups: CategoryGroup[] = [];
+    for (const [id, { label, categories: list }] of byGroup.entries()) {
+      const sorted = list.slice().sort((a, b) => a.name.localeCompare(b.name));
+      groups.push({
+        id,
+        label,
+        totalCount: sorted.reduce((sum, c) => sum + c.count, 0),
+        categories: sorted,
+      });
+    }
+
+    if (ungrouped.length > 0) {
+      const sorted = ungrouped.slice().sort((a, b) => a.name.localeCompare(b.name));
+      groups.push({
+        id: 'other',
+        label: 'Other',
+        totalCount: sorted.reduce((sum, c) => sum + c.count, 0),
+        categories: sorted,
+      });
+    }
+
+    return groups;
+  }
+
   const bySlug = new Map(categories.map((c) => [c.slug, c]));
   const assigned = new Set<string>();
   const groups: CategoryGroup[] = [];

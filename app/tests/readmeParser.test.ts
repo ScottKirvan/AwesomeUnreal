@@ -51,4 +51,44 @@ describe('parseAwesomeReadme', () => {
       sourceType: 'external',
     });
   });
+
+  it('parses 2-level category (##) and subcategory (###) headings and skips Footnotes', () => {
+    const md = `
+# Awesome Unreal
+
+## Contents
+- [Plugins](#plugins)
+  - [AI & Machine Learning](#ai--machine-learning)
+
+## Plugins
+
+### AI & Machine Learning
+- [BTUtilityPlugin](https://github.com/kamrann/BTUtilityPlugin) - Utility AI.
+
+### Editor
+- [EditorTool](https://github.com/Foo/EditorTool) - Editor extension.
+
+## Footnotes
+- [Archived](https://example.com/archived) - Should be skipped.
+`;
+
+    const entries = parseAwesomeReadme(md);
+    expect(entries).toHaveLength(2);
+
+    expect(entries[0]).toMatchObject({
+      name: 'BTUtilityPlugin',
+      category: 'AI & Machine Learning',
+      categorySlug: 'ai-and-machine-learning',
+      categoryGroup: 'Plugins',
+      categoryGroupSlug: 'plugins',
+    });
+
+    expect(entries[1]).toMatchObject({
+      name: 'EditorTool',
+      category: 'Editor',
+      categorySlug: 'editor',
+      categoryGroup: 'Plugins',
+      categoryGroupSlug: 'plugins',
+    });
+  });
 });

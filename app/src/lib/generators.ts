@@ -14,14 +14,24 @@ export function buildCatalogOutput(
   sourceRepo: string,
   generatedAt = new Date().toISOString(),
 ): CatalogOutput {
-  const categoryMap = new Map<string, { name: string; slug: string; count: number }>();
+  const categoryMap = new Map<
+    string,
+    { name: string; slug: string; count: number; group?: string; groupSlug?: string }
+  >();
 
   for (const r of resources) {
     const existing = categoryMap.get(r.categorySlug);
     if (existing) {
       existing.count += 1;
     } else {
-      categoryMap.set(r.categorySlug, { name: r.category, slug: r.categorySlug, count: 1 });
+      categoryMap.set(r.categorySlug, {
+        name: r.category,
+        slug: r.categorySlug,
+        count: 1,
+        ...(r.categoryGroup
+          ? { group: r.categoryGroup, groupSlug: r.categoryGroupSlug }
+          : {}),
+      });
     }
   }
 
