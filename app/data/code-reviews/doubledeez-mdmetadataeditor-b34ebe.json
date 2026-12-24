@@ -2,8 +2,8 @@
   "commitSha": "dab96710b991f641fe1b1717a466c00f8a48477b",
   "codeReview": {
     "scope": "full",
-    "evaluatedAt": "2026-12-24T09:28:04.919Z",
-    "overallScore": 84,
+    "evaluatedAt": "2026-12-24T12:03:08.619Z",
+    "overallScore": 88,
     "buckets": [
       {
         "id": "safety",
@@ -67,7 +67,7 @@
       {
         "id": "quality",
         "label": "Code Quality",
-        "score": 62,
+        "score": 77,
         "findings": [
           {
             "bucket": "quality",
@@ -125,12 +125,11 @@
           },
           {
             "bucket": "quality",
-            "severity": "warn",
+            "severity": "pass",
             "rule": "cppcheck-issues",
-            "message": "cppcheck flagged 6 static C++ issue(s).",
-            "evidence": "Source/MDMetaDataEditor/Private/Config/MDMetaDataEditorConfig.h:36:2: error: There is an unknown macro here somewhere. Configuration is required. If UPROPERTY is a macro then please configure it. [unknownMacro] | Source/MDMetaDataEditor/Private/Config/MDMetaDataEditorUserConfig.h:22:2: error: There is an unknown macro here somewhere. Configuration is required. If UPROPERTY is a macro then please configure it. [unknownMacro] | Source/MDMetaDataEditor/Private/Types/MDMetaDataEditorPropertyType.h:17:1: error: There is an unknown macro here somewhere. Configuration is required. If UENUM is a macro then please configure it. [unknownMacro] | Source/MDMetaDataEditor/Private/Widgets/SMDMetaDataGameplayTagPicker.h:25:2: error: There is an unknown macro here somewhere. Configuration is required. If SLATE_END_ARGS is a macro then please configure it. [unknownMacro] | Source/MDMetaDataEditor/Private/Widgets/SMDMetaDataStringComboBox.h:18:2: error: There is an unknown macro here somewhere. Configuration is required. If SLATE_END_ARGS is a macro then please configure it. [unknownMacro] | Source/MDMetaDataEditor/Private/Widgets/SMDUserStructMetaDataEditor.h:57:2: error: There is an unknown macro here somewhere. Configuration is required. If SLATE_END_ARGS is a macro then please configure it. [unknownMacro]",
-            "penalty": 25,
-            "earnedPoints": 0,
+            "message": "cppcheck: 0 static C++ issues.",
+            "penalty": 0,
+            "earnedPoints": 25,
             "maxPoints": 25
           },
           {
