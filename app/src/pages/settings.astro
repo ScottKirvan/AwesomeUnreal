@@ -11,11 +11,6 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 
   <section class="settings-panel">
     <h1>Settings</h1>
-    <p class="muted">
-      <strong>Temporary Stage 1 Admin Mode:</strong> Saving a fine-grained GitHub PAT in this
-      browser's <code>localStorage</code> enables the <strong>Refresh Now (Admin)</strong> button on
-      resource pages.
-    </p>
 
     <ul class="scope-list">
       <li><strong>Repository:</strong> Only <code>ScottKirvan/AwesomeUnreal</code></li>
@@ -24,7 +19,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     </ul>
 
     <p class="muted">
-      <a href={`${base}/admin/badges/`}>Open Badge Patch Manager →</a>
+      <a href={`${base}/admin/badges/`}>Open Badge Manager →</a>
     </p>
 
     <form id="pat-form" class="pat-form">

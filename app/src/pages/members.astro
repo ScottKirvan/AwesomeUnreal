@@ -377,7 +377,7 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
                 </span>
                 <div class="member-foot-right">
                   {m.earnedBadges.length > 0 && (
-                    <span class="member-patch-strip" aria-label="Earned badges">
+                    <span class="member-badge-strip" aria-label="Earned badges">
                       {m.earnedBadges.slice(0, 4).map((b) => (
                         <img
                           src={b.iconUrl}
@@ -797,12 +797,12 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
     align-items: center;
     gap: 0.45rem;
   }
-  .member-patch-strip {
+  .member-badge-strip {
     display: inline-flex;
     align-items: center;
     gap: 0.2rem;
   }
-  .member-patch-strip img {
+  .member-badge-strip img {
     width: 20px;
     height: 20px;
     display: block;

@@ -454,15 +454,15 @@ const websiteHref = authorProfile?.websiteUrl
 
       <div class="card sidebar-card">
         <div class="constellation-head">
-          <h2 class="sidebar-title">Patches &amp; Badges</h2>
+          <h2 class="sidebar-title">Badges</h2>
           <span class="badge">{earnedBadges.length}/{memberBadges.length}</span>
         </div>
-        <div class="patches-grid">
+        <div class="badges-grid">
           {earnedBadges.map((b) => (
             <div
-              class="patch-tile is-earned"
+              class="badge-tile is-earned"
               title={`${b.name}: ${b.description}`}
-              style={`--patch-accent: ${b.accent};`}
+              style={`--badge-accent: ${b.accent};`}
             >
               <img
                 src={getBadgeIconUrl(base, b.icon, badgeManifest.defaultIcon)}
@@ -471,12 +471,12 @@ const websiteHref = authorProfile?.websiteUrl
                 height="36"
                 loading="lazy"
               />
-              <span class="patch-label">{b.name}</span>
+              <span class="badge-label">{b.name}</span>
             </div>
           ))}
           {lockedBadges.map((b) => (
             <div
-              class="patch-tile is-locked"
+              class="badge-tile is-locked"
               title={`${b.name} (${b.stage === 'stage2' ? 'Stage 2' : 'Locked'}): ${b.description}`}
             >
               <img
@@ -486,7 +486,7 @@ const websiteHref = authorProfile?.websiteUrl
                 height="36"
                 loading="lazy"
               />
-              <span class="patch-label">{b.name}</span>
+              <span class="badge-label">{b.name}</span>
             </div>
           ))}
         </div>
@@ -1214,12 +1214,12 @@ const websiteHref = authorProfile?.websiteUrl
     font-size: 0.78rem;
     color: var(--text-muted);
   }
-  .patches-grid {
+  .badges-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.5rem;
   }
-  .patch-tile {
+  .badge-tile {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -1230,19 +1230,19 @@ const websiteHref = authorProfile?.websiteUrl
     background: var(--bg);
     text-align: center;
   }
-  .patch-tile.is-earned {
-    border-color: var(--patch-accent, var(--accent));
+  .badge-tile.is-earned {
+    border-color: var(--badge-accent, var(--accent));
   }
-  .patch-tile.is-locked {
+  .badge-tile.is-locked {
     opacity: 0.38;
     filter: grayscale(0.85);
   }
-  .patch-tile img {
+  .badge-tile img {
     display: block;
     width: 36px;
     height: 36px;
   }
-  .patch-label {
+  .badge-label {
     font-size: 0.68rem;
     line-height: 1.15;
     color: var(--text);
