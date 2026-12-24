@@ -339,6 +339,7 @@ CREATE TABLE did_moderation (
 
 - **Account and plan:** the Cloudflare account that already holds the `scottkirvan.com` zone and `report-relay`, on the **Workers Free plan** (§7 limits apply).
 - **Address:** `https://awesomeunreal.scottkirvan.com`, as a Worker custom domain on the `scottkirvan.com` zone. The app is at `/` and the docs at `/docs/`. Keep the base URL a single config value feeding Astro `site`/`base`, the PWA manifest, the docs base, Turnstile hostnames, the webhook URL and absolute URLs in `llms.txt` and RSS, so a later move is one change. The address may change again before v1. When it does, keep the old hostname as a Cloudflare route that 301-redirects to the new one, so installed PWAs and feed subscribers follow.
+  - **Where it lives:** `site-address.mjs` at the repo root holds each host's origin, app base and docs base; `SITE_HOST=cloudflare` selects this address for a build, and unset means GitHub Pages. Astro (`site`, `base`, manifest, service worker), VitePress (`base`), the app's docs links, `llms.txt` and RSS (rendered at build time), the Worker staging and `code-review.yml` all read it. `[Proposed — unconfirmed]`
 - **Bindings (Stage 2):** `ASSETS` (the combined app and docs build), `DB` (D1), `BUCKET` (R2, images), a `ratelimits` binding for write routes, and Turnstile (secret only, no binding). Cloudflare Access needs no binding, but the Worker needs the Access team domain and application audience tag as plain vars to verify Access JWTs. Stage 3 adds `KV` and `JETSTREAM_DO`.
 - **Plain vars:** `TURNSTILE_SITE_KEY` (public), both GitHub Apps' client IDs (public), the Data Fork's `owner/repo`, the fork's live branch (`main`), and the Access team domain and audience tag.
 - **Secrets (`wrangler secret put`; locally in `.dev.vars`, never committed):**
@@ -357,9 +358,9 @@ CREATE TABLE did_moderation (
 For any agent implementing **Stage 2** before Stage 3 (`atproto` OAuth / Jetstream). The agent brief is [`stage2_brief.md`](stage2_brief.md).
 
 1. **Current Stage 1 Baseline:**
-   - Frontend & enrichment live in `app/` (Astro static PWA, output `app/dist/`), configured with `site: 'https://scottkirvan.github.io'` and `base: '/AwesomeUnreal/app'` in `app/astro.config.mjs`. The PWA manifest's `start_url`, `scope`, icon path and `navigateFallback` repeat that base.
+   - Frontend & enrichment live in `app/` (Astro static PWA, output `app/dist/`), configured with `site: 'https://scottkirvan.github.io'` and `base: '/AwesomeUnreal/app'`, read from `site-address.mjs` (§5) by `app/astro.config.mjs`, which derives the PWA manifest's `start_url`, `scope` and icon paths from the same value.
    - The live address is actually `https://www.scottkirvan.com/AwesomeUnreal/app/`. The user site `ScottKirvan/ScottKirvan.github.io` has the custom domain `www.scottkirvan.com`, so `scottkirvan.github.io/AwesomeUnreal/...` 301-redirects there. Installed PWAs are bound to the `www.scottkirvan.com` origin and the `/AwesomeUnreal/app/` scope. `www` is a DNS-only CNAME on Cloudflare pointing to GitHub Pages, not proxied.
-   - Enrichment (`app/scripts/enrich.ts`) runs in GitHub Actions and writes `app/public/catalog.json`, `llms.txt`, `feeds/*.xml` and `readmes/*.html`. These are build outputs, not committed.
+   - Enrichment (`app/scripts/enrich.ts`) runs in GitHub Actions and writes `app/public/catalog.json` and `readmes/*.html`; `npm run build` renders `llms.txt` and `feeds/*.xml` from the catalog. These are build outputs, not committed.
    - Data Fork is `ScottKirvan/awesome-unreal` (`main` branch; `master` mirrors upstream `insthync/awesome-unreal`). Its live workflows are `issue-to-pr.yml`, `vet-submission.yml`, `sync-upstream.yml`, `push-upstream.yml` and `notify-app.yml`, plus the `submit-resource.yml` Issue Form. They live only on the fork; this repo keeps no copy.
 2. **Stage 2-Only Scope (Defer Stage 3):**
    - **Include in Stage 2:**

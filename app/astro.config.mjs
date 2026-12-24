@@ -1,9 +1,14 @@
 import { defineConfig } from 'astro/config';
 import { AstroPWAIntegration as AstroPWA } from '@vite-pwa/astro';
+import { siteAddress } from '../site-address.mjs';
+
+const { origin, appBase } = siteAddress();
 
 export default defineConfig({
-  site: 'https://scottkirvan.github.io',
-  base: '/AwesomeUnreal/app',
+  site: origin,
+  // Astro's BASE_URL keeps whichever form base is given in, and some pages use it
+  // unstripped; the slash-less form keeps those URLs as they were before this setting.
+  base: appBase === '/' ? appBase : appBase.slice(0, -1),
   output: 'static',
   integrations: [
     AstroPWA({
@@ -15,23 +20,23 @@ export default defineConfig({
         theme_color: '#0f1117',
         background_color: '#0f1117',
         display: 'standalone',
-        start_url: '/AwesomeUnreal/app/',
-        scope: '/AwesomeUnreal/app/',
+        start_url: appBase,
+        scope: appBase,
         icons: [
           {
-            src: '/AwesomeUnreal/app/icon-192.png',
+            src: `${appBase}icon-192.png`,
             sizes: '192x192',
             type: 'image/png',
             purpose: 'any maskable',
           },
           {
-            src: '/AwesomeUnreal/app/icon-512.png',
+            src: `${appBase}icon-512.png`,
             sizes: '512x512',
             type: 'image/png',
             purpose: 'any maskable',
           },
           {
-            src: '/AwesomeUnreal/app/icon.svg',
+            src: `${appBase}icon.svg`,
             sizes: 'any',
             type: 'image/svg+xml',
             purpose: 'any',
@@ -50,9 +55,14 @@ export default defineConfig({
         globPatterns: ['index.html', '404.html', '_astro/**/*.{js,css}', '*.{svg,png}'],
         runtimeCaching: [
           {
-            // Serialized into sw.js, where self is the service worker's global scope.
+            // Serialized into sw.js, where self is the service worker's global scope, so
+            // it can't refer to anything outside itself. The excluded paths are the
+            // Worker's dynamic routes, which sit at the origin's root: under a root scope a
+            // cached copy would be served in place of a live answer.
             urlPattern: ({ url, sameOrigin }) =>
-              sameOrigin && url.href.startsWith(self.registration.scope),
+              sameOrigin &&
+              url.href.startsWith(self.registration.scope) &&
+              !/^\/(api\/|mcp$|feeds\/rss\.xml$|admin(\/|$))/.test(url.pathname),
             // No networkTimeoutSeconds: while online the network answer is always used.
             handler: 'NetworkFirst',
             options: {

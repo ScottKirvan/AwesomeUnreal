@@ -2,10 +2,15 @@
 
 `cd app && npm run enrich` fetches `ScottKirvan/awesome-unreal:main/README.md`, enriches
 each entry from GitHub (repo metadata, `.uplugin` and the README as sanitized HTML), and
-writes `public/catalog.json`, `public/llms.txt`, `public/feeds/*.xml` and
-`public/readmes/*.html`. Options: `--mode incremental|full|single|slice`,
-`--target <id|url>`, `--slices <n>`, `--schedule "<cron>"`, `--schedule-file
-<workflow.yml>`, `--check-args` and `--limit <n>`.
+writes `public/catalog.json` and `public/readmes/*.html`. Options: `--mode
+incremental|full|single|slice`, `--target <id|url>`, `--slices <n>`, `--schedule
+"<cron>"`, `--schedule-file <workflow.yml>`, `--check-args` and `--limit <n>`.
+
+`npm run build` renders `public/llms.txt` and `public/feeds/*.xml` from
+`public/catalog.json` first (`scripts/render-catalog-feeds.ts`), with absolute URLs on
+the address `SITE_HOST` selects (`site-address.mjs` at the repo root). Rendering at
+build time keeps those URLs matching the build even when the catalog comes from an
+earlier run's cache. `[Proposed — unconfirmed]`
 
 ## Sliced scheduled enrichment (#41)
 

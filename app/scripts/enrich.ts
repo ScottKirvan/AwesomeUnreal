@@ -11,7 +11,7 @@ import {
   formatEnrichStepSummary,
   type EnrichFailureRecord,
 } from '../src/lib/enrichReport.js';
-import { buildCatalogOutput, generateCategoryRss, generateLlmsTxt } from '../src/lib/generators.js';
+import { buildCatalogOutput } from '../src/lib/generators.js';
 import { enrichEntry } from '../src/lib/githubEnricher.js';
 import {
   mergeEnrichedResources,
@@ -22,13 +22,12 @@ import {
 import { resolveSlices } from '../src/lib/slice.js';
 import { cronFromWorkflow } from '../src/lib/workflowSchedule.js';
 import { parseAwesomeReadme } from '../src/lib/readmeParser.js';
-import type { CatalogOutput, CatalogResource, ParsedEntry } from '../src/lib/types.js';
+import type { CatalogOutput, ParsedEntry } from '../src/lib/types.js';
 
 interface CliArgs {
   source: string;
   branch: string;
   outDir: string;
-  baseUrl: string;
   limit: number | null;
   concurrency: number;
   mode: EnrichMode;
@@ -44,7 +43,6 @@ function parseArgs(argv: string[]): CliArgs {
     source: 'ScottKirvan/awesome-unreal',
     branch: 'main',
     outDir: path.resolve(process.cwd(), 'public'),
-    baseUrl: 'https://scottkirvan.github.io/AwesomeUnreal/app',
     limit: null,
     concurrency: 6,
     mode: 'full',
@@ -62,9 +60,6 @@ function parseArgs(argv: string[]): CliArgs {
       i += 1;
     } else if (flag === '--out' && next) {
       args.outDir = path.resolve(process.cwd(), next);
-      i += 1;
-    } else if (flag === '--base-url' && next) {
-      args.baseUrl = next;
       i += 1;
     } else if (flag === '--limit' && next) {
       const parsed = Number.parseInt(next, 10);
@@ -190,9 +185,7 @@ async function main(): Promise<void> {
   );
 
   const readmesDir = path.join(args.outDir, 'readmes');
-  const feedsDir = path.join(args.outDir, 'feeds');
   await mkdir(readmesDir, { recursive: true });
-  await mkdir(feedsDir, { recursive: true });
 
   const orgFundingCache = new Map<string, Awaited<ReturnType<typeof enrichEntry>>['resource']['fundingLinks']>();
   const results = await runPool(toEnrich, args.concurrency, async (entry, idx) => {
@@ -230,25 +223,9 @@ async function main(): Promise<void> {
   const merged = mergeEnrichedResources(entries, cachedToKeep, newlyEnriched);
   const catalog = buildCatalogOutput(merged, args.source);
   await writeFile(catalogPath, JSON.stringify(catalog, null, 2), 'utf8');
-  await writeFile(path.join(args.outDir, 'llms.txt'), generateLlmsTxt(catalog, args.baseUrl), 'utf8');
-
-  const byCategory = new Map<string, { name: string; items: CatalogResource[] }>();
-  for (const r of merged) {
-    const bucket = byCategory.get(r.categorySlug);
-    if (bucket) {
-      bucket.items.push(r);
-    } else {
-      byCategory.set(r.categorySlug, { name: r.category, items: [r] });
-    }
-  }
-
-  for (const [slug, { name, items }] of byCategory.entries()) {
-    const rss = generateCategoryRss(name, slug, items, args.baseUrl);
-    await writeFile(path.join(feedsDir, `${slug}.xml`), rss, 'utf8');
-  }
 
   console.log(
-    `Done! Wrote catalog.json (${catalog.totalCount} items), llms.txt, and ${byCategory.size} RSS feeds to ${args.outDir}`,
+    `Done! Wrote catalog.json (${catalog.totalCount} items) to ${args.outDir}; "npm run build" renders llms.txt and the feeds from it.`,
   );
 }
 

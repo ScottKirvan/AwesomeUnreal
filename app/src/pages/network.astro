@@ -4,6 +4,7 @@ import { loadCatalog } from '../lib/catalog.js';
 import { groupCategories } from '../lib/categories.js';
 import { getCurationFlags } from '../lib/curation.js';
 import type { GalaxyEdge, GalaxyNode } from '../lib/galaxyGraph.js';
+import { docsHref } from '../lib/siteAddress.js';
 import { sortUeVersionsDesc } from '../lib/sort.js';
 
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
@@ -406,7 +407,7 @@ const graphPayload = JSON.stringify({
           <strong>Visuals &amp; Universe</strong>
           <div class="visuals-head-actions">
             <a
-              href="https://www.scottkirvan.com/AwesomeUnreal/universe"
+              href={docsHref('universe')}
               target="_blank"
               rel="noopener noreferrer"
               class="hud-clear-link visuals-help-link"
