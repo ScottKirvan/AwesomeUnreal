@@ -46,8 +46,13 @@ describe('scorePluginCheckout', () => {
     expect(report.buckets).toHaveLength(4);
     for (const b of report.buckets) {
       expect(b.score).toBe(100);
-      expect(b.findings[0]?.severity).toBe('pass');
+      expect(b.findings.every((f) => f.severity === 'pass')).toBe(true);
     }
+    const rules = report.buckets.flatMap((b) => b.findings.map((f) => f.rule));
+    expect(rules).toContain('unexpected-binaries');
+    expect(rules).toContain('missing-pragma-once');
+    expect(rules).toContain('cpp-try-catch');
+    expect(rules).toContain('automation-tests');
   });
 
   it('flags safety, UE style, slop/quality, and repo health issues independently', () => {

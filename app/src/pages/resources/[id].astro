@@ -1,7 +1,7 @@
 ---
 import Layout from '../../layouts/Layout.astro';
 import { buildIntegrationSnippets, loadCatalog, loadReadmeHtml } from '../../lib/catalog.js';
-import { scoreCatalogResource, scoreColor } from '../../lib/codeReview.js';
+import { scoreColor } from '../../lib/codeReview.js';
 import { getCurationFlags } from '../../lib/curation.js';
 import { buildExampleReviews } from '../../lib/reviews.js';
 import { sortUeVersionsDesc } from '../../lib/sort.js';
@@ -23,7 +23,7 @@ const { resource } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 const readmeHtml = loadReadmeHtml(resource.readmeHtmlPath);
 const exampleReviews = buildExampleReviews(resource);
-const codeReview = resource.codeReview ?? scoreCatalogResource(resource);
+const codeReview = resource.codeReview?.scope === 'full' ? resource.codeReview : null;
 const { submoduleCmd, uprojectJson } = buildIntegrationSnippets(resource);
 const enrichStatus = resource.enrichmentStatus ?? 'ok';
 const isEnrichFailed = enrichStatus !== 'ok';
@@ -360,34 +360,51 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
 
     <section class="panel">
       <div class="cr-head">
-        <h2>Code Review Scores</h2>
-        <span class="badge">{codeReview.scope === 'full' ? 'Full Checkout' : 'Tree Scan'}</span>
+        <h2>Code Review</h2>
+        <span class={`badge ${codeReview ? 'badge-green' : ''}`}>
+          {codeReview ? 'Full Code Review' : 'Not Yet Code Reviewed'}
+        </span>
       </div>
-      <div class="cr-bars" aria-label="Code review score breakdown">
-        {
-          codeReview.buckets.map((b) => (
+      {
+        codeReview ? (
+          <div class="cr-bars" aria-label="Code review score breakdown">
+            {
+              codeReview.buckets.map((b) => (
+                <a
+                  href={`#code-review-summary-${b.id}`}
+                  class="cr-bar-link"
+                  data-cr-bucket={b.id}
+                  title={`Click to view ${b.label} findings (${b.score}/100)`}
+                >
+                  <div class="cr-bar-top">
+                    <span class="cr-bar-label">{b.label}</span>
+                    <span class="cr-bar-value" style={`color: ${scoreColor(b.score)};`}>
+                      {b.score}/100
+                    </span>
+                  </div>
+                  <div class="cr-bar-track" role="progressbar" aria-valuenow={b.score} aria-valuemin={0} aria-valuemax={100}>
+                    <div
+                      class="cr-bar-fill"
+                      style={`width: ${b.score}%; background: ${scoreColor(b.score)};`}
+                    />
+                  </div>
+                </a>
+              ))
+            }
+          </div>
+        ) : (
+          <p class="muted">
+            Full static code review has not been run on this repository yet.{' '}
             <a
-              href={`#code-review-summary-${b.id}`}
-              class="cr-bar-link"
-              data-cr-bucket={b.id}
-              title={`Click to view ${b.label} findings (${b.score}/100)`}
+              href="https://scottkirvan.github.io/AwesomeUnreal/code-review"
+              target="_blank"
+              rel="noopener noreferrer"
             >
-              <div class="cr-bar-top">
-                <span class="cr-bar-label">{b.label}</span>
-                <span class="cr-bar-value" style={`color: ${scoreColor(b.score)};`}>
-                  {b.score}/100
-                </span>
-              </div>
-              <div class="cr-bar-track" role="progressbar" aria-valuenow={b.score} aria-valuemin={0} aria-valuemax={100}>
-                <div
-                  class="cr-bar-fill"
-                  style={`width: ${b.score}%; background: ${scoreColor(b.score)};`}
-                />
-              </div>
+              Run local check ↗
             </a>
-          ))
-        }
-      </div>
+          </p>
+        )
+      }
       {resource.aiReviewSummary.commitSha && (
         <p class="muted cr-sha">
           Head SHA: <code>{resource.aiReviewSummary.commitSha.slice(0, 10)}</code>
@@ -508,51 +525,55 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
     </div>
   </section>
 
-  <section class="panel code-review-breakdown" id="code-review-breakdown">
-    <div class="cr-breakdown-head">
-      <h2>Code Review Summary</h2>
-      <a
-        href="https://scottkirvan.github.io/AwesomeUnreal/code-review"
-        target="_blank"
-        rel="noopener noreferrer"
-        class="muted small-link"
-      >
-        Standards &amp; local runner ↗
-      </a>
-    </div>
-    <div class="cr-details-list">
-      {
-        codeReview.buckets.map((b) => (
-          <details
-            id={`code-review-summary-${b.id}`}
-            class="cr-bucket-details"
-            open={b.score < 100}
+  {
+    codeReview && (
+      <section class="panel code-review-breakdown" id="code-review-breakdown">
+        <div class="cr-breakdown-head">
+          <h2>Code Review Summary</h2>
+          <a
+            href="https://scottkirvan.github.io/AwesomeUnreal/code-review"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="muted small-link"
           >
-            <summary class="cr-bucket-summary">
-              <span class="cr-bucket-name">{b.label}</span>
-              <span class="cr-bucket-score" style={`color: ${scoreColor(b.score)};`}>
-                {b.score}/100
-              </span>
-            </summary>
-            <ul class="cr-findings-list">
-              {b.findings.map((f) => (
-                <li class={`cr-finding is-${f.severity}`}>
-                  <span class={`badge ${f.severity === 'fail' ? 'badge-red' : f.severity === 'warn' ? 'badge-amber' : f.severity === 'pass' ? 'badge-green' : ''}`}>
-                    {f.severity.toUpperCase()}
+            Standards &amp; local runner ↗
+          </a>
+        </div>
+        <div class="cr-details-list">
+          {
+            codeReview.buckets.map((b) => (
+              <details
+                id={`code-review-summary-${b.id}`}
+                class="cr-bucket-details"
+                open={b.score < 100}
+              >
+                <summary class="cr-bucket-summary">
+                  <span class="cr-bucket-name">{b.label}</span>
+                  <span class="cr-bucket-score" style={`color: ${scoreColor(b.score)};`}>
+                    {b.score}/100
                   </span>
-                  <div class="cr-finding-body">
-                    <span>{f.message}</span>
-                    {f.evidence && <code class="cr-finding-evidence">{f.evidence}</code>}
-                  </div>
-                  {f.penalty > 0 && <span class="cr-penalty">-{f.penalty}</span>}
-                </li>
-              ))}
-            </ul>
-          </details>
-        ))
-      }
-    </div>
-  </section>
+                </summary>
+                <ul class="cr-findings-list">
+                  {b.findings.map((f) => (
+                    <li class={`cr-finding is-${f.severity}`}>
+                      <span class={`badge ${f.severity === 'fail' ? 'badge-red' : f.severity === 'warn' ? 'badge-amber' : f.severity === 'pass' ? 'badge-green' : ''}`}>
+                        {f.severity.toUpperCase()}
+                      </span>
+                      <div class="cr-finding-body">
+                        <span>{f.message}</span>
+                        {f.evidence && <code class="cr-finding-evidence">{f.evidence}</code>}
+                      </div>
+                      {f.penalty > 0 && <span class="cr-penalty">-{f.penalty}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ))
+          }
+        </div>
+      </section>
+    )
+  }
 
   <section class="panel reviews-panel" id="community-reviews" data-resource-id={resource.id}>
     <div class="reviews-head">
