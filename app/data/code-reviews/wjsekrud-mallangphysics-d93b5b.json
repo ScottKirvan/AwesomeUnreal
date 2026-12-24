@@ -1,0 +1,343 @@
+{
+  "commitSha": "2e1fd7f54309b8c624c9c8bbbe374b1fe57c5f0a",
+  "codeReview": {
+    "scope": "full",
+    "evaluatedAt": "2026-12-24T08:22:57.923Z",
+    "overallScore": 77,
+    "buckets": [
+      {
+        "id": "safety",
+        "label": "Safety",
+        "score": 88,
+        "findings": [
+          {
+            "bucket": "safety",
+            "severity": "info",
+            "rule": "plugin-root-scope",
+            "message": "Scoped static review to Unreal/SoftbodySystem/",
+            "penalty": 0,
+            "earnedPoints": 0,
+            "maxPoints": 0
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "symlink-escape",
+            "message": "0 escaping symlinks detected.",
+            "penalty": 0,
+            "earnedPoints": 35,
+            "maxPoints": 35
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "unexpected-binaries",
+            "message": "0 prebuilt binaries found.",
+            "penalty": 0,
+            "earnedPoints": 30,
+            "maxPoints": 30
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "gitmodules-present",
+            "message": "No .gitmodules external submodules.",
+            "penalty": 0,
+            "earnedPoints": 10,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "uplugin-build-steps",
+            "message": ".uplugin has no PreBuildSteps/PostBuildSteps hooks.",
+            "penalty": 0,
+            "earnedPoints": 40,
+            "maxPoints": 40
+          },
+          {
+            "bucket": "safety",
+            "severity": "warn",
+            "rule": "cpp-host-paths",
+            "message": "Probes environment variables or sensitive host paths",
+            "evidence": "Unreal/SoftbodySystem/Source/SoftbodyEditor/Private/SoftbodyCarrierBake.cpp:L2324: const FString DumpDir = FPlatformMisc::GetEnvironmentVariable(TEXT(\"SOFTBODY_PLATE_DUMP_DI",
+            "penalty": 25,
+            "earnedPoints": 0,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "safety",
+            "severity": "info",
+            "rule": "static-capability-scan",
+            "message": "Scanned 2 Build/Target.cs and 57 C++ source file(s) for process, network, file-write, registry, evasion, and dynamic-load capabilities.",
+            "penalty": 0
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "gitleaks-secrets",
+            "message": "Gitleaks: 0 secrets or webhooks detected.",
+            "penalty": 0,
+            "earnedPoints": 35,
+            "maxPoints": 35
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "osv-vulnerabilities",
+            "message": "OSV-Scanner: 0 known dependency vulnerabilities.",
+            "penalty": 0,
+            "earnedPoints": 30,
+            "maxPoints": 30
+          }
+        ]
+      },
+      {
+        "id": "quality",
+        "label": "Code Quality",
+        "score": 45,
+        "findings": [
+          {
+            "bucket": "quality",
+            "severity": "warn",
+            "rule": "monolithic-source-file",
+            "message": "Found 7 monolithic C++ source file(s) exceeding 1,500 lines.",
+            "evidence": "Unreal/SoftbodySystem/Source/SoftbodyEditor/Private/SoftbodyCarrierBake.cpp (10,295 lines)",
+            "penalty": 20,
+            "earnedPoints": 0,
+            "maxPoints": 20
+          },
+          {
+            "bucket": "quality",
+            "severity": "pass",
+            "rule": "cpp-try-catch",
+            "message": "0 C++ try/catch blocks found.",
+            "penalty": 0,
+            "earnedPoints": 30,
+            "maxPoints": 30
+          },
+          {
+            "bucket": "quality",
+            "severity": "pass",
+            "rule": "logtemp-spam",
+            "message": "Logging hygiene clean (3 LogTemp, 21 custom log categories).",
+            "penalty": 0,
+            "earnedPoints": 20,
+            "maxPoints": 20
+          },
+          {
+            "bucket": "quality",
+            "severity": "info",
+            "rule": "comment-prose-leak",
+            "message": "AI coding agent indicator: 1057 non-ASCII typographic punctuation marks in comments.",
+            "penalty": 0,
+            "earnedPoints": 0,
+            "maxPoints": 0
+          },
+          {
+            "bucket": "quality",
+            "severity": "info",
+            "rule": "restating-comments",
+            "message": "AI coding agent indicator: 40 comments restate adjacent identifiers.",
+            "penalty": 0,
+            "earnedPoints": 0,
+            "maxPoints": 0
+          },
+          {
+            "bucket": "quality",
+            "severity": "pass",
+            "rule": "placeholder-todos",
+            "message": "Placeholder comment count acceptable (0 TODO/FIXME).",
+            "penalty": 0,
+            "earnedPoints": 10,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "quality",
+            "severity": "pass",
+            "rule": "automation-tests",
+            "message": "UE Automation tests or Tests/ directory present.",
+            "penalty": 0,
+            "earnedPoints": 15,
+            "maxPoints": 15
+          },
+          {
+            "bucket": "quality",
+            "severity": "warn",
+            "rule": "git-big-bang-commits",
+            "message": "100% of lines were committed in top 3 commits.",
+            "penalty": 15,
+            "earnedPoints": 0,
+            "maxPoints": 15
+          },
+          {
+            "bucket": "quality",
+            "severity": "warn",
+            "rule": "cppcheck-issues",
+            "message": "cppcheck flagged 23 static C++ issue(s).",
+            "evidence": "Unreal/SoftbodySystem/Source/Softbody/Private/SoftbodyComponent.cpp:1334:2: error: failed to evaluate #if condition, undefined function-like macro invocation: UE_VERSION_OLDER_THAN( ... ) [syntaxError] | Unreal/SoftbodySystem/Source/Softbody/Private/SoftbodyComponent.cpp:83:3: error: There is an unknown macro here somewhere. Configuration is required. If TEXT is a macro then please configure it. [unknownMacro] | TEXT(\"Development: 1 logs each lump's solved position every time a new GPU solution arrives (how far it moved off its inertia target, \") | Unreal/SoftbodySystem/Source/Softbody/Private/SoftbodyFieldCapture.cpp:380:23: error: There is an unknown macro here somewhere. Configuration is required. If TEXT is a macro then please configure it. [unknownMacro] | Unreal/SoftbodySystem/Source/Softbody/Private/SoftbodyHitchTest.cpp:86:3: error: There is an unknown macro here somewhere. Configuration is required. If TEXT is a macro then please configure it. [unknownMacro] | TEXT(\"Hitch test: turns every Softbody component off and on, toggles the largest one, waits past the memory grace, runs a full GC, spawns \")",
+            "penalty": 25,
+            "earnedPoints": 0,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "quality",
+            "severity": "warn",
+            "rule": "lizard-complexity",
+            "message": "lizard flagged 104 high-complexity function(s) (CCN > 15).",
+            "evidence": "Unreal/SoftbodySystem/Source/SoftbodyEditor/Private/SoftbodyLumpSupport.cpp:203: warning: SoftbodyLumpSupport::FSupport::Build has 613 NLOC, 135 CCN, 4663 token, 1 PARAM, 635 length, 0 ND | Unreal/SoftbodySystem/Source/SoftbodyEditor/Private/SoftbodyNaniteTessellation.cpp:129: warning: USoftbodyBakeLibrary::ConfigureNaniteTessellation has 191 NLOC, 40 CCN, 1219 token, 4 PARAM, 201 length, 0 ND | Unreal/SoftbodySystem/Source/SoftbodyEditor/Private/SoftbodyColliderFieldBake.cpp:198: warning: USoftbodyBakeLibrary::BakeColliderField has 474 NLOC, 116 CCN, 4250 token, 6 PARAM, 518 length, 0 ND | Unreal/SoftbodySystem/Source/SoftbodyEditor/Private/SoftbodyAuthoringData.cpp:238: warning: USoftbodyAuthoringData::RunBake has 61 NLOC, 20 CCN, 428 token, 0 PARAM, 66 length, 0 ND | Unreal/SoftbodySystem/Source/SoftbodyEditor/Private/SoftbodyAuthoringData.cpp:630: warning: USoftbodyAuthoringData::PreviewRigidCore has 73 NLOC, 19 CCN, 530 token, 2 PARAM, 76 length, 0 ND | Unreal/SoftbodySystem/Source/SoftbodyEditor/Private/SoftbodyAuthoringData.cpp:748: warning: USoftbodyAuthoringData::DescribeStaleCore has 54 NLOC, 17 CCN, 458 token, 0 PARAM, 58 length, 0 ND",
+            "penalty": 30,
+            "earnedPoints": 0,
+            "maxPoints": 30
+          }
+        ]
+      },
+      {
+        "id": "style",
+        "label": "UE Style",
+        "score": 84,
+        "findings": [
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "committed-build-artifacts",
+            "message": "No Binaries/Intermediate/Saved artifacts committed.",
+            "penalty": 0,
+            "earnedPoints": 25,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "uasset-naming",
+            "message": "All 6 .uasset filename(s) follow prefix conventions.",
+            "penalty": 0,
+            "earnedPoints": 15,
+            "maxPoints": 15
+          },
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "missing-pragma-once",
+            "message": "All 25 header(s) include #pragma once.",
+            "penalty": 0,
+            "earnedPoints": 20,
+            "maxPoints": 20
+          },
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "generated-header-order",
+            "message": "*.generated.h include ordering clean.",
+            "penalty": 0,
+            "earnedPoints": 25,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "engine-h-include",
+            "message": "No monolithic Engine.h header includes.",
+            "penalty": 0,
+            "earnedPoints": 15,
+            "maxPoints": 15
+          },
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "raw-uobject-ptr",
+            "message": "No raw UObject* UPROPERTY drift detected.",
+            "penalty": 0,
+            "earnedPoints": 20,
+            "maxPoints": 20
+          },
+          {
+            "bucket": "style",
+            "severity": "info",
+            "rule": "epic-bool-prefix",
+            "message": "4 UPROPERTY bool field(s) missing 'b' prefix.",
+            "penalty": 8,
+            "earnedPoints": 2,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "style",
+            "severity": "info",
+            "rule": "non-portable-primitives",
+            "message": "3 non-UE primitive type(s) (unsigned int/long) instead of uint32/int64.",
+            "penalty": 6,
+            "earnedPoints": 4,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "style",
+            "severity": "info",
+            "rule": "clang-format-drift",
+            "message": "clang-format flagged 64755 formatting issue(s).",
+            "evidence": "Unreal/SoftbodySystem/Source/SoftbodyEditor/Private/SoftbodyLumpSupport.cpp, Unreal/SoftbodySystem/Source/SoftbodyEditor/Private/SoftbodyNaniteTessellation.cpp, Unreal/SoftbodySystem/Source/SoftbodyEditor/Private/SoftbodyColliderFieldBake.cpp, Unreal/SoftbodySystem/Source/SoftbodyEditor/Private/SoftbodyEditorModule.cpp, Unreal/SoftbodySystem/Source/SoftbodyEditor/Private/SoftbodyAuthoringTests.cpp, Unreal/SoftbodySystem/Source/SoftbodyEditor/Private/SoftbodyAuthoringEditor.h",
+            "penalty": 10,
+            "earnedPoints": 0,
+            "maxPoints": 10
+          }
+        ]
+      },
+      {
+        "id": "health",
+        "label": "Repo Health",
+        "score": 92,
+        "findings": [
+          {
+            "bucket": "health",
+            "severity": "info",
+            "rule": "git-bus-factor",
+            "message": "Bus factor: 1 contributor(s) account for 50%+ of commits.",
+            "penalty": 5,
+            "earnedPoints": 5,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "health",
+            "severity": "pass",
+            "rule": "license-clear",
+            "message": "License: MIT.",
+            "penalty": 0,
+            "earnedPoints": 25,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "health",
+            "severity": "pass",
+            "rule": "repo-active",
+            "message": "Last commit 40 day(s) ago.",
+            "penalty": 0,
+            "earnedPoints": 25,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "health",
+            "severity": "pass",
+            "rule": "has-releases",
+            "message": "Tagged GitHub releases published.",
+            "penalty": 0,
+            "earnedPoints": 5,
+            "maxPoints": 5
+          },
+          {
+            "bucket": "health",
+            "severity": "pass",
+            "rule": "ci-present",
+            "message": "GitHub Actions CI workflow(s) present.",
+            "penalty": 0
+          },
+          {
+            "bucket": "health",
+            "severity": "pass",
+            "rule": "changelog-present",
+            "message": "CHANGELOG file present.",
+            "penalty": 0
+          }
+        ]
+      }
+    ]
+  }
+}
