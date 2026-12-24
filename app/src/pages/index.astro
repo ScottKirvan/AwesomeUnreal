@@ -59,21 +59,21 @@ for (const r of catalog.resources) {
   if (existing) {
     existing.pluginCount += 1;
     existing.totalStars += r.githubStars ?? 0;
-    if (r.authorProfile?.name) existing.displayName = r.authorProfile.name;
+    if (r.memberProfile?.name) existing.displayName = r.memberProfile.name;
     else if (existing.displayName === existing.owner && createdBy) existing.displayName = createdBy;
-    if (!existing.bio && r.authorProfile?.bio) existing.bio = r.authorProfile.bio;
-    if (!existing.company && r.authorProfile?.company) existing.company = r.authorProfile.company;
-    if (!existing.location && r.authorProfile?.location) existing.location = r.authorProfile.location;
-    if (r.authorProfile?.avatarUrl) existing.avatarUrl = r.authorProfile.avatarUrl;
+    if (!existing.bio && r.memberProfile?.bio) existing.bio = r.memberProfile.bio;
+    if (!existing.company && r.memberProfile?.company) existing.company = r.memberProfile.company;
+    if (!existing.location && r.memberProfile?.location) existing.location = r.memberProfile.location;
+    if (r.memberProfile?.avatarUrl) existing.avatarUrl = r.memberProfile.avatarUrl;
   } else {
     maintainerMap.set(slug, {
       slug,
       owner: r.githubOwner,
-      displayName: r.authorProfile?.name || createdBy || r.githubOwner,
-      avatarUrl: r.authorProfile?.avatarUrl || `https://github.com/${r.githubOwner}.png?size=96`,
-      bio: r.authorProfile?.bio ?? '',
-      company: r.authorProfile?.company ?? '',
-      location: r.authorProfile?.location ?? '',
+      displayName: r.memberProfile?.name || createdBy || r.githubOwner,
+      avatarUrl: r.memberProfile?.avatarUrl || `https://github.com/${r.githubOwner}.png?size=96`,
+      bio: r.memberProfile?.bio ?? '',
+      company: r.memberProfile?.company ?? '',
+      location: r.memberProfile?.location ?? '',
       pluginCount: 1,
       contributedCount: 0,
       totalStars: r.githubStars ?? 0,
@@ -485,7 +485,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
           {
             maintainers.map((m) => (
               <a
-                href={`${base}/authors/${m.slug}/`}
+                href={`${base}/members/${m.slug}/`}
                 class="maintainer-card"
                 data-owner={m.owner.toLowerCase()}
                 data-name={m.displayName.toLowerCase()}

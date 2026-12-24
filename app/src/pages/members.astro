@@ -81,13 +81,13 @@ for (const slug of allDevSlugs) {
   const primary = sorted[0] ?? sortedContribs[0]?.resource;
   if (!primary) continue;
 
-  const profile = sorted.find((r) => r.authorProfile)?.authorProfile ?? null;
+  const profile = sorted.find((r) => r.memberProfile)?.memberProfile ?? null;
   const createdBy = sorted.find((r) => r.upluginMeta?.createdBy)?.upluginMeta?.createdBy;
   const totalStars = sorted.reduce((s, r) => s + (r.githubStars ?? 0), 0);
   const contribStars = sortedContribs.reduce((s, c) => s + (c.resource.githubStars ?? 0), 0);
   const totalContributions = sortedContribs.reduce((s, c) => s + c.contributions, 0);
   const sponsorable = sorted.some(
-    (r) => (r.fundingLinks?.length ?? 0) > 0 || Boolean(r.authorProfile?.hasSponsorsListing),
+    (r) => (r.fundingLinks?.length ?? 0) > 0 || Boolean(r.memberProfile?.hasSponsorsListing),
   );
   const allRes = [...sorted, ...sortedContribs.map((c) => c.resource)];
   const latestPushedAt = allRes.reduce((max, r) => {
@@ -129,7 +129,7 @@ for (const slug of allDevSlugs) {
     slug,
     handle,
     displayName: profile?.name || createdBy || handle,
-    href: `${base}/authors/${slug}/`,
+    href: `${base}/members/${slug}/`,
     avatarUrl:
       profile?.avatarUrl ||
       contribData?.avatarUrl ||

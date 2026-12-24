@@ -17,15 +17,15 @@ describe('unclaimed GitHub author stubs', () => {
     expect(detail).toContain('author-stub');
     expect(detail).toContain('Unclaimed GitHub Profile');
     expect(detail).toContain('github.com/${resource.githubOwner}.png');
-    expect(detail).toContain('/authors/${encodeURIComponent(resource.githubOwner.toLowerCase())}/');
+    expect(detail).toContain('/members/${encodeURIComponent(resource.githubOwner.toLowerCase())}/');
 
-    const authorPage = readFileSync(
-      path.resolve(process.cwd(), 'src/pages/authors/[owner].astro'),
+    const memberPage = readFileSync(
+      path.resolve(process.cwd(), 'src/pages/members/[owner].astro'),
       'utf8',
     );
-    expect(authorPage).toContain('Unclaimed GitHub Profile');
-    expect(authorPage).toContain('<h2>Maintained</h2>');
-    expect(authorPage).toContain('Other Members You Should Know');
-    expect(authorPage).toContain('social-pills');
+    expect(memberPage).toContain('Unclaimed GitHub Profile');
+    expect(memberPage).toContain('<h2>Maintained</h2>');
+    expect(memberPage).toContain('Other Members You Should Know');
+    expect(memberPage).toContain('social-pills');
   });
 });

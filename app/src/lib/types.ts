@@ -121,7 +121,7 @@ export interface RepoContributor {
   isBot?: boolean;
 }
 
-export interface AuthorProfile {
+export interface MemberProfile {
   login: string;
   name: string | null;
   bio: string | null;
@@ -146,7 +146,7 @@ export interface CatalogResource extends ParsedEntry {
   topics: string[];
   fundingLinks: FundingLink[];
   latestRelease?: ReleaseInfo | null;
-  authorProfile?: AuthorProfile | null;
+  memberProfile?: MemberProfile | null;
   contributors?: RepoContributor[];
   ueVersions: string[];
   upluginMeta: UpluginMeta | null;

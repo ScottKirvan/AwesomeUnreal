@@ -204,7 +204,7 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
       {
         resource.githubOwner && (
           <a
-            href={`${base}/authors/${encodeURIComponent(resource.githubOwner.toLowerCase())}/`}
+            href={`${base}/members/${encodeURIComponent(resource.githubOwner.toLowerCase())}/`}
             class="maintainer-avatar-hang"
             title={`Maintainer profile: ${resource.upluginMeta?.createdBy || resource.githubOwner}`}
             aria-label={`View profile for ${resource.upluginMeta?.createdBy || resource.githubOwner}`}
@@ -392,7 +392,7 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
         </div>
         <div class="author-stub-actions">
           <a
-            href={`${base}/authors/${encodeURIComponent(resource.githubOwner.toLowerCase())}/`}
+            href={`${base}/members/${encodeURIComponent(resource.githubOwner.toLowerCase())}/`}
             class="btn btn-primary"
           >
             View Profile
@@ -434,7 +434,7 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
             <div class="contributors-list">
               {humanContributors.map((c) => (
                 <a
-                  href={`${base}/authors/${encodeURIComponent(c.login.toLowerCase())}/`}
+                  href={`${base}/members/${encodeURIComponent(c.login.toLowerCase())}/`}
                   class="contributor-chip"
                   title={`${c.login} (${c.contributions} commits)`}
                 >

@@ -18,7 +18,7 @@ describe('galaxyGraph physics simulation', () => {
         id: `dev:${i}`,
         label: `dev${i}`,
         kind: 'dev',
-        href: `/authors/dev${i}/`,
+        href: `/members/dev${i}/`,
         weight: 1,
       });
     }

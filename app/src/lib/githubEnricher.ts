@@ -2,10 +2,10 @@ import { parseFundingYaml } from './funding.js';
 import { extractFirstReadmeImage, renderSanitizedReadme } from './readmeHtml.js';
 import { detectReviewSignals } from './reviewSignals.js';
 import type {
-  AuthorProfile,
   CatalogResource,
   EnrichmentFailureReason,
   FundingLink,
+  MemberProfile,
   ParsedEntry,
   RepoContributor,
   UpluginMeta,
@@ -196,7 +196,7 @@ interface GraphQLRepoExtras {
   defaultBranchCommittedAt: string | null;
   latestRelease: CatalogResource['latestRelease'];
   releaseAssetNames: string[];
-  authorProfile: AuthorProfile | null;
+  memberProfile: MemberProfile | null;
   failure: EnrichFailure | null;
 }
 
@@ -228,7 +228,7 @@ async function fetchGraphQLRepoExtras(
         defaultBranchCommittedAt: null,
         latestRelease: null,
         releaseAssetNames: [],
-        authorProfile: null,
+        memberProfile: null,
         failure,
       };
     }
@@ -241,7 +241,7 @@ async function fetchGraphQLRepoExtras(
         defaultBranchCommittedAt: null,
         latestRelease: null,
         releaseAssetNames: [],
-        authorProfile: null,
+        memberProfile: null,
         failure: {
           reason: 'rate_limited',
           stage: 'funding',
@@ -281,7 +281,7 @@ async function fetchGraphQLRepoExtras(
           }
         : null;
     const ownerNode = repoNode?.owner;
-    const authorProfile: AuthorProfile | null = ownerNode?.login
+    const memberProfile: MemberProfile | null = ownerNode?.login
       ? {
           login: ownerNode.login,
           name: ownerNode.name ?? null,
@@ -308,7 +308,7 @@ async function fetchGraphQLRepoExtras(
       defaultBranchCommittedAt,
       latestRelease,
       releaseAssetNames,
-      authorProfile,
+      memberProfile,
       failure: null,
     };
   } catch (err) {
@@ -318,7 +318,7 @@ async function fetchGraphQLRepoExtras(
       defaultBranchCommittedAt: null,
       latestRelease: null,
       releaseAssetNames: [],
-      authorProfile: null,
+      memberProfile: null,
       failure: describeThrownError(err, GRAPHQL_URL, 'funding'),
     };
   }
@@ -504,14 +504,14 @@ export async function enrichEntry(
   let defaultBranchCommittedAt: string | null = null;
   let latestRelease: CatalogResource['latestRelease'] = null;
   let releaseAssetNames: string[] = [];
-  let authorProfile: AuthorProfile | null = null;
+  let memberProfile: MemberProfile | null = null;
   if (options.token) {
     const graphql = await fetchGraphQLRepoExtras(owner, repo, options.token, fetchFn);
     customImageUrl = graphql.customImageUrl;
     defaultBranchCommittedAt = graphql.defaultBranchCommittedAt;
     latestRelease = graphql.latestRelease;
     releaseAssetNames = graphql.releaseAssetNames;
-    authorProfile = graphql.authorProfile;
+    memberProfile = graphql.memberProfile;
     if (fundingLinks.length === 0) {
       fundingLinks = graphql.links;
       failure = graphql.failure;
@@ -580,7 +580,7 @@ export async function enrichEntry(
       ...repoMetadata,
       defaultBranchCommittedAt,
       latestRelease,
-      authorProfile,
+      memberProfile,
       contributors,
       headSha,
       fundingLinks,
