@@ -184,10 +184,38 @@ describe('incremental handling of failed enrichments', () => {
     expect(second.enrichmentStatus).toBe('error');
   });
 
-  describe('when only the GraphQL funding lookup fails', () => {
-    const previousWithFunding: CatalogResource = {
+  describe('when only the GraphQL lookup fails', () => {
+    const upluginMeta = {
+      modules: [],
+      plugins: [],
+      supportedTargetPlatforms: [],
+      hasPrebuiltBinaries: false,
+      upluginPath: 'A.uplugin',
+    };
+    const previousWithGraphQL: CatalogResource = {
       ...cachedA,
       fundingLinks: [{ platform: 'ko_fi', url: 'https://ko-fi.com/foo' }],
+      defaultBranchCommittedAt: '2025-01-02T00:00:00Z',
+      latestRelease: {
+        tagName: 'v1.0',
+        name: 'One',
+        publishedAt: '2025-01-03T00:00:00Z',
+        url: 'https://github.com/Foo/A/releases/tag/v1.0',
+      },
+      memberProfile: {
+        login: 'Foo',
+        name: 'Foo Person',
+        bio: null,
+        company: null,
+        location: null,
+        websiteUrl: null,
+        avatarUrl: null,
+        socialAccounts: [],
+        hasSponsorsListing: false,
+      },
+      imageUrl: 'https://repository-images.githubusercontent.com/1/custom',
+      upluginMeta: { ...upluginMeta, hasPrebuiltBinaries: true },
+      ueVersions: ['5.4'],
     };
     const freshA: CatalogResource = {
       ...cachedA,
@@ -197,26 +225,56 @@ describe('incremental handling of failed enrichments', () => {
       ueVersions: ['UE5', '5.6'],
       readmeHtmlPath: 'readmes/a-111111.html',
       fundingLinks: [],
+      defaultBranchCommittedAt: null,
+      latestRelease: null,
+      memberProfile: null,
+      imageUrl: null,
+      upluginMeta,
       updatedAt: '2026-03-01T00:00:00Z',
     };
 
     it.each(['rate_limited', 'error'] as const)(
-      'keeps all fresh data and only falls back to the previous funding links (%s)',
+      'keeps the fresh REST data and the previous GraphQL-derived data (%s)',
       (status) => {
         const [result] = preserveLastGoodData(
-          [failedResult(freshA, status, 'funding')],
-          catalogOf(previousWithFunding),
+          [failedResult(freshA, status, 'graphql')],
+          catalogOf(previousWithGraphQL),
         );
         expect(result).toEqual({
           ...freshA,
-          fundingLinks: previousWithFunding.fundingLinks,
+          fundingLinks: previousWithGraphQL.fundingLinks,
+          defaultBranchCommittedAt: previousWithGraphQL.defaultBranchCommittedAt,
+          latestRelease: previousWithGraphQL.latestRelease,
+          memberProfile: previousWithGraphQL.memberProfile,
+          imageUrl: previousWithGraphQL.imageUrl,
+          upluginMeta: { ...upluginMeta, hasPrebuiltBinaries: true },
+          ueVersions: ['UE5', '5.6', '5.4'],
           enrichmentStatus: status,
         });
       },
     );
 
-    it('keeps all fresh data with no funding links when there is no previous record', () => {
-      const failed = failedResult(freshA, 'rate_limited', 'funding');
+    it('keeps fresh FUNDING.yml links rather than the previous ones', () => {
+      const fromFundingYml = [{ platform: 'patreon', url: 'https://patreon.com/foo' }];
+      const [result] = preserveLastGoodData(
+        [failedResult({ ...freshA, fundingLinks: fromFundingYml }, 'error', 'graphql')],
+        catalogOf(previousWithGraphQL),
+      );
+      expect(result.fundingLinks).toEqual(fromFundingYml);
+      expect(result.latestRelease).toEqual(previousWithGraphQL.latestRelease);
+    });
+
+    it('keeps the fresh README image when the previous record had none', () => {
+      const readmeImage = 'https://raw.githubusercontent.com/Foo/A/main/img.png';
+      const [result] = preserveLastGoodData(
+        [failedResult({ ...freshA, imageUrl: readmeImage }, 'error', 'graphql')],
+        catalogOf({ ...previousWithGraphQL, imageUrl: null }),
+      );
+      expect(result.imageUrl).toBe(readmeImage);
+    });
+
+    it('keeps all fresh data when there is no previous record', () => {
+      const failed = failedResult(freshA, 'rate_limited', 'graphql');
       const [result] = preserveLastGoodData([failed], null);
       expect(result).toEqual(failed.resource);
     });

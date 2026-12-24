@@ -420,7 +420,7 @@ describe('enrichEntry failure status', () => {
     expect(result.failure).toBeNull();
   });
 
-  it('marks a rate-limited GraphQL funding lookup as rate_limited', async () => {
+  it('marks a rate-limited GraphQL lookup as rate_limited', async () => {
     const result = await enrichEntry(entry, {
       token: 'test-token',
       fetchFn: fetchWith({
@@ -437,7 +437,7 @@ describe('enrichEntry failure status', () => {
     expect(result.failure?.url).toBe('https://api.github.com/graphql');
   });
 
-  it('tags a GraphQL-only failure as the funding stage and keeps the fresh repo data', async () => {
+  it('tags a GraphQL-only failure as the graphql stage and keeps the fresh repo data', async () => {
     const result = await enrichEntry(entry, {
       token: 'test-token',
       fetchFn: fetchWith({
@@ -446,10 +446,48 @@ describe('enrichEntry failure status', () => {
         'https://api.github.com/graphql': () => new Response('Bad Gateway', { status: 502 }),
       }),
     });
-    expect(result.failure).toMatchObject({ reason: 'error', stage: 'funding', httpStatus: 502 });
+    expect(result.failure).toMatchObject({ reason: 'error', stage: 'graphql', httpStatus: 502 });
     expect(result.resource.enrichmentStatus).toBe('error');
     expect(result.resource.githubStars).toBe(42);
     expect(result.resource.headSha).toBe('abc');
+  });
+
+  describe('when the repo has a FUNDING.yml', () => {
+    const treeWithFunding = () =>
+      new Response(
+        JSON.stringify({ sha: 'abc', tree: [{ path: '.github/FUNDING.yml', type: 'blob' }] }),
+        { status: 200 },
+      );
+    const fundingYml = () => new Response('ko_fi: foo\n',{ status: 200 });
+    const fundingUrl = 'https://raw.githubusercontent.com/Foo/Bar/main/.github/FUNDING.yml';
+
+    it.each([
+      ['error', () => new Response('Bad Gateway', { status: 502 })],
+      [
+        'rate_limited',
+        () =>
+          new Response(
+            JSON.stringify({ errors: [{ type: 'RATE_LIMITED', message: 'API rate limit exceeded' }] }),
+            { status: 200 },
+          ),
+      ],
+    ] as const)('still reports a failed GraphQL lookup (%s)', async (reason, graphql) => {
+      const result = await enrichEntry(entry, {
+        token: 'test-token',
+        fetchFn: fetchWith({
+          [repoUrl]: okRepo,
+          [treeUrl]: treeWithFunding,
+          [fundingUrl]: fundingYml,
+          'https://api.github.com/graphql': graphql,
+        }),
+      });
+      expect(result.failure).toMatchObject({ reason, stage: 'graphql' });
+      expect(result.resource.enrichmentStatus).toBe(reason);
+      expect(result.resource.fundingLinks).toEqual([
+        { platform: 'ko_fi', url: 'https://ko-fi.com/foo' },
+      ]);
+      expect(result.resource.githubStars).toBe(42);
+    });
   });
 
   it('tags repo and tree request failures with their stage', async () => {

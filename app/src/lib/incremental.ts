@@ -106,9 +106,28 @@ export interface FreshEnrichment {
   failure: EnrichFailure | null;
 }
 
+// Release assets only ever add prebuilt-binary and UE version signals, so the previous ones
+// are merged into the fresh ones. Non-empty fresh funding links came from a FUNDING.yml.
+function withPreviousGraphQLData(fresh: CatalogResource, previous: CatalogResource): CatalogResource {
+  const upluginMeta =
+    fresh.upluginMeta && previous.upluginMeta?.hasPrebuiltBinaries
+      ? { ...fresh.upluginMeta, hasPrebuiltBinaries: true }
+      : fresh.upluginMeta;
+  return {
+    ...fresh,
+    fundingLinks: fresh.fundingLinks.length > 0 ? fresh.fundingLinks : previous.fundingLinks,
+    defaultBranchCommittedAt: previous.defaultBranchCommittedAt,
+    latestRelease: previous.latestRelease,
+    memberProfile: previous.memberProfile,
+    imageUrl: previous.imageUrl ?? fresh.imageUrl,
+    upluginMeta,
+    ueVersions: Array.from(new Set([...fresh.ueVersions, ...previous.ueVersions])),
+  };
+}
+
 // On a transient failure the failure status is kept, so the entry is retried next run, but
-// the published data is the best available: a funding-only failure keeps the fresh repo
-// data and takes just the previous funding links; a repo or tree failure takes the previous
+// the published data is the best available: a GraphQL-only failure keeps the fresh repo
+// data and takes the previous GraphQL-derived data; a repo or tree failure takes the previous
 // record (refreshed with the README's current text). A previous record that was itself a
 // failure is no worse than the fresh placeholder, so repeated failures keep the oldest good data.
 export function preserveLastGoodData(
@@ -125,8 +144,8 @@ export function preserveLastGoodData(
     if (!previous || !failure || !TRANSIENT_FAILURES.has(failure.reason)) {
       return fresh;
     }
-    if (failure.stage === 'funding') {
-      return { ...fresh, fundingLinks: previous.fundingLinks };
+    if (failure.stage === 'graphql') {
+      return withPreviousGraphQLData(fresh, previous);
     }
     return {
       ...previous,
