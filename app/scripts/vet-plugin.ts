@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync } from 'node:fs';
 import path from 'node:path';
 import {
+  AI_ATTRIBUTION_RE,
   scorePluginCheckout,
   type CheckoutFile,
   type CheckoutMeta,
@@ -83,7 +84,31 @@ function collectGitHistory(rootDir: string): GitHistoryMetrics | undefined {
       if (cum >= totalCommits * 0.5) break;
     }
 
-    return { totalCommits, top3CommitShare, churnRatio, busFactor };
+    let aiAttributionCount = 0;
+    let aiAttributionSample: string | undefined;
+    try {
+      const msgRaw = execFileSync(
+        'git',
+        ['-C', rootDir, 'log', '-n', '100', '--format=%s%n%b'],
+        { encoding: 'utf8', maxBuffer: 5 * 1024 * 1024 },
+      );
+      for (const line of msgRaw.split(/\r?\n/)) {
+        if (AI_ATTRIBUTION_RE.test(line)) {
+          aiAttributionCount += 1;
+          if (!aiAttributionSample) aiAttributionSample = line.trim().slice(0, 80);
+        }
+      }
+    } catch {
+      // ignore commit message scan errors
+    }
+
+    return {
+      totalCommits,
+      top3CommitShare,
+      churnRatio,
+      busFactor,
+      ...(aiAttributionCount > 0 ? { aiAttributionCount, aiAttributionSample } : {}),
+    };
   } catch {
     return undefined;
   }
