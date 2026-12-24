@@ -179,12 +179,17 @@ describe('scorePluginCheckout', () => {
         },
         externalTools: {
           gitleaksFindings: 2,
+          gitleaksDetails: ['generic-api-key: Config/Test.ini:4 @abc1234'],
           osvVulns: 1,
           osvDetails: ['Newtonsoft.Json@12.0.1 (GHSA-5crp-9r3c-p9vr) [Unity/packages.lock.json]'],
           clangFormatIssues: 10,
+          clangFormatDetails: ['Source/Bad/BadActor.cpp'],
           cppcheckIssues: 3,
+          cppcheckDetails: ['Source/Bad/BadActor.cpp:10: warning: uninitMemberVar'],
           lizardComplexFns: 2,
+          lizardDetails: ['Source/Bad/BadActor.cpp:12: warning: ABadActor::Tick has 18 NLOC'],
           jscpdDupPercent: 14.2,
+          jscpdDetails: ['Source/Bad/A.cpp:1 <-> Source/Bad/B.cpp:1'],
           scorecardScore: 2.5,
         },
       },
@@ -219,6 +224,11 @@ describe('scorePluginCheckout', () => {
     expect(hostHit?.evidence).toContain('GetEnvironmentVariable');
     const osvHit = byId.safety.findings.find((f) => f.rule === 'osv-vulnerabilities');
     expect(osvHit?.evidence).toContain('Newtonsoft.Json@12.0.1');
+    expect(byId.safety.findings.find((f) => f.rule === 'gitleaks-secrets')?.evidence).toContain('Config/Test.ini:4');
+    expect(byId.quality.findings.find((f) => f.rule === 'cppcheck-issues')?.evidence).toContain('uninitMemberVar');
+    expect(byId.quality.findings.find((f) => f.rule === 'lizard-complexity')?.evidence).toContain('ABadActor::Tick');
+    expect(byId.quality.findings.find((f) => f.rule === 'jscpd-duplication')?.evidence).toContain('Source/Bad/A.cpp:1');
+    expect(byId.style.findings.find((f) => f.rule === 'clang-format-drift')?.evidence).toContain('BadActor.cpp');
 
     const proseHit = byId.quality.findings.find((f) => f.rule === 'comment-prose-leak');
     expect(proseHit?.maxPoints).toBe(0);
