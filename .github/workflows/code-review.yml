@@ -278,6 +278,7 @@ jobs:
               license: repoJson.license?.spdx_id ?? null,
               isArchived: Boolean(repoJson.archived),
               isFork: Boolean(repoJson.fork),
+              repoCreatedAt: repoJson.created_at ?? null,
               lastPushedAt: repoJson.pushed_at ?? null,
               hasRelease: Array.isArray(relJson) && relJson.length > 0,
               medianResponseHours,
