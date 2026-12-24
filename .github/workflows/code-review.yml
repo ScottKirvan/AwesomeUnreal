@@ -223,7 +223,7 @@ jobs:
           node --input-type=module -e '
             import fs from "node:fs";
             const report = JSON.parse(fs.readFileSync("/tmp/code-review-report.json", "utf8"));
-            const lines = ["## Code Review Report (`" + report.scope + "`)", ""];
+            const lines = ["## Code Review Report (`" + report.scope + "` — Overall **" + (report.overallScore ?? 0) + "/100**)", ""];
             lines.push("| Bucket | Score |", "| --- | --- |");
             for (const b of report.buckets) {
               lines.push(`| **${b.label}** | ${b.score}/100 |`);

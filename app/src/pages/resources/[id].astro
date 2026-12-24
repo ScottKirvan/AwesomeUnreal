@@ -361,9 +361,19 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
     <section class="panel">
       <div class="cr-head">
         <h2>Code Review</h2>
-        <span class={`badge ${codeReview ? 'badge-green' : ''}`}>
-          {codeReview ? 'Full Code Review' : 'Not Yet Code Reviewed'}
-        </span>
+        <div class="cr-head-right">
+          {codeReview && (
+            <span
+              class="cr-overall-pill"
+              style={`color: ${scoreColor(codeReview.overallScore ?? Math.round(codeReview.buckets.reduce((s, b) => s + b.score, 0) / codeReview.buckets.length))};`}
+            >
+              Overall {codeReview.overallScore ?? Math.round(codeReview.buckets.reduce((s, b) => s + b.score, 0) / codeReview.buckets.length)}/100
+            </span>
+          )}
+          <span class={`badge ${codeReview ? 'badge-green' : ''}`}>
+            {codeReview ? 'Full Code Review' : 'Not Yet Code Reviewed'}
+          </span>
+        </div>
       </div>
       {
         codeReview ? (
@@ -1314,6 +1324,16 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
   .cr-head h2,
   .cr-breakdown-head h2 {
     margin: 0;
+  }
+  .cr-head-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .cr-overall-pill {
+    font-size: 0.88rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
   }
   .cr-bars {
     display: grid;

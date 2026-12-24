@@ -122,6 +122,7 @@ export interface CodeReviewScoreBucket {
 export interface CodeReviewReport {
   scope: 'tree' | 'full';
   evaluatedAt: string;
+  overallScore?: number;
   buckets: CodeReviewScoreBucket[];
 }
 
