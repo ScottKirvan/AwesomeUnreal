@@ -2,7 +2,28 @@ import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { applyCurationOverrides } from './curation.js';
 import { normalizeUeVersions } from './uplugin.js';
-import type { CatalogOutput, CatalogResource } from './types.js';
+import type { CatalogOutput, CatalogResource, CodeReviewReport } from './types.js';
+
+export interface SavedCodeReviewRecord {
+  commitSha?: string;
+  codeReview: CodeReviewReport;
+}
+
+export function loadSavedCodeReview(
+  resourceId: string,
+  reviewsDir = path.resolve(process.cwd(), 'data/code-reviews'),
+): SavedCodeReviewRecord | null {
+  if (!/^[a-z0-9-]+$/i.test(resourceId)) return null;
+  const filePath = path.join(reviewsDir, `${resourceId}.json`);
+  if (!existsSync(filePath)) return null;
+  try {
+    const parsed = JSON.parse(readFileSync(filePath, 'utf8')) as SavedCodeReviewRecord;
+    if (!parsed?.codeReview?.buckets) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
 
 export function loadCatalog(options: { includeRejected?: boolean } = {}): CatalogOutput {
   const catalogPath = path.resolve(process.cwd(), 'public/catalog.json');
@@ -17,10 +38,22 @@ export function loadCatalog(options: { includeRejected?: boolean } = {}): Catalo
   }
   const raw = readFileSync(catalogPath, 'utf8');
   const parsed = JSON.parse(raw) as CatalogOutput;
-  const overlaid = applyCurationOverrides(parsed.resources).map((r) => ({
-    ...r,
-    ueVersions: normalizeUeVersions(r.ueVersions ?? []),
-  }));
+  const overlaid = applyCurationOverrides(parsed.resources).map((r) => {
+    const saved = loadSavedCodeReview(r.id);
+    return {
+      ...r,
+      ueVersions: normalizeUeVersions(r.ueVersions ?? []),
+      ...(saved
+        ? {
+            aiReviewSummary: {
+              ...r.aiReviewSummary,
+              ...(saved.commitSha ? { commitSha: saved.commitSha } : {}),
+              codeReview: saved.codeReview,
+            },
+          }
+        : {}),
+    };
+  });
   const resources = options.includeRejected
     ? overlaid
     : overlaid.filter((r) => r.curation?.status !== 'rejected');
