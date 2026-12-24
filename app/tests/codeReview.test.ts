@@ -491,6 +491,7 @@ describe('code-review.yml workflow', () => {
     expect(yamlText).toContain('gitleaks detect');
     expect(yamlText).toContain('clang-format');
     expect(yamlText).toContain('cppcheck');
+    expect(yamlText).toContain('--suppress=unknownMacro');
     expect(yamlText).toContain('lizard');
     expect(yamlText).toContain('jscpd');
     expect(yamlText).toContain('--meta /tmp/repo-meta.json --tools /tmp/tools-report.json');
