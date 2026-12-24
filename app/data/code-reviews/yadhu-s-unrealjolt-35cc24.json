@@ -1,0 +1,330 @@
+{
+  "commitSha": "fcfaae3ab98c2dfccbe9b15870d0030fe7fdbada",
+  "branch": "master",
+  "codeReview": {
+    "scope": "full",
+    "evaluatedAt": "2026-12-24T23:31:06.507Z",
+    "overallScore": 82,
+    "buckets": [
+      {
+        "id": "safety",
+        "label": "Safety",
+        "score": 79,
+        "findings": [
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "symlink-escape",
+            "message": "0 escaping symlinks detected.",
+            "penalty": 0,
+            "earnedPoints": 35,
+            "maxPoints": 35
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "unexpected-binaries",
+            "message": "0 prebuilt binaries found.",
+            "penalty": 0,
+            "earnedPoints": 30,
+            "maxPoints": 30
+          },
+          {
+            "bucket": "safety",
+            "severity": "warn",
+            "rule": "gitmodules-present",
+            "message": "Contains .gitmodules external submodule references.",
+            "penalty": 10,
+            "earnedPoints": 0,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "safety",
+            "severity": "fail",
+            "rule": "buildcs-process-spawn",
+            "message": "Process execution in Build.cs",
+            "evidence": "Source/ThirdParty/UnrealJoltLibrary/UnrealJoltLibrary.Build.cs:L342: var processInfo = new ProcessStartInfo(cmdInfo.Item1, cmdInfo.Item2+Command)",
+            "penalty": 35,
+            "earnedPoints": 0,
+            "maxPoints": 35
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "uplugin-build-steps",
+            "message": ".uplugin has no PreBuildSteps/PostBuildSteps hooks.",
+            "penalty": 0,
+            "earnedPoints": 40,
+            "maxPoints": 40
+          },
+          {
+            "bucket": "safety",
+            "severity": "info",
+            "rule": "static-capability-scan",
+            "message": "Scanned 3 Build/Target.cs and 37 C++ source file(s) for process, network, file-write, registry, evasion, and dynamic-load capabilities.",
+            "penalty": 0
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "gitleaks-secrets",
+            "message": "Gitleaks: 0 secrets or webhooks detected.",
+            "penalty": 0,
+            "earnedPoints": 35,
+            "maxPoints": 35
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "osv-vulnerabilities",
+            "message": "OSV-Scanner: 0 known dependency vulnerabilities.",
+            "penalty": 0,
+            "earnedPoints": 30,
+            "maxPoints": 30
+          }
+        ]
+      },
+      {
+        "id": "quality",
+        "label": "Code Quality",
+        "score": 71,
+        "findings": [
+          {
+            "bucket": "quality",
+            "severity": "warn",
+            "rule": "monolithic-source-file",
+            "message": "Found 1 monolithic C++ source file(s) exceeding 1,500 lines.",
+            "evidence": "Source/UnrealJolt/Private/JoltSubsystem.cpp (2,358 lines)",
+            "penalty": 20,
+            "earnedPoints": 0,
+            "maxPoints": 20
+          },
+          {
+            "bucket": "quality",
+            "severity": "pass",
+            "rule": "cpp-try-catch",
+            "message": "0 C++ try/catch blocks found.",
+            "penalty": 0,
+            "earnedPoints": 30,
+            "maxPoints": 30
+          },
+          {
+            "bucket": "quality",
+            "severity": "pass",
+            "rule": "logtemp-spam",
+            "message": "Logging hygiene clean (6 LogTemp, 2 custom log categories).",
+            "penalty": 0,
+            "earnedPoints": 20,
+            "maxPoints": 20
+          },
+          {
+            "bucket": "quality",
+            "severity": "info",
+            "rule": "comment-prose-leak",
+            "message": "AI coding agent indicator: 15 non-ASCII typographic punctuation marks in comments.",
+            "penalty": 0,
+            "earnedPoints": 0,
+            "maxPoints": 0
+          },
+          {
+            "bucket": "quality",
+            "severity": "info",
+            "rule": "placeholder-todos",
+            "message": "Found 12 placeholder TODO/FIXME comments.",
+            "penalty": 10,
+            "earnedPoints": 0,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "quality",
+            "severity": "info",
+            "rule": "no-automation-tests",
+            "message": "No UE Automation tests or Tests/ directory detected.",
+            "penalty": 10,
+            "earnedPoints": 5,
+            "maxPoints": 15
+          },
+          {
+            "bucket": "quality",
+            "severity": "pass",
+            "rule": "git-incremental-history",
+            "message": "82 commits in git history.",
+            "penalty": 0,
+            "earnedPoints": 15,
+            "maxPoints": 15
+          },
+          {
+            "bucket": "quality",
+            "severity": "pass",
+            "rule": "cppcheck-issues",
+            "message": "cppcheck: 0 static C++ issues.",
+            "penalty": 0,
+            "earnedPoints": 25,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "quality",
+            "severity": "warn",
+            "rule": "lizard-complexity",
+            "message": "lizard flagged 2 high-complexity function(s) (CCN > 15).",
+            "evidence": "Source/UnrealJolt/Private/JoltSettings.cpp:84: warning: UJoltSettings::PostEditChangeProperty has 133 NLOC, 42 CCN, 890 token, 1 PARAM, 161 length, 0 ND | Source/UnrealJolt/Private/JoltSubsystem.cpp:1840: warning: UJoltSubsystem::CookExternalStaticGeometry has 48 NLOC, 16 CCN, 429 token, 1 PARAM, 57 length, 0 ND",
+            "penalty": 8,
+            "earnedPoints": 22,
+            "maxPoints": 30
+          }
+        ]
+      },
+      {
+        "id": "style",
+        "label": "UE Style",
+        "score": 85,
+        "findings": [
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "committed-build-artifacts",
+            "message": "No Binaries/Intermediate/Saved artifacts committed.",
+            "penalty": 0,
+            "earnedPoints": 25,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "missing-pragma-once",
+            "message": "All 21 header(s) include #pragma once.",
+            "penalty": 0,
+            "earnedPoints": 20,
+            "maxPoints": 20
+          },
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "generated-header-order",
+            "message": "*.generated.h include ordering clean.",
+            "penalty": 0,
+            "earnedPoints": 25,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "engine-h-include",
+            "message": "No monolithic Engine.h header includes.",
+            "penalty": 0,
+            "earnedPoints": 15,
+            "maxPoints": 15
+          },
+          {
+            "bucket": "style",
+            "severity": "info",
+            "rule": "raw-uobject-ptr",
+            "message": "1 raw UObject* UPROPERTY field(s) instead of TObjectPtr<>.",
+            "penalty": 3,
+            "earnedPoints": 17,
+            "maxPoints": 20
+          },
+          {
+            "bucket": "style",
+            "severity": "info",
+            "rule": "non-portable-primitives",
+            "message": "1 non-UE primitive type(s) (unsigned int/long) instead of uint32/int64.",
+            "penalty": 2,
+            "earnedPoints": 8,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "style",
+            "severity": "info",
+            "rule": "missing-pch-usage",
+            "message": "1 Build.cs file(s) omit explicit PCHUsage.",
+            "penalty": 5,
+            "earnedPoints": 0,
+            "maxPoints": 5
+          },
+          {
+            "bucket": "style",
+            "severity": "info",
+            "rule": "clang-format-drift",
+            "message": "clang-format flagged 258 formatting issue(s).",
+            "evidence": "Source/UnrealJolt/JoltMain.h, Source/UnrealJolt/Private/JoltPhysicsPlugin.cpp, Source/UnrealJolt/Private/JoltAxisConstraint.cpp, Source/UnrealJolt/Private/JoltLayerTable.cpp, Source/UnrealJolt/Private/JoltSettings.cpp, Source/UnrealJolt/Private/JoltPhysicsMaterial.cpp",
+            "penalty": 10,
+            "earnedPoints": 0,
+            "maxPoints": 10
+          }
+        ]
+      },
+      {
+        "id": "health",
+        "label": "Repo Health",
+        "score": 92,
+        "findings": [
+          {
+            "bucket": "health",
+            "severity": "info",
+            "rule": "git-bus-factor",
+            "message": "Bus factor: 1 contributor(s) account for 50%+ of commits.",
+            "penalty": 5,
+            "earnedPoints": 5,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "health",
+            "severity": "pass",
+            "rule": "license-clear",
+            "message": "License: MIT.",
+            "penalty": 0,
+            "earnedPoints": 25,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "health",
+            "severity": "pass",
+            "rule": "repo-active",
+            "message": "Last commit 26 day(s) ago.",
+            "penalty": 0,
+            "earnedPoints": 25,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "health",
+            "severity": "pass",
+            "rule": "has-releases",
+            "message": "Tagged GitHub releases published.",
+            "penalty": 0,
+            "earnedPoints": 5,
+            "maxPoints": 5
+          },
+          {
+            "bucket": "health",
+            "severity": "pass",
+            "rule": "responsive-maintainer",
+            "message": "Median issue/PR response time is 51h.",
+            "penalty": 0
+          },
+          {
+            "bucket": "health",
+            "severity": "info",
+            "rule": "active-forks-ahead",
+            "message": "1 recently updated fork(s) active ahead/outside upstream.",
+            "penalty": 5
+          },
+          {
+            "bucket": "health",
+            "severity": "info",
+            "rule": "ci-missing",
+            "message": "No GitHub Actions CI workflows found.",
+            "penalty": 10
+          },
+          {
+            "bucket": "health",
+            "severity": "info",
+            "rule": "changelog-missing",
+            "message": "No CHANGELOG file found.",
+            "penalty": 5
+          }
+        ]
+      }
+    ]
+  }
+}
