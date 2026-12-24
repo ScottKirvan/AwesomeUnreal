@@ -53,6 +53,8 @@ export interface ParsedEntry {
   name: string;
   category: string;
   categorySlug: string;
+  categoryGroup?: string;
+  categoryGroupSlug?: string;
   description: string;
   sourceType: SourceType;
   githubOwner?: string;
@@ -207,6 +209,12 @@ export interface CatalogOutput {
   generatedAt: string;
   sourceRepo: string;
   totalCount: number;
-  categories: Array<{ name: string; slug: string; count: number }>;
+  categories: Array<{
+    name: string;
+    slug: string;
+    count: number;
+    group?: string;
+    groupSlug?: string;
+  }>;
   resources: CatalogResource[];
 }

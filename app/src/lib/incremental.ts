@@ -82,6 +82,9 @@ export function planEnrich(
         name: entry.name,
         category: entry.category,
         categorySlug: entry.categorySlug,
+        ...(entry.categoryGroup
+          ? { categoryGroup: entry.categoryGroup, categoryGroupSlug: entry.categoryGroupSlug }
+          : {}),
         description: entry.description,
       });
     } else {
@@ -131,6 +134,9 @@ export function preserveLastGoodData(
       name: fresh.name,
       category: fresh.category,
       categorySlug: fresh.categorySlug,
+      ...(fresh.categoryGroup
+        ? { categoryGroup: fresh.categoryGroup, categoryGroupSlug: fresh.categoryGroupSlug }
+        : {}),
       description: fresh.description,
       enrichmentStatus: fresh.enrichmentStatus,
     };
