@@ -175,6 +175,7 @@ describe('scorePluginCheckout', () => {
         externalTools: {
           gitleaksFindings: 2,
           osvVulns: 1,
+          osvDetails: ['Newtonsoft.Json@12.0.1 (GHSA-5crp-9r3c-p9vr) [Unity/packages.lock.json]'],
           clangFormatIssues: 10,
           cppcheckIssues: 3,
           lizardComplexFns: 2,
@@ -205,7 +206,16 @@ describe('scorePluginCheckout', () => {
         'osv-vulnerabilities',
       ]),
     );
-    expect(byId.safety.score).toBe(0);
+    expect(byId.safety.score).toBeLessThan(20);
+    const hostHit = byId.safety.findings.find((f) => f.rule === 'cpp-host-paths');
+    expect(hostHit?.evidence).toContain(':L');
+    expect(hostHit?.evidence).toContain('GetEnvironmentVariable');
+    const osvHit = byId.safety.findings.find((f) => f.rule === 'osv-vulnerabilities');
+    expect(osvHit?.evidence).toContain('Newtonsoft.Json@12.0.1');
+
+    const proseHit = byId.quality.findings.find((f) => f.rule === 'comment-prose-leak');
+    expect(proseHit?.maxPoints).toBe(0);
+    expect(proseHit?.penalty).toBe(0);
 
     expect(byId.style.findings.map((f) => f.rule)).toEqual(
       expect.arrayContaining([

@@ -108,6 +108,8 @@ export interface CodeReviewFinding {
   message: string;
   evidence?: string;
   penalty: number;
+  earnedPoints?: number;
+  maxPoints?: number;
 }
 
 export interface CodeReviewScoreBucket {

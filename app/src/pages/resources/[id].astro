@@ -570,7 +570,11 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
                         <span>{f.message}</span>
                         {f.evidence && <code class="cr-finding-evidence">{f.evidence}</code>}
                       </div>
-                      {f.penalty > 0 && <span class="cr-penalty">-{f.penalty}</span>}
+                      {(f.maxPoints ?? 0) > 0 ? (
+                        <span class="cr-penalty">{f.earnedPoints ?? 0}/{f.maxPoints}</span>
+                      ) : f.penalty > 0 ? (
+                        <span class="cr-penalty">-{f.penalty}</span>
+                      ) : null}
                     </li>
                   ))}
                 </ul>

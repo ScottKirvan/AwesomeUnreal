@@ -112,9 +112,12 @@ jobs:
           jscpd /tmp/vet-target --reporters json --output /tmp/jscpd-out --silent || true
           # osv-scanner if available
           OSV_VULNS=""
+          OSV_DETAILS_JSON="[]"
           if curl -sSLf https://github.com/google/osv-scanner/releases/latest/download/osv-scanner_linux_amd64 -o /tmp/osv-scanner 2>/dev/null; then
             chmod +x /tmp/osv-scanner
-            OSV_VULNS=$(/tmp/osv-scanner --format json -r /tmp/vet-target 2>/dev/null | node -e 'let d="";process.stdin.on("data",c=>d+=c);process.stdin.on("end",()=>{try{const j=JSON.parse(d);console.log((j.results||[]).reduce((s,r)=>s+(r.packages||[]).reduce((a,p)=>a+(p.vulnerabilities||[]).length,0),0))}catch{console.log(0)}})' || echo 0)
+            /tmp/osv-scanner --format json -r /tmp/vet-target > /tmp/osv-raw.json 2>/dev/null || true
+            OSV_VULNS=$(node -e 'const fs=require("fs");try{const j=JSON.parse(fs.readFileSync("/tmp/osv-raw.json","utf8"));console.log((j.results||[]).reduce((s,r)=>s+(r.packages||[]).reduce((a,p)=>a+(p.vulnerabilities||[]).length,0),0))}catch{console.log(0)}')
+            OSV_DETAILS_JSON=$(node -e 'const fs=require("fs");try{const j=JSON.parse(fs.readFileSync("/tmp/osv-raw.json","utf8"));const out=[];for(const r of j.results||[]){const src=(r.source?.path||"").replace(/^\/tmp\/vet-target\//,"");for(const p of r.packages||[]){for(const v of p.vulnerabilities||[]){out.push(`${p.package?.name||"pkg"}@${p.package?.version||"?"} (${v.id})${src?" ["+src+"]":""}`);}}}console.log(JSON.stringify(out.slice(0,6)))}catch{console.log("[]")}')
           fi
           # openssf scorecard if available
           SC_SCORE=""
@@ -124,7 +127,7 @@ jobs:
             SC_SCORE=$(GITHUB_AUTH_TOKEN="$GITHUB_AUTH_TOKEN" /tmp/scorecard --repo="$REPO_SLUG" --format=json 2>/dev/null | node -e 'let d="";process.stdin.on("data",c=>d+=c);process.stdin.on("end",()=>{try{const j=JSON.parse(d);if(typeof j.score==="number")console.log(j.score)}catch{}})' || true)
           fi
 
-          export CF_ISSUES CPP_ISSUES LIZ_COMPLEX OSV_VULNS SC_SCORE
+          export CF_ISSUES CPP_ISSUES LIZ_COMPLEX OSV_VULNS OSV_DETAILS_JSON SC_SCORE
           node --input-type=module -e '
             import fs from "node:fs";
             const out = {
@@ -146,6 +149,12 @@ jobs:
               } catch {}
             }
             if (process.env.OSV_VULNS !== "") out.osvVulns = Number(process.env.OSV_VULNS);
+            if (process.env.OSV_DETAILS_JSON) {
+              try {
+                const det = JSON.parse(process.env.OSV_DETAILS_JSON);
+                if (Array.isArray(det) && det.length > 0) out.osvDetails = det;
+              } catch {}
+            }
             if (process.env.SC_SCORE !== "") out.scorecardScore = Number(process.env.SC_SCORE);
             fs.writeFileSync("/tmp/tools-report.json", JSON.stringify(out, null, 2));
           '
@@ -155,7 +164,7 @@ jobs:
           REPO_URL: ${{ steps.resolve.outputs.repo_url }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          export CF_ISSUES CPP_ISSUES LIZ_COMPLEX OSV_VULNS SC_SCORE
+          export CF_ISSUES CPP_ISSUES LIZ_COMPLEX OSV_VULNS OSV_DETAILS_JSON SC_SCORE
           node --input-type=module -e '
             import fs from "node:fs";
             const m = (process.env.REPO_URL || "").match(/github\.com\/([^/]+)\/([^/]+?)(?:\.git|\/)?$/i);
@@ -210,7 +219,7 @@ jobs:
         working-directory: app
         run: |
           npx tsx scripts/vet-plugin.ts /tmp/vet-target --meta /tmp/repo-meta.json --tools /tmp/tools-report.json --json > /tmp/code-review-report.json
-          export CF_ISSUES CPP_ISSUES LIZ_COMPLEX OSV_VULNS SC_SCORE
+          export CF_ISSUES CPP_ISSUES LIZ_COMPLEX OSV_VULNS OSV_DETAILS_JSON SC_SCORE
           node --input-type=module -e '
             import fs from "node:fs";
             const report = JSON.parse(fs.readFileSync("/tmp/code-review-report.json", "utf8"));
@@ -223,8 +232,8 @@ jobs:
               lines.push("", `### ${b.label} (${b.score}/100)`);
               for (const f of b.findings) {
                 const ev = f.evidence ? ` (\`${f.evidence}\`)` : "";
-                const pen = f.penalty > 0 ? ` [-${f.penalty}]` : "";
-                lines.push(`- **${f.severity.toUpperCase()}**: ${f.message}${ev}${pen}`);
+                const pts = (f.maxPoints ?? 0) > 0 ? ` [${f.earnedPoints ?? 0}/${f.maxPoints}]` : "";
+                lines.push(`- **${f.severity.toUpperCase()}**: ${f.message}${ev}${pts}`);
               }
             }
             fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
