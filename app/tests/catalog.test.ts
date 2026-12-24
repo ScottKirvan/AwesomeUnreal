@@ -1,5 +1,8 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buildIntegrationSnippets } from '../src/lib/catalog.js';
+import { buildIntegrationSnippets, loadSavedCodeReview } from '../src/lib/catalog.js';
 import type { CatalogResource } from '../src/lib/types.js';
 
 const baseResource: CatalogResource = {
@@ -56,5 +59,27 @@ describe('buildIntegrationSnippets', () => {
       upluginMeta: null,
     });
     expect(snippets.submoduleCmd).toBeNull();
+  });
+});
+
+describe('loadSavedCodeReview', () => {
+  it('loads saved review JSON by resource id and rejects invalid ids', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'cr-test-'));
+    try {
+      writeFileSync(
+        path.join(dir, 'wjsekrud-mallangphysics-d93b5b.json'),
+        JSON.stringify({
+          commitSha: 'abc1234',
+          codeReview: { scope: 'full', evaluatedAt: '2026-12-24T00:00:00Z', overallScore: 77, buckets: [] },
+        }),
+      );
+      const loaded = loadSavedCodeReview('wjsekrud-mallangphysics-d93b5b', dir);
+      expect(loaded?.commitSha).toBe('abc1234');
+      expect(loaded?.codeReview.overallScore).toBe(77);
+      expect(loadSavedCodeReview('../evil', dir)).toBeNull();
+      expect(loadSavedCodeReview('missing-id', dir)).toBeNull();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

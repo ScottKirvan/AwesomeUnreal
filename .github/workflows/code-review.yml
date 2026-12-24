@@ -16,7 +16,8 @@ on:
     types: [autoqa-code-review]
 
 permissions:
-  contents: read
+  contents: write
+  actions: write
 
 jobs:
   code-review:
@@ -48,31 +49,37 @@ jobs:
             const target = (process.env.INPUT_TARGET || "").trim();
             if (!target) { console.error("Missing target input"); process.exit(1); }
             let repoUrl = target;
-            if (!/^https?:\/\//i.test(target)) {
-              let catalog;
+            let resourceId = "";
+            const normalizeUrl = (u) => (u || "").trim().replace(/\.git$/i, "").replace(/\/+$/, "").toLowerCase();
+            const loadCat = async () => {
               if (fs.existsSync("public/catalog.json")) {
-                catalog = JSON.parse(fs.readFileSync("public/catalog.json", "utf8"));
-              } else {
-                const res = await fetch("https://scottkirvan.github.io/AwesomeUnreal/app/catalog.json");
-                if (!res.ok) {
-                  console.error("Failed to fetch live catalog.json:", res.status);
-                  process.exit(1);
-                }
-                catalog = await res.json();
+                return JSON.parse(fs.readFileSync("public/catalog.json", "utf8"));
               }
-              const hit = (catalog.resources || []).find((r) => r.id === target);
+              const res = await fetch("https://scottkirvan.github.io/AwesomeUnreal/app/catalog.json");
+              if (!res.ok) return null;
+              return res.json();
+            };
+            const catalog = await loadCat();
+            if (!/^https?:\/\//i.test(target)) {
+              const hit = (catalog?.resources || []).find((r) => r.id === target);
               if (!hit || !hit.subjectUrl) {
                 console.error("Resource not found in catalog.json:", target);
                 process.exit(1);
               }
               repoUrl = hit.subjectUrl;
+              resourceId = hit.id;
+            } else {
+              const hit = (catalog?.resources || []).find((r) => normalizeUrl(r.subjectUrl) === normalizeUrl(target));
+              if (hit) resourceId = hit.id;
             }
             const out = process.env.GITHUB_OUTPUT;
             fs.appendFileSync(out, `repo_url=${repoUrl}\n`);
+            fs.appendFileSync(out, `resource_id=${resourceId}\n`);
             fs.appendFileSync(out, `ref=${(process.env.INPUT_REF || "").trim()}\n`);
           '
 
       - name: Full checkout target plugin (untrusted data, no submodules)
+        id: checkout_target
         env:
           REPO_URL: ${{ steps.resolve.outputs.repo_url }}
           TARGET_REF: ${{ steps.resolve.outputs.ref }}
@@ -81,6 +88,7 @@ jobs:
           if [ -n "$TARGET_REF" ]; then
             git -C /tmp/vet-target checkout "$TARGET_REF"
           fi
+          echo "commit_sha=$(git -C /tmp/vet-target rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Install static analysis tools
         run: |
@@ -313,3 +321,39 @@ jobs:
           name: code-review-report
           path: /tmp/code-review-report.json
           retention-days: 14
+
+      - name: Persist code review & refresh item
+        if: steps.resolve.outputs.resource_id != '' && github.ref == 'refs/heads/main'
+        env:
+          RESOURCE_ID: ${{ steps.resolve.outputs.resource_id }}
+          COMMIT_SHA: ${{ steps.checkout_target.outputs.commit_sha }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node --input-type=module -e '
+            import fs from "node:fs";
+            import path from "node:path";
+            const id = process.env.RESOURCE_ID;
+            if (!/^[a-z0-9-]+$/i.test(id)) process.exit(1);
+            const report = JSON.parse(fs.readFileSync("/tmp/code-review-report.json", "utf8"));
+            for (const b of report.buckets || []) {
+              for (const f of b.findings || []) {
+                if (f.rule === "gitleaks-secrets" && f.severity === "fail") {
+                  delete f.evidence;
+                  f.message = "Potential secret or webhook detected (details restricted to admins, editors, and repo owner).";
+                }
+              }
+            }
+            const dir = path.join("app", "data", "code-reviews");
+            fs.mkdirSync(dir, { recursive: true });
+            const payload = { commitSha: process.env.COMMIT_SHA || undefined, codeReview: report };
+            fs.writeFileSync(path.join(dir, `${id}.json`), JSON.stringify(payload, null, 2) + "\n");
+          '
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "app/data/code-reviews/${RESOURCE_ID}.json"
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: save code review for ${RESOURCE_ID}"
+            git pull --rebase origin main || true
+            git push origin HEAD:main
+          fi
+          gh workflow run deploy-pages.yml --ref main -f enrich_mode=single -f target="${RESOURCE_ID}"
