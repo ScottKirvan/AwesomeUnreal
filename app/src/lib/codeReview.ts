@@ -19,6 +19,8 @@ export interface GitHistoryMetrics {
   top3CommitShare: number;
   churnRatio: number;
   busFactor: number;
+  aiAttributionCount?: number;
+  aiAttributionSample?: string;
 }
 
 export interface ExternalToolResults {
@@ -483,20 +485,37 @@ const AI_SLOP_TELL_RULES = new Set([
   'no-automation-tests',
 ]);
 
+const UE_HALLUCINATION_TELL_RULES = new Set([
+  'cpp-try-catch',
+  'logtemp-spam',
+  'generated-header-order',
+]);
+
 const AI_AGENT_INDICATOR_RULES = new Set([
+  'ai-attribution',
   'comment-prose-leak',
   'restating-comments',
   'step-narration-comments',
   'comment-markdown-emoji',
 ]);
 
+const AI_AGENT_CONFIG_PATH_RE =
+  /(?:^|\/)(?:\.cursorrules|\.windsurfrules|\.aider(?:\.conf\.yml)?|CLAUDE\.md|AGENTS\.md|\.github\/copilot-instructions\.md)$/i;
+
+export const AI_ATTRIBUTION_RE =
+  /\b(?:generated\s+(?:by|with)\s+(?:claude(?:\s+code)?|chatgpt|gpt-?\d\S*|copilot|cursor|gemini|openai|anthropic|windsurf|aider|codex|devin|antigravity)|co-authored-by:\s*[^\n]*(?:claude|copilot|cursor|codex|gemini|openai|anthropic|aider|devin)|built\s+with\s+(?:cursor|claude\s+code|windsurf))\b/i;
+
 /**
  * Flags unfinished/sloppy AI prototypes only when multiple UE hallucination or
- * prototype tells co-occur with either low Code Quality or AI + big-bang signals.
+ * prototype tells co-occur on an immature repo (< 20 commits) with either low
+ * Code Quality or AI + big-bang commit signals.
  */
 export function detectAiSlopWarning(
   buckets: CodeReviewScoreBucket[],
+  totalCommits?: number,
 ): CodeReviewSlopWarning | undefined {
+  if (typeof totalCommits === 'number' && totalCommits >= 20) return undefined;
+
   const nonPassRules = new Set<string>();
   for (const b of buckets) {
     for (const f of b.findings) {
@@ -510,8 +529,9 @@ export function detectAiSlopWarning(
   const qualityScore = buckets.find((b) => b.id === 'quality')?.score ?? 100;
   const aiIndicators = [...AI_AGENT_INDICATOR_RULES].filter((r) => nonPassRules.has(r));
   const hasBigBang = nonPassRules.has('git-big-bang-commits');
+  const hasHallucinationTell = slopTells.some((r) => UE_HALLUCINATION_TELL_RULES.has(r));
 
-  const lowQuality = qualityScore < 50;
+  const lowQuality = qualityScore < 50 && hasHallucinationTell;
   const aiPlusBigBang = aiIndicators.length >= 1 && hasBigBang;
   if (!lowQuality && !aiPlusBigBang) return undefined;
 
@@ -709,6 +729,7 @@ export function scorePluginCheckout(
     }
   }
 
+  const aiAttributionHits = allTreePaths.filter((p) => AI_AGENT_CONFIG_PATH_RE.test(p));
   let hasTests = treePaths.some((p) => UE_TEST_FILE_RE.test(p));
   let logTempCount = 0;
   let customLogCategoryCount = 0;
@@ -808,6 +829,11 @@ export function scorePluginCheckout(
           precompiledWithoutSourceCount += 1;
         }
       }
+    }
+
+    if (AI_ATTRIBUTION_RE.test(content)) {
+      const hit = findLineMatch(content, AI_ATTRIBUTION_RE);
+      aiAttributionHits.push(hit ? `${normPath}:${hit}` : normPath);
     }
 
     if (/\.(?:h|hpp|cpp|inl)$/i.test(normPath)) {
@@ -965,6 +991,25 @@ export function scorePluginCheckout(
     addCheck(findings, 'quality', 'warn', 'logtemp-spam', `Uses LogTemp ${logTempCount} times without a dedicated DEFINE_LOG_CATEGORY.`, 0, 20);
   } else {
     addCheck(findings, 'quality', 'pass', 'logtemp-spam', `Logging hygiene clean (${logTempCount} LogTemp, ${customLogCategoryCount} custom log categories).`, 20, 20);
+  }
+  if (meta.gitHistory?.aiAttributionCount && meta.gitHistory.aiAttributionCount > 0) {
+    aiAttributionHits.push(
+      meta.gitHistory.aiAttributionSample
+        ? `git commits (${meta.gitHistory.aiAttributionCount}): ${meta.gitHistory.aiAttributionSample}`
+        : `git commits (${meta.gitHistory.aiAttributionCount})`,
+    );
+  }
+  if (aiAttributionHits.length > 0) {
+    addCheck(
+      findings,
+      'quality',
+      'info',
+      'ai-attribution',
+      `AI coding agent indicator: explicit AI attribution or agent config detected (${aiAttributionHits.length} source(s)).`,
+      0,
+      0,
+      aiAttributionHits.slice(0, 4).join(', '),
+    );
   }
   if (typoLeakCount >= 3) {
     addCheck(
@@ -1135,7 +1180,7 @@ export function scorePluginCheckout(
   evaluateRepoHealthFromMeta(meta, allTreePaths, findings, true);
 
   const buckets = finalizeBuckets(findings);
-  const slopWarning = detectAiSlopWarning(buckets);
+  const slopWarning = detectAiSlopWarning(buckets, meta.gitHistory?.totalCommits);
   return {
     scope: 'full',
     evaluatedAt: new Date().toISOString(),
