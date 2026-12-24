@@ -225,8 +225,13 @@ function findLineMatch(source: string, re: RegExp): string | undefined {
   return undefined;
 }
 
+function computeOverallScore(buckets: CodeReviewScoreBucket[]): number {
+  if (buckets.length === 0) return 0;
+  return clampScore(buckets.reduce((sum, b) => sum + b.score, 0) / buckets.length);
+}
+
 function finalizeBuckets(findings: CodeReviewFinding[]): CodeReviewScoreBucket[] {
-  const order: CodeReviewBucketId[] = ['safety', 'style', 'quality', 'health'];
+  const order: CodeReviewBucketId[] = ['safety', 'quality', 'style', 'health'];
   return order.map((id) => {
     const bucketFindings = findings.filter((f) => f.bucket === id);
     const hasPointItems = bucketFindings.some((f) => (f.maxPoints ?? 0) > 0);
@@ -979,10 +984,12 @@ export function scorePluginCheckout(
 
   evaluateRepoHealthFromMeta(meta, treePaths, findings, true);
 
+  const buckets = finalizeBuckets(findings);
   return {
     scope: 'full',
     evaluatedAt: new Date().toISOString(),
-    buckets: finalizeBuckets(findings),
+    overallScore: computeOverallScore(buckets),
+    buckets,
   };
 }
 
@@ -1103,9 +1110,11 @@ export function scoreCatalogResource(
     false,
   );
 
+  const buckets = finalizeBuckets(findings);
   return {
     scope: 'tree',
     evaluatedAt: new Date().toISOString(),
-    buckets: finalizeBuckets(findings),
+    overallScore: computeOverallScore(buckets),
+    buckets,
   };
 }

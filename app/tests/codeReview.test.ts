@@ -308,7 +308,8 @@ describe('scoreCatalogResource & scoreColor', () => {
     );
 
     expect(report.scope).toBe('tree');
-    expect(report.buckets.map((b) => b.id)).toEqual(['safety', 'style', 'quality', 'health']);
+    expect(report.buckets.map((b) => b.id)).toEqual(['safety', 'quality', 'style', 'health']);
+    expect(report.overallScore).toBe(100);
     expect(report.buckets.find((b) => b.id === 'safety')?.score).toBe(100);
     expect(report.buckets.find((b) => b.id === 'health')?.score).toBe(100);
   });
