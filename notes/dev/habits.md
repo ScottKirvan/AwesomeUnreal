@@ -12,3 +12,5 @@ Preferences recorded during working sessions with Scott. Keep this file updated 
 8. **Outline testing instructions in every PR:** Include concrete, cold-start verification steps (`Steps to verify`, `Expected result`, and relevant test environment details) in the PR's `## Testing` section so a reviewer can test the change directly.
 9. **Always hyperlink URLs:** Whenever referencing a URL in responses, notes, or docs, format it as a clickable Markdown link (e.g., `[fab.com](https://www.fab.com)`) rather than bare or backticked text.
 10. **Don't block the user while waiting on background work:** Keep independent tasks moving in parallel, avoid unnecessary wait/timer turns, and hand control back cleanly when genuinely waiting on an external event.
+11. **Never skip or substitute part of an explicit request:** Do not take shortcuts or rely on indirect checks when asked to verify everything; if you are not going to do exactly what was asked, stop and explain why before proceeding.
+12. **Batch `docs:` changes into a single PR:** Group documentation/notes updates together rather than opening separate PRs for each small docs change.
