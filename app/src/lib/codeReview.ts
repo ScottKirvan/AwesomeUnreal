@@ -159,7 +159,7 @@ const CPP_SAFETY_CAPABILITIES: Array<{ re: RegExp; rule: string; label: string; 
 const TYPO_PROSE_LEAK_RE = /[\u2014\u2013\u2018\u2019\u201c\u201d\u2026]/g;
 const EMOJI_RE = /[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u;
 const STEP_NARRATION_RE = /\/\/\s*(?:Step\s*\d+[:.]|First,|Next,|Finally,)/i;
-const MARKDOWN_IN_COMMENT_RE = /`[A-Za-z_][A-Za-z0-9_]*`|\*\*[^*]+\*\*/;
+const MARKDOWN_IN_COMMENT_RE = /`[A-Za-z_][A-Za-z0-9_]*`/;
 
 /**
  * Strips C/C++/C# comments so code-structure and capability rules don't false-positive on docs.
