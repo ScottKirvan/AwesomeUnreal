@@ -27,6 +27,7 @@ export interface ExternalToolResults {
   lizardComplexFns?: number;
   jscpdDupPercent?: number;
   scorecardScore?: number;
+  osvDetails?: string[];
 }
 
 export interface CheckoutMeta {
@@ -212,12 +213,32 @@ export function scoreColor(score: number): string {
   return `hsl(${hue}, 74%, 45%)`;
 }
 
+function findLineMatch(source: string, re: RegExp): string | undefined {
+  const lines = source.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i += 1) {
+    const m = lines[i].match(re);
+    if (m) {
+      const snippet = lines[i].trim().slice(0, 90);
+      return `L${i + 1}: ${snippet}`;
+    }
+  }
+  return undefined;
+}
+
 function finalizeBuckets(findings: CodeReviewFinding[]): CodeReviewScoreBucket[] {
   const order: CodeReviewBucketId[] = ['safety', 'style', 'quality', 'health'];
   return order.map((id) => {
     const bucketFindings = findings.filter((f) => f.bucket === id);
-    const totalPenalty = bucketFindings.reduce((sum, f) => sum + f.penalty, 0);
-    const score = clampScore(100 - totalPenalty);
+    const hasPointItems = bucketFindings.some((f) => (f.maxPoints ?? 0) > 0);
+    let score: number;
+    if (hasPointItems) {
+      const totalEarned = bucketFindings.reduce((sum, f) => sum + (f.earnedPoints ?? 0), 0);
+      const totalMax = bucketFindings.reduce((sum, f) => sum + (f.maxPoints ?? 0), 0);
+      score = totalMax > 0 ? clampScore((totalEarned / totalMax) * 100) : 100;
+    } else {
+      const totalPenalty = bucketFindings.reduce((sum, f) => sum + f.penalty, 0);
+      score = clampScore(100 - totalPenalty);
+    }
     if (bucketFindings.length === 0) {
       bucketFindings.push({
         bucket: id,
@@ -225,6 +246,8 @@ function finalizeBuckets(findings: CodeReviewFinding[]): CodeReviewScoreBucket[]
         rule: `${id}-clean`,
         message: `No ${BUCKET_LABELS[id].toLowerCase()} issues flagged.`,
         penalty: 0,
+        earnedPoints: 100,
+        maxPoints: 100,
       });
     }
     return {
@@ -236,18 +259,43 @@ function finalizeBuckets(findings: CodeReviewFinding[]): CodeReviewScoreBucket[]
   });
 }
 
+function addCheck(
+  findings: CodeReviewFinding[],
+  bucket: CodeReviewBucketId,
+  severity: CodeReviewFinding['severity'],
+  rule: string,
+  message: string,
+  earnedPoints: number,
+  maxPoints: number,
+  evidence?: string,
+) {
+  findings.push({
+    bucket,
+    severity,
+    rule,
+    message,
+    ...(evidence ? { evidence } : {}),
+    penalty: Math.max(0, maxPoints - earnedPoints),
+    earnedPoints,
+    maxPoints,
+  });
+}
+
 function scanBuildCsContent(content: string, filePath: string, findings: CodeReviewFinding[]) {
   const codeOnly = stripComments(content);
   for (const cap of BUILD_CS_CAPABILITIES) {
     if (cap.re.test(codeOnly)) {
-      findings.push({
-        bucket: 'safety',
-        severity: 'fail',
-        rule: cap.rule,
-        message: cap.label,
-        evidence: filePath,
-        penalty: cap.penalty,
-      });
+      const hit = findLineMatch(codeOnly, cap.re);
+      addCheck(
+        findings,
+        'safety',
+        'fail',
+        cap.rule,
+        cap.label,
+        0,
+        cap.penalty,
+        hit ? `${filePath}:${hit}` : filePath,
+      );
     }
   }
 }
@@ -265,58 +313,22 @@ function evaluateRepoHealthFromMeta(
     meta.hasRelease !== undefined;
 
   if (requireMeta && !hasMeta) {
-    findings.push({
-      bucket: 'health',
-      severity: 'warn',
-      rule: 'repo-metadata-missing',
-      message: 'GitHub repository metadata (license, push date, archived, releases) not supplied.',
-      penalty: 20,
-    });
+    addCheck(findings, 'health', 'warn', 'repo-metadata-missing', 'GitHub repository metadata (license, push date, archived, releases) not supplied.', 0, 20);
   } else {
     if (!meta.license) {
-      findings.push({
-        bucket: 'health',
-        severity: 'warn',
-        rule: 'license-missing',
-        message: 'No OSS license detected.',
-        penalty: 25,
-      });
+      addCheck(findings, 'health', 'warn', 'license-missing', 'No OSS license detected.', 0, 25);
     } else if (meta.license === 'NOASSERTION') {
-      findings.push({
-        bucket: 'health',
-        severity: 'warn',
-        rule: 'license-custom',
-        message: 'Custom / non-OSI license (NOASSERTION).',
-        penalty: 15,
-      });
+      addCheck(findings, 'health', 'warn', 'license-custom', 'Custom / non-OSI license (NOASSERTION).', 10, 25);
     } else {
-      findings.push({
-        bucket: 'health',
-        severity: 'pass',
-        rule: 'license-clear',
-        message: `License: ${meta.license}.`,
-        penalty: 0,
-      });
+      addCheck(findings, 'health', 'pass', 'license-clear', `License: ${meta.license}.`, 25, 25);
     }
 
     if (meta.isArchived) {
-      findings.push({
-        bucket: 'health',
-        severity: 'fail',
-        rule: 'repo-archived',
-        message: 'Repository is archived upstream.',
-        penalty: 40,
-      });
+      addCheck(findings, 'health', 'fail', 'repo-archived', 'Repository is archived upstream.', 0, 40);
     }
 
     if (meta.isFork) {
-      findings.push({
-        bucket: 'health',
-        severity: 'info',
-        rule: 'repo-fork',
-        message: 'Repository is a GitHub fork — verify against upstream fork rules.',
-        penalty: 10,
-      });
+      addCheck(findings, 'health', 'info', 'repo-fork', 'Repository is a GitHub fork — verify against upstream fork rules.', 0, 10);
     }
 
     if (meta.lastPushedAt) {
@@ -325,49 +337,19 @@ function evaluateRepoHealthFromMeta(
       if (Number.isFinite(pushedMs)) {
         const daysOld = Math.round((nowMs - pushedMs) / 86_400_000);
         if (daysOld > 730) {
-          findings.push({
-            bucket: 'health',
-            severity: 'warn',
-            rule: 'repo-stale-2y',
-            message: `No commits in ${daysOld} days (> 2 years).`,
-            penalty: 25,
-          });
+          addCheck(findings, 'health', 'warn', 'repo-stale-2y', `No commits in ${daysOld} days (> 2 years).`, 0, 25);
         } else if (daysOld > 365) {
-          findings.push({
-            bucket: 'health',
-            severity: 'info',
-            rule: 'repo-stale-1y',
-            message: `No commits in ${daysOld} days (> 1 year).`,
-            penalty: 10,
-          });
+          addCheck(findings, 'health', 'info', 'repo-stale-1y', `No commits in ${daysOld} days (> 1 year).`, 15, 25);
         } else {
-          findings.push({
-            bucket: 'health',
-            severity: 'pass',
-            rule: 'repo-active',
-            message: `Last commit ${daysOld} day(s) ago.`,
-            penalty: 0,
-          });
+          addCheck(findings, 'health', 'pass', 'repo-active', `Last commit ${daysOld} day(s) ago.`, 25, 25);
         }
       }
     }
 
     if (meta.hasRelease === false) {
-      findings.push({
-        bucket: 'health',
-        severity: 'info',
-        rule: 'no-releases',
-        message: 'No tagged GitHub releases published.',
-        penalty: 5,
-      });
+      addCheck(findings, 'health', 'info', 'no-releases', 'No tagged GitHub releases published.', 0, 5);
     } else if (meta.hasRelease === true) {
-      findings.push({
-        bucket: 'health',
-        severity: 'pass',
-        rule: 'has-releases',
-        message: 'Tagged GitHub releases published.',
-        penalty: 0,
-      });
+      addCheck(findings, 'health', 'pass', 'has-releases', 'Tagged GitHub releases published.', 5, 5);
     }
 
     if (typeof meta.medianResponseHours === 'number') {
@@ -475,117 +457,132 @@ export function scorePluginCheckout(
   const escapingSymlinks = files.filter(
     (f) => f.symlinkTarget && (f.symlinkTarget.startsWith('/') || f.symlinkTarget.includes('..')),
   );
-  findings.push(
-    escapingSymlinks.length > 0
-      ? {
-          bucket: 'safety',
-          severity: 'fail',
-          rule: 'symlink-escape',
-          message: `Found ${escapingSymlinks.length} symlink(s) escaping plugin directory.`,
-          evidence: escapingSymlinks[0].path,
-          penalty: 35,
-        }
-      : {
-          bucket: 'safety',
-          severity: 'pass',
-          rule: 'symlink-escape',
-          message: '0 escaping symlinks detected.',
-          penalty: 0,
-        },
-  );
+  if (escapingSymlinks.length > 0) {
+    addCheck(
+      findings,
+      'safety',
+      'fail',
+      'symlink-escape',
+      `Found ${escapingSymlinks.length} symlink(s) escaping plugin directory.`,
+      0,
+      35,
+      escapingSymlinks[0].path,
+    );
+  } else {
+    addCheck(findings, 'safety', 'pass', 'symlink-escape', '0 escaping symlinks detected.', 35, 35);
+  }
 
   const binaryHits = treePaths.filter((p) => BINARY_OR_SCRIPT_RE.test(p));
   const nonThirdPartyBinaries = binaryHits.filter((p) => !THIRD_PARTY_PATH_RE.test(p));
   const thirdPartyBinaries = binaryHits.filter((p) => THIRD_PARTY_PATH_RE.test(p));
 
   if (nonThirdPartyBinaries.length > 0) {
-    findings.push({
-      bucket: 'safety',
-      severity: 'fail',
-      rule: 'unexpected-binaries',
-      message: `Found ${nonThirdPartyBinaries.length} prebuilt binary or script file(s) outside ThirdParty/.`,
-      evidence: nonThirdPartyBinaries.slice(0, 4).join(', '),
-      penalty: Math.min(45, 20 + nonThirdPartyBinaries.length * 5),
-    });
+    addCheck(
+      findings,
+      'safety',
+      'fail',
+      'unexpected-binaries',
+      `Found ${nonThirdPartyBinaries.length} prebuilt binary or script file(s) outside ThirdParty/.`,
+      0,
+      30,
+      nonThirdPartyBinaries.slice(0, 4).join(', '),
+    );
   } else if (thirdPartyBinaries.length > 0) {
-    findings.push({
-      bucket: 'safety',
-      severity: 'warn',
-      rule: 'thirdparty-binaries',
-      message: `Found ${thirdPartyBinaries.length} binary/script file(s) inside ThirdParty/.`,
-      evidence: thirdPartyBinaries.slice(0, 4).join(', '),
-      penalty: 10,
-    });
+    addCheck(
+      findings,
+      'safety',
+      'warn',
+      'thirdparty-binaries',
+      `Found ${thirdPartyBinaries.length} binary/script file(s) inside ThirdParty/.`,
+      20,
+      30,
+      thirdPartyBinaries.slice(0, 4).join(', '),
+    );
   } else {
-    findings.push({
-      bucket: 'safety',
-      severity: 'pass',
-      rule: 'unexpected-binaries',
-      message: '0 prebuilt binaries or shell/Python scripts found.',
-      penalty: 0,
-    });
+    addCheck(
+      findings,
+      'safety',
+      'pass',
+      'unexpected-binaries',
+      '0 prebuilt binaries or shell/Python scripts found.',
+      30,
+      30,
+    );
   }
 
   const hasGitmodules = treePaths.some((p) => /(?:^|\/)\.gitmodules$/i.test(p));
-  findings.push(
-    hasGitmodules
-      ? {
-          bucket: 'safety',
-          severity: 'warn',
-          rule: 'gitmodules-present',
-          message: 'Contains .gitmodules external submodule references.',
-          penalty: 10,
-        }
-      : {
-          bucket: 'safety',
-          severity: 'pass',
-          rule: 'gitmodules-present',
-          message: 'No .gitmodules external submodules.',
-          penalty: 0,
-        },
-  );
+  if (hasGitmodules) {
+    addCheck(
+      findings,
+      'safety',
+      'warn',
+      'gitmodules-present',
+      'Contains .gitmodules external submodule references.',
+      0,
+      10,
+    );
+  } else {
+    addCheck(
+      findings,
+      'safety',
+      'pass',
+      'gitmodules-present',
+      'No .gitmodules external submodules.',
+      10,
+      10,
+    );
+  }
 
   const artifactDirs = treePaths.filter((p) => BUILD_ARTIFACT_DIR_RE.test(p));
-  findings.push(
-    artifactDirs.length > 0
-      ? {
-          bucket: 'style',
-          severity: 'warn',
-          rule: 'committed-build-artifacts',
-          message: 'Build artifacts (Binaries/Intermediate/Saved) committed to repo.',
-          evidence: artifactDirs[0],
-          penalty: 25,
-        }
-      : {
-          bucket: 'style',
-          severity: 'pass',
-          rule: 'committed-build-artifacts',
-          message: 'No Binaries/Intermediate/Saved artifacts committed.',
-          penalty: 0,
-        },
-  );
+  if (artifactDirs.length > 0) {
+    addCheck(
+      findings,
+      'style',
+      'warn',
+      'committed-build-artifacts',
+      'Build artifacts (Binaries/Intermediate/Saved) committed to repo.',
+      0,
+      25,
+      artifactDirs[0],
+    );
+  } else {
+    addCheck(
+      findings,
+      'style',
+      'pass',
+      'committed-build-artifacts',
+      'No Binaries/Intermediate/Saved artifacts committed.',
+      25,
+      25,
+    );
+  }
 
   const uassetFiles = treePaths.filter((p) => /(?:^|\/)Content\/.+\.uasset$/i.test(p));
   if (uassetFiles.length > 0) {
     const badAssets = uassetFiles.filter((p) => !ALLAR_PREFIX_RE.test(p.split('/').pop() ?? ''));
-    findings.push(
-      badAssets.length > 0
-        ? {
-            bucket: 'style',
-            severity: 'info',
-            rule: 'uasset-naming',
-            message: `${badAssets.length} of ${uassetFiles.length} .uasset file(s) lack standard Allar prefixes (T_, M_, SM_, BP_).`,
-            evidence: badAssets[0],
-            penalty: Math.min(15, Math.ceil((badAssets.length / uassetFiles.length) * 15)),
-          }
-        : {
-            bucket: 'style',
-            severity: 'pass',
-            rule: 'uasset-naming',
-            message: `All ${uassetFiles.length} .uasset filename(s) follow prefix conventions.`,
-            penalty: 0,
-          },
-    );
+    if (badAssets.length > 0) {
+      const lost = Math.min(15, Math.ceil((badAssets.length / uassetFiles.length) * 15));
+      addCheck(
+        findings,
+        'style',
+        'info',
+        'uasset-naming',
+        `${badAssets.length} of ${uassetFiles.length} .uasset file(s) lack standard Allar prefixes (T_, M_, SM_, BP_).`,
+        15 - lost,
+        15,
+        badAssets[0],
+      );
+    } else {
+      addCheck(
+        findings,
+        'style',
+        'pass',
+        'uasset-naming',
+        `All ${uassetFiles.length} .uasset filename(s) follow prefix conventions.`,
+        15,
+        15,
+      );
+    }
   }
 
   let hasTests = treePaths.some((p) => UE_TEST_FILE_RE.test(p));
@@ -617,22 +614,26 @@ export function scorePluginCheckout(
       try {
         const parsed = JSON.parse(content) as Record<string, unknown>;
         if (parsed.PreBuildSteps || parsed.PostBuildSteps) {
-          findings.push({
-            bucket: 'safety',
-            severity: 'fail',
-            rule: 'uplugin-build-steps',
-            message: '.uplugin defines PreBuildSteps or PostBuildSteps shell hooks.',
-            evidence: normPath,
-            penalty: 40,
-          });
+          addCheck(
+            findings,
+            'safety',
+            'fail',
+            'uplugin-build-steps',
+            '.uplugin defines PreBuildSteps or PostBuildSteps shell hooks.',
+            0,
+            40,
+            normPath,
+          );
         } else {
-          findings.push({
-            bucket: 'safety',
-            severity: 'pass',
-            rule: 'uplugin-build-steps',
-            message: '.uplugin has no PreBuildSteps/PostBuildSteps hooks.',
-            penalty: 0,
-          });
+          addCheck(
+            findings,
+            'safety',
+            'pass',
+            'uplugin-build-steps',
+            '.uplugin has no PreBuildSteps/PostBuildSteps hooks.',
+            40,
+            40,
+          );
         }
         const modules = Array.isArray(parsed.Modules)
           ? (parsed.Modules as Array<{ Type?: string; Name?: string }>)
@@ -694,14 +695,17 @@ export function scorePluginCheckout(
 
       for (const cap of CPP_SAFETY_CAPABILITIES) {
         if (cap.re.test(codeOnly)) {
-          findings.push({
-            bucket: 'safety',
-            severity: 'warn',
-            rule: cap.rule,
-            message: cap.label,
-            evidence: normPath,
-            penalty: cap.penalty,
-          });
+          const hit = findLineMatch(codeOnly, cap.re);
+          addCheck(
+            findings,
+            'safety',
+            'warn',
+            cap.rule,
+            cap.label,
+            0,
+            cap.penalty,
+            hit ? `${normPath}:${hit}` : normPath,
+          );
         }
       }
 
@@ -770,387 +774,196 @@ export function scorePluginCheckout(
     penalty: 0,
   });
 
-  findings.push(
-    missingPragmaOnceCount > 0
-      ? {
-          bucket: 'style',
-          severity: 'warn',
-          rule: 'missing-pragma-once',
-          message: `${missingPragmaOnceCount} of ${headerCount} header(s) missing #pragma once.`,
-          penalty: Math.min(20, missingPragmaOnceCount * 5),
-        }
-      : {
-          bucket: 'style',
-          severity: 'pass',
-          rule: 'missing-pragma-once',
-          message: `All ${headerCount} header(s) include #pragma once.`,
-          penalty: 0,
-        },
-  );
-  findings.push(
-    generatedHeaderOrderCount > 0
-      ? {
-          bucket: 'style',
-          severity: 'warn',
-          rule: 'generated-header-order',
-          message: `${generatedHeaderOrderCount} header(s) include headers after *.generated.h.`,
-          penalty: Math.min(25, generatedHeaderOrderCount * 10),
-        }
-      : {
-          bucket: 'style',
-          severity: 'pass',
-          rule: 'generated-header-order',
-          message: '*.generated.h include ordering clean.',
-          penalty: 0,
-        },
-  );
-  findings.push(
-    engineHeaderIncludeCount > 0
-      ? {
-          bucket: 'style',
-          severity: 'info',
-          rule: 'engine-h-include',
-          message: `${engineHeaderIncludeCount} header(s) include monolithic Engine.h.`,
-          penalty: Math.min(15, engineHeaderIncludeCount * 5),
-        }
-      : {
-          bucket: 'style',
-          severity: 'pass',
-          rule: 'engine-h-include',
-          message: 'No monolithic Engine.h header includes.',
-          penalty: 0,
-        },
-  );
-  findings.push(
-    rawUObjectPtrCount > 0
-      ? {
-          bucket: 'style',
-          severity: 'info',
-          rule: 'raw-uobject-ptr',
-          message: `${rawUObjectPtrCount} raw UObject* UPROPERTY field(s) instead of TObjectPtr<>.`,
-          penalty: Math.min(20, rawUObjectPtrCount * 3),
-        }
-      : {
-          bucket: 'style',
-          severity: 'pass',
-          rule: 'raw-uobject-ptr',
-          message: 'No raw UObject* UPROPERTY drift detected.',
-          penalty: 0,
-        },
-  );
+  if (missingPragmaOnceCount > 0) {
+    addCheck(findings, 'style', 'warn', 'missing-pragma-once', `${missingPragmaOnceCount} of ${headerCount} header(s) missing #pragma once.`, Math.max(0, 20 - missingPragmaOnceCount * 5), 20);
+  } else {
+    addCheck(findings, 'style', 'pass', 'missing-pragma-once', `All ${headerCount} header(s) include #pragma once.`, 20, 20);
+  }
+  if (generatedHeaderOrderCount > 0) {
+    addCheck(findings, 'style', 'warn', 'generated-header-order', `${generatedHeaderOrderCount} header(s) include headers after *.generated.h.`, Math.max(0, 25 - generatedHeaderOrderCount * 10), 25);
+  } else {
+    addCheck(findings, 'style', 'pass', 'generated-header-order', '*.generated.h include ordering clean.', 25, 25);
+  }
+  if (engineHeaderIncludeCount > 0) {
+    addCheck(findings, 'style', 'info', 'engine-h-include', `${engineHeaderIncludeCount} header(s) include monolithic Engine.h.`, Math.max(0, 15 - engineHeaderIncludeCount * 5), 15);
+  } else {
+    addCheck(findings, 'style', 'pass', 'engine-h-include', 'No monolithic Engine.h header includes.', 15, 15);
+  }
+  if (rawUObjectPtrCount > 0) {
+    addCheck(findings, 'style', 'info', 'raw-uobject-ptr', `${rawUObjectPtrCount} raw UObject* UPROPERTY field(s) instead of TObjectPtr<>.`, Math.max(0, 20 - rawUObjectPtrCount * 3), 20);
+  } else {
+    addCheck(findings, 'style', 'pass', 'raw-uobject-ptr', 'No raw UObject* UPROPERTY drift detected.', 20, 20);
+  }
   if (badBoolNameCount > 0) {
-    findings.push({
-      bucket: 'style',
-      severity: 'info',
-      rule: 'epic-bool-prefix',
-      message: `${badBoolNameCount} UPROPERTY bool field(s) missing 'b' prefix.`,
-      penalty: Math.min(10, badBoolNameCount * 2),
-    });
+    addCheck(findings, 'style', 'info', 'epic-bool-prefix', `${badBoolNameCount} UPROPERTY bool field(s) missing 'b' prefix.`, Math.max(0, 10 - badBoolNameCount * 2), 10);
   }
   if (rawPrimitiveCount > 0) {
-    findings.push({
-      bucket: 'style',
-      severity: 'info',
-      rule: 'non-portable-primitives',
-      message: `${rawPrimitiveCount} non-UE primitive type(s) (unsigned int/long) instead of uint32/int64.`,
-      penalty: Math.min(10, rawPrimitiveCount * 2),
-    });
+    addCheck(findings, 'style', 'info', 'non-portable-primitives', `${rawPrimitiveCount} non-UE primitive type(s) (unsigned int/long) instead of uint32/int64.`, Math.max(0, 10 - rawPrimitiveCount * 2), 10);
   }
   if (missingPchUsageCount > 0) {
-    findings.push({
-      bucket: 'style',
-      severity: 'info',
-      rule: 'missing-pch-usage',
-      message: `${missingPchUsageCount} Build.cs file(s) omit explicit PCHUsage.`,
-      penalty: 5,
-    });
+    addCheck(findings, 'style', 'info', 'missing-pch-usage', `${missingPchUsageCount} Build.cs file(s) omit explicit PCHUsage.`, 0, 5);
   }
   if (precompiledWithoutSourceCount > 0) {
-    findings.push({
-      bucket: 'style',
-      severity: 'warn',
-      rule: 'precompiled-flag',
-      message: `${precompiledWithoutSourceCount} Build.cs file(s) set bUsePrecompiled = true.`,
-      penalty: 10,
-    });
+    addCheck(findings, 'style', 'warn', 'precompiled-flag', `${precompiledWithoutSourceCount} Build.cs file(s) set bUsePrecompiled = true.`, 0, 10);
   }
 
-  findings.push(
-    tryCatchCount > 0
-      ? {
-          bucket: 'quality',
-          severity: 'fail',
-          rule: 'cpp-try-catch',
-          message: `Found ${tryCatchCount} C++ try/catch block(s) (exceptions are disabled by default in UE).`,
-          penalty: Math.min(35, tryCatchCount * 15),
-        }
-      : {
-          bucket: 'quality',
-          severity: 'pass',
-          rule: 'cpp-try-catch',
-          message: '0 C++ try/catch blocks found.',
-          penalty: 0,
-        },
-  );
-  findings.push(
-    logTempCount >= 3 && customLogCategoryCount === 0
-      ? {
-          bucket: 'quality',
-          severity: 'warn',
-          rule: 'logtemp-spam',
-          message: `Uses LogTemp ${logTempCount} times without a dedicated DEFINE_LOG_CATEGORY.`,
-          penalty: 20,
-        }
-      : {
-          bucket: 'quality',
-          severity: 'pass',
-          rule: 'logtemp-spam',
-          message: `Logging hygiene clean (${logTempCount} LogTemp, ${customLogCategoryCount} custom log categories).`,
-          penalty: 0,
-        },
-  );
-  findings.push(
-    typoLeakCount >= 3
-      ? {
-          bucket: 'quality',
-          severity: 'info',
-          rule: 'comment-prose-leak',
-          message: `Found ${typoLeakCount} non-ASCII typographic punctuation marks (em-dashes/smart quotes) in comments.`,
-          penalty: Math.min(15, typoLeakCount * 2),
-        }
-      : {
-          bucket: 'quality',
-          severity: 'pass',
-          rule: 'comment-prose-leak',
-          message: `Comment typography clean (${typoLeakCount} non-ASCII prose marks).`,
-          penalty: 0,
-        },
-  );
+  if (tryCatchCount > 0) {
+    addCheck(findings, 'quality', 'fail', 'cpp-try-catch', `Found ${tryCatchCount} C++ try/catch block(s) (exceptions are disabled by default in UE).`, Math.max(0, 30 - tryCatchCount * 15), 30);
+  } else {
+    addCheck(findings, 'quality', 'pass', 'cpp-try-catch', '0 C++ try/catch blocks found.', 30, 30);
+  }
+  if (logTempCount >= 3 && customLogCategoryCount === 0) {
+    addCheck(findings, 'quality', 'warn', 'logtemp-spam', `Uses LogTemp ${logTempCount} times without a dedicated DEFINE_LOG_CATEGORY.`, 0, 20);
+  } else {
+    addCheck(findings, 'quality', 'pass', 'logtemp-spam', `Logging hygiene clean (${logTempCount} LogTemp, ${customLogCategoryCount} custom log categories).`, 20, 20);
+  }
+  if (typoLeakCount >= 3) {
+    addCheck(
+      findings,
+      'quality',
+      'info',
+      'comment-prose-leak',
+      `Found ${typoLeakCount} non-ASCII typographic punctuation marks (em-dashes/smart quotes) in comments.`,
+      0,
+      0,
+    );
+  } else {
+    addCheck(
+      findings,
+      'quality',
+      'pass',
+      'comment-prose-leak',
+      `Comment typography clean (${typoLeakCount} non-ASCII prose marks).`,
+      0,
+      0,
+    );
+  }
   if (restatingCommentCount >= 3) {
-    findings.push({
-      bucket: 'quality',
-      severity: 'info',
-      rule: 'restating-comments',
-      message: `${restatingCommentCount} comment(s) restate the adjacent line's identifiers.`,
-      penalty: Math.min(15, restatingCommentCount * 2),
-    });
+    addCheck(
+      findings,
+      'quality',
+      'info',
+      'restating-comments',
+      `${restatingCommentCount} comment(s) restate the adjacent line's identifiers.`,
+      0,
+      0,
+    );
   }
   if (stepNarrationCount >= 2) {
-    findings.push({
-      bucket: 'quality',
-      severity: 'info',
-      rule: 'step-narration-comments',
-      message: `Found ${stepNarrationCount} step-narration comments (// Step 1:, // First, ...).`,
-      penalty: Math.min(12, stepNarrationCount * 3),
-    });
+    addCheck(
+      findings,
+      'quality',
+      'info',
+      'step-narration-comments',
+      `Found ${stepNarrationCount} step-narration comments (// Step 1:, // First, ...).`,
+      0,
+      0,
+    );
   }
   if (markdownOrEmojiCount >= 3) {
-    findings.push({
-      bucket: 'quality',
-      severity: 'info',
-      rule: 'comment-markdown-emoji',
-      message: `Found ${markdownOrEmojiCount} comment(s) with Markdown/emoji/banner clutter.`,
-      penalty: Math.min(10, markdownOrEmojiCount * 2),
-    });
+    addCheck(
+      findings,
+      'quality',
+      'info',
+      'comment-markdown-emoji',
+      `Found ${markdownOrEmojiCount} comment(s) with Markdown/emoji/banner clutter.`,
+      0,
+      0,
+    );
   }
   if (defensiveTheaterCount > 0) {
-    findings.push({
-      bucket: 'quality',
-      severity: 'warn',
-      rule: 'defensive-theater',
-      message: `Found ${defensiveTheaterCount} if(this) or empty else{} block(s).`,
-      penalty: Math.min(15, defensiveTheaterCount * 5),
-    });
+    addCheck(findings, 'quality', 'warn', 'defensive-theater', `Found ${defensiveTheaterCount} if(this) or empty else{} block(s).`, Math.max(0, 15 - defensiveTheaterCount * 5), 15);
   }
   if (tickAllocCount > 0) {
-    findings.push({
-      bucket: 'quality',
-      severity: 'warn',
-      rule: 'tick-allocations',
-      message: `Found ${tickAllocCount} Tick() method(s) allocating/spawning objects.`,
-      penalty: 15,
-    });
+    addCheck(findings, 'quality', 'warn', 'tick-allocations', `Found ${tickAllocCount} Tick() method(s) allocating/spawning objects.`, 0, 15);
   }
-  findings.push(
-    todoCount >= 4
-      ? {
-          bucket: 'quality',
-          severity: 'info',
-          rule: 'placeholder-todos',
-          message: `Found ${todoCount} placeholder TODO/FIXME comments.`,
-          penalty: Math.min(15, todoCount * 2),
-        }
-      : {
-          bucket: 'quality',
-          severity: 'pass',
-          rule: 'placeholder-todos',
-          message: `Placeholder comment count acceptable (${todoCount} TODO/FIXME).`,
-          penalty: 0,
-        },
-  );
+  if (todoCount >= 4) {
+    addCheck(findings, 'quality', 'info', 'placeholder-todos', `Found ${todoCount} placeholder TODO/FIXME comments.`, Math.max(0, 10 - todoCount), 10);
+  } else {
+    addCheck(findings, 'quality', 'pass', 'placeholder-todos', `Placeholder comment count acceptable (${todoCount} TODO/FIXME).`, 10, 10);
+  }
   if (cppCount > 0) {
-    findings.push(
-      hasTests
-        ? {
-            bucket: 'quality',
-            severity: 'pass',
-            rule: 'automation-tests',
-            message: 'UE Automation tests or Tests/ directory present.',
-            penalty: 0,
-          }
-        : {
-            bucket: 'quality',
-            severity: 'info',
-            rule: 'no-automation-tests',
-            message: 'No UE Automation tests or Tests/ directory detected.',
-            penalty: 10,
-          },
-    );
+    if (hasTests) {
+      addCheck(findings, 'quality', 'pass', 'automation-tests', 'UE Automation tests or Tests/ directory present.', 15, 15);
+    } else {
+      addCheck(findings, 'quality', 'info', 'no-automation-tests', 'No UE Automation tests or Tests/ directory detected.', 5, 15);
+    }
   }
 
   if (meta.gitHistory) {
     const gh = meta.gitHistory;
     if (gh.totalCommits > 0 && gh.top3CommitShare >= 0.85) {
-      findings.push({
-        bucket: 'quality',
-        severity: 'warn',
-        rule: 'git-big-bang-commits',
-        message: `${Math.round(gh.top3CommitShare * 100)}% of lines were committed in top 3 commits.`,
-        penalty: 15,
-      });
+      addCheck(findings, 'quality', 'warn', 'git-big-bang-commits', `${Math.round(gh.top3CommitShare * 100)}% of lines were committed in top 3 commits.`, 0, 15);
     } else if (gh.totalCommits > 0) {
-      findings.push({
-        bucket: 'quality',
-        severity: 'pass',
-        rule: 'git-incremental-history',
-        message: `${gh.totalCommits} commits in git history.`,
-        penalty: 0,
-      });
+      addCheck(findings, 'quality', 'pass', 'git-incremental-history', `${gh.totalCommits} commits in git history.`, 15, 15);
     }
     if (gh.churnRatio > 0.6 && gh.totalCommits >= 5) {
-      findings.push({
-        bucket: 'quality',
-        severity: 'info',
-        rule: 'git-high-churn',
-        message: `High git line churn ratio (${gh.churnRatio.toFixed(2)} deleted/added).`,
-        penalty: 10,
-      });
+      addCheck(findings, 'quality', 'info', 'git-high-churn', `High git line churn ratio (${gh.churnRatio.toFixed(2)} deleted/added).`, 0, 10);
     }
     if (gh.busFactor > 0) {
-      findings.push({
-        bucket: 'health',
-        severity: gh.busFactor === 1 ? 'info' : 'pass',
-        rule: 'git-bus-factor',
-        message: `Bus factor: ${gh.busFactor} contributor(s) account for 50%+ of commits.`,
-        penalty: gh.busFactor === 1 ? 5 : 0,
-      });
+      addCheck(findings, 'health', gh.busFactor === 1 ? 'info' : 'pass', 'git-bus-factor', `Bus factor: ${gh.busFactor} contributor(s) account for 50%+ of commits.`, gh.busFactor === 1 ? 5 : 10, 10);
     }
   }
 
   const tools = meta.externalTools;
   if (tools) {
     if (typeof tools.gitleaksFindings === 'number') {
-      findings.push(
-        tools.gitleaksFindings > 0
-          ? {
-              bucket: 'safety',
-              severity: 'fail',
-              rule: 'gitleaks-secrets',
-              message: `Gitleaks detected ${tools.gitleaksFindings} secret/webhook leak(s).`,
-              penalty: Math.min(45, tools.gitleaksFindings * 20),
-            }
-          : {
-              bucket: 'safety',
-              severity: 'pass',
-              rule: 'gitleaks-secrets',
-              message: 'Gitleaks: 0 secrets or webhooks detected.',
-              penalty: 0,
-            },
-      );
+      if (tools.gitleaksFindings > 0) {
+        addCheck(findings, 'safety', 'fail', 'gitleaks-secrets', `Gitleaks detected ${tools.gitleaksFindings} secret/webhook leak(s).`, 0, 35);
+      } else {
+        addCheck(findings, 'safety', 'pass', 'gitleaks-secrets', 'Gitleaks: 0 secrets or webhooks detected.', 35, 35);
+      }
     }
     if (typeof tools.osvVulns === 'number') {
-      findings.push(
-        tools.osvVulns > 0
-          ? {
-              bucket: 'safety',
-              severity: 'warn',
-              rule: 'osv-vulnerabilities',
-              message: `OSV-Scanner found ${tools.osvVulns} dependency vulnerability(ies).`,
-              penalty: Math.min(30, tools.osvVulns * 10),
-            }
-          : {
-              bucket: 'safety',
-              severity: 'pass',
-              rule: 'osv-vulnerabilities',
-              message: 'OSV-Scanner: 0 known dependency vulnerabilities.',
-              penalty: 0,
-            },
-      );
+      const osvEv = tools.osvDetails?.length ? tools.osvDetails.join(', ') : undefined;
+      if (tools.osvVulns > 0) {
+        addCheck(
+          findings,
+          'safety',
+          'warn',
+          'osv-vulnerabilities',
+          `OSV-Scanner found ${tools.osvVulns} dependency vulnerability(ies).`,
+          0,
+          30,
+          osvEv,
+        );
+      } else {
+        addCheck(
+          findings,
+          'safety',
+          'pass',
+          'osv-vulnerabilities',
+          'OSV-Scanner: 0 known dependency vulnerabilities.',
+          30,
+          30,
+        );
+      }
     }
     if (typeof tools.clangFormatIssues === 'number') {
-      findings.push(
-        tools.clangFormatIssues > 0
-          ? {
-              bucket: 'style',
-              severity: 'info',
-              rule: 'clang-format-drift',
-              message: `clang-format flagged ${tools.clangFormatIssues} formatting issue(s).`,
-              penalty: Math.min(10, Math.ceil(tools.clangFormatIssues / 5)),
-            }
-          : {
-              bucket: 'style',
-              severity: 'pass',
-              rule: 'clang-format-drift',
-              message: 'clang-format: formatting clean.',
-              penalty: 0,
-            },
-      );
+      if (tools.clangFormatIssues > 0) {
+        const lost = Math.min(10, Math.ceil(tools.clangFormatIssues / 5));
+        addCheck(findings, 'style', 'info', 'clang-format-drift', `clang-format flagged ${tools.clangFormatIssues} formatting issue(s).`, 10 - lost, 10);
+      } else {
+        addCheck(findings, 'style', 'pass', 'clang-format-drift', 'clang-format: formatting clean.', 10, 10);
+      }
     }
     if (typeof tools.cppcheckIssues === 'number') {
-      findings.push(
-        tools.cppcheckIssues > 0
-          ? {
-              bucket: 'quality',
-              severity: 'warn',
-              rule: 'cppcheck-issues',
-              message: `cppcheck flagged ${tools.cppcheckIssues} static C++ issue(s).`,
-              penalty: Math.min(25, tools.cppcheckIssues * 5),
-            }
-          : {
-              bucket: 'quality',
-              severity: 'pass',
-              rule: 'cppcheck-issues',
-              message: 'cppcheck: 0 static C++ issues.',
-              penalty: 0,
-            },
-      );
+      if (tools.cppcheckIssues > 0) {
+        const lost = Math.min(25, tools.cppcheckIssues * 5);
+        addCheck(findings, 'quality', 'warn', 'cppcheck-issues', `cppcheck flagged ${tools.cppcheckIssues} static C++ issue(s).`, 25 - lost, 25);
+      } else {
+        addCheck(findings, 'quality', 'pass', 'cppcheck-issues', 'cppcheck: 0 static C++ issues.', 25, 25);
+      }
     }
     if (typeof tools.lizardComplexFns === 'number' && tools.lizardComplexFns > 0) {
-      findings.push({
-        bucket: 'quality',
-        severity: 'info',
-        rule: 'lizard-complexity',
-        message: `lizard flagged ${tools.lizardComplexFns} high-complexity function(s).`,
-        penalty: Math.min(15, tools.lizardComplexFns * 3),
-      });
+      const lost = Math.min(15, tools.lizardComplexFns * 3);
+      addCheck(findings, 'quality', 'info', 'lizard-complexity', `lizard flagged ${tools.lizardComplexFns} high-complexity function(s).`, 15 - lost, 15);
     }
     if (typeof tools.jscpdDupPercent === 'number' && tools.jscpdDupPercent > 8) {
-      findings.push({
-        bucket: 'quality',
-        severity: 'warn',
-        rule: 'jscpd-duplication',
-        message: `jscpd detected ${tools.jscpdDupPercent.toFixed(1)}% duplicated code.`,
-        penalty: 15,
-      });
+      addCheck(findings, 'quality', 'warn', 'jscpd-duplication', `jscpd detected ${tools.jscpdDupPercent.toFixed(1)}% duplicated code.`, 0, 15);
     }
     if (typeof tools.scorecardScore === 'number') {
-      findings.push({
-        bucket: 'health',
-        severity: tools.scorecardScore >= 6 ? 'pass' : 'info',
-        rule: 'openssf-scorecard',
-        message: `OpenSSF Scorecard: ${tools.scorecardScore.toFixed(1)}/10.`,
-        penalty: tools.scorecardScore < 4 ? 10 : 0,
-      });
+      addCheck(findings, 'health', tools.scorecardScore >= 6 ? 'pass' : 'info', 'openssf-scorecard', `OpenSSF Scorecard: ${tools.scorecardScore.toFixed(1)}/10.`, tools.scorecardScore < 4 ? 0 : 10, 10);
     }
   }
 
