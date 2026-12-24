@@ -37,10 +37,10 @@ Flags capabilities a normal UE plugin should not have without explicit justifica
 - **How the dev can fix it:** Remove shell hooks from `.uplugin` and move build logic into standard Unreal `*.Build.cs` module rules.
 - **False positives & blind spots:** Some legitimate SDK wrappers use build steps to copy third-party DLLs; only `.uplugin` JSON is inspected, not external batch files referenced indirectly.
 
-### Unexpected Binaries & Scripts (`unexpected-binaries`)
-- **Failure called out:** Committed `.dll`, `.exe`, `.so`, `.dylib`, `.lib`, `.a`, `.bat`, `.ps1`, `.sh`, or `.py` files inside the plugin scope.
-- **What it means for users:** Prebuilt binaries cannot be audited by reading source code and are a common supply-chain risk.
-- **How the dev can fix it:** Remove committed binaries and scripts from git, distribute prebuilts via verified GitHub Releases, or compile third-party libs from source.
+### Unexpected Binaries (`unexpected-binaries`) & Helper Scripts (`helper-scripts-present`)
+- **Failure called out:** Committed opaque binaries (`.dll`, `.exe`, `.so`, `.dylib`, `.lib`, `.a`) fail under `unexpected-binaries` (30 pts); plain-text scripts (`.bat`, `.ps1`, `.sh`, `.py`) outside `.github/` and `ThirdParty/` warn under `helper-scripts-present` (10 pts).
+- **What it means for users:** Prebuilt binaries cannot be audited by reading source code and are a common supply-chain risk. Plain-text helper scripts are auditable and not auto-run by Unreal, though they still ship inside a root `.uplugin` checkout.
+- **How the dev can fix it:** Remove committed binaries or compile them from source; move CI and packaging helper scripts into `.github/scripts/` so they are excluded from plugin packaging and copies.
 - **False positives & blind spots:** Legitimate `Source/ThirdParty/` SDKs often ship vendor `.lib`/`.dll` files; obfuscated payloads disguised with non-standard extensions can evade extension matching.
 
 ### Git Submodules (`gitmodules-present`)
@@ -49,11 +49,11 @@ Flags capabilities a normal UE plugin should not have without explicit justifica
 - **How the dev can fix it:** Vendor small dependencies directly or document optional external dependencies clearly.
 - **False positives & blind spots:** Many clean plugins use submodules for pinned third-party C++ libraries; static scans with `--no-recurse-submodules` do not inspect code inside submodule repos.
 
-### `.Build.cs` / `.Target.cs` C# Capabilities (`buildcs-process-spawn`, `buildcs-network`, `buildcs-host-tamper`, `buildcs-file-write`)
-- **Failure called out:** `System.Diagnostics.Process` / `ProcessStartInfo`, `HttpClient` / `WebClient` / `WebRequest`, `Microsoft.Win32.Registry` / `Environment.GetEnvironmentVariable` / `DllImport`, or `File.*` / `Directory.*` writes inside C# build scripts.
+### `.Build.cs` / `.Target.cs` C# Capabilities (`buildcs-process-spawn`, `buildcs-network`, `buildcs-host-tamper`, `buildcs-file-write`, `buildcs-env-var`)
+- **Failure called out:** `System.Diagnostics.Process` / `ProcessStartInfo`, `HttpClient` / `WebClient` / `WebRequest`, `Microsoft.Win32.Registry` / `DllImport` / `Assembly.Load`, or `File.*` / `Directory.*` writes inside C# build scripts (`FAIL`). Reading `Environment.GetEnvironmentVariable` is reported separately as a 0-point `INFO` check (`buildcs-env-var`).
 - **What it means for users:** `*.Build.cs` executes during project file generation—before you ever compile or run the plugin.
 - **How the dev can fix it:** Remove process spawning, network downloads, registry edits, and arbitrary file writes from `.Build.cs`, or restrict paths strictly to `ModuleDirectory`/`PluginDirectory`.
-- **False positives & blind spots:** Reading environment variables for an optional SDK path or calling `File.Exists` triggers the same pattern; string concatenation or reflection can bypass regex matching.
+- **False positives & blind spots:** Checking `File.Exists` or benign version-stamping via `git` triggers the same pattern; string concatenation or reflection can bypass regex matching.
 
 ### C++ Dangerous Capabilities (`cpp-process-exec`, `cpp-dynamic-load`, `cpp-network`, `cpp-host-paths`, `cpp-evasion-blob`)
 - **Failure called out:** Process spawning (`CreateProc`, `system(`, `ShellExecute`), dynamic library loading (`LoadLibrary`, `dlopen`), raw sockets / `FHttpModule` / `WinHttp` / `curl`, host credential paths (`.ssh`, `APPDATA`, `USERPROFILE`), or long base64/hex blobs.
