@@ -45,10 +45,10 @@ export function loadCatalog(options: { includeRejected?: boolean } = {}): Catalo
       ueVersions: normalizeUeVersions(r.ueVersions ?? []),
       ...(saved
         ? {
+            codeReview: saved.codeReview,
             aiReviewSummary: {
               ...r.aiReviewSummary,
               ...(saved.commitSha ? { commitSha: saved.commitSha } : {}),
-              codeReview: saved.codeReview,
             },
           }
         : {}),
