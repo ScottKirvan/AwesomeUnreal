@@ -43,6 +43,7 @@ export interface CheckoutMeta {
   license?: string | null;
   isArchived?: boolean;
   isFork?: boolean;
+  repoCreatedAt?: string | null;
   lastPushedAt?: string | null;
   hasRelease?: boolean;
   contributorCount?: number;
@@ -158,7 +159,6 @@ const CPP_SAFETY_CAPABILITIES: Array<{ re: RegExp; rule: string; label: string; 
 const TYPO_PROSE_LEAK_RE = /[\u2014\u2013\u2018\u2019\u201c\u201d\u2026]/g;
 const EMOJI_RE = /[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u;
 const STEP_NARRATION_RE = /\/\/\s*(?:Step\s*\d+[:.]|First,|Next,|Finally,)/i;
-const ASCII_BANNER_RE = /\/\/\s*[=\-*#]{12,}/;
 const MARKDOWN_IN_COMMENT_RE = /`[A-Za-z_][A-Za-z0-9_]*`|\*\*[^*]+\*\*/;
 
 /**
@@ -494,7 +494,6 @@ const UE_HALLUCINATION_TELL_RULES = new Set([
 const AI_AGENT_INDICATOR_RULES = new Set([
   'ai-attribution',
   'comment-prose-leak',
-  'restating-comments',
   'step-narration-comments',
   'comment-markdown-emoji',
 ]);
@@ -505,16 +504,32 @@ const AI_AGENT_CONFIG_PATH_RE =
 export const AI_ATTRIBUTION_RE =
   /\b(?:generated\s+(?:by|with)\s+(?:claude(?:\s+code)?|chatgpt|gpt-?\d\S*|copilot|cursor|gemini|openai|anthropic|windsurf|aider|codex|devin|antigravity)|co-authored-by:\s*[^\n]*(?:claude|copilot|cursor|codex|gemini|openai|anthropic|aider|devin)|built\s+with\s+(?:cursor|claude\s+code|windsurf))\b/i;
 
+function isMatureRepo(meta: CheckoutMeta): boolean {
+  if (!meta.repoCreatedAt) return false;
+  const createdMs = Date.parse(meta.repoCreatedAt);
+  const endMs = meta.lastPushedAt ? Date.parse(meta.lastPushedAt) : (meta.nowMs ?? Date.now());
+  if (!Number.isFinite(createdMs) || !Number.isFinite(endMs)) return false;
+  const repoAgeDays = (endMs - createdMs) / 86_400_000;
+  if (repoAgeDays < 90) return false;
+
+  const hasMultiContributor = (meta.gitHistory?.busFactor ?? 0) >= 2;
+  const hasReleases = Boolean(meta.hasRelease);
+  const hasIncrementalHistory =
+    typeof meta.gitHistory?.top3CommitShare === 'number' && meta.gitHistory.top3CommitShare < 0.5;
+
+  return hasMultiContributor || hasReleases || hasIncrementalHistory;
+}
+
 /**
  * Flags unfinished/sloppy AI prototypes only when multiple UE hallucination or
- * prototype tells co-occur on an immature repo (< 20 commits) with either low
- * Code Quality or AI + big-bang commit signals.
+ * prototype tells co-occur on a non-mature repo with either low Code Quality
+ * or AI + big-bang commit signals.
  */
 export function detectAiSlopWarning(
   buckets: CodeReviewScoreBucket[],
-  totalCommits?: number,
+  meta: CheckoutMeta = {},
 ): CodeReviewSlopWarning | undefined {
-  if (typeof totalCommits === 'number' && totalCommits >= 20) return undefined;
+  if (isMatureRepo(meta)) return undefined;
 
   const nonPassRules = new Set<string>();
   for (const b of buckets) {
@@ -736,7 +751,6 @@ export function scorePluginCheckout(
   let tryCatchCount = 0;
   let typoLeakCount = 0;
   let todoCount = 0;
-  let restatingCommentCount = 0;
   let stepNarrationCount = 0;
   let markdownOrEmojiCount = 0;
   let defensiveTheaterCount = 0;
@@ -899,7 +913,6 @@ export function scorePluginCheckout(
         tickAllocCount += 1;
       }
 
-      restatingCommentCount += countRestatingComments(content);
       for (const cLine of commentLines) {
         if (/\b(?:TODO|FIXME|For now, just|Example usage)\b/i.test(cLine)) {
           todoCount += 1;
@@ -907,7 +920,7 @@ export function scorePluginCheckout(
         if (STEP_NARRATION_RE.test(cLine)) {
           stepNarrationCount += 1;
         }
-        if (EMOJI_RE.test(cLine) || ASCII_BANNER_RE.test(cLine) || MARKDOWN_IN_COMMENT_RE.test(cLine)) {
+        if (EMOJI_RE.test(cLine) || MARKDOWN_IN_COMMENT_RE.test(cLine)) {
           markdownOrEmojiCount += 1;
         }
         const hits = cLine.match(TYPO_PROSE_LEAK_RE);
@@ -1022,17 +1035,6 @@ export function scorePluginCheckout(
       0,
     );
   }
-  if (restatingCommentCount >= 3) {
-    addCheck(
-      findings,
-      'quality',
-      'info',
-      'restating-comments',
-      `AI coding agent indicator: ${restatingCommentCount} comments restate adjacent identifiers.`,
-      0,
-      0,
-    );
-  }
   if (stepNarrationCount >= 2) {
     addCheck(
       findings,
@@ -1050,7 +1052,7 @@ export function scorePluginCheckout(
       'quality',
       'info',
       'comment-markdown-emoji',
-      `AI coding agent indicator: ${markdownOrEmojiCount} comments with Markdown, emoji, or banner formatting.`,
+      `AI coding agent indicator: ${markdownOrEmojiCount} comments with Markdown or emoji formatting.`,
       0,
       0,
     );
@@ -1180,7 +1182,7 @@ export function scorePluginCheckout(
   evaluateRepoHealthFromMeta(meta, allTreePaths, findings, true);
 
   const buckets = finalizeBuckets(findings);
-  const slopWarning = detectAiSlopWarning(buckets, meta.gitHistory?.totalCommits);
+  const slopWarning = detectAiSlopWarning(buckets, meta);
   return {
     scope: 'full',
     evaluatedAt: new Date().toISOString(),
