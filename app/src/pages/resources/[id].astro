@@ -161,6 +161,18 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
             ></span>
             <span id="admin-refresh-label">Refresh Now (Admin)</span>
           </button>
+          <span class="cr-admin-actions" id="admin-code-review-controls" hidden>
+            <button
+              type="button"
+              id="admin-code-review-btn"
+              class="btn"
+              data-resource-id={resource.id}
+              data-deploy-ref={deployRef}
+            >
+              Run Code Review (Admin)
+            </button>
+            <span id="admin-code-review-status" class="muted"></span>
+          </span>
           {
             (resource.fundingLinks ?? []).length > 0 && (
               <div class="funding-links">
@@ -358,94 +370,70 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
       }
     </section>
 
-    <section class="panel">
-      <div class="cr-head">
-        <h2>Code Review</h2>
-        <div class="cr-head-right">
-          {codeReview && (
+    {codeReview && (
+      <section class="panel">
+        <div class="cr-head">
+          <h2>Code Review</h2>
+          <div class="cr-head-right">
             <span
               class="cr-overall-pill"
               style={`color: ${scoreColor(codeReview.overallScore ?? Math.round(codeReview.buckets.reduce((s, b) => s + b.score, 0) / codeReview.buckets.length))};`}
             >
               Overall {codeReview.overallScore ?? Math.round(codeReview.buckets.reduce((s, b) => s + b.score, 0) / codeReview.buckets.length)}/100
             </span>
-          )}
-          <span class={`badge ${codeReview ? 'badge-green' : ''}`}>
-            {codeReview ? 'Full Code Review' : 'Not Yet Code Reviewed'}
-          </span>
+            <span class="badge badge-green">Full Code Review</span>
+          </div>
         </div>
-      </div>
-      {
-        codeReview?.slopWarning?.detected && (
-          <div class="cr-slop-warning" role="alert">
-            <span class="badge badge-amber">{codeReview.slopWarning.label}</span>
-            <p class="cr-slop-summary">
-              {codeReview.slopWarning.summary}{' '}
-              <a
-                href="https://scottkirvan.github.io/AwesomeUnreal/code-review.html#how-the-review-works"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="small-link"
-              >
-                How this works ↗
-              </a>
-            </p>
-          </div>
-        )
-      }
-      {
-        codeReview ? (
-          <div class="cr-bars" aria-label="Code review score breakdown">
-            {
-              codeReview.buckets.map((b) => (
+        {
+          codeReview.slopWarning?.detected && (
+            <div class="cr-slop-warning" role="alert">
+              <span class="badge badge-amber">{codeReview.slopWarning.label}</span>
+              <p class="cr-slop-summary">
+                {codeReview.slopWarning.summary}{' '}
                 <a
-                  href={`#code-review-summary-${b.id}`}
-                  class="cr-bar-link"
-                  data-cr-bucket={b.id}
-                  title={`Click to view ${b.label} findings (${b.score}/100)`}
+                  href="https://scottkirvan.github.io/AwesomeUnreal/code-review.html#how-the-review-works"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="small-link"
                 >
-                  <div class="cr-bar-top">
-                    <span class="cr-bar-label">{b.label}</span>
-                    <span class="cr-bar-value" style={`color: ${scoreColor(b.score)};`}>
-                      {b.score}/100
-                    </span>
-                  </div>
-                  <div class="cr-bar-track" role="progressbar" aria-valuenow={b.score} aria-valuemin={0} aria-valuemax={100}>
-                    <div
-                      class="cr-bar-fill"
-                      style={`width: ${b.score}%; background: ${scoreColor(b.score)};`}
-                    />
-                  </div>
+                  How this works ↗
                 </a>
-              ))
-            }
-          </div>
-        ) : (
-          <div class="cr-unreviewed">
-            <p class="muted">
-              Full static code review has not been run on this repository yet.
-            </p>
-            <div class="cr-admin-actions" id="admin-code-review-controls" hidden>
-              <button
-                type="button"
-                id="admin-code-review-btn"
-                class="btn"
-                data-resource-id={resource.id}
-                data-deploy-ref={deployRef}
-              >
-                Run Code Review (Admin)
-              </button>
-              <span id="admin-code-review-status" class="muted"></span>
+              </p>
             </div>
-          </div>
-        )
-      }
-      {resource.aiReviewSummary.commitSha && (
-        <p class="muted cr-sha">
-          Head SHA: <code>{resource.aiReviewSummary.commitSha.slice(0, 10)}</code>
-        </p>
-      )}
-    </section>
+          )
+        }
+        <div class="cr-bars" aria-label="Code review score breakdown">
+          {
+            codeReview.buckets.map((b) => (
+              <a
+                href={`#code-review-summary-${b.id}`}
+                class="cr-bar-link"
+                data-cr-bucket={b.id}
+                title={`Click to view ${b.label} findings (${b.score}/100)`}
+              >
+                <div class="cr-bar-top">
+                  <span class="cr-bar-label">{b.label}</span>
+                  <span class="cr-bar-value" style={`color: ${scoreColor(b.score)};`}>
+                    {b.score}/100
+                  </span>
+                </div>
+                <div class="cr-bar-track" role="progressbar" aria-valuenow={b.score} aria-valuemin={0} aria-valuemax={100}>
+                  <div
+                    class="cr-bar-fill"
+                    style={`width: ${b.score}%; background: ${scoreColor(b.score)};`}
+                  />
+                </div>
+              </a>
+            ))
+          }
+        </div>
+        {resource.aiReviewSummary.commitSha && (
+          <p class="muted cr-sha">
+            Head SHA: <code>{resource.aiReviewSummary.commitSha.slice(0, 10)}</code>
+          </p>
+        )}
+      </section>
+    )}
   </div>
 
   {
@@ -1423,11 +1411,13 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
     margin: 0.75rem 0 0;
   }
   .cr-admin-actions {
-    display: flex;
+    display: inline-flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.6rem;
-    margin-top: 0.5rem;
+    gap: 0.5rem;
+  }
+  .cr-admin-actions[hidden] {
+    display: none;
   }
   .code-review-breakdown {
     margin-bottom: 1.5rem;
