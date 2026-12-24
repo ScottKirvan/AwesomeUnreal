@@ -457,7 +457,30 @@ export function scorePluginCheckout(
   meta: CheckoutMeta = {},
 ): CodeReviewReport {
   const findings: CodeReviewFinding[] = [];
-  const treePaths = files.map((f) => f.path.replace(/\\/g, '/'));
+  const allTreePaths = files.map((f) => f.path.replace(/\\/g, '/'));
+
+  // Scope file-level checks to the shallowest .uplugin (or .uproject) directory when present.
+  const upluginPaths = allTreePaths
+    .filter((p) => /\.uplugin$/i.test(p))
+    .sort((a, b) => a.split('/').length - b.split('/').length);
+  const uprojectPaths = allTreePaths
+    .filter((p) => /\.uproject$/i.test(p))
+    .sort((a, b) => a.split('/').length - b.split('/').length);
+  const primaryUnrealManifest = upluginPaths[0] ?? uprojectPaths[0] ?? null;
+  const isUnrealRepo = Boolean(primaryUnrealManifest);
+  const pluginRoot =
+    primaryUnrealManifest && primaryUnrealManifest.includes('/')
+      ? `${primaryUnrealManifest.slice(0, primaryUnrealManifest.lastIndexOf('/'))}/`
+      : '';
+
+  const scopedFiles = pluginRoot
+    ? files.filter((f) => f.path.replace(/\\/g, '/').startsWith(pluginRoot))
+    : files;
+  const treePaths = scopedFiles.map((f) => f.path.replace(/\\/g, '/'));
+
+  if (pluginRoot) {
+    addCheck(findings, 'safety', 'info', 'plugin-root-scope', `Scoped static review to ${pluginRoot}`, 0, 0);
+  }
 
   const escapingSymlinks = files.filter(
     (f) => f.symlinkTarget && (f.symlinkTarget.startsWith('/') || f.symlinkTarget.includes('..')),
@@ -515,7 +538,7 @@ export function scorePluginCheckout(
     );
   }
 
-  const hasGitmodules = treePaths.some((p) => /(?:^|\/)\.gitmodules$/i.test(p));
+  const hasGitmodules = allTreePaths.some((p) => /(?:^|\/)\.gitmodules$/i.test(p));
   if (hasGitmodules) {
     addCheck(
       findings,
@@ -539,27 +562,29 @@ export function scorePluginCheckout(
   }
 
   const artifactDirs = treePaths.filter((p) => BUILD_ARTIFACT_DIR_RE.test(p));
-  if (artifactDirs.length > 0) {
-    addCheck(
-      findings,
-      'style',
-      'warn',
-      'committed-build-artifacts',
-      'Build artifacts (Binaries/Intermediate/Saved) committed to repo.',
-      0,
-      25,
-      artifactDirs[0],
-    );
-  } else {
-    addCheck(
-      findings,
-      'style',
-      'pass',
-      'committed-build-artifacts',
-      'No Binaries/Intermediate/Saved artifacts committed.',
-      25,
-      25,
-    );
+  if (isUnrealRepo) {
+    if (artifactDirs.length > 0) {
+      addCheck(
+        findings,
+        'style',
+        'warn',
+        'committed-build-artifacts',
+        'Build artifacts (Binaries/Intermediate/Saved) committed to repo.',
+        0,
+        25,
+        artifactDirs[0],
+      );
+    } else {
+      addCheck(
+        findings,
+        'style',
+        'pass',
+        'committed-build-artifacts',
+        'No Binaries/Intermediate/Saved artifacts committed.',
+        25,
+        25,
+      );
+    }
   }
 
   const uassetFiles = treePaths.filter((p) => /(?:^|\/)Content\/.+\.uasset$/i.test(p));
@@ -609,8 +634,9 @@ export function scorePluginCheckout(
   let rawPrimitiveCount = 0;
   let missingPchUsageCount = 0;
   let precompiledWithoutSourceCount = 0;
+  const monolithicFiles: Array<{ path: string; lines: number }> = [];
 
-  for (const file of files) {
+  for (const file of scopedFiles) {
     const normPath = file.path.replace(/\\/g, '/');
     const content = file.content ?? '';
     if (!content) continue;
@@ -691,6 +717,10 @@ export function scorePluginCheckout(
     }
 
     if (/\.(?:h|hpp|cpp|inl)$/i.test(normPath)) {
+      const lineCount = content.split(/\r?\n/).length;
+      if (lineCount > 1500) {
+        monolithicFiles.push({ path: normPath, lines: lineCount });
+      }
       const codeOnly = stripComments(content);
       const commentLines = extractComments(content);
 
@@ -766,9 +796,9 @@ export function scorePluginCheckout(
     }
   }
 
-  const headerCount = files.filter((f) => /\.h$/i.test(f.path)).length;
-  const cppCount = files.filter((f) => /\.(?:h|hpp|cpp|inl)$/i.test(f.path)).length;
-  const buildCsCount = files.filter((f) => /\.(?:Build|Target)\.cs$/i.test(f.path)).length;
+  const headerCount = scopedFiles.filter((f) => /\.h$/i.test(f.path)).length;
+  const cppCount = scopedFiles.filter((f) => /\.(?:h|hpp|cpp|inl)$/i.test(f.path)).length;
+  const buildCsCount = scopedFiles.filter((f) => /\.(?:Build|Target)\.cs$/i.test(f.path)).length;
   const safetyIssues = findings.filter((f) => f.bucket === 'safety' && f.penalty > 0).length;
 
   findings.push({
@@ -779,37 +809,57 @@ export function scorePluginCheckout(
     penalty: 0,
   });
 
-  if (missingPragmaOnceCount > 0) {
-    addCheck(findings, 'style', 'warn', 'missing-pragma-once', `${missingPragmaOnceCount} of ${headerCount} header(s) missing #pragma once.`, Math.max(0, 20 - missingPragmaOnceCount * 5), 20);
+  if (isUnrealRepo) {
+    if (missingPragmaOnceCount > 0) {
+      addCheck(findings, 'style', 'warn', 'missing-pragma-once', `${missingPragmaOnceCount} of ${headerCount} header(s) missing #pragma once.`, Math.max(0, 20 - missingPragmaOnceCount * 5), 20);
+    } else {
+      addCheck(findings, 'style', 'pass', 'missing-pragma-once', `All ${headerCount} header(s) include #pragma once.`, 20, 20);
+    }
+    if (generatedHeaderOrderCount > 0) {
+      addCheck(findings, 'style', 'warn', 'generated-header-order', `${generatedHeaderOrderCount} header(s) include headers after *.generated.h.`, Math.max(0, 25 - generatedHeaderOrderCount * 10), 25);
+    } else {
+      addCheck(findings, 'style', 'pass', 'generated-header-order', '*.generated.h include ordering clean.', 25, 25);
+    }
+    if (engineHeaderIncludeCount > 0) {
+      addCheck(findings, 'style', 'info', 'engine-h-include', `${engineHeaderIncludeCount} header(s) include monolithic Engine.h.`, Math.max(0, 15 - engineHeaderIncludeCount * 5), 15);
+    } else {
+      addCheck(findings, 'style', 'pass', 'engine-h-include', 'No monolithic Engine.h header includes.', 15, 15);
+    }
+    if (rawUObjectPtrCount > 0) {
+      addCheck(findings, 'style', 'info', 'raw-uobject-ptr', `${rawUObjectPtrCount} raw UObject* UPROPERTY field(s) instead of TObjectPtr<>.`, Math.max(0, 20 - rawUObjectPtrCount * 3), 20);
+    } else {
+      addCheck(findings, 'style', 'pass', 'raw-uobject-ptr', 'No raw UObject* UPROPERTY drift detected.', 20, 20);
+    }
+    if (badBoolNameCount > 0) {
+      addCheck(findings, 'style', 'info', 'epic-bool-prefix', `${badBoolNameCount} UPROPERTY bool field(s) missing 'b' prefix.`, Math.max(0, 10 - badBoolNameCount * 2), 10);
+    }
+    if (rawPrimitiveCount > 0) {
+      addCheck(findings, 'style', 'info', 'non-portable-primitives', `${rawPrimitiveCount} non-UE primitive type(s) (unsigned int/long) instead of uint32/int64.`, Math.max(0, 10 - rawPrimitiveCount * 2), 10);
+    }
+    if (missingPchUsageCount > 0) {
+      addCheck(findings, 'style', 'info', 'missing-pch-usage', `${missingPchUsageCount} Build.cs file(s) omit explicit PCHUsage.`, 0, 5);
+    }
+    if (precompiledWithoutSourceCount > 0) {
+      addCheck(findings, 'style', 'warn', 'precompiled-flag', `${precompiledWithoutSourceCount} Build.cs file(s) set bUsePrecompiled = true.`, 0, 10);
+    }
   } else {
-    addCheck(findings, 'style', 'pass', 'missing-pragma-once', `All ${headerCount} header(s) include #pragma once.`, 20, 20);
+    addCheck(findings, 'style', 'info', 'non-unreal-repo', 'No .uplugin or .uproject manifest found — Unreal-specific style checks skipped.', 0, 0);
   }
-  if (generatedHeaderOrderCount > 0) {
-    addCheck(findings, 'style', 'warn', 'generated-header-order', `${generatedHeaderOrderCount} header(s) include headers after *.generated.h.`, Math.max(0, 25 - generatedHeaderOrderCount * 10), 25);
-  } else {
-    addCheck(findings, 'style', 'pass', 'generated-header-order', '*.generated.h include ordering clean.', 25, 25);
-  }
-  if (engineHeaderIncludeCount > 0) {
-    addCheck(findings, 'style', 'info', 'engine-h-include', `${engineHeaderIncludeCount} header(s) include monolithic Engine.h.`, Math.max(0, 15 - engineHeaderIncludeCount * 5), 15);
-  } else {
-    addCheck(findings, 'style', 'pass', 'engine-h-include', 'No monolithic Engine.h header includes.', 15, 15);
-  }
-  if (rawUObjectPtrCount > 0) {
-    addCheck(findings, 'style', 'info', 'raw-uobject-ptr', `${rawUObjectPtrCount} raw UObject* UPROPERTY field(s) instead of TObjectPtr<>.`, Math.max(0, 20 - rawUObjectPtrCount * 3), 20);
-  } else {
-    addCheck(findings, 'style', 'pass', 'raw-uobject-ptr', 'No raw UObject* UPROPERTY drift detected.', 20, 20);
-  }
-  if (badBoolNameCount > 0) {
-    addCheck(findings, 'style', 'info', 'epic-bool-prefix', `${badBoolNameCount} UPROPERTY bool field(s) missing 'b' prefix.`, Math.max(0, 10 - badBoolNameCount * 2), 10);
-  }
-  if (rawPrimitiveCount > 0) {
-    addCheck(findings, 'style', 'info', 'non-portable-primitives', `${rawPrimitiveCount} non-UE primitive type(s) (unsigned int/long) instead of uint32/int64.`, Math.max(0, 10 - rawPrimitiveCount * 2), 10);
-  }
-  if (missingPchUsageCount > 0) {
-    addCheck(findings, 'style', 'info', 'missing-pch-usage', `${missingPchUsageCount} Build.cs file(s) omit explicit PCHUsage.`, 0, 5);
-  }
-  if (precompiledWithoutSourceCount > 0) {
-    addCheck(findings, 'style', 'warn', 'precompiled-flag', `${precompiledWithoutSourceCount} Build.cs file(s) set bUsePrecompiled = true.`, 0, 10);
+
+  if (monolithicFiles.length > 0) {
+    const worst = [...monolithicFiles].sort((a, b) => b.lines - a.lines)[0];
+    addCheck(
+      findings,
+      'quality',
+      'warn',
+      'monolithic-source-file',
+      `Found ${monolithicFiles.length} monolithic C++ source file(s) exceeding 1,500 lines.`,
+      0,
+      20,
+      `${worst.path} (${worst.lines.toLocaleString()} lines)`,
+    );
+  } else if (cppCount > 0) {
+    addCheck(findings, 'quality', 'pass', 'monolithic-source-file', 'All C++ source files are <= 1,500 lines.', 20, 20);
   }
 
   if (tryCatchCount > 0) {
@@ -982,7 +1032,7 @@ export function scorePluginCheckout(
     }
   }
 
-  evaluateRepoHealthFromMeta(meta, treePaths, findings, true);
+  evaluateRepoHealthFromMeta(meta, allTreePaths, findings, true);
 
   const buckets = finalizeBuckets(findings);
   return {

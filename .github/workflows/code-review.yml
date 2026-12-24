@@ -101,21 +101,27 @@ jobs:
           REPO_URL: ${{ steps.resolve.outputs.repo_url }}
           GITHUB_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # Scope C++/OSV/style tools to the .uplugin directory when present
+          UPLUGIN_FILE=$(find /tmp/vet-target -name "*.uplugin" | awk -F/ '{print NF, $0}' | sort -n | head -n1 | cut -d' ' -f2-)
+          SCAN_ROOT="/tmp/vet-target"
+          if [ -n "$UPLUGIN_FILE" ]; then
+            SCAN_ROOT="$(dirname "$UPLUGIN_FILE")"
+          fi
           # clang-format dry-run
-          CF_ISSUES=$(find /tmp/vet-target -type f \( -name "*.h" -o -name "*.cpp" \) -print0 | xargs -0 -r clang-format --dry-run 2>&1 | grep -c "warning:" || true)
+          CF_ISSUES=$(find "$SCAN_ROOT" -type f \( -name "*.h" -o -name "*.cpp" \) -print0 | xargs -0 -r clang-format --dry-run 2>&1 | grep -c "warning:" || true)
           # cppcheck
-          CPP_ISSUES=$(cppcheck --enable=warning,performance,portability --quiet /tmp/vet-target 2>&1 | grep -c ":" || true)
+          CPP_ISSUES=$(cppcheck --enable=warning,performance,portability --quiet "$SCAN_ROOT" 2>&1 | grep -c ":" || true)
           # lizard complexity (CCN > 15, warnings only)
-          LIZ_COMPLEX=$(lizard -C 15 -w /tmp/vet-target 2>/dev/null | grep -c ": warning:" || true)
+          LIZ_COMPLEX=$(lizard -C 15 -w "$SCAN_ROOT" 2>/dev/null | grep -c ": warning:" || true)
           # jscpd duplication
           mkdir -p /tmp/jscpd-out
-          jscpd /tmp/vet-target --reporters json --output /tmp/jscpd-out --silent || true
+          jscpd "$SCAN_ROOT" --reporters json --output /tmp/jscpd-out --silent || true
           # osv-scanner if available
           OSV_VULNS=""
           OSV_DETAILS_JSON="[]"
           if curl -sSLf https://github.com/google/osv-scanner/releases/latest/download/osv-scanner_linux_amd64 -o /tmp/osv-scanner 2>/dev/null; then
             chmod +x /tmp/osv-scanner
-            /tmp/osv-scanner --format json -r /tmp/vet-target > /tmp/osv-raw.json 2>/dev/null || true
+            /tmp/osv-scanner --format json -r "$SCAN_ROOT" > /tmp/osv-raw.json 2>/dev/null || true
             OSV_VULNS=$(node -e 'const fs=require("fs");try{const j=JSON.parse(fs.readFileSync("/tmp/osv-raw.json","utf8"));console.log((j.results||[]).reduce((s,r)=>s+(r.packages||[]).reduce((a,p)=>a+(p.vulnerabilities||[]).length,0),0))}catch{console.log(0)}')
             OSV_DETAILS_JSON=$(node -e 'const fs=require("fs");try{const j=JSON.parse(fs.readFileSync("/tmp/osv-raw.json","utf8"));const out=[];for(const r of j.results||[]){const src=(r.source?.path||"").replace(/^\/tmp\/vet-target\//,"");for(const p of r.packages||[]){for(const v of p.vulnerabilities||[]){out.push(`${p.package?.name||"pkg"}@${p.package?.version||"?"} (${v.id})${src?" ["+src+"]":""}`);}}}console.log(JSON.stringify(out.slice(0,6)))}catch{console.log("[]")}')
           fi
