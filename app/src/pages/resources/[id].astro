@@ -393,18 +393,31 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
             }
           </div>
         ) : (
-          <p class="muted">
-            Full static code review has not been run on this repository yet.{' '}
-            <a
-              id="admin-code-review-link"
-              href="https://scottkirvan.github.io/AwesomeUnreal/code-review"
-              target="_blank"
-              rel="noopener noreferrer"
-              hidden
-            >
-              Run local check ↗
-            </a>
-          </p>
+          <div class="cr-unreviewed">
+            <p class="muted">
+              Full static code review has not been run on this repository yet.
+            </p>
+            <div class="cr-admin-actions" id="admin-code-review-controls" hidden>
+              <button
+                type="button"
+                id="admin-code-review-btn"
+                class="btn"
+                data-resource-id={resource.id}
+                data-deploy-ref={deployRef}
+              >
+                Run Code Review (Admin)
+              </button>
+              <span id="admin-code-review-status" class="muted"></span>
+              <a
+                id="admin-code-review-link"
+                href="https://scottkirvan.github.io/AwesomeUnreal/code-review"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Local CLI docs ↗
+              </a>
+            </div>
+          </div>
         )
       }
       {resource.aiReviewSummary.commitSha && (
@@ -821,9 +834,50 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
   // TEMPORARY (Stage 1): Presence of PAT in browser localStorage indicates admin mode.
   const PAT_STORAGE_KEY = 'awesomeue_gh_pat';
   const storedToken = localStorage.getItem(PAT_STORAGE_KEY);
-  const adminCodeReviewLink = document.getElementById('admin-code-review-link') as HTMLAnchorElement | null;
-  if (storedToken && adminCodeReviewLink) {
-    adminCodeReviewLink.hidden = false;
+  const adminCodeReviewControls = document.getElementById('admin-code-review-controls');
+  const adminCodeReviewBtn = document.getElementById('admin-code-review-btn') as HTMLButtonElement | null;
+  const adminCodeReviewStatus = document.getElementById('admin-code-review-status') as HTMLSpanElement | null;
+  if (storedToken && adminCodeReviewControls) {
+    adminCodeReviewControls.hidden = false;
+  }
+  if (storedToken && adminCodeReviewBtn) {
+    adminCodeReviewBtn.addEventListener('click', async () => {
+      const id = adminCodeReviewBtn.getAttribute('data-resource-id');
+      const deployRef = adminCodeReviewBtn.getAttribute('data-deploy-ref') || 'main';
+      const token = localStorage.getItem(PAT_STORAGE_KEY);
+      if (!id || !token) return;
+
+      adminCodeReviewBtn.disabled = true;
+      if (adminCodeReviewStatus) adminCodeReviewStatus.textContent = 'Queueing workflow…';
+
+      try {
+        const res = await fetch(
+          'https://api.github.com/repos/ScottKirvan/AwesomeUnreal/actions/workflows/code-review.yml/dispatches',
+          {
+            method: 'POST',
+            headers: {
+              Accept: 'application/vnd.github+json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              ref: deployRef,
+              inputs: { target: id },
+            }),
+          },
+        );
+        if (!res.ok) {
+          if (adminCodeReviewStatus) adminCodeReviewStatus.textContent = `Error (${res.status})`;
+          adminCodeReviewBtn.disabled = false;
+          return;
+        }
+        if (adminCodeReviewStatus) {
+          adminCodeReviewStatus.textContent = 'Workflow queued — check GitHub Actions (Code Review).';
+        }
+      } catch {
+        if (adminCodeReviewStatus) adminCodeReviewStatus.textContent = 'Network error';
+        adminCodeReviewBtn.disabled = false;
+      }
+    });
   }
   const refreshBtn = document.getElementById('admin-refresh-btn') as HTMLButtonElement | null;
   const refreshDot = document.getElementById('admin-refresh-dot') as HTMLSpanElement | null;
@@ -1311,6 +1365,13 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
   }
   .cr-sha {
     margin: 0.75rem 0 0;
+  }
+  .cr-admin-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+    margin-top: 0.5rem;
   }
   .code-review-breakdown {
     margin-bottom: 1.5rem;
