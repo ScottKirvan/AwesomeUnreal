@@ -9,6 +9,24 @@ import type {
 export interface CheckoutFile {
   path: string;
   content?: string;
+  symlinkTarget?: string;
+}
+
+export interface GitHistoryMetrics {
+  totalCommits: number;
+  top3CommitShare: number;
+  churnRatio: number;
+  busFactor: number;
+}
+
+export interface ExternalToolResults {
+  gitleaksFindings?: number;
+  osvVulns?: number;
+  clangFormatIssues?: number;
+  cppcheckIssues?: number;
+  lizardComplexFns?: number;
+  jscpdDupPercent?: number;
+  scorecardScore?: number;
 }
 
 export interface CheckoutMeta {
@@ -18,6 +36,12 @@ export interface CheckoutMeta {
   lastPushedAt?: string | null;
   hasRelease?: boolean;
   contributorCount?: number;
+  medianResponseHours?: number | null;
+  botClosedRatio?: number | null;
+  staleUeFixPrCount?: number;
+  activeForksAhead?: number;
+  gitHistory?: GitHistoryMetrics;
+  externalTools?: ExternalToolResults;
   nowMs?: number;
 }
 
@@ -42,6 +66,9 @@ const TEST_FILE_RE = /(?:^|\/)(?:Tests?|\.github\/workflows)\//i;
 const CI_WORKFLOW_RE = /^\.github\/workflows\/.+\.ya?ml$/i;
 const UE_TEST_FILE_RE = /(?:^|\/)Tests?\//i;
 
+const ALLAR_PREFIX_RE =
+  /^(?:T|M|MI|MPC|PM|SM|SK|SKEL|PHYS|BP|WBP|ABP|BPI|BI|E|F|S|A|AC|SC|GM|GS|PS|PC|HUD|DT|DA|CT|NS|NP|CS|MT|SND|SCW|LS|L|UMG)_/;
+
 const BUILD_CS_CAPABILITIES: Array<{ re: RegExp; rule: string; label: string; penalty: number }> = [
   {
     re: /\b(?:System\.Diagnostics\.Process|ProcessStartInfo|Process\.Start)\b/,
@@ -61,6 +88,12 @@ const BUILD_CS_CAPABILITIES: Array<{ re: RegExp; rule: string; label: string; pe
     label: 'Registry, DllImport, Assembly.Load, or env probing in Build.cs',
     penalty: 25,
   },
+  {
+    re: /\b(?:File\.(?:WriteAllText|WriteAllBytes|AppendAllText|Copy|Move|Delete)|Directory\.(?:CreateDirectory|Delete)|StreamWriter)\b/,
+    rule: 'buildcs-file-write',
+    label: 'File or directory write/delete operations in Build.cs',
+    penalty: 20,
+  },
 ];
 
 const CPP_SAFETY_CAPABILITIES: Array<{ re: RegExp; rule: string; label: string; penalty: number }> = [
@@ -77,7 +110,7 @@ const CPP_SAFETY_CAPABILITIES: Array<{ re: RegExp; rule: string; label: string; 
     penalty: 20,
   },
   {
-    re: /\b(?:FHttpModule|WinHttp|curl_easy_init|ISocketSubsystem|connect\s*\()\b/,
+    re: /\b(?:FHttpModule|WinHttp|curl_easy_init|ISocketSubsystem|connect\s*\(|socket\s*\()\b/,
     rule: 'cpp-network',
     label: 'Network, HTTP, or raw socket calls in C++',
     penalty: 12,
@@ -97,6 +130,10 @@ const CPP_SAFETY_CAPABILITIES: Array<{ re: RegExp; rule: string; label: string; 
 ];
 
 const TYPO_PROSE_LEAK_RE = /[\u2014\u2013\u2018\u2019\u201c\u201d\u2026]/g;
+const EMOJI_RE = /[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u;
+const STEP_NARRATION_RE = /\/\/\s*(?:Step\s*\d+[:.]|First,|Next,|Finally,)/i;
+const ASCII_BANNER_RE = /\/\/\s*[=\-*#]{12,}/;
+const MARKDOWN_IN_COMMENT_RE = /`[A-Za-z_][A-Za-z0-9_]*`|\*\*[^*]+\*\*/;
 
 /**
  * Strips C/C++/C# comments so code-structure and capability rules don't false-positive on docs.
@@ -129,6 +166,39 @@ function extractComments(source: string): string[] {
     }
   }
   return comments;
+}
+
+function tokenizeWords(text: string): Set<string> {
+  return new Set(
+    text
+      .replace(/([a-z])([A-Z])/g, '$1 $2')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .split(' ')
+      .filter((w) => w.length >= 3),
+  );
+}
+
+function countRestatingComments(source: string): number {
+  const lines = source.split(/\r?\n/);
+  let hits = 0;
+  for (let i = 0; i < lines.length - 1; i += 1) {
+    const line = lines[i].trim();
+    if (!line.startsWith('//')) continue;
+    const next = lines[i + 1].trim();
+    if (!next || next.startsWith('//') || next === '{' || next === '}') continue;
+    const cWords = tokenizeWords(line.slice(2));
+    const codeWords = tokenizeWords(next);
+    if (cWords.size < 2 || codeWords.size === 0) continue;
+    let overlap = 0;
+    for (const w of cWords) {
+      if (codeWords.has(w)) overlap += 1;
+    }
+    if (overlap / cWords.size >= 0.6) {
+      hits += 1;
+    }
+  }
+  return hits;
 }
 
 export function clampScore(value: number): number {
@@ -299,6 +369,56 @@ function evaluateRepoHealthFromMeta(
         penalty: 0,
       });
     }
+
+    if (typeof meta.medianResponseHours === 'number') {
+      if (meta.medianResponseHours > 336) {
+        findings.push({
+          bucket: 'health',
+          severity: 'warn',
+          rule: 'slow-maintainer-response',
+          message: `Median issue/PR response time is ${Math.round(meta.medianResponseHours / 24)} days.`,
+          penalty: 15,
+        });
+      } else {
+        findings.push({
+          bucket: 'health',
+          severity: 'pass',
+          rule: 'responsive-maintainer',
+          message: `Median issue/PR response time is ${Math.round(meta.medianResponseHours)}h.`,
+          penalty: 0,
+        });
+      }
+    }
+
+    if (typeof meta.botClosedRatio === 'number' && meta.botClosedRatio > 0.5) {
+      findings.push({
+        bucket: 'health',
+        severity: 'warn',
+        rule: 'stale-bot-theater',
+        message: `${Math.round(meta.botClosedRatio * 100)}% of closed issues were closed by bots.`,
+        penalty: 10,
+      });
+    }
+
+    if (typeof meta.staleUeFixPrCount === 'number' && meta.staleUeFixPrCount > 0) {
+      findings.push({
+        bucket: 'health',
+        severity: 'warn',
+        rule: 'unmerged-ue-fix-prs',
+        message: `${meta.staleUeFixPrCount} open PR(s) look like unmerged UE compatibility fixes.`,
+        penalty: Math.min(20, meta.staleUeFixPrCount * 5),
+      });
+    }
+
+    if (typeof meta.activeForksAhead === 'number' && meta.activeForksAhead > 0) {
+      findings.push({
+        bucket: 'health',
+        severity: 'info',
+        rule: 'active-forks-ahead',
+        message: `${meta.activeForksAhead} recently updated fork(s) active ahead/outside upstream.`,
+        penalty: Math.min(15, meta.activeForksAhead * 5),
+      });
+    }
   }
 
   const hasCi = treePaths.some((p) => CI_WORKFLOW_RE.test(p));
@@ -330,6 +450,14 @@ function evaluateRepoHealthFromMeta(
         message: 'No CHANGELOG file found.',
         penalty: 5,
       });
+    } else {
+      findings.push({
+        bucket: 'health',
+        severity: 'pass',
+        rule: 'changelog-present',
+        message: 'CHANGELOG file present.',
+        penalty: 0,
+      });
     }
   }
 }
@@ -343,6 +471,28 @@ export function scorePluginCheckout(
 ): CodeReviewReport {
   const findings: CodeReviewFinding[] = [];
   const treePaths = files.map((f) => f.path.replace(/\\/g, '/'));
+
+  const escapingSymlinks = files.filter(
+    (f) => f.symlinkTarget && (f.symlinkTarget.startsWith('/') || f.symlinkTarget.includes('..')),
+  );
+  findings.push(
+    escapingSymlinks.length > 0
+      ? {
+          bucket: 'safety',
+          severity: 'fail',
+          rule: 'symlink-escape',
+          message: `Found ${escapingSymlinks.length} symlink(s) escaping plugin directory.`,
+          evidence: escapingSymlinks[0].path,
+          penalty: 35,
+        }
+      : {
+          bucket: 'safety',
+          severity: 'pass',
+          rule: 'symlink-escape',
+          message: '0 escaping symlinks detected.',
+          penalty: 0,
+        },
+  );
 
   const binaryHits = treePaths.filter((p) => BINARY_OR_SCRIPT_RE.test(p));
   const nonThirdPartyBinaries = binaryHits.filter((p) => !THIRD_PARTY_PATH_RE.test(p));
@@ -415,16 +565,48 @@ export function scorePluginCheckout(
         },
   );
 
+  const uassetFiles = treePaths.filter((p) => /(?:^|\/)Content\/.+\.uasset$/i.test(p));
+  if (uassetFiles.length > 0) {
+    const badAssets = uassetFiles.filter((p) => !ALLAR_PREFIX_RE.test(p.split('/').pop() ?? ''));
+    findings.push(
+      badAssets.length > 0
+        ? {
+            bucket: 'style',
+            severity: 'info',
+            rule: 'uasset-naming',
+            message: `${badAssets.length} of ${uassetFiles.length} .uasset file(s) lack standard Allar prefixes (T_, M_, SM_, BP_).`,
+            evidence: badAssets[0],
+            penalty: Math.min(15, Math.ceil((badAssets.length / uassetFiles.length) * 15)),
+          }
+        : {
+            bucket: 'style',
+            severity: 'pass',
+            rule: 'uasset-naming',
+            message: `All ${uassetFiles.length} .uasset filename(s) follow prefix conventions.`,
+            penalty: 0,
+          },
+    );
+  }
+
   let hasTests = treePaths.some((p) => UE_TEST_FILE_RE.test(p));
   let logTempCount = 0;
   let customLogCategoryCount = 0;
   let tryCatchCount = 0;
   let typoLeakCount = 0;
   let todoCount = 0;
+  let restatingCommentCount = 0;
+  let stepNarrationCount = 0;
+  let markdownOrEmojiCount = 0;
+  let defensiveTheaterCount = 0;
+  let tickAllocCount = 0;
   let rawUObjectPtrCount = 0;
   let engineHeaderIncludeCount = 0;
   let missingPragmaOnceCount = 0;
   let generatedHeaderOrderCount = 0;
+  let badBoolNameCount = 0;
+  let rawPrimitiveCount = 0;
+  let missingPchUsageCount = 0;
+  let precompiledWithoutSourceCount = 0;
 
   for (const file of files) {
     const normPath = file.path.replace(/\\/g, '/');
@@ -466,6 +648,17 @@ export function scorePluginCheckout(
             penalty: 15,
           });
         }
+        const engVer = typeof parsed.EngineVersion === 'string' ? parsed.EngineVersion : '';
+        if (engVer && /^5\.[0-2]\b/.test(engVer)) {
+          findings.push({
+            bucket: 'health',
+            severity: 'info',
+            rule: 'uplugin-engine-drift',
+            message: `.uplugin targets older UE version (${engVer}).`,
+            evidence: normPath,
+            penalty: 10,
+          });
+        }
       } catch {
         findings.push({
           bucket: 'style',
@@ -480,6 +673,15 @@ export function scorePluginCheckout(
 
     if (/\.Build\.cs$/i.test(normPath) || /\.Target\.cs$/i.test(normPath)) {
       scanBuildCsContent(content, normPath, findings);
+      const codeOnly = stripComments(content);
+      if (/\.Build\.cs$/i.test(normPath)) {
+        if (!/\bPCHUsage\b/.test(codeOnly)) {
+          missingPchUsageCount += 1;
+        }
+        if (/bUsePrecompiled\s*=\s*true/.test(codeOnly)) {
+          precompiledWithoutSourceCount += 1;
+        }
+      }
     }
 
     if (/\.(?:h|hpp|cpp|inl)$/i.test(normPath)) {
@@ -521,15 +723,33 @@ export function scorePluginCheckout(
         if (rawPtrHits) {
           rawUObjectPtrCount += rawPtrHits.length;
         }
+        const badBools = codeOnly.match(/UPROPERTY\([^)]*\)[\s\S]{0,120}\bbool\s+(?!b[A-Z])[a-zA-Z_][a-zA-Z0-9_]*/g);
+        if (badBools) {
+          badBoolNameCount += badBools.length;
+        }
       }
 
+      rawPrimitiveCount += (codeOnly.match(/\b(?:unsigned\s+int|unsigned\s+long|long\s+long)\b/g) ?? []).length;
       logTempCount += (codeOnly.match(/\bUE_LOG\s*\(\s*LogTemp\b/g) ?? []).length;
       customLogCategoryCount += (codeOnly.match(/\bDEFINE_LOG_CATEGORY(?:_STATIC)?\b/g) ?? []).length;
       tryCatchCount += (codeOnly.match(/\btry\s*\{/g) ?? []).length;
+      defensiveTheaterCount += (codeOnly.match(/\bif\s*\(\s*!?\s*this\s*\)|\belse\s*\{\s*\}/g) ?? []).length;
 
+      const tickMatch = codeOnly.match(/::Tick(?:Component)?\s*\([^)]*\)\s*\{[\s\S]{0,1200}\}/);
+      if (tickMatch && /\b(?:NewObject|SpawnActor|TArray<)\b/.test(tickMatch[0])) {
+        tickAllocCount += 1;
+      }
+
+      restatingCommentCount += countRestatingComments(content);
       for (const cLine of commentLines) {
         if (/\b(?:TODO|FIXME|For now, just|Example usage)\b/i.test(cLine)) {
           todoCount += 1;
+        }
+        if (STEP_NARRATION_RE.test(cLine)) {
+          stepNarrationCount += 1;
+        }
+        if (EMOJI_RE.test(cLine) || ASCII_BANNER_RE.test(cLine) || MARKDOWN_IN_COMMENT_RE.test(cLine)) {
+          markdownOrEmojiCount += 1;
         }
         const hits = cLine.match(TYPO_PROSE_LEAK_RE);
         if (hits) typoLeakCount += hits.length;
@@ -546,7 +766,7 @@ export function scorePluginCheckout(
     bucket: 'safety',
     severity: safetyIssues === 0 ? 'pass' : 'info',
     rule: 'static-capability-scan',
-    message: `Scanned ${buildCsCount} Build/Target.cs and ${cppCount} C++ source file(s) for process, network, registry, evasion, and dynamic-load capabilities.`,
+    message: `Scanned ${buildCsCount} Build/Target.cs and ${cppCount} C++ source file(s) for process, network, file-write, registry, evasion, and dynamic-load capabilities.`,
     penalty: 0,
   });
 
@@ -618,6 +838,42 @@ export function scorePluginCheckout(
           penalty: 0,
         },
   );
+  if (badBoolNameCount > 0) {
+    findings.push({
+      bucket: 'style',
+      severity: 'info',
+      rule: 'epic-bool-prefix',
+      message: `${badBoolNameCount} UPROPERTY bool field(s) missing 'b' prefix.`,
+      penalty: Math.min(10, badBoolNameCount * 2),
+    });
+  }
+  if (rawPrimitiveCount > 0) {
+    findings.push({
+      bucket: 'style',
+      severity: 'info',
+      rule: 'non-portable-primitives',
+      message: `${rawPrimitiveCount} non-UE primitive type(s) (unsigned int/long) instead of uint32/int64.`,
+      penalty: Math.min(10, rawPrimitiveCount * 2),
+    });
+  }
+  if (missingPchUsageCount > 0) {
+    findings.push({
+      bucket: 'style',
+      severity: 'info',
+      rule: 'missing-pch-usage',
+      message: `${missingPchUsageCount} Build.cs file(s) omit explicit PCHUsage.`,
+      penalty: 5,
+    });
+  }
+  if (precompiledWithoutSourceCount > 0) {
+    findings.push({
+      bucket: 'style',
+      severity: 'warn',
+      rule: 'precompiled-flag',
+      message: `${precompiledWithoutSourceCount} Build.cs file(s) set bUsePrecompiled = true.`,
+      penalty: 10,
+    });
+  }
 
   findings.push(
     tryCatchCount > 0
@@ -670,6 +926,51 @@ export function scorePluginCheckout(
           penalty: 0,
         },
   );
+  if (restatingCommentCount >= 3) {
+    findings.push({
+      bucket: 'quality',
+      severity: 'info',
+      rule: 'restating-comments',
+      message: `${restatingCommentCount} comment(s) restate the adjacent line's identifiers.`,
+      penalty: Math.min(15, restatingCommentCount * 2),
+    });
+  }
+  if (stepNarrationCount >= 2) {
+    findings.push({
+      bucket: 'quality',
+      severity: 'info',
+      rule: 'step-narration-comments',
+      message: `Found ${stepNarrationCount} step-narration comments (// Step 1:, // First, ...).`,
+      penalty: Math.min(12, stepNarrationCount * 3),
+    });
+  }
+  if (markdownOrEmojiCount >= 3) {
+    findings.push({
+      bucket: 'quality',
+      severity: 'info',
+      rule: 'comment-markdown-emoji',
+      message: `Found ${markdownOrEmojiCount} comment(s) with Markdown/emoji/banner clutter.`,
+      penalty: Math.min(10, markdownOrEmojiCount * 2),
+    });
+  }
+  if (defensiveTheaterCount > 0) {
+    findings.push({
+      bucket: 'quality',
+      severity: 'warn',
+      rule: 'defensive-theater',
+      message: `Found ${defensiveTheaterCount} if(this) or empty else{} block(s).`,
+      penalty: Math.min(15, defensiveTheaterCount * 5),
+    });
+  }
+  if (tickAllocCount > 0) {
+    findings.push({
+      bucket: 'quality',
+      severity: 'warn',
+      rule: 'tick-allocations',
+      message: `Found ${tickAllocCount} Tick() method(s) allocating/spawning objects.`,
+      penalty: 15,
+    });
+  }
   findings.push(
     todoCount >= 4
       ? {
@@ -705,6 +1006,152 @@ export function scorePluginCheckout(
             penalty: 10,
           },
     );
+  }
+
+  if (meta.gitHistory) {
+    const gh = meta.gitHistory;
+    if (gh.totalCommits > 0 && gh.top3CommitShare >= 0.85) {
+      findings.push({
+        bucket: 'quality',
+        severity: 'warn',
+        rule: 'git-big-bang-commits',
+        message: `${Math.round(gh.top3CommitShare * 100)}% of lines were committed in top 3 commits.`,
+        penalty: 15,
+      });
+    } else if (gh.totalCommits > 0) {
+      findings.push({
+        bucket: 'quality',
+        severity: 'pass',
+        rule: 'git-incremental-history',
+        message: `${gh.totalCommits} commits in git history.`,
+        penalty: 0,
+      });
+    }
+    if (gh.churnRatio > 0.6 && gh.totalCommits >= 5) {
+      findings.push({
+        bucket: 'quality',
+        severity: 'info',
+        rule: 'git-high-churn',
+        message: `High git line churn ratio (${gh.churnRatio.toFixed(2)} deleted/added).`,
+        penalty: 10,
+      });
+    }
+    if (gh.busFactor > 0) {
+      findings.push({
+        bucket: 'health',
+        severity: gh.busFactor === 1 ? 'info' : 'pass',
+        rule: 'git-bus-factor',
+        message: `Bus factor: ${gh.busFactor} contributor(s) account for 50%+ of commits.`,
+        penalty: gh.busFactor === 1 ? 5 : 0,
+      });
+    }
+  }
+
+  const tools = meta.externalTools;
+  if (tools) {
+    if (typeof tools.gitleaksFindings === 'number') {
+      findings.push(
+        tools.gitleaksFindings > 0
+          ? {
+              bucket: 'safety',
+              severity: 'fail',
+              rule: 'gitleaks-secrets',
+              message: `Gitleaks detected ${tools.gitleaksFindings} secret/webhook leak(s).`,
+              penalty: Math.min(45, tools.gitleaksFindings * 20),
+            }
+          : {
+              bucket: 'safety',
+              severity: 'pass',
+              rule: 'gitleaks-secrets',
+              message: 'Gitleaks: 0 secrets or webhooks detected.',
+              penalty: 0,
+            },
+      );
+    }
+    if (typeof tools.osvVulns === 'number') {
+      findings.push(
+        tools.osvVulns > 0
+          ? {
+              bucket: 'safety',
+              severity: 'warn',
+              rule: 'osv-vulnerabilities',
+              message: `OSV-Scanner found ${tools.osvVulns} dependency vulnerability(ies).`,
+              penalty: Math.min(30, tools.osvVulns * 10),
+            }
+          : {
+              bucket: 'safety',
+              severity: 'pass',
+              rule: 'osv-vulnerabilities',
+              message: 'OSV-Scanner: 0 known dependency vulnerabilities.',
+              penalty: 0,
+            },
+      );
+    }
+    if (typeof tools.clangFormatIssues === 'number') {
+      findings.push(
+        tools.clangFormatIssues > 0
+          ? {
+              bucket: 'style',
+              severity: 'info',
+              rule: 'clang-format-drift',
+              message: `clang-format flagged ${tools.clangFormatIssues} formatting issue(s).`,
+              penalty: Math.min(10, Math.ceil(tools.clangFormatIssues / 5)),
+            }
+          : {
+              bucket: 'style',
+              severity: 'pass',
+              rule: 'clang-format-drift',
+              message: 'clang-format: formatting clean.',
+              penalty: 0,
+            },
+      );
+    }
+    if (typeof tools.cppcheckIssues === 'number') {
+      findings.push(
+        tools.cppcheckIssues > 0
+          ? {
+              bucket: 'quality',
+              severity: 'warn',
+              rule: 'cppcheck-issues',
+              message: `cppcheck flagged ${tools.cppcheckIssues} static C++ issue(s).`,
+              penalty: Math.min(25, tools.cppcheckIssues * 5),
+            }
+          : {
+              bucket: 'quality',
+              severity: 'pass',
+              rule: 'cppcheck-issues',
+              message: 'cppcheck: 0 static C++ issues.',
+              penalty: 0,
+            },
+      );
+    }
+    if (typeof tools.lizardComplexFns === 'number' && tools.lizardComplexFns > 0) {
+      findings.push({
+        bucket: 'quality',
+        severity: 'info',
+        rule: 'lizard-complexity',
+        message: `lizard flagged ${tools.lizardComplexFns} high-complexity function(s).`,
+        penalty: Math.min(15, tools.lizardComplexFns * 3),
+      });
+    }
+    if (typeof tools.jscpdDupPercent === 'number' && tools.jscpdDupPercent > 8) {
+      findings.push({
+        bucket: 'quality',
+        severity: 'warn',
+        rule: 'jscpd-duplication',
+        message: `jscpd detected ${tools.jscpdDupPercent.toFixed(1)}% duplicated code.`,
+        penalty: 15,
+      });
+    }
+    if (typeof tools.scorecardScore === 'number') {
+      findings.push({
+        bucket: 'health',
+        severity: tools.scorecardScore >= 6 ? 'pass' : 'info',
+        rule: 'openssf-scorecard',
+        message: `OpenSSF Scorecard: ${tools.scorecardScore.toFixed(1)}/10.`,
+        penalty: tools.scorecardScore < 4 ? 10 : 0,
+      });
+    }
   }
 
   evaluateRepoHealthFromMeta(meta, treePaths, findings, true);
