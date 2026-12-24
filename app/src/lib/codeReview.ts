@@ -23,13 +23,18 @@ export interface GitHistoryMetrics {
 
 export interface ExternalToolResults {
   gitleaksFindings?: number;
+  gitleaksDetails?: string[];
   osvVulns?: number;
-  clangFormatIssues?: number;
-  cppcheckIssues?: number;
-  lizardComplexFns?: number;
-  jscpdDupPercent?: number;
-  scorecardScore?: number;
   osvDetails?: string[];
+  clangFormatIssues?: number;
+  clangFormatDetails?: string[];
+  cppcheckIssues?: number;
+  cppcheckDetails?: string[];
+  lizardComplexFns?: number;
+  lizardDetails?: string[];
+  jscpdDupPercent?: number;
+  jscpdDetails?: string[];
+  scorecardScore?: number;
 }
 
 export interface CheckoutMeta {
@@ -1042,8 +1047,9 @@ export function scorePluginCheckout(
   const tools = meta.externalTools;
   if (tools) {
     if (typeof tools.gitleaksFindings === 'number') {
+      const glEv = tools.gitleaksDetails?.length ? tools.gitleaksDetails.join(', ') : undefined;
       if (tools.gitleaksFindings > 0) {
-        addCheck(findings, 'safety', 'fail', 'gitleaks-secrets', `Gitleaks detected ${tools.gitleaksFindings} secret/webhook leak(s).`, 0, 35);
+        addCheck(findings, 'safety', 'fail', 'gitleaks-secrets', `Gitleaks detected ${tools.gitleaksFindings} secret/webhook leak(s).`, 0, 35, glEv);
       } else {
         addCheck(findings, 'safety', 'pass', 'gitleaks-secrets', 'Gitleaks: 0 secrets or webhooks detected.', 35, 35);
       }
@@ -1074,22 +1080,25 @@ export function scorePluginCheckout(
       }
     }
     if (typeof tools.clangFormatIssues === 'number') {
+      const cfEv = tools.clangFormatDetails?.length ? tools.clangFormatDetails.join(', ') : undefined;
       if (tools.clangFormatIssues > 0) {
         const lost = Math.min(10, Math.ceil(tools.clangFormatIssues / 5));
-        addCheck(findings, 'style', 'info', 'clang-format-drift', `clang-format flagged ${tools.clangFormatIssues} formatting issue(s).`, 10 - lost, 10);
+        addCheck(findings, 'style', 'info', 'clang-format-drift', `clang-format flagged ${tools.clangFormatIssues} formatting issue(s).`, 10 - lost, 10, cfEv);
       } else {
         addCheck(findings, 'style', 'pass', 'clang-format-drift', 'clang-format: formatting clean.', 10, 10);
       }
     }
     if (typeof tools.cppcheckIssues === 'number') {
+      const cppEv = tools.cppcheckDetails?.length ? tools.cppcheckDetails.join(' | ') : undefined;
       if (tools.cppcheckIssues > 0) {
         const lost = Math.min(25, tools.cppcheckIssues * 5);
-        addCheck(findings, 'quality', 'warn', 'cppcheck-issues', `cppcheck flagged ${tools.cppcheckIssues} static C++ issue(s).`, 25 - lost, 25);
+        addCheck(findings, 'quality', 'warn', 'cppcheck-issues', `cppcheck flagged ${tools.cppcheckIssues} static C++ issue(s).`, 25 - lost, 25, cppEv);
       } else {
         addCheck(findings, 'quality', 'pass', 'cppcheck-issues', 'cppcheck: 0 static C++ issues.', 25, 25);
       }
     }
     if (typeof tools.lizardComplexFns === 'number') {
+      const lizEv = tools.lizardDetails?.length ? tools.lizardDetails.join(' | ') : undefined;
       if (tools.lizardComplexFns > 0) {
         const lost = Math.min(30, tools.lizardComplexFns * 4);
         addCheck(
@@ -1100,6 +1109,7 @@ export function scorePluginCheckout(
           `lizard flagged ${tools.lizardComplexFns} high-complexity function(s) (CCN > 15).`,
           30 - lost,
           30,
+          lizEv,
         );
       } else {
         addCheck(
@@ -1114,7 +1124,8 @@ export function scorePluginCheckout(
       }
     }
     if (typeof tools.jscpdDupPercent === 'number' && tools.jscpdDupPercent > 8) {
-      addCheck(findings, 'quality', 'warn', 'jscpd-duplication', `jscpd detected ${tools.jscpdDupPercent.toFixed(1)}% duplicated code.`, 0, 15);
+      const jscpdEv = tools.jscpdDetails?.length ? tools.jscpdDetails.join(', ') : undefined;
+      addCheck(findings, 'quality', 'warn', 'jscpd-duplication', `jscpd detected ${tools.jscpdDupPercent.toFixed(1)}% duplicated code.`, 0, 15, jscpdEv);
     }
     if (typeof tools.scorecardScore === 'number') {
       addCheck(findings, 'health', tools.scorecardScore >= 6 ? 'pass' : 'info', 'openssf-scorecard', `OpenSSF Scorecard: ${tools.scorecardScore.toFixed(1)}/10.`, tools.scorecardScore < 4 ? 0 : 10, 10);
