@@ -318,7 +318,7 @@ describe('code-review.yml workflow', () => {
     expect(yamlText).toContain('repository_dispatch:');
     expect(yamlText).toContain('autoqa-code-review');
     expect(yamlText).not.toContain('git clone --depth=1');
-    expect(yamlText).toContain('gitleaks/gitleaks-action');
+    expect(yamlText).toContain('gitleaks detect');
     expect(yamlText).toContain('clang-format');
     expect(yamlText).toContain('cppcheck');
     expect(yamlText).toContain('lizard');
