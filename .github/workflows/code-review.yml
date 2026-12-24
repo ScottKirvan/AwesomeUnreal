@@ -101,7 +101,7 @@ jobs:
           description = "Ignore Unreal Engine ProjectID GUIDs in Config/*.ini"
           paths = ['''Config/.*\.ini$''']
           regexTarget = "line"
-          regexes = ['''ProjectID\s*=\s*[A-Fa-f0-9]{32}''']
+          regexes = ['''ProjectID\s*=\s*[A-Fa-f0-9-]{32,36}''']
           EOF
             /tmp/gitleaks detect --source=/tmp/vet-target --config=/tmp/gitleaks.toml --report-format=json --report-path=/tmp/gitleaks.json --no-banner --exit-code=0 || true
           fi
