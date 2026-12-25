@@ -1,0 +1,398 @@
+{
+  "commitSha": "9b1d1cba1ffb00f89a407417df7bcfb25d6926ba",
+  "branch": "main",
+  "codeReview": {
+    "scope": "full",
+    "evaluatedAt": "2026-12-25T01:53:50.277Z",
+    "overallScore": 63,
+    "buckets": [
+      {
+        "id": "safety",
+        "label": "Safety",
+        "score": 39,
+        "findings": [
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "symlink-escape",
+            "message": "0 escaping symlinks detected.",
+            "penalty": 0,
+            "earnedPoints": 35,
+            "maxPoints": 35
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "unexpected-binaries",
+            "message": "0 prebuilt binaries found.",
+            "penalty": 0,
+            "earnedPoints": 30,
+            "maxPoints": 30
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "gitmodules-present",
+            "message": "No .gitmodules external submodules.",
+            "penalty": 0,
+            "earnedPoints": 10,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "safety",
+            "severity": "warn",
+            "rule": "cpp-host-paths",
+            "message": "Probes environment variables or sensitive host paths",
+            "evidence": "Docs/Samples/SvServerQuickStartSample.inl:L42: return MakeClient([](const TCHAR* Name) { return FPlatformMisc::GetEnvironmentVariable(Nam",
+            "penalty": 25,
+            "earnedPoints": 0,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "safety",
+            "severity": "warn",
+            "rule": "cpp-host-paths",
+            "message": "Probes environment variables or sensitive host paths",
+            "evidence": "Source/SplatterVault/Private/SvGameServer.cpp:L30: return FPlatformMisc::GetEnvironmentVariable(Name);",
+            "penalty": 25,
+            "earnedPoints": 0,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "safety",
+            "severity": "warn",
+            "rule": "cpp-host-paths",
+            "message": "Probes environment variables or sensitive host paths",
+            "evidence": "Source/SplatterVault/Private/SvGameServerTls.cpp:L21: return FPlatformMisc::GetEnvironmentVariable(Name);",
+            "penalty": 25,
+            "earnedPoints": 0,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "safety",
+            "severity": "warn",
+            "rule": "cpp-network",
+            "message": "Network, HTTP, or raw socket calls in C++",
+            "evidence": "Source/SplatterVault/Private/SvHttp.cpp:L130: const TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = FHttpModule::Get().CreateRequest",
+            "penalty": 12,
+            "earnedPoints": 0,
+            "maxPoints": 12
+          },
+          {
+            "bucket": "safety",
+            "severity": "warn",
+            "rule": "cpp-evasion-blob",
+            "message": "Long encoded base64 or hex byte array detected",
+            "evidence": "Source/SplatterVault/Private/Tests/SvEd25519Tests.cpp:L32: TEXT(\"08b8b2b733424243760fe426a4b54908632110a66c2f6591eabd3345e3e4eb98fa6e264bf09efe12ee50",
+            "penalty": 20,
+            "earnedPoints": 0,
+            "maxPoints": 20
+          },
+          {
+            "bucket": "safety",
+            "severity": "warn",
+            "rule": "cpp-network",
+            "message": "Network, HTTP, or raw socket calls in C++",
+            "evidence": "Source/SplatterVault/Private/Tests/SvIntegrationTests.cpp:L55: const TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = FHttpModule::Get().CreateRequest",
+            "penalty": 12,
+            "earnedPoints": 0,
+            "maxPoints": 12
+          },
+          {
+            "bucket": "safety",
+            "severity": "warn",
+            "rule": "cpp-host-paths",
+            "message": "Probes environment variables or sensitive host paths",
+            "evidence": "Source/SplatterVault/Private/Tests/SvIntegrationTests.cpp:L33: FString Url = FPlatformMisc::GetEnvironmentVariable(TEXT(\"SV_REDIRECT_URL\"));",
+            "penalty": 25,
+            "earnedPoints": 0,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "safety",
+            "severity": "warn",
+            "rule": "cpp-host-paths",
+            "message": "Probes environment variables or sensitive host paths",
+            "evidence": "Source/SplatterVault/Private/Tests/SvPlayerTokenTests.cpp:L545: FString Base = FPlatformMisc::GetEnvironmentVariable(TEXT(\"SV_MOCK_URL\"));",
+            "penalty": 25,
+            "earnedPoints": 0,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "safety",
+            "severity": "warn",
+            "rule": "cpp-host-paths",
+            "message": "Probes environment variables or sensitive host paths",
+            "evidence": "Source/SplatterVaultServer/Private/Tests/SvServerIntegrationTests.cpp:L27: FString Url = FPlatformMisc::GetEnvironmentVariable(TEXT(\"SV_MOCK_URL\"));",
+            "penalty": 25,
+            "earnedPoints": 0,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "uplugin-build-steps",
+            "message": ".uplugin has no PreBuildSteps/PostBuildSteps hooks.",
+            "penalty": 0,
+            "earnedPoints": 40,
+            "maxPoints": 40
+          },
+          {
+            "bucket": "safety",
+            "severity": "info",
+            "rule": "static-capability-scan",
+            "message": "Scanned 2 Build/Target.cs and 118 C++ source file(s) for process, network, file-write, registry, evasion, and dynamic-load capabilities.",
+            "penalty": 0
+          },
+          {
+            "bucket": "safety",
+            "severity": "fail",
+            "rule": "gitleaks-secrets",
+            "message": "Potential secret or webhook detected (details restricted to admins, editors, and repo owner).",
+            "penalty": 35,
+            "earnedPoints": 0,
+            "maxPoints": 35
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "osv-vulnerabilities",
+            "message": "OSV-Scanner: 0 known dependency vulnerabilities.",
+            "penalty": 0,
+            "earnedPoints": 30,
+            "maxPoints": 30
+          }
+        ]
+      },
+      {
+        "id": "quality",
+        "label": "Code Quality",
+        "score": 50,
+        "findings": [
+          {
+            "bucket": "quality",
+            "severity": "warn",
+            "rule": "monolithic-source-file",
+            "message": "Found 1 monolithic C++ source file(s) exceeding 1,500 lines.",
+            "evidence": "Source/SplatterVault/Private/SvAuth.cpp (2,402 lines)",
+            "penalty": 20,
+            "earnedPoints": 0,
+            "maxPoints": 20
+          },
+          {
+            "bucket": "quality",
+            "severity": "pass",
+            "rule": "cpp-try-catch",
+            "message": "0 C++ try/catch blocks found.",
+            "penalty": 0,
+            "earnedPoints": 30,
+            "maxPoints": 30
+          },
+          {
+            "bucket": "quality",
+            "severity": "pass",
+            "rule": "logtemp-spam",
+            "message": "Logging hygiene clean (0 LogTemp, 2 custom log categories).",
+            "penalty": 0,
+            "earnedPoints": 20,
+            "maxPoints": 20
+          },
+          {
+            "bucket": "quality",
+            "severity": "pass",
+            "rule": "placeholder-todos",
+            "message": "Placeholder comment count acceptable (1 TODO/FIXME).",
+            "penalty": 0,
+            "earnedPoints": 10,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "quality",
+            "severity": "pass",
+            "rule": "automation-tests",
+            "message": "UE Automation tests or Tests/ directory present.",
+            "penalty": 0,
+            "earnedPoints": 15,
+            "maxPoints": 15
+          },
+          {
+            "bucket": "quality",
+            "severity": "warn",
+            "rule": "git-big-bang-commits",
+            "message": "98% of lines were committed in top 3 commits.",
+            "penalty": 15,
+            "earnedPoints": 0,
+            "maxPoints": 15
+          },
+          {
+            "bucket": "quality",
+            "severity": "warn",
+            "rule": "cppcheck-issues",
+            "message": "cppcheck flagged 2 static C++ issue(s).",
+            "evidence": "Source/SplatterVault/Private/SvHttp.cpp:162:2: error: failed to evaluate #if condition, undefined function-like macro invocation: UE_VERSION_OLDER_THAN( ... ) [syntaxError] | Source/SplatterVault/Private/Tests/SvIntegrationTests.cpp:946:2: error: failed to evaluate #if condition, undefined function-like macro invocation: UE_VERSION_OLDER_THAN( ... ) [syntaxError]",
+            "penalty": 10,
+            "earnedPoints": 15,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "quality",
+            "severity": "warn",
+            "rule": "lizard-complexity",
+            "message": "lizard flagged 78 high-complexity function(s) (CCN > 15).",
+            "evidence": "tools/sdk-mock/schema.mjs:26: warning: validate has 64 NLOC, 68 CCN, 973 token, 5 PARAM, 70 length, 0 ND | tools/sdk-mock/server.mjs:386: warning: verifyToken has 19 NLOC, 16 CCN, 286 token, 1 PARAM, 19 length, 0 ND | tools/sdk-mock/server.mjs:509: warning: resolveGame has 17 NLOC, 20 CCN, 218 token, 1 PARAM, 17 length, 0 ND | tools/sdk-mock/server.mjs:549: warning: checkProof has 37 NLOC, 33 CCN, 515 token, 2 PARAM, 42 length, 0 ND | tools/sdk-mock/server.mjs:731: warning: (anonymous) has 19 NLOC, 25 CCN, 494 token, 2 PARAM, 19 length, 0 ND | tools/sdk-mock/server.mjs:760: warning: (anonymous) has 41 NLOC, 23 CCN, 562 token, 2 PARAM, 41 length, 0 ND",
+            "penalty": 30,
+            "earnedPoints": 0,
+            "maxPoints": 30
+          },
+          {
+            "bucket": "quality",
+            "severity": "warn",
+            "rule": "jscpd-duplication",
+            "message": "jscpd detected 25.7% duplicated code.",
+            "evidence": "Source/SplatterVault/Private/SplatterVaultClient.cpp:28 <-> Source/SplatterVault/Private/SvHttp.cpp:20, Source/SplatterVault/Private/SplatterVaultClient.cpp:130 <-> Source/SplatterVaultServer/Private/SvServerHttp.cpp:100, Source/SplatterVault/Private/SvAuth.cpp:1085 <-> Source/SplatterVault/Private/SvAuth.cpp:1103, Source/SplatterVault/Private/SvAuth.cpp:1085 <-> Source/SplatterVault/Private/SvAuth.cpp:2160",
+            "penalty": 15,
+            "earnedPoints": 0,
+            "maxPoints": 15
+          }
+        ]
+      },
+      {
+        "id": "style",
+        "label": "UE Style",
+        "score": 78,
+        "findings": [
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "committed-build-artifacts",
+            "message": "No Binaries/Intermediate/Saved artifacts committed.",
+            "penalty": 0,
+            "earnedPoints": 25,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "missing-pragma-once",
+            "message": "All 50 header(s) include #pragma once.",
+            "penalty": 0,
+            "earnedPoints": 20,
+            "maxPoints": 20
+          },
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "generated-header-order",
+            "message": "*.generated.h include ordering clean.",
+            "penalty": 0,
+            "earnedPoints": 25,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "engine-h-include",
+            "message": "No monolithic Engine.h header includes.",
+            "penalty": 0,
+            "earnedPoints": 15,
+            "maxPoints": 15
+          },
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "raw-uobject-ptr",
+            "message": "No raw UObject* UPROPERTY drift detected.",
+            "penalty": 0,
+            "earnedPoints": 20,
+            "maxPoints": 20
+          },
+          {
+            "bucket": "style",
+            "severity": "info",
+            "rule": "epic-bool-prefix",
+            "message": "184 UPROPERTY bool field(s) missing 'b' prefix.",
+            "penalty": 10,
+            "earnedPoints": 0,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "style",
+            "severity": "info",
+            "rule": "non-portable-primitives",
+            "message": "19 non-UE primitive type(s) (unsigned int/long) instead of uint32/int64.",
+            "penalty": 10,
+            "earnedPoints": 0,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "style",
+            "severity": "info",
+            "rule": "clang-format-drift",
+            "message": "clang-format flagged 49131 formatting issue(s).",
+            "evidence": "Source/SplatterVault/Private/SplatterVaultBlueprintLibrary.cpp, Source/SplatterVault/Private/SvDataOps.cpp, Source/SplatterVault/Private/SvEd25519.h, Source/SplatterVault/Private/SplatterVaultAsyncActions.cpp, Source/SplatterVault/Private/SplatterVaultModule.cpp, Source/SplatterVault/Private/SvPipeline.h",
+            "penalty": 10,
+            "earnedPoints": 0,
+            "maxPoints": 10
+          }
+        ]
+      },
+      {
+        "id": "health",
+        "label": "Repo Health",
+        "score": 85,
+        "findings": [
+          {
+            "bucket": "health",
+            "severity": "info",
+            "rule": "git-bus-factor",
+            "message": "Bus factor: 1 contributor(s) account for 50%+ of commits.",
+            "penalty": 5,
+            "earnedPoints": 5,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "health",
+            "severity": "pass",
+            "rule": "license-clear",
+            "message": "License: MIT.",
+            "penalty": 0,
+            "earnedPoints": 25,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "health",
+            "severity": "pass",
+            "rule": "repo-active",
+            "message": "Last commit 4 day(s) ago.",
+            "penalty": 0,
+            "earnedPoints": 25,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "health",
+            "severity": "info",
+            "rule": "no-releases",
+            "message": "No tagged GitHub releases published.",
+            "penalty": 5,
+            "earnedPoints": 0,
+            "maxPoints": 5
+          },
+          {
+            "bucket": "health",
+            "severity": "info",
+            "rule": "ci-missing",
+            "message": "No GitHub Actions CI workflows found.",
+            "penalty": 10
+          },
+          {
+            "bucket": "health",
+            "severity": "pass",
+            "rule": "changelog-present",
+            "message": "CHANGELOG file present.",
+            "penalty": 0
+          }
+        ]
+      }
+    ]
+  }
+}
