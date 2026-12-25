@@ -444,6 +444,57 @@ describe('scorePluginCheckout', () => {
     expect(attrFinding?.severity).toBe('info');
     expect(attrFinding?.maxPoints).toBe(0);
     expect(attrFinding?.evidence).toContain('CLAUDE.md');
+
+    const humanFabRelease = scorePluginCheckout(
+      [
+        { path: 'UmgOutliner.uplugin', content: JSON.stringify({ FriendlyName: 'UmgOutliner' }) },
+        {
+          path: 'Source/UmgOutliner/Private/Widgets.cpp',
+          content: [
+            'UE_LOG(LogTemp, Log, TEXT("1")); UE_LOG(LogTemp, Log, TEXT("2")); UE_LOG(LogTemp, Log, TEXT("3"));',
+            'void SMyWidget::Tick(float D) { NewObject<UObject>(); }',
+            ...Array.from({ length: 1600 }, (_, i) => `int v${i} = ${i};`),
+          ].join('\n'),
+        },
+      ],
+      {
+        license: 'MIT',
+        isArchived: false,
+        isFork: false,
+        repoCreatedAt: new Date().toISOString(),
+        lastPushedAt: new Date().toISOString(),
+        hasRelease: true,
+        gitHistory: { totalCommits: 3, top3CommitShare: 1, churnRatio: 0.1, busFactor: 1 },
+      },
+    );
+    expect(humanFabRelease.slopWarning).toBeUndefined();
+
+    const multiAiBigBangSlop = scorePluginCheckout(
+      [
+        { path: 'Bridge.uplugin', content: JSON.stringify({ FriendlyName: 'Bridge' }) },
+        {
+          path: 'Source/Bridge/Private/Bridge.cpp',
+          content: [
+            '// Step 1: init',
+            '// Step 2: run',
+            '// Note — em-dash — leak — prose',
+            '// TODO: 1\n// TODO: 2\n// TODO: 3\n// TODO: 4',
+            ...Array.from({ length: 1600 }, (_, i) => `int v${i} = ${i};`),
+          ].join('\n'),
+        },
+      ],
+      {
+        license: 'Apache-2.0',
+        isArchived: false,
+        isFork: false,
+        repoCreatedAt: new Date().toISOString(),
+        lastPushedAt: new Date().toISOString(),
+        hasRelease: true,
+        gitHistory: { totalCommits: 5, top3CommitShare: 0.98, churnRatio: 0.1, busFactor: 1 },
+        externalTools: { lizardComplexFns: 10, jscpdDupPercent: 9.0 },
+      },
+    );
+    expect(multiAiBigBangSlop.slopWarning?.detected).toBe(true);
   });
 });
 
