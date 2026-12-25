@@ -1,0 +1,358 @@
+{
+  "commitSha": "3ac078d2b63d3e03bb30b83038bd07e781bb841b",
+  "branch": "main",
+  "codeReview": {
+    "scope": "full",
+    "evaluatedAt": "2026-12-25T01:34:57.869Z",
+    "overallScore": 70,
+    "slopWarning": {
+      "detected": true,
+      "label": "Suspected AI Slop / Unfinished Prototype",
+      "summary": "Detected 3 Unreal prototype/hallucination tells (placeholder-todos, jscpd-duplication, no-automation-tests) alongside AI coding agent comment indicators + big-bang commit shape.",
+      "triggers": [
+        "placeholder-todos",
+        "jscpd-duplication",
+        "no-automation-tests",
+        "comment-prose-leak",
+        "step-narration-comments",
+        "comment-markdown-emoji",
+        "git-big-bang-commits"
+      ]
+    },
+    "buckets": [
+      {
+        "id": "safety",
+        "label": "Safety",
+        "score": 79,
+        "findings": [
+          {
+            "bucket": "safety",
+            "severity": "info",
+            "rule": "plugin-root-scope",
+            "message": "Scoped static review to bridge/BlueprintPythonBridge/",
+            "penalty": 0,
+            "earnedPoints": 0,
+            "maxPoints": 0
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "symlink-escape",
+            "message": "0 escaping symlinks detected.",
+            "penalty": 0,
+            "earnedPoints": 35,
+            "maxPoints": 35
+          },
+          {
+            "bucket": "safety",
+            "severity": "fail",
+            "rule": "unexpected-binaries",
+            "message": "Found 1 prebuilt binary file(s) outside ThirdParty/.",
+            "evidence": "bridge/BlueprintPythonBridge/Binaries/Win64/UnrealEditor-BlueprintPythonBridge.dll",
+            "penalty": 30,
+            "earnedPoints": 0,
+            "maxPoints": 30
+          },
+          {
+            "bucket": "safety",
+            "severity": "warn",
+            "rule": "helper-scripts-present",
+            "message": "Found 3 helper script(s) outside .github/ — move CI/packaging scripts into .github/scripts/ so they are excluded from plugin packaging and copies.",
+            "evidence": "bridge/BlueprintPythonBridge/Source/build_for_engine.bat, bridge/BlueprintPythonBridge/deploy.py, bridge/BlueprintPythonBridge/install.bat",
+            "penalty": 10,
+            "earnedPoints": 0,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "gitmodules-present",
+            "message": "No .gitmodules external submodules.",
+            "penalty": 0,
+            "earnedPoints": 10,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "uplugin-build-steps",
+            "message": ".uplugin has no PreBuildSteps/PostBuildSteps hooks.",
+            "penalty": 0,
+            "earnedPoints": 40,
+            "maxPoints": 40
+          },
+          {
+            "bucket": "safety",
+            "severity": "info",
+            "rule": "static-capability-scan",
+            "message": "Scanned 1 Build/Target.cs and 9 C++ source file(s) for process, network, file-write, registry, evasion, and dynamic-load capabilities.",
+            "penalty": 0
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "gitleaks-secrets",
+            "message": "Gitleaks: 0 secrets or webhooks detected.",
+            "penalty": 0,
+            "earnedPoints": 35,
+            "maxPoints": 35
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "osv-vulnerabilities",
+            "message": "OSV-Scanner: 0 known dependency vulnerabilities.",
+            "penalty": 0,
+            "earnedPoints": 30,
+            "maxPoints": 30
+          }
+        ]
+      },
+      {
+        "id": "quality",
+        "label": "Code Quality",
+        "score": 44,
+        "findings": [
+          {
+            "bucket": "quality",
+            "severity": "warn",
+            "rule": "monolithic-source-file",
+            "message": "Found 1 monolithic C++ source file(s) exceeding 1,500 lines.",
+            "evidence": "bridge/BlueprintPythonBridge/Source/BlueprintPythonBridge/Private/BlueprintPythonBridge.cpp (4,187 lines)",
+            "penalty": 20,
+            "earnedPoints": 0,
+            "maxPoints": 20
+          },
+          {
+            "bucket": "quality",
+            "severity": "pass",
+            "rule": "cpp-try-catch",
+            "message": "0 C++ try/catch blocks found.",
+            "penalty": 0,
+            "earnedPoints": 30,
+            "maxPoints": 30
+          },
+          {
+            "bucket": "quality",
+            "severity": "pass",
+            "rule": "logtemp-spam",
+            "message": "Logging hygiene clean (198 LogTemp, 1 custom log categories).",
+            "penalty": 0,
+            "earnedPoints": 20,
+            "maxPoints": 20
+          },
+          {
+            "bucket": "quality",
+            "severity": "info",
+            "rule": "comment-prose-leak",
+            "message": "AI coding agent indicator: 103 non-ASCII typographic punctuation marks in comments.",
+            "penalty": 0,
+            "earnedPoints": 0,
+            "maxPoints": 0
+          },
+          {
+            "bucket": "quality",
+            "severity": "info",
+            "rule": "step-narration-comments",
+            "message": "AI coding agent indicator: 3 step-narration comments.",
+            "penalty": 0,
+            "earnedPoints": 0,
+            "maxPoints": 0
+          },
+          {
+            "bucket": "quality",
+            "severity": "info",
+            "rule": "comment-markdown-emoji",
+            "message": "AI coding agent indicator: 17 comments with Markdown or emoji formatting.",
+            "penalty": 0,
+            "earnedPoints": 0,
+            "maxPoints": 0
+          },
+          {
+            "bucket": "quality",
+            "severity": "info",
+            "rule": "placeholder-todos",
+            "message": "Found 10 placeholder TODO/FIXME comments.",
+            "penalty": 10,
+            "earnedPoints": 0,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "quality",
+            "severity": "info",
+            "rule": "no-automation-tests",
+            "message": "No UE Automation tests or Tests/ directory detected.",
+            "penalty": 10,
+            "earnedPoints": 5,
+            "maxPoints": 15
+          },
+          {
+            "bucket": "quality",
+            "severity": "warn",
+            "rule": "git-big-bang-commits",
+            "message": "98% of lines were committed in top 3 commits.",
+            "penalty": 15,
+            "earnedPoints": 0,
+            "maxPoints": 15
+          },
+          {
+            "bucket": "quality",
+            "severity": "pass",
+            "rule": "cppcheck-issues",
+            "message": "cppcheck: 0 static C++ issues.",
+            "penalty": 0,
+            "earnedPoints": 25,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "quality",
+            "severity": "warn",
+            "rule": "lizard-complexity",
+            "message": "lizard flagged 15 high-complexity function(s) (CCN > 15).",
+            "evidence": "bridge/BlueprintPythonBridge/Source/BlueprintPythonBridge/Private/BlueprintPythonBridge.cpp:312: warning: UBlueprintPythonBridge::AddEventNode has 67 NLOC, 19 CCN, 453 token, 4 PARAM, 74 length, 0 ND | bridge/BlueprintPythonBridge/Source/BlueprintPythonBridge/Private/BlueprintPythonBridge.cpp:389: warning: UBlueprintPythonBridge::AddFunctionCallNode has 81 NLOC, 20 CCN, 508 token, 5 PARAM, 88 length, 0 ND | bridge/BlueprintPythonBridge/Source/BlueprintPythonBridge/Private/BlueprintPythonBridge.cpp:661: warning: UBlueprintPythonBridge::ConnectPins has 63 NLOC, 16 CCN, 495 token, 4 PARAM, 83 length, 0 ND | bridge/BlueprintPythonBridge/Source/BlueprintPythonBridge/Private/BlueprintPythonBridge.cpp:900: warning: UBlueprintPythonBridge::AddMemberVariable has 28 NLOC, 21 CCN, 409 token, 3 PARAM, 31 length, 0 ND | bridge/BlueprintPythonBridge/Source/BlueprintPythonBridge/Private/BlueprintPythonBridge.cpp:942: warning: UBlueprintPythonBridge::AddComponentToBlueprint has 118 NLOC, 24 CCN, 648 token, 4 PARAM, 154 length, 0 ND | bridge/BlueprintPythonBridge/Source/BlueprintPythonBridge/Private/BlueprintPythonBridge.cpp:1110: warning: ParseNumericVector has 43 NLOC, 18 CCN, 345 token, 3 PARAM, 44 length, 0 ND",
+            "penalty": 30,
+            "earnedPoints": 0,
+            "maxPoints": 30
+          },
+          {
+            "bucket": "quality",
+            "severity": "warn",
+            "rule": "jscpd-duplication",
+            "message": "jscpd detected 8.9% duplicated code.",
+            "evidence": "BlueprintPythonBridge.h:1 <-> Source/BlueprintPythonBridge/Public/BlueprintPythonBridge.h:1, BlueprintPythonBridge.h:61 <-> Source/BlueprintPythonBridge/Public/BlueprintPythonBridge.h:71, Source/BlueprintPythonBridge/Private/BlueprintCapture.cpp:155 <-> Source/BlueprintPythonBridge/Private/BlueprintCompileDiagnostics.cpp:62, Source/BlueprintPythonBridge/Private/BlueprintCapture.cpp:660 <-> Source/BlueprintPythonBridge/Private/BlueprintCapture.cpp:781",
+            "penalty": 15,
+            "earnedPoints": 0,
+            "maxPoints": 15
+          }
+        ]
+      },
+      {
+        "id": "style",
+        "label": "UE Style",
+        "score": 65,
+        "findings": [
+          {
+            "bucket": "style",
+            "severity": "warn",
+            "rule": "committed-build-artifacts",
+            "message": "Build artifacts (Binaries/Intermediate/Saved) committed to repo.",
+            "evidence": "bridge/BlueprintPythonBridge/Binaries/Win64/UnrealEditor-BlueprintPythonBridge.dll",
+            "penalty": 25,
+            "earnedPoints": 0,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "style",
+            "severity": "warn",
+            "rule": "missing-pragma-once",
+            "message": "1 of 4 header(s) missing #pragma once.",
+            "penalty": 5,
+            "earnedPoints": 15,
+            "maxPoints": 20
+          },
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "generated-header-order",
+            "message": "*.generated.h include ordering clean.",
+            "penalty": 0,
+            "earnedPoints": 25,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "engine-h-include",
+            "message": "No monolithic Engine.h header includes.",
+            "penalty": 0,
+            "earnedPoints": 15,
+            "maxPoints": 15
+          },
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "raw-uobject-ptr",
+            "message": "No raw UObject* UPROPERTY drift detected.",
+            "penalty": 0,
+            "earnedPoints": 20,
+            "maxPoints": 20
+          },
+          {
+            "bucket": "style",
+            "severity": "info",
+            "rule": "clang-format-drift",
+            "message": "clang-format flagged 8454 formatting issue(s).",
+            "evidence": "bridge/BlueprintPythonBridge/BlueprintPythonBridge.h, bridge/BlueprintPythonBridge/Source/BlueprintPythonBridge/Private/BlueprintCompileDiagnostics.cpp, bridge/BlueprintPythonBridge/Source/BlueprintPythonBridge/Private/_has_feature_workaround.h, bridge/BlueprintPythonBridge/Source/BlueprintPythonBridge/Private/BlueprintPythonBridge.cpp, bridge/BlueprintPythonBridge/Source/BlueprintPythonBridge/Private/BlueprintTransaction.cpp, bridge/BlueprintPythonBridge/Source/BlueprintPythonBridge/Private/BlueprintCapture.cpp",
+            "penalty": 10,
+            "earnedPoints": 0,
+            "maxPoints": 10
+          }
+        ]
+      },
+      {
+        "id": "health",
+        "label": "Repo Health",
+        "score": 92,
+        "findings": [
+          {
+            "bucket": "health",
+            "severity": "info",
+            "rule": "git-bus-factor",
+            "message": "Bus factor: 1 contributor(s) account for 50%+ of commits.",
+            "penalty": 5,
+            "earnedPoints": 5,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "health",
+            "severity": "pass",
+            "rule": "license-clear",
+            "message": "License: Apache-2.0.",
+            "penalty": 0,
+            "earnedPoints": 25,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "health",
+            "severity": "pass",
+            "rule": "repo-active",
+            "message": "Last commit 52 day(s) ago.",
+            "penalty": 0,
+            "earnedPoints": 25,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "health",
+            "severity": "pass",
+            "rule": "has-releases",
+            "message": "Tagged GitHub releases published.",
+            "penalty": 0,
+            "earnedPoints": 5,
+            "maxPoints": 5
+          },
+          {
+            "bucket": "health",
+            "severity": "pass",
+            "rule": "responsive-maintainer",
+            "message": "Median issue/PR response time is 0h.",
+            "penalty": 0
+          },
+          {
+            "bucket": "health",
+            "severity": "pass",
+            "rule": "ci-present",
+            "message": "GitHub Actions CI workflow(s) present.",
+            "penalty": 0
+          },
+          {
+            "bucket": "health",
+            "severity": "pass",
+            "rule": "changelog-present",
+            "message": "CHANGELOG file present.",
+            "penalty": 0
+          }
+        ]
+      }
+    ]
+  }
+}
