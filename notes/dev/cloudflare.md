@@ -52,7 +52,7 @@ Stage 2 ships everything under **Public Read**, **Submission & GitHub Sync** and
 ### Public Read & Ecosystem Endpoints
 - `GET /catalog.json` — A static asset built with the site, so it always matches the pages; full enriched catalog for the Companion Unreal Editor Plugin, CLI, and external tools.
 - `GET /api/catalog` — Parameterized D1 search/filter endpoint (`?q=&category=&ue=&license=&moduleType=`) powering live filtering. Built in Stage 2; the contract below is `[Proposed — unconfirmed]`:
-  - Parameters, read the way the app's catalog page reads its own URL: `q` (substring, case-insensitive, over name, description, owner, author, non-bot contributors, topics, category and category group); `categoryGroup`, `category`, `ue`, `license`, `moduleType` (each a comma list or repeated, matching any value); `showArchived=1|0`; `sort` (the app's keys: `popular`, `readme`, `stars`, `updated`, `name`, `author`, `sponsorable`, `forks`, `created`, `ue`) and `dir=asc|desc` (default per key, as in the app); `limit` (1 to 100, default 50) and `offset`. Unknown parameters are ignored; an invalid value or a repeated single-valued parameter is a 400 `{ "error": "invalid_parameter", "parameter", "message" }`.
+  - Parameters, read the way the app's catalog page reads its own URL: `q` (substring, case-insensitive, over name, description, owner, author, non-bot contributors, topics, category and category group); `categoryGroup`, `category`, `ue`, `license`, `moduleType` (each a comma list or repeated, matching any value); `showArchived=1|0`; `sort` (the app's keys: `popular`, `readme`, `stars`, `updated`, `name`, `author`, `sponsorable`, `forks`, `created`, `ue`) and `dir=asc|desc` (default per key; as in the app, a `dir` without `sort` is ignored); `limit` (1 to 100, default 50) and `offset`. Unknown parameters are ignored; an invalid value or a repeated single-valued parameter is a 400 `{ "error": "invalid_parameter", "parameter", "message" }`.
   - Default visibility matches the app: archived listings hidden unless `showArchived=1`, staging and fork listings shown, `curation.status: "rejected"` never shown.
   - Response: `{ "total", "offset", "limit", "resources": [ ...catalog records ] }`, each record exactly as in `record_json`, which is the `catalog.json` shape.
   - Sorting uses the app's own `app/src/lib/sort.ts`. The `readme` sort and every tie-break use the catalog (README) order, read from `resources.catalog_order` (§4).
@@ -99,10 +99,10 @@ Every admin request is checked twice: Access at the edge, and the Worker verifyi
 -- 1. Enriched Catalog (synced from Data Fork + GitHub)
 -- One row per Stage 1 CatalogResource. record_json holds the record as the site shows it
 -- (catalog.json after the app's curation and normalization), so a new catalog field needs
--- no migration. catalog_order is the record's
--- position in the catalog (the README order). Every other column is a VIRTUAL
--- generated column derived from record_json (computed on read, never stored) for the filters, sorts,
--- search and integrity rules of the Stage 2 API. A new filter or sort adds one with
+-- no migration. catalog_order is the record's position in the catalog (the README order),
+-- and search_json the text the app's search matches. The catalog load writes these three.
+-- Every other column is a VIRTUAL generated column derived from them (computed on read,
+-- never stored) for the filters, sorts, search and integrity rules of the Stage 2 API. A new filter or sort adds one with
 -- ALTER TABLE ADD COLUMN, which SQLite allows for VIRTUAL columns.
 CREATE TABLE resources (
   id TEXT NOT NULL PRIMARY KEY      -- a PRIMARY KEY can't be generated, so the CHECK ties it to record_json
@@ -110,17 +110,18 @@ CREATE TABLE resources (
   record_json TEXT NOT NULL
     CHECK (json_valid(record_json) AND json_type(record_json) = 'object'),
   catalog_order REAL NOT NULL DEFAULT 0, -- only its order relative to other rows matters
+  search_json TEXT NOT NULL DEFAULT '{}' -- catalogSearchFields(record) from app/src/lib/catalogSearch.ts
+    CHECK (json_valid(search_json) AND json_type(search_json) = 'object'),
   subject_url TEXT AS (record_json ->> '$.subjectUrl') NOT NULL UNIQUE,
   name TEXT AS (record_json ->> '$.name') NOT NULL,
   description TEXT AS (record_json ->> '$.description'),
-  topics_json TEXT AS (record_json -> '$.topics'),  -- searched by resources_fts
+  topics_json TEXT AS (record_json -> '$.topics'),
   category TEXT AS (record_json ->> '$.category') NOT NULL,
   category_slug TEXT AS (record_json ->> '$.categorySlug') NOT NULL,
   category_group TEXT AS (record_json ->> '$.categoryGroup'),
   category_group_slug TEXT AS (record_json ->> '$.categoryGroupSlug'),
   source_type TEXT AS (record_json ->> '$.sourceType') NOT NULL
     CHECK (source_type IN ('github', 'external')),
-  github_owner TEXT AS (record_json ->> '$.githubOwner'),            -- searched by resources_fts
   author TEXT AS (coalesce(nullif(record_json ->> '$.upluginMeta.createdBy', ''), record_json ->> '$.githubOwner')),
   ue_versions_json TEXT AS (record_json -> '$.ueVersions') NOT NULL, -- ?ue= matches with json_each
   license TEXT AS (record_json ->> '$.license'),
@@ -139,15 +140,25 @@ CREATE TABLE resources (
   enrichment_status TEXT AS (coalesce(record_json ->> '$.enrichmentStatus', 'ok')) NOT NULL
     CHECK (enrichment_status IN ('ok', 'rate_limited', 'not_found', 'error')),
   curation_status TEXT AS (record_json ->> '$.curation.status'), -- 'rejected' is hidden from the API
-  updated_at TEXT AS (record_json ->> '$.updatedAt') NOT NULL
+  updated_at TEXT AS (record_json ->> '$.updatedAt') NOT NULL,
+  search_name TEXT AS (search_json ->> '$.name'),  -- this and each search_ column below: one resources_fts column
+  search_desc TEXT AS (search_json ->> '$.desc'),
+  search_owner TEXT AS (search_json ->> '$.owner'),
+  search_author TEXT AS (search_json ->> '$.author'),
+  search_contributors TEXT AS (search_json ->> '$.contributors'),
+  search_topics TEXT AS (search_json ->> '$.topics'),
+  search_category TEXT AS (search_json ->> '$.categoryName'),
+  search_category_group TEXT AS (search_json ->> '$.categoryGroupName')
 );
 
--- Search for GET /api/catalog?q= (external-content FTS5 over resources). The trigram tokenizer
--- matches any substring, case-insensitively, like the app's search, over the fields it searches.
+-- Search for GET /api/catalog?q= (external-content FTS5 over resources). Its columns hold the
+-- app's own lowercased search text, and the case-sensitive trigram tokenizer matches any
+-- substring of one column exactly, as the app's search matches a lowercased query.
 -- The catalog load keeps it in step, writing entries only for the rows it changes ('rebuild' would rewrite them all).
 CREATE VIRTUAL TABLE resources_fts USING fts5(
-  name, description, topics_json, github_owner, author, category, category_group,
-  content='resources', content_rowid='rowid', tokenize='trigram'
+  search_name, search_desc, search_owner, search_author, search_contributors, search_topics,
+  search_category, search_category_group,
+  content='resources', content_rowid='rowid', tokenize='trigram case_sensitive 1'
 );
 
 -- 2. atproto AppView: Reviews & UE Compatibility
@@ -389,8 +400,8 @@ CREATE TABLE did_moderation (
 - The only index on `resources` is the `subject_url` uniqueness. The catalog is small enough to scan, and on D1 every index adds a row written on each upsert that touches it ([D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/)), against the Free plan's daily limit. Add an index on a derived column when a query needs one.
 - `0001_stage2.sql` must match the Stage 2 statements above exactly; `worker/test/schemaSpec.test.ts` fails if they drift apart.
 - The read API's additions `[Proposed — unconfirmed]`:
-  - `github_owner`, `author`, `github_forks`, `is_sponsorable` and `curation_status` carry the fields the app's catalog page filters, searches and sorts on. `author` is the app's: the plugin descriptor's `createdBy`, else the owner.
-  - `resources_fts` uses the trigram tokenizer, so `q` matches any substring case-insensitively, as the app's search does. A trigram query needs at least three characters ([SQLite FTS5 §4.3.4](https://www.sqlite.org/fts5.html#the_trigram_tokenizer)); shorter ones use `LIKE` on the same table, which folds case for ASCII only. Contributors aren't indexed (no generated column can filter a JSON array), so `q` also checks their non-bot logins with `json_each`.
+  - `author`, `github_forks`, `is_sponsorable` and `curation_status` carry the fields the app's catalog page filters and sorts on. `author` is the app's: the plugin descriptor's `createdBy`, else the owner.
+  - `search_json` holds the app's own search text for the record: `catalogSearchFields` from `app/src/lib/catalogSearch.ts`, which the catalog page also uses, gives one JavaScript-lowercased string per searched field, with topics and non-bot contributors joined by commas. The loader writes it with the record and rewrites it whenever it differs from what the app derives now, even if the record didn't change. The `search_*` columns are its fields, and `resources_fts` indexes them with the trigram tokenizer, `case_sensitive 1`. The Worker lowercases `q` with the app's own `normalizeCatalogQuery`, so an exact substring match on one column is the app's match, Unicode case, commas and quotes included. A trigram query needs at least three characters ([SQLite FTS5 §4.3.4](https://www.sqlite.org/fts5.html#the_trigram_tokenizer)); shorter ones use `GLOB`, case-sensitive like the index, on the same columns.
   - `cache_generation` and its triggers version the edge cache: any write to `resources` or `resource_images` bumps it. The catalog load writes a row's `resources_fts` entries in the same transaction as the row, so the row's trigger covers them and the bump commits with them. A direct write to `resources_fts` alone, such as a manual `rebuild`, fires no trigger (a virtual table can't have one); follow it with `INSERT INTO cache_generation (id, generation) VALUES (1, 1) ON CONFLICT (id) DO UPDATE SET generation = generation + 1`.
   - The loader stores each record as the site shows it: it passes `catalog.json`'s resources through the app's own `siteResources` (`app/src/lib/catalog.ts`), which applies `app/src/data/curation.json`, normalizes `ueVersions` and overlays saved code reviews. Rejected records are stored too, with their `curation`, so a rejection keeps the row and its images; the API hides them from the catalog, the resource routes and the image route, as the site has no page for them. Because the loader imports the app's TypeScript, `npm run load-catalog` runs it with `tsx`.
 
@@ -464,7 +475,7 @@ For any agent implementing **Stage 2** before Stage 3 (`atproto` OAuth / Jetstre
      How it works (`worker/scripts/catalog-load.mjs`, CLI `worker/scripts/load-catalog.mjs`) `[Proposed — unconfirmed]`:
      - It loads `catalog.json`'s resources as the site shows them (§4, `siteResources`). It reads `id, record_json, catalog_order` and the image keys with `wrangler d1 execute --json --command`, and writes only resources whose `JSON.stringify` text differs from the stored `record_json`, plus the fewest `catalog_order` rewrites that keep the rows in catalog order (§4). A run with nothing changed writes nothing. Measured locally on a 240-record catalog (`rows_written`): first load 1,200, of which 240 are `cache_generation` trigger bumps; reload with no change 0; one changed record 4 (3 without the trigger); one record moved 2 (1); one record without images removed 3 (2).
      - Each changed resource takes three statements: remove its old `resources_fts` entry, upsert the row, add the new entry. A resource that only moved takes one `UPDATE` of its `catalog_order`. Each is conditional on the row's current state, so replaying a plan is a no-op. `resources_fts` is never rebuilt, since a rebuild rewrites every row's entries against the Free plan's daily row-write limit.
-     - Text goes into the SQL as hex literals (`CAST(X'…' AS TEXT)`), so record content can't end a literal or trip wrangler's statement splitter. Every statement must fit D1's 100,000-byte statement limit; a record that can't fails the run before anything is written. Hex doubles the text, so a record's JSON can be up to about 49,900 bytes (the largest record in the live catalog on 2026-12-24 was 4,637 bytes).
+     - Text goes into the SQL as hex literals (`CAST(X'…' AS TEXT)`), so record content can't end a literal or trip wrangler's statement splitter. Every statement must fit D1's 100,000-byte statement limit; a record that can't fails the run before anything is written. Hex doubles the text, and a record's upsert carries both its JSON and its search text (which repeats its name, description and other searched fields), so the two together can be up to about 49,900 bytes (the largest record in the live catalog on 2026-12-24 was 4,637 bytes).
      - All of a load's catalog statements go in one file, run with `wrangler d1 execute --file`: locally that is one D1 batch (one transaction), remotely D1's import, which returns the database to its original state if execution fails. So a load lands whole or not at all. The remote half rests on wrangler's own note when it runs an import; D1's docs don't state it, and it's unverified until the first remote run. Wrangler also warns that the database is unavailable to queries while an import runs; how long that is for a typical run is unmeasured.
      - Removing a resource goes through `r2_pending_deletes`. The transaction that deletes the row (and, by cascade, its `resource_images`) first copies its image keys into that table, so an image added since the loader read the database is queued too. Only after it commits does the loader delete those objects (`wrangler r2 object delete`) and then the queued rows. Every run starts by draining keys an earlier run left queued. So:
        - a failure before the commit changes nothing in the database or R2;

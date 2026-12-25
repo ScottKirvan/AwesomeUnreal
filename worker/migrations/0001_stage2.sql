@@ -1,10 +1,10 @@
 -- 1. Enriched Catalog (synced from Data Fork + GitHub)
 -- One row per Stage 1 CatalogResource. record_json holds the record as the site shows it
 -- (catalog.json after the app's curation and normalization), so a new catalog field needs
--- no migration. catalog_order is the record's
--- position in the catalog (the README order). Every other column is a VIRTUAL
--- generated column derived from record_json (computed on read, never stored) for the filters, sorts,
--- search and integrity rules of the Stage 2 API. A new filter or sort adds one with
+-- no migration. catalog_order is the record's position in the catalog (the README order),
+-- and search_json the text the app's search matches. The catalog load writes these three.
+-- Every other column is a VIRTUAL generated column derived from them (computed on read,
+-- never stored) for the filters, sorts, search and integrity rules of the Stage 2 API. A new filter or sort adds one with
 -- ALTER TABLE ADD COLUMN, which SQLite allows for VIRTUAL columns.
 CREATE TABLE resources (
   id TEXT NOT NULL PRIMARY KEY      -- a PRIMARY KEY can't be generated, so the CHECK ties it to record_json
@@ -12,17 +12,18 @@ CREATE TABLE resources (
   record_json TEXT NOT NULL
     CHECK (json_valid(record_json) AND json_type(record_json) = 'object'),
   catalog_order REAL NOT NULL DEFAULT 0, -- only its order relative to other rows matters
+  search_json TEXT NOT NULL DEFAULT '{}' -- catalogSearchFields(record) from app/src/lib/catalogSearch.ts
+    CHECK (json_valid(search_json) AND json_type(search_json) = 'object'),
   subject_url TEXT AS (record_json ->> '$.subjectUrl') NOT NULL UNIQUE,
   name TEXT AS (record_json ->> '$.name') NOT NULL,
   description TEXT AS (record_json ->> '$.description'),
-  topics_json TEXT AS (record_json -> '$.topics'),  -- searched by resources_fts
+  topics_json TEXT AS (record_json -> '$.topics'),
   category TEXT AS (record_json ->> '$.category') NOT NULL,
   category_slug TEXT AS (record_json ->> '$.categorySlug') NOT NULL,
   category_group TEXT AS (record_json ->> '$.categoryGroup'),
   category_group_slug TEXT AS (record_json ->> '$.categoryGroupSlug'),
   source_type TEXT AS (record_json ->> '$.sourceType') NOT NULL
     CHECK (source_type IN ('github', 'external')),
-  github_owner TEXT AS (record_json ->> '$.githubOwner'),            -- searched by resources_fts
   author TEXT AS (coalesce(nullif(record_json ->> '$.upluginMeta.createdBy', ''), record_json ->> '$.githubOwner')),
   ue_versions_json TEXT AS (record_json -> '$.ueVersions') NOT NULL, -- ?ue= matches with json_each
   license TEXT AS (record_json ->> '$.license'),
@@ -41,15 +42,25 @@ CREATE TABLE resources (
   enrichment_status TEXT AS (coalesce(record_json ->> '$.enrichmentStatus', 'ok')) NOT NULL
     CHECK (enrichment_status IN ('ok', 'rate_limited', 'not_found', 'error')),
   curation_status TEXT AS (record_json ->> '$.curation.status'), -- 'rejected' is hidden from the API
-  updated_at TEXT AS (record_json ->> '$.updatedAt') NOT NULL
+  updated_at TEXT AS (record_json ->> '$.updatedAt') NOT NULL,
+  search_name TEXT AS (search_json ->> '$.name'),  -- this and each search_ column below: one resources_fts column
+  search_desc TEXT AS (search_json ->> '$.desc'),
+  search_owner TEXT AS (search_json ->> '$.owner'),
+  search_author TEXT AS (search_json ->> '$.author'),
+  search_contributors TEXT AS (search_json ->> '$.contributors'),
+  search_topics TEXT AS (search_json ->> '$.topics'),
+  search_category TEXT AS (search_json ->> '$.categoryName'),
+  search_category_group TEXT AS (search_json ->> '$.categoryGroupName')
 );
 
--- Search for GET /api/catalog?q= (external-content FTS5 over resources). The trigram tokenizer
--- matches any substring, case-insensitively, like the app's search, over the fields it searches.
+-- Search for GET /api/catalog?q= (external-content FTS5 over resources). Its columns hold the
+-- app's own lowercased search text, and the case-sensitive trigram tokenizer matches any
+-- substring of one column exactly, as the app's search matches a lowercased query.
 -- The catalog load keeps it in step, writing entries only for the rows it changes ('rebuild' would rewrite them all).
 CREATE VIRTUAL TABLE resources_fts USING fts5(
-  name, description, topics_json, github_owner, author, category, category_group,
-  content='resources', content_rowid='rowid', tokenize='trigram'
+  search_name, search_desc, search_owner, search_author, search_contributors, search_topics,
+  search_category, search_category_group,
+  content='resources', content_rowid='rowid', tokenize='trigram case_sensitive 1'
 );
 
 -- 5. Private App Data (D1-only, never in atproto)

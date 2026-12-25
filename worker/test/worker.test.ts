@@ -216,13 +216,14 @@ describe('catalog SQL', () => {
   it('given a q of three or more characters, then it is one quoted FTS5 phrase, so FTS syntax in it is literal', () => {
     const [search] = catalogFilters(query('q=a"b OR c*')).slice(-1);
     expect(search.sql).toContain('resources_fts MATCH ?1');
-    expect(search.params).toEqual(['"a""b or c*"', 'a"b or c*']);
+    expect(search.params).toEqual(['"a""b or c*"']);
   });
 
-  it('given a q shorter than three characters, then it is a LIKE pattern with its wildcards escaped', () => {
-    const [search] = catalogFilters(query('q=%_')).slice(-1);
-    expect(search.sql).toContain("name LIKE ?1 ESCAPE '\\'");
-    expect(search.params).toEqual(['%\\%\\_%', '%_']);
+  it('given a q shorter than three characters, then it is a GLOB pattern with its wildcards made literal', () => {
+    const [search] = catalogFilters(query('q=*?')).slice(-1);
+    expect(search.sql).toContain('search_name GLOB ?1');
+    expect(search.params).toEqual(['*[*][?]*']);
+    expect(catalogFilters(query('q=[%')).at(-1)?.params).toEqual(['*[[]%*']);
   });
 });
 

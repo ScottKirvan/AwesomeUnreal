@@ -81,8 +81,10 @@ function appCatalogIds(records: readonly CatalogResource[], query: AppQuery): st
       has(query.license, c.r.license ?? '') &&
       has(query.moduleType, c.r.moduleType) &&
       (query.showArchived || !c.r.isArchived));
+  // The app reads dir only alongside sort.
   const sort = query.sort ?? 'popular';
-  return sortItems(cards, sort, query.dir ?? defaultDirForKey(sort)).map((c) => c.r.id);
+  const dir = query.sort && query.dir ? query.dir : defaultDirForKey(sort);
+  return sortItems(cards, sort, dir).map((c) => c.r.id);
 }
 
 function searchOf(query: AppQuery): string {
@@ -213,6 +215,16 @@ describe('given the read API on local D1 and R2', () => {
         { q: '%' },
         { q: '_' },
         { q: ' T. ' },
+        { q: 'Üb' },
+        { q: 'ö' },
+        { q: 'ÁG' },
+        { q: 'owner3,helper3' },
+        { q: 'multiplayer,cpp' },
+        { q: ',' },
+        { q: '"vox' },
+        { q: '"' },
+        { dir: 'asc' },
+        { dir: 'asc', showArchived: true, category: ['ai'] },
         { categoryGroup: ['plugins'] },
         { categoryGroup: ['tools', 'learning'], showArchived: true },
         { category: ['ai', 'audio'] },

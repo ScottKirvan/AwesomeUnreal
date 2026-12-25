@@ -10,17 +10,26 @@ import {
   sqlText,
 } from '../scripts/catalog-load.mjs';
 import { bucketName } from '../scripts/load-catalog.mjs';
+import { catalogSearchFields } from '../../app/src/lib/catalogSearch.js';
+import type { CatalogResource } from '../../app/src/lib/types.js';
 
 type Rec = { id: string; subjectUrl: string; [key: string]: unknown };
 
 function rec(id: string, extra: Record<string, unknown> = {}): Rec {
-  return { id, subjectUrl: `https://github.com/a/${id}`, name: id, ...extra };
+  return { id, subjectUrl: `https://github.com/a/${id}`, name: id, description: `About ${id}`, category: 'Misc', ...extra };
 }
 
 const EMPTY = { records: [], pendingKeys: [] };
 
 function stateOf(records: Rec[], pendingKeys: string[] = []) {
-  return { records: records.map((r, i) => ({ id: r.id, recordJson: JSON.stringify(r), catalogOrder: i })), pendingKeys };
+  return {
+    records: records.map((r, i) => ({ id: r.id, recordJson: JSON.stringify(r), searchJson: searchJsonOf(r), catalogOrder: i })),
+    pendingKeys,
+  };
+}
+
+function searchJsonOf(r: Rec): string {
+  return JSON.stringify(catalogSearchFields(r as unknown as CatalogResource));
 }
 
 describe('catalogRecords', () => {
@@ -74,7 +83,7 @@ describe('planCatalogLoad', () => {
     const plan = planCatalogLoad([rec('a'), rec('b')], EMPTY);
     const upserts = plan.statements.filter((s: string) => s.startsWith('INSERT INTO resources ('));
     expect(upserts).toHaveLength(2);
-    expect(upserts[0]).toMatch(/^INSERT INTO resources \(id, record_json, catalog_order\) VALUES \(.*, 0\) ON CONFLICT/);
+    expect(upserts[0]).toMatch(/^INSERT INTO resources \(id, record_json, search_json, catalog_order\) VALUES \(.*, 0\) ON CONFLICT/);
     expect(upserts[1]).toMatch(/, 1\) ON CONFLICT/);
   });
 
@@ -102,7 +111,7 @@ describe('planCatalogLoad', () => {
     const plan = planCatalogLoad([rec('b', { name: 'B2' }), rec('a')], stateOf([rec('a'), rec('b')]));
     expect(plan).toMatchObject({ updates: ['b'], reorders: [] });
     const upsert = plan.statements.find((s: string) => s.startsWith('INSERT INTO resources ('));
-    expect(upsert).toMatch(/SET record_json = excluded\.record_json, catalog_order = excluded\.catalog_order WHERE/);
+    expect(upsert).toMatch(/SET record_json = excluded\.record_json, search_json = excluded\.search_json, catalog_order = excluded\.catalog_order WHERE/);
     expect(upsert).toMatch(/, -1\) ON CONFLICT/);
   });
 
@@ -114,8 +123,16 @@ describe('planCatalogLoad', () => {
     expect(plan.statements.join('\n')).not.toContain(Buffer.from('"a"').toString('hex'));
   });
 
+  it('given an unchanged record whose stored search text is not what the app derives now, then it is an update', () => {
+    const state = stateOf([rec('a')]);
+    state.records[0].searchJson = '{"name":"old"}';
+    const plan = planCatalogLoad([rec('a')], state);
+    expect(plan).toMatchObject({ updates: ['a'], reorders: [] });
+    expect(plan.statements.join('\n')).toContain(sqlText(searchJsonOf(rec('a'))));
+  });
+
   it('given the same fields in another key order, then it is an update, since record_json stores the text exactly', () => {
-    const stored = { name: 'a', id: 'a', subjectUrl: 'https://github.com/a/a' };
+    const stored = { name: 'a', id: 'a', subjectUrl: 'https://github.com/a/a', description: 'About a', category: 'Misc' };
     const plan = planCatalogLoad([rec('a')], stateOf([stored as Rec]));
     expect(plan.updates).toEqual(['a']);
   });
@@ -149,7 +166,8 @@ describe('planCatalogLoad', () => {
   });
 
   it('then every statement is within the D1 statement limit', () => {
-    const plan = planCatalogLoad([rec('a', { description: 'x'.repeat(40_000) })], EMPTY);
+    // The description is in the statement twice: in the record and in its search text.
+    const plan = planCatalogLoad([rec('a', { description: 'x'.repeat(20_000) })], EMPTY);
     for (const s of plan.statements) expect(Buffer.byteLength(s, 'utf8')).toBeLessThanOrEqual(MAX_STATEMENT_BYTES);
   });
 

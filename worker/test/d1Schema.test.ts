@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import type { D1Database } from '@cloudflare/workers-types';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestHarness, type TestHarness } from 'wrangler';
+import { catalogSearchFields } from '../../app/src/lib/catalogSearch.js';
 import type { CatalogOutput, CatalogResource } from '../../app/src/lib/types.js';
 import { copyWorkerProject } from './workerProject.js';
 
@@ -93,7 +94,6 @@ const FULL_RECORD_COLUMNS = {
   category_group: 'Plugins',
   category_group_slug: 'plugins',
   source_type: 'github',
-  github_owner: 'a',
   author: 'a',
   ue_versions_json: '["UE5","5.7"]',
   license: 'MIT',
@@ -111,6 +111,14 @@ const FULL_RECORD_COLUMNS = {
   enrichment_status: 'rate_limited',
   curation_status: 'flagged',
   updated_at: NOW,
+  search_name: 'one',
+  search_desc: 'gameplay ability helpers',
+  search_owner: 'a',
+  search_author: 'a',
+  search_contributors: 'a',
+  search_topics: 'gameplay-ability-system,unreal-engine',
+  search_category: 'ability system',
+  search_category_group: 'plugins',
 };
 const DERIVED_COLUMNS = Object.keys(FULL_RECORD_COLUMNS).filter((c) => c !== 'id');
 
@@ -196,11 +204,19 @@ describe('given the Worker test harness with the DB binding', () => {
 
   // Writes a catalog record the way the loader will: its id and its JSON text, upserted
   // so an existing row keeps its rowid and its resource_images.
+  // Writes a record with the search text the loader derives from it; a record too broken
+  // to derive it from gets an empty object.
   async function upsertRecord(record: Record<string, unknown>, json = JSON.stringify(record)): Promise<void> {
+    let search = '{}';
+    try {
+      search = JSON.stringify(catalogSearchFields(record as unknown as CatalogResource));
+    } catch {
+      // Left as '{}'.
+    }
     await run(
-      `INSERT INTO resources (id, record_json) VALUES (?, ?)
-       ON CONFLICT(id) DO UPDATE SET record_json = excluded.record_json`,
-      record.id, json,
+      `INSERT INTO resources (id, record_json, search_json) VALUES (?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET record_json = excluded.record_json, search_json = excluded.search_json`,
+      record.id, json, search,
     );
   }
 
@@ -289,13 +305,14 @@ describe('given the Worker test harness with the DB binding', () => {
       for (const table of STAGE3_TABLES) expect(names).not.toContain(table);
     });
 
-    it('then resources stores only id, record_json and catalog_order, and every other column is a VIRTUAL generated column', async () => {
+    it('then resources stores only id, record_json, catalog_order and search_json, and every other column is a VIRTUAL generated column', async () => {
       const VIRTUAL = 2;
       const rows = await all('PRAGMA table_xinfo(resources)');
       expect(rows.map((r) => [r.name, r.type, r.notnull, r.dflt_value, r.pk, r.hidden])).toEqual([
         ['id', 'TEXT', 1, null, 1, 0],
         ['record_json', 'TEXT', 1, null, 0, 0],
         ['catalog_order', 'REAL', 1, '0', 0, 0],
+        ['search_json', 'TEXT', 1, "'{}'", 0, 0],
         ['subject_url', 'TEXT', 1, null, 0, VIRTUAL],
         ['name', 'TEXT', 1, null, 0, VIRTUAL],
         ['description', 'TEXT', 0, null, 0, VIRTUAL],
@@ -305,7 +322,6 @@ describe('given the Worker test harness with the DB binding', () => {
         ['category_group', 'TEXT', 0, null, 0, VIRTUAL],
         ['category_group_slug', 'TEXT', 0, null, 0, VIRTUAL],
         ['source_type', 'TEXT', 1, null, 0, VIRTUAL],
-        ['github_owner', 'TEXT', 0, null, 0, VIRTUAL],
         ['author', 'TEXT', 0, null, 0, VIRTUAL],
         ['ue_versions_json', 'TEXT', 1, null, 0, VIRTUAL],
         ['license', 'TEXT', 0, null, 0, VIRTUAL],
@@ -323,6 +339,14 @@ describe('given the Worker test harness with the DB binding', () => {
         ['enrichment_status', 'TEXT', 1, null, 0, VIRTUAL],
         ['curation_status', 'TEXT', 0, null, 0, VIRTUAL],
         ['updated_at', 'TEXT', 1, null, 0, VIRTUAL],
+        ['search_name', 'TEXT', 0, null, 0, VIRTUAL],
+        ['search_desc', 'TEXT', 0, null, 0, VIRTUAL],
+        ['search_owner', 'TEXT', 0, null, 0, VIRTUAL],
+        ['search_author', 'TEXT', 0, null, 0, VIRTUAL],
+        ['search_contributors', 'TEXT', 0, null, 0, VIRTUAL],
+        ['search_topics', 'TEXT', 0, null, 0, VIRTUAL],
+        ['search_category', 'TEXT', 0, null, 0, VIRTUAL],
+        ['search_category_group', 'TEXT', 0, null, 0, VIRTUAL],
       ]);
     });
 
@@ -379,13 +403,14 @@ describe('given the Worker test harness with the DB binding', () => {
       ]);
     });
 
-    it('then resources_fts is an external-content trigram FTS5 table over the fields the app searches', async () => {
+    it('then resources_fts is an external-content, case-sensitive trigram FTS5 table over the app search text', async () => {
       const [table] = await all(`SELECT sql FROM sqlite_master WHERE name = 'resources_fts'`);
       expect(String(table.sql).replace(/\s+/g, ' ')).toBe(
-        "CREATE VIRTUAL TABLE resources_fts USING fts5( name, description, topics_json, github_owner, author, category, category_group, content='resources', content_rowid='rowid', tokenize='trigram' )",
+        "CREATE VIRTUAL TABLE resources_fts USING fts5( search_name, search_desc, search_owner, search_author, search_contributors, search_topics, search_category, search_category_group, content='resources', content_rowid='rowid', tokenize='trigram case_sensitive 1' )",
       );
       expect((await tableInfo('resources_fts')).map(([name]) => name)).toEqual([
-        'name', 'description', 'topics_json', 'github_owner', 'author', 'category', 'category_group',
+        'search_name', 'search_desc', 'search_owner', 'search_author', 'search_contributors', 'search_topics',
+        'search_category', 'search_category_group',
       ]);
     });
 
@@ -461,6 +486,7 @@ describe('given the Worker test harness with the DB binding', () => {
 
       expect(await derivedColumns('res-1')).toStrictEqual({
         ...FULL_RECORD_COLUMNS, name: 'One Renamed', github_stars: 121, is_fork: 0, enrichment_status: 'ok',
+        search_name: 'one renamed',
       });
     });
 
@@ -488,7 +514,6 @@ describe('given the Worker test harness with the DB binding', () => {
         category_group: null,
         category_group_slug: null,
         source_type: 'github',
-        github_owner: null,
         author: null,
         ue_versions_json: '[]',
         license: null,
@@ -506,6 +531,14 @@ describe('given the Worker test harness with the DB binding', () => {
         enrichment_status: 'ok',
         curation_status: null,
         updated_at: NOW,
+        search_name: 'one',
+        search_desc: 'a plugin',
+        search_owner: '',
+        search_author: '',
+        search_contributors: '',
+        search_topics: '',
+        search_category: 'ability system',
+        search_category_group: '',
       });
     });
   });
@@ -733,9 +766,10 @@ describe('given the Worker test harness with the DB binding', () => {
       expect(await search('ink')).toEqual([]);
     });
 
-    it('when searching part of a word in any case, then the substring is found, as the app finds it', async () => {
-      expect(await search('"OXEL TER"')).toEqual(['voxel']);
-      expect(await search('"PLAY ABIL"')).toEqual(['gas']);
+    it('when searching part of a word, lowercased as the app lowercases it, then the substring is found exactly', async () => {
+      expect(await search('"oxel ter"')).toEqual(['voxel']);
+      expect(await search('"play abil"')).toEqual(['gas']);
+      expect(await search('"OXEL TER"')).toEqual([]);
     });
 
     it('when searching the owner, author, category or category group, then the resource is found', async () => {

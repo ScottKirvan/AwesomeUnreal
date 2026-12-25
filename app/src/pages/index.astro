@@ -1,6 +1,7 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import { loadCatalog } from '../lib/catalog.js';
+import { catalogSearchFields } from '../lib/catalogSearch.js';
 import { groupCategories } from '../lib/categories.js';
 import { getCurationFlags } from '../lib/curation.js';
 import { formatNewsDate, loadNewsJournal, type NewsItem } from '../lib/news.js';
@@ -9,6 +10,7 @@ import { sortUeVersionsDesc } from '../lib/sort.js';
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 const catalog = loadCatalog();
 const categoryGroups = groupCategories(catalog.categories);
+const searchFields = catalog.resources.map(catalogSearchFields);
 
 const ueVersionCounts = new Map<string, number>();
 const moduleCounts = new Map<string, number>();
@@ -606,17 +608,17 @@ const searchableNewsItems = Array.from(newsItemMap.values());
           )}
           data-created={String(r.repoCreatedAt ? Date.parse(r.repoCreatedAt) || 0 : 0)}
           data-ue-list={r.ueVersions.join(',')}
-          data-author={(r.upluginMeta?.createdBy || r.githubOwner || '').toLowerCase()}
+          data-author={searchFields[idx].author}
           data-sponsorable={(r.fundingLinks ?? []).length > 0 ? '1' : '0'}
-          data-name={r.name.toLowerCase()}
-          data-desc={r.description.toLowerCase()}
-          data-owner={(r.githubOwner ?? '').toLowerCase()}
-          data-contributors={(r.contributors ?? []).filter((c) => !c.isBot).map((c) => c.login.toLowerCase()).join(',')}
-          data-topics={(r.topics ?? []).join(',').toLowerCase()}
+          data-name={searchFields[idx].name}
+          data-desc={searchFields[idx].desc}
+          data-owner={searchFields[idx].owner}
+          data-contributors={searchFields[idx].contributors}
+          data-topics={searchFields[idx].topics}
           data-category={r.categorySlug}
-          data-category-name={r.category.toLowerCase()}
+          data-category-name={searchFields[idx].categoryName}
           data-category-group={r.categoryGroupSlug ?? ''}
-          data-category-group-name={(r.categoryGroup ?? '').toLowerCase()}
+          data-category-group-name={searchFields[idx].categoryGroupName}
           data-ue={r.ueVersions.join(',')}
           data-license={r.license ?? ''}
           data-module={r.moduleType}
@@ -788,6 +790,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
     type SortDir,
     type SortKey,
   } from '../lib/sort.js';
+  import { matchesCatalogQuery, normalizeCatalogQuery } from '../lib/catalogSearch.js';
 
   const SORT_LABELS: Record<SortKey, string> = {
     popular: 'Popular',
@@ -947,7 +950,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
   }
 
   function applyFilters() {
-    const q = qEl.value.trim().toLowerCase();
+    const q = normalizeCatalogQuery(qEl.value);
     const selectedGroups = getCheckedValues('filter-group');
     const selectedCats = getCheckedValues('filter-cat');
     const selectedUes = getCheckedValues('filter-ue');
@@ -988,16 +991,19 @@ const searchableNewsItems = Array.from(newsItemMap.values());
     let visible = 0;
     for (const item of cards) {
       const ds = item.el.dataset;
-      const matchesQ =
-        !q ||
-        (ds.name ?? '').includes(q) ||
-        (ds.desc ?? '').includes(q) ||
-        (ds.owner ?? '').includes(q) ||
-        (ds.author ?? '').includes(q) ||
-        (ds.contributors ?? '').includes(q) ||
-        (ds.topics ?? '').includes(q) ||
-        (ds.categoryName ?? '').includes(q) ||
-        (ds.categoryGroupName ?? '').includes(q);
+      const matchesQ = matchesCatalogQuery(
+        {
+          name: ds.name ?? '',
+          desc: ds.desc ?? '',
+          owner: ds.owner ?? '',
+          author: ds.author ?? '',
+          contributors: ds.contributors ?? '',
+          topics: ds.topics ?? '',
+          categoryName: ds.categoryName ?? '',
+          categoryGroupName: ds.categoryGroupName ?? '',
+        },
+        q,
+      );
       const matchesGroup = selectedGroups.size === 0 || selectedGroups.has(ds.categoryGroup ?? '');
       const matchesCat = selectedCats.size === 0 || selectedCats.has(ds.category ?? '');
       const matchesUe =
