@@ -597,7 +597,6 @@ const AI_SLOP_TELL_RULES = new Set([
 
 const UE_HALLUCINATION_TELL_RULES = new Set([
   'cpp-try-catch',
-  'logtemp-spam',
   'generated-header-order',
 ]);
 
@@ -657,7 +656,7 @@ export function detectAiSlopWarning(
   const hasHallucinationTell = slopTells.some((r) => UE_HALLUCINATION_TELL_RULES.has(r));
 
   const lowQuality = qualityScore < 50 && hasHallucinationTell;
-  const aiPlusBigBang = aiIndicators.length >= 1 && hasBigBang;
+  const aiPlusBigBang = aiIndicators.length >= 2 && hasBigBang && qualityScore < 50;
   if (!lowQuality && !aiPlusBigBang) return undefined;
 
   const triggers = [...slopTells, ...aiIndicators];
