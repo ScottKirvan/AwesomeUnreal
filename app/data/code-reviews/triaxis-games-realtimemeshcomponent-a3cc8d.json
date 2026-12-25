@@ -1,0 +1,358 @@
+{
+  "commitSha": "0ff4ff18f66a0b6258c1bd1f93be8999c7e07cff",
+  "branch": "master",
+  "codeReview": {
+    "scope": "full",
+    "evaluatedAt": "2026-12-25T18:29:32.518Z",
+    "overallScore": 85,
+    "buckets": [
+      {
+        "id": "safety",
+        "label": "Safety",
+        "score": 100,
+        "findings": [
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "symlink-escape",
+            "message": "0 escaping symlinks detected.",
+            "penalty": 0,
+            "earnedPoints": 35,
+            "maxPoints": 35
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "unexpected-binaries",
+            "message": "0 prebuilt binaries found.",
+            "penalty": 0,
+            "earnedPoints": 30,
+            "maxPoints": 30
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "gitmodules-present",
+            "message": "No .gitmodules external submodules.",
+            "penalty": 0,
+            "earnedPoints": 10,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "uplugin-build-steps",
+            "message": ".uplugin has no PreBuildSteps/PostBuildSteps hooks.",
+            "penalty": 0,
+            "earnedPoints": 40,
+            "maxPoints": 40
+          },
+          {
+            "bucket": "safety",
+            "severity": "info",
+            "rule": "buildcs-env-var",
+            "message": "Reads environment variable(s) in Build.cs",
+            "evidence": "Source/RealtimeMeshComponent/RealtimeMeshComponent.Build.cs:L24: string ForceStock = Environment.GetEnvironmentVariable(\"RMC_FORCE_STOCK_NANITE\");",
+            "penalty": 0,
+            "earnedPoints": 0,
+            "maxPoints": 0
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "static-capability-scan",
+            "message": "Scanned 3 Build/Target.cs and 163 C++ source file(s) for process, network, file-write, registry, evasion, and dynamic-load capabilities.",
+            "penalty": 0
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "gitleaks-secrets",
+            "message": "Gitleaks: 0 secrets or webhooks detected.",
+            "penalty": 0,
+            "earnedPoints": 35,
+            "maxPoints": 35
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "osv-vulnerabilities",
+            "message": "OSV-Scanner: 0 known dependency vulnerabilities.",
+            "penalty": 0,
+            "earnedPoints": 30,
+            "maxPoints": 30
+          }
+        ]
+      },
+      {
+        "id": "quality",
+        "label": "Code Quality",
+        "score": 53,
+        "findings": [
+          {
+            "bucket": "quality",
+            "severity": "warn",
+            "rule": "monolithic-source-file",
+            "message": "Found 3 monolithic C++ source file(s) exceeding 1,500 lines.",
+            "evidence": "Source/RealtimeMeshComponent/Public/Core/RealtimeMeshBuilder.h (1,923 lines)",
+            "penalty": 20,
+            "earnedPoints": 0,
+            "maxPoints": 20
+          },
+          {
+            "bucket": "quality",
+            "severity": "pass",
+            "rule": "cpp-try-catch",
+            "message": "0 C++ try/catch blocks found.",
+            "penalty": 0,
+            "earnedPoints": 30,
+            "maxPoints": 30
+          },
+          {
+            "bucket": "quality",
+            "severity": "pass",
+            "rule": "logtemp-spam",
+            "message": "Logging hygiene clean (0 LogTemp, 3 custom log categories).",
+            "penalty": 0,
+            "earnedPoints": 20,
+            "maxPoints": 20
+          },
+          {
+            "bucket": "quality",
+            "severity": "info",
+            "rule": "comment-prose-leak",
+            "message": "AI coding agent indicator: 10 non-ASCII typographic punctuation marks in comments.",
+            "penalty": 0,
+            "earnedPoints": 0,
+            "maxPoints": 0
+          },
+          {
+            "bucket": "quality",
+            "severity": "info",
+            "rule": "step-narration-comments",
+            "message": "AI coding agent indicator: 5 step-narration comments.",
+            "penalty": 0,
+            "earnedPoints": 0,
+            "maxPoints": 0
+          },
+          {
+            "bucket": "quality",
+            "severity": "warn",
+            "rule": "tick-allocations",
+            "message": "Found 2 Tick() method(s) allocating/spawning objects.",
+            "penalty": 15,
+            "earnedPoints": 0,
+            "maxPoints": 15
+          },
+          {
+            "bucket": "quality",
+            "severity": "pass",
+            "rule": "placeholder-todos",
+            "message": "Placeholder comment count acceptable (0 TODO/FIXME).",
+            "penalty": 0,
+            "earnedPoints": 10,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "quality",
+            "severity": "info",
+            "rule": "no-automation-tests",
+            "message": "No UE Automation tests or Tests/ directory detected.",
+            "penalty": 10,
+            "earnedPoints": 5,
+            "maxPoints": 15
+          },
+          {
+            "bucket": "quality",
+            "severity": "pass",
+            "rule": "git-incremental-history",
+            "message": "554 commits in git history.",
+            "penalty": 0,
+            "earnedPoints": 15,
+            "maxPoints": 15
+          },
+          {
+            "bucket": "quality",
+            "severity": "info",
+            "rule": "git-high-churn",
+            "message": "High git line churn ratio (0.71 deleted/added).",
+            "penalty": 10,
+            "earnedPoints": 0,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "quality",
+            "severity": "warn",
+            "rule": "cppcheck-issues",
+            "message": "cppcheck flagged 1 static C++ issue(s).",
+            "evidence": "Source/RealtimeMeshComponent/Private/RealtimeMeshCore.cpp:73:9: error: Uninitialized variable: OldKey [uninitvar]",
+            "penalty": 5,
+            "earnedPoints": 20,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "quality",
+            "severity": "warn",
+            "rule": "lizard-complexity",
+            "message": "lizard flagged 32 high-complexity function(s) (CCN > 15).",
+            "evidence": "Source/RealtimeMeshComponent/Private/Mesh/RealtimeMeshBasicShapeTools.cpp:326: warning: URealtimeMeshBasicShapeTools::AppendMesh has 121 NLOC, 24 CCN, 941 token, 4 PARAM, 150 length, 0 ND | Source/RealtimeMeshComponent/Private/Mesh/RealtimeMeshBlueprintMeshBuilder.cpp:524: warning: URealtimeMeshLocalBuilder::Initialize has 89 NLOC, 21 CCN, 550 token, 7 PARAM, 111 length, 0 ND | Source/RealtimeMeshComponent/Private/Mesh/RealtimeMeshBlueprintMeshBuilder.cpp:884: warning: URealtimeMeshLocalBuilder::EditVertex has 32 NLOC, 18 CCN, 299 token, 18 PARAM, 37 length, 0 ND | Source/RealtimeMeshComponent/Private/Mesh/RealtimeMeshBlueprintMeshBuilder.cpp:1132: warning: URealtimeMeshStreamUtils::CopyStreamSetFromComponents has 87 NLOC, 37 CCN, 905 token, 2 PARAM, 103 length, 0 ND | Source/RealtimeMeshComponent/Private/RenderProxy/RealtimeMeshVertexFactory.cpp:186: warning: RealtimeMesh::FRealtimeMeshLocalVertexFactory::Initialize has 89 NLOC, 16 CCN, 758 token, 2 PARAM, 102 length, 0 ND | Source/RealtimeMeshComponent/Private/RenderProxy/RealtimeMeshComponentProxy.cpp:540: warning: RealtimeMesh::FRealtimeMeshComponentSceneProxy::DrawStaticElements has 60 NLOC, 19 CCN, 446 token, 1 PARAM, 79 length, 0 ND",
+            "penalty": 30,
+            "earnedPoints": 0,
+            "maxPoints": 30
+          }
+        ]
+      },
+      {
+        "id": "style",
+        "label": "UE Style",
+        "score": 86,
+        "findings": [
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "committed-build-artifacts",
+            "message": "No Binaries/Intermediate/Saved artifacts committed.",
+            "penalty": 0,
+            "earnedPoints": 25,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "uasset-naming",
+            "message": "All 10 .uasset filename(s) follow prefix conventions.",
+            "penalty": 0,
+            "earnedPoints": 15,
+            "maxPoints": 15
+          },
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "missing-pragma-once",
+            "message": "All 93 header(s) include #pragma once.",
+            "penalty": 0,
+            "earnedPoints": 20,
+            "maxPoints": 20
+          },
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "generated-header-order",
+            "message": "*.generated.h include ordering clean.",
+            "penalty": 0,
+            "earnedPoints": 25,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "engine-h-include",
+            "message": "No monolithic Engine.h header includes.",
+            "penalty": 0,
+            "earnedPoints": 15,
+            "maxPoints": 15
+          },
+          {
+            "bucket": "style",
+            "severity": "info",
+            "rule": "raw-uobject-ptr",
+            "message": "1 raw UObject* UPROPERTY field(s) instead of TObjectPtr<>.",
+            "penalty": 3,
+            "earnedPoints": 17,
+            "maxPoints": 20
+          },
+          {
+            "bucket": "style",
+            "severity": "info",
+            "rule": "epic-bool-prefix",
+            "message": "3 UPROPERTY bool field(s) missing 'b' prefix.",
+            "penalty": 6,
+            "earnedPoints": 4,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "style",
+            "severity": "info",
+            "rule": "clang-format-drift",
+            "message": "clang-format flagged 52681 formatting issue(s).",
+            "evidence": "Source/RealtimeMeshExamples/Private/RealtimeMeshExampleActor.cpp, Source/RealtimeMeshExamples/Private/RealtimeMeshExamples.cpp, Source/RealtimeMeshExamples/Private/Simple/RealtimeMeshExample_Simple_AsyncBuild.cpp, Source/RealtimeMeshExamples/Private/Simple/RealtimeMeshExample_Simple_FastUpdate.cpp, Source/RealtimeMeshExamples/Private/Simple/RealtimeMeshExample_Simple_MultipleSections.cpp, Source/RealtimeMeshExamples/Private/Simple/RealtimeMeshExample_Simple_HighPoly.cpp",
+            "penalty": 10,
+            "earnedPoints": 0,
+            "maxPoints": 10
+          }
+        ]
+      },
+      {
+        "id": "health",
+        "label": "Repo Health",
+        "score": 100,
+        "findings": [
+          {
+            "bucket": "health",
+            "severity": "pass",
+            "rule": "git-bus-factor",
+            "message": "Bus factor: 2 contributor(s) account for 50%+ of commits.",
+            "penalty": 0,
+            "earnedPoints": 10,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "health",
+            "severity": "pass",
+            "rule": "license-clear",
+            "message": "License: MIT.",
+            "penalty": 0,
+            "earnedPoints": 25,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "health",
+            "severity": "pass",
+            "rule": "repo-active",
+            "message": "Last commit 13 day(s) ago.",
+            "penalty": 0,
+            "earnedPoints": 25,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "health",
+            "severity": "pass",
+            "rule": "has-releases",
+            "message": "Tagged GitHub releases published.",
+            "penalty": 0,
+            "earnedPoints": 5,
+            "maxPoints": 5
+          },
+          {
+            "bucket": "health",
+            "severity": "pass",
+            "rule": "responsive-maintainer",
+            "message": "Median issue/PR response time is 125h.",
+            "penalty": 0
+          },
+          {
+            "bucket": "health",
+            "severity": "warn",
+            "rule": "unmerged-ue-fix-prs",
+            "message": "3 open PR(s) look like unmerged UE compatibility fixes.",
+            "penalty": 15
+          },
+          {
+            "bucket": "health",
+            "severity": "info",
+            "rule": "ci-missing",
+            "message": "No GitHub Actions CI workflows found.",
+            "penalty": 10
+          },
+          {
+            "bucket": "health",
+            "severity": "info",
+            "rule": "changelog-missing",
+            "message": "No CHANGELOG file found.",
+            "penalty": 5
+          }
+        ]
+      }
+    ]
+  }
+}
