@@ -7,21 +7,23 @@ export const MAX_STATEMENT_BYTES = 100_000;
 /**
  * @typedef {{
  *   records: { id: string, recordJson: string }[],
- *   images: { resourceId: string, r2Key: string }[],
+ *   pendingKeys: string[],
  * }} DatabaseState
  */
 /**
  * @typedef {{
  *   inserts: string[],
  *   updates: string[],
- *   deletes: { id: string, r2Keys: string[] }[],
+ *   deletes: string[],
  *   statements: string[],
  * }} LoadPlan
  */
 /**
- * Where a load goes. `execute` must apply all of its statements as one transaction.
+ * Where a load goes. `execute` must apply all of its statements as one transaction, and
+ * `deleteObjects` must treat a key that is already gone as deleted.
  * @typedef {{
  *   readState: () => Promise<DatabaseState>,
+ *   readPendingKeys: () => Promise<string[]>,
  *   deleteObjects: (keys: string[]) => Promise<void>,
  *   execute: (statements: string[]) => Promise<{ rowsWritten: number | null }>,
  * }} CatalogTarget
@@ -99,21 +101,20 @@ function upsertStatements(id, recordJson) {
 }
 
 /**
- * The row goes only if it still has no images beyond the ones whose R2 objects the load
- * deleted. An image added since the load read the database keeps the row, and the next
- * run deletes it with all of its objects.
+ * The row's image keys are queued in r2_pending_deletes in the same transaction that
+ * deletes the row (and, by cascade, its resource_images), so every image the row has at
+ * that moment is queued, including one added since the load read the database.
  * @param {string} id
- * @param {string[]} r2Keys
  * @returns {string[]}
  */
-function deleteStatements(id, r2Keys) {
+function deleteStatements(id) {
   const idSql = sqlText(id);
-  const otherImages = r2Keys.length > 0 ? ` AND r2_key NOT IN (${r2Keys.map(sqlText).join(', ')})` : '';
-  const guard = `NOT EXISTS (SELECT 1 FROM resource_images WHERE resource_id = ${idSql}${otherImages})`;
   return [
     `INSERT INTO resources_fts(resources_fts, rowid, ${FTS_COLUMNS}) ` +
-      `SELECT 'delete', rowid, ${FTS_COLUMNS} FROM resources WHERE id = ${idSql} AND ${guard}`,
-    `DELETE FROM resources WHERE id = ${idSql} AND ${guard}`,
+      `SELECT 'delete', rowid, ${FTS_COLUMNS} FROM resources WHERE id = ${idSql}`,
+    'INSERT INTO r2_pending_deletes (r2_key, queued_at) ' +
+      `SELECT r2_key, strftime('%Y-%m-%dT%H:%M:%SZ', 'now') FROM resource_images WHERE resource_id = ${idSql}`,
+    `DELETE FROM resources WHERE id = ${idSql}`,
   ];
 }
 
@@ -144,11 +145,9 @@ export function planCatalogLoad(records, state) {
   const stored = new Map(state.records.map((r) => [r.id, r.recordJson]));
   const inCatalog = new Set(records.map((r) => r.id));
 
-  const deletes = [...stored.keys()]
-    .filter((id) => !inCatalog.has(id))
-    .map((id) => ({ id, r2Keys: state.images.filter((i) => i.resourceId === id).map((i) => i.r2Key) }));
+  const deletes = [...stored.keys()].filter((id) => !inCatalog.has(id));
   /** @type {string[]} */
-  const statements = deletes.flatMap(({ id, r2Keys }) => withinStatementLimit(id, deleteStatements(id, r2Keys)));
+  const statements = deletes.flatMap((id) => withinStatementLimit(id, deleteStatements(id)));
 
   /** @type {string[]} */
   const inserts = [];
@@ -165,22 +164,83 @@ export function planCatalogLoad(records, state) {
 }
 
 /**
- * Loads the catalog into the target. R2 objects go first, while their resource_images
- * rows still record them, so a failure at any point leaves what the next run needs to
- * finish the job. The database writes are one transaction.
+ * Statements removing these keys from r2_pending_deletes, each within D1's statement limit.
+ * @param {string[]} keys
+ * @returns {string[]}
+ */
+export function clearPendingStatements(keys) {
+  const prefix = 'DELETE FROM r2_pending_deletes WHERE r2_key IN (';
+  /** @type {string[]} */
+  const statements = [];
+  /** @type {string[]} */
+  let batch = [];
+  let bytes = prefix.length + 1;
+  for (const key of keys) {
+    const literal = sqlText(key);
+    const added = Buffer.byteLength(literal, 'utf8') + 2;
+    if (batch.length > 0 && bytes + added > MAX_STATEMENT_BYTES) {
+      statements.push(`${prefix}${batch.join(', ')})`);
+      batch = [];
+      bytes = prefix.length + 1;
+    }
+    batch.push(literal);
+    bytes += added;
+  }
+  if (batch.length > 0) statements.push(`${prefix}${batch.join(', ')})`);
+  return statements;
+}
+
+/**
+ * @param {number | null} total
+ * @param {number | null} rows
+ * @returns {number | null}
+ */
+function addRows(total, rows) {
+  return total === null || rows === null ? null : total + rows;
+}
+
+/**
+ * Deletes the queued objects, then their queue rows. A failure leaves the rows queued.
+ * @param {CatalogTarget} target
+ * @param {string[]} keys
+ * @returns {Promise<number | null>} rows written
+ */
+async function drainPending(target, keys) {
+  if (keys.length === 0) return 0;
+  await target.deleteObjects(keys);
+  const { rowsWritten } = await target.execute(clearPendingStatements(keys));
+  return rowsWritten;
+}
+
+/**
+ * Loads the catalog into the target. Objects left queued by an earlier run are deleted
+ * first. The catalog's writes are one transaction, which also queues the image keys of
+ * removed resources; those objects are deleted only once it has committed, so no image
+ * row ever points at a deleted object, and a run that stops anywhere leaves its queue for
+ * the next.
  * @param {{ records: CatalogRecord[], target: CatalogTarget }} options
  * @returns {Promise<{ inserted: number, updated: number, deleted: number, objectsDeleted: number, rowsWritten: number | null }>}
  */
 export async function loadCatalog({ records, target }) {
-  const plan = planCatalogLoad(records, await target.readState());
-  const keys = plan.deletes.flatMap((d) => d.r2Keys);
-  if (keys.length > 0) await target.deleteObjects(keys);
-  const { rowsWritten } = plan.statements.length > 0 ? await target.execute(plan.statements) : { rowsWritten: 0 };
+  const state = await target.readState();
+  const plan = planCatalogLoad(records, state);
+
+  let rowsWritten = await drainPending(target, state.pendingKeys);
+  let objectsDeleted = state.pendingKeys.length;
+
+  if (plan.statements.length > 0) rowsWritten = addRows(rowsWritten, (await target.execute(plan.statements)).rowsWritten);
+
+  if (plan.deletes.length > 0) {
+    const queued = await target.readPendingKeys();
+    rowsWritten = addRows(rowsWritten, await drainPending(target, queued));
+    objectsDeleted += queued.length;
+  }
+
   return {
     inserted: plan.inserts.length,
     updated: plan.updates.length,
     deleted: plan.deletes.length,
-    objectsDeleted: keys.length,
+    objectsDeleted,
     rowsWritten,
   };
 }

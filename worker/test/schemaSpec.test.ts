@@ -63,7 +63,7 @@ describe('given 0001_stage2.sql and the cloudflare.md §4 schema', () => {
 
   it('then the migration holds only CREATE statements and their comments', () => {
     expect(migration.stray).toEqual([]);
-    expect(stage2Tables).toEqual(new Set(['resources', 'resources_fts', 'submissions', 'resource_images', 'admin_actions']));
+    expect(stage2Tables).toEqual(new Set(['resources', 'resources_fts', 'submissions', 'resource_images', 'r2_pending_deletes', 'admin_actions']));
   });
 
   it('then every Stage 2 statement in §4, with its comments, is in the migration verbatim and in the same order', () => {

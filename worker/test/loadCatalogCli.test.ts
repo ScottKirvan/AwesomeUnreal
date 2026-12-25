@@ -131,6 +131,18 @@ describe('given the load-catalog script, a migrated local D1 database and a loca
     expect(query('SELECT id FROM resource_images')).toEqual([{ id: 'k1' }]);
     for (const key of goneKeys) expect(objectExists(key)).toBe(false);
     expect(objectExists(keepKey)).toBe(true);
+    expect(query('SELECT r2_key FROM r2_pending_deletes')).toEqual([]);
+
+    // A key left queued by a run that stopped after deleting its object.
+    const goneAlready = 'images/old/missing.webp';
+    expect(objectExists(goneAlready)).toBe(false);
+    query(`INSERT INTO r2_pending_deletes (r2_key, queued_at) VALUES ('${goneAlready}', '${NOW}')`);
+    const drained = loadLocal(writeCatalog('second-again.json', second));
+    expect(drained.stderr).toBe('');
+    expect(drained.status).toBe(0);
+    expect(drained.stdout).toMatch(/0 inserted, 0 updated, 0 deleted, 1 R2 objects deleted/);
+    expect(query('SELECT r2_key FROM r2_pending_deletes')).toEqual([]);
+    expect(objectExists(keepKey)).toBe(true);
     expect(
       query(`SELECT r.id FROM resources_fts JOIN resources r ON r.rowid = resources_fts.rowid WHERE resources_fts MATCH 'voxels'`),
     ).toEqual([{ id: 'keep' }]);

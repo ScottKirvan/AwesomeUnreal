@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   MAX_STATEMENT_BYTES,
   catalogRecords,
+  clearPendingStatements,
   loadCatalog,
   planCatalogLoad,
   sqlText,
@@ -15,10 +16,10 @@ function rec(id: string, extra: Record<string, unknown> = {}): Rec {
   return { id, subjectUrl: `https://github.com/a/${id}`, name: id, ...extra };
 }
 
-const EMPTY = { records: [], images: [] };
+const EMPTY = { records: [], pendingKeys: [] };
 
-function stateOf(records: Rec[], images: { resourceId: string; r2Key: string }[] = []) {
-  return { records: records.map((r) => ({ id: r.id, recordJson: JSON.stringify(r) })), images };
+function stateOf(records: Rec[], pendingKeys: string[] = []) {
+  return { records: records.map((r) => ({ id: r.id, recordJson: JSON.stringify(r) })), pendingKeys };
 }
 
 describe('catalogRecords', () => {
@@ -82,18 +83,16 @@ describe('planCatalogLoad', () => {
     expect(plan.updates).toEqual(['a']);
   });
 
-  it('given a record no longer in the catalog, then it is deleted with its image keys', () => {
-    const plan = planCatalogLoad(
-      [rec('a')],
-      stateOf([rec('a'), rec('gone')], [
-        { resourceId: 'gone', r2Key: 'images/gone/1.webp' },
-        { resourceId: 'gone', r2Key: 'images/gone/2.webp' },
-        { resourceId: 'a', r2Key: 'images/a/1.webp' },
-      ]),
-    );
-    expect(plan.deletes).toEqual([{ id: 'gone', r2Keys: ['images/gone/1.webp', 'images/gone/2.webp'] }]);
+  it('given a record no longer in the catalog, then it is deleted and its image keys are queued in the same plan', () => {
+    const plan = planCatalogLoad([rec('a')], stateOf([rec('a'), rec('gone')]));
+    expect(plan.deletes).toEqual(['gone']);
     expect(plan.inserts).toEqual([]);
     expect(plan.updates).toEqual([]);
+    const queue = plan.statements.findIndex((s: string) => s.startsWith('INSERT INTO r2_pending_deletes'));
+    const remove = plan.statements.findIndex((s: string) => s.startsWith('DELETE FROM resources'));
+    expect(queue).toBeGreaterThanOrEqual(0);
+    expect(queue).toBeLessThan(remove);
+    expect(plan.statements[queue]).toMatch(/SELECT r2_key, .* FROM resource_images WHERE resource_id = /);
   });
 
   it('then deletes come before inserts and updates, so a removed row frees its subjectUrl first', () => {
@@ -123,8 +122,30 @@ describe('planCatalogLoad', () => {
   });
 });
 
+describe('clearPendingStatements', () => {
+  it('given no keys, then there is nothing to run', () => {
+    expect(clearPendingStatements([])).toEqual([]);
+  });
+
+  it('given many keys, then they are split across statements that each fit the D1 limit, and every key appears once', () => {
+    const keys = Array.from({ length: 2000 }, (_, i) => `images/resource-${i}/${'x'.repeat(30)}.webp`);
+    const statements = clearPendingStatements(keys);
+    expect(statements.length).toBeGreaterThan(1);
+    for (const s of statements) {
+      expect(s).toMatch(/^DELETE FROM r2_pending_deletes WHERE r2_key IN \(/);
+      expect(Buffer.byteLength(s, 'utf8')).toBeLessThanOrEqual(MAX_STATEMENT_BYTES);
+    }
+    const all = statements.join('\n');
+    for (const key of [keys[0], keys[999], keys[1999]]) expect(all).toContain(sqlText(key));
+    expect(statements.reduce((n: number, s: string) => n + (s.match(/CAST\(/g) ?? []).length, 0)).toBe(keys.length);
+  });
+});
+
 describe('loadCatalog', () => {
-  function fakeTarget(state: ReturnType<typeof stateOf>, failOn?: 'deleteObjects' | 'execute') {
+  function fakeTarget(
+    state: ReturnType<typeof stateOf>,
+    { pendingAfterWrite = [] as string[], fail = undefined as undefined | 'deleteObjects' | 'execute', rowsWritten = 7 as number | null } = {},
+  ) {
     const calls: string[] = [];
     return {
       calls,
@@ -132,19 +153,26 @@ describe('loadCatalog', () => {
         calls.push('readState');
         return state;
       },
+      readPendingKeys: async () => {
+        calls.push('readPendingKeys');
+        return pendingAfterWrite;
+      },
       deleteObjects: async (keys: string[]) => {
         calls.push(`deleteObjects:${keys.join(',')}`);
-        if (failOn === 'deleteObjects') throw new Error('R2 down');
+        if (fail === 'deleteObjects') throw new Error('R2 down');
       },
       execute: async (statements: string[]) => {
-        calls.push(`execute:${statements.length}`);
-        if (failOn === 'execute') throw new Error('D1 down');
-        return { rowsWritten: 7 };
+        calls.push(`execute:${statements.map((s) => s.split(' ').slice(0, 3).join(' ')).join(' | ')}`);
+        if (fail === 'execute') throw new Error('D1 down');
+        return { rowsWritten };
       },
     };
   }
 
-  it('given nothing changed, then it writes nothing and reports zero rows written', async () => {
+  const PLAN_DELETE = 'execute:INSERT INTO resources_fts(resources_fts, | INSERT INTO r2_pending_deletes | DELETE FROM resources';
+  const CLEAR = 'execute:DELETE FROM r2_pending_deletes';
+
+  it('given nothing changed and nothing pending, then it only reads and reports zero rows written', async () => {
     const records = [rec('a')];
     const target = fakeTarget(stateOf(records));
     const result = await loadCatalog({ records, target });
@@ -152,37 +180,58 @@ describe('loadCatalog', () => {
     expect(result).toEqual({ inserted: 0, updated: 0, deleted: 0, objectsDeleted: 0, rowsWritten: 0 });
   });
 
-  it('given a removed resource with images, then its R2 objects are deleted before the database is written', async () => {
-    const target = fakeTarget(stateOf([rec('a'), rec('gone')], [{ resourceId: 'gone', r2Key: 'images/gone/1.webp' }]));
+  it('given keys left pending by an earlier run, then it deletes those objects and clears them before loading', async () => {
+    const target = fakeTarget(stateOf([rec('a')], ['images/old/1.webp']));
+    const result = await loadCatalog({ records: [rec('a'), rec('b')], target });
+    expect(target.calls[0]).toBe('readState');
+    expect(target.calls[1]).toBe('deleteObjects:images/old/1.webp');
+    expect(target.calls[2]).toBe(CLEAR);
+    expect(target.calls[3]).toMatch(/^execute:INSERT INTO resources_fts/);
+    expect(result).toMatchObject({ inserted: 1, objectsDeleted: 1 });
+  });
+
+  it('given a removed resource, then the database commits first, and its queued objects are deleted and cleared after', async () => {
+    const target = fakeTarget(stateOf([rec('a'), rec('gone')]), { pendingAfterWrite: ['images/gone/1.webp'] });
     const result = await loadCatalog({ records: [rec('a')], target });
-    expect(target.calls).toEqual(['readState', 'deleteObjects:images/gone/1.webp', 'execute:2']);
-    expect(result).toEqual({ inserted: 0, updated: 0, deleted: 1, objectsDeleted: 1, rowsWritten: 7 });
+    expect(target.calls).toEqual(['readState', PLAN_DELETE, 'readPendingKeys', 'deleteObjects:images/gone/1.webp', CLEAR]);
+    expect(result).toEqual({ inserted: 0, updated: 0, deleted: 1, objectsDeleted: 1, rowsWritten: 14 });
   });
 
   it('given a removed resource without images, then R2 is not called', async () => {
     const target = fakeTarget(stateOf([rec('a'), rec('gone')]));
     await loadCatalog({ records: [rec('a')], target });
-    expect(target.calls).toEqual(['readState', 'execute:2']);
+    expect(target.calls).toEqual(['readState', PLAN_DELETE, 'readPendingKeys']);
   });
 
-  it('given the R2 delete fails, then the database is not written and the error propagates', async () => {
-    const target = fakeTarget(stateOf([rec('gone')], [{ resourceId: 'gone', r2Key: 'k' }]), 'deleteObjects');
+  it('given the database write fails, then no R2 object is deleted', async () => {
+    const target = fakeTarget(stateOf([rec('gone')]), { pendingAfterWrite: ['k'], fail: 'execute' });
+    await expect(loadCatalog({ records: [], target })).rejects.toThrow('D1 down');
+    expect(target.calls).toEqual(['readState', PLAN_DELETE]);
+  });
+
+  it('given the R2 delete fails after the database commits, then the error propagates and the keys stay pending', async () => {
+    const target = fakeTarget(stateOf([rec('gone')]), { pendingAfterWrite: ['k'], fail: 'deleteObjects' });
     await expect(loadCatalog({ records: [], target })).rejects.toThrow('R2 down');
-    expect(target.calls).toEqual(['readState', 'deleteObjects:k']);
+    expect(target.calls).toEqual(['readState', PLAN_DELETE, 'readPendingKeys', 'deleteObjects:k']);
   });
 
   it('given a record too large for D1, then it throws before deleting objects or writing anything', async () => {
-    const target = fakeTarget(stateOf([rec('gone')], [{ resourceId: 'gone', r2Key: 'k' }]));
+    const target = fakeTarget(stateOf([rec('gone')], ['k']));
     const big = rec('big', { description: 'x'.repeat(MAX_STATEMENT_BYTES) });
     await expect(loadCatalog({ records: [big], target })).rejects.toThrow(/"big"/);
     expect(target.calls).toEqual(['readState']);
   });
 
-  it('then all statements go to the target in one call, so the target can apply them atomically', async () => {
+  it('then all catalog statements go to the target in one call, so the target can apply them atomically', async () => {
     const target = fakeTarget(EMPTY as ReturnType<typeof stateOf>);
     const result = await loadCatalog({ records: [rec('a'), rec('b'), rec('c')], target });
     expect(target.calls.filter((c) => c.startsWith('execute'))).toHaveLength(1);
     expect(result.inserted).toBe(3);
+  });
+
+  it('given a target that does not report rows written, then rows written is null', async () => {
+    const target = fakeTarget(EMPTY as ReturnType<typeof stateOf>, { rowsWritten: null });
+    expect((await loadCatalog({ records: [rec('a')], target })).rowsWritten).toBeNull();
   });
 });
 
