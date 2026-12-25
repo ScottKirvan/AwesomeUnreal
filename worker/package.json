@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "stage": "node scripts/stage-assets.mjs",
-    "load-catalog": "node scripts/load-catalog.mjs",
+    "load-catalog": "tsx scripts/load-catalog.mjs",
     "dev": "npm run stage && wrangler dev",
     "types": "wrangler types",
     "test": "vitest run",
@@ -14,6 +14,7 @@
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261216.1",
     "@types/node": "22.20.8",
+    "tsx": "4.23.16",
     "typescript": "5.9.3",
     "vitest": "4.1.12",
     "wrangler": "4.176.0"

@@ -8,6 +8,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 const workerDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const wranglerBin = path.join(workerDir, 'node_modules/wrangler/bin/wrangler.js');
 const loaderScript = path.join(workerDir, 'scripts/load-catalog.mjs');
+// npm run load-catalog runs the loader with tsx, since it imports the app's TypeScript.
+const tsxCli = path.join(workerDir, 'node_modules/tsx/dist/cli.mjs');
 // The bucket_name of the BUCKET binding in wrangler.jsonc.
 const BUCKET = 'awesome-unreal-images';
 const NOW = '2026-12-20T00:00:00Z';
@@ -43,7 +45,7 @@ describe('given the load-catalog script, a migrated local D1 database and a loca
   }
 
   function load(args: string[]) {
-    return spawnSync(process.execPath, [loaderScript, ...args], { cwd: root, encoding: 'utf8', env });
+    return spawnSync(process.execPath, [tsxCli, loaderScript, ...args], { cwd: root, encoding: 'utf8', env });
   }
 
   function loadLocal(catalogFile: string) {
@@ -154,4 +156,12 @@ describe('given the load-catalog script, a migrated local D1 database and a loca
     expect(failed.stderr).toMatch(/CHECK constraint/);
     expect(records()).toEqual(before);
   }, 300_000);
+
+  it('when it loads catalog.json, then it stores the records as the site shows them, UE versions normalized', () => {
+    const loaded = loadLocal(writeCatalog('site.json', [record('shown', { ueVersions: ['5.07', 'ue5'] })]));
+    expect(loaded.stderr).toBe('');
+    expect(loaded.status).toBe(0);
+    const [row] = query(`SELECT record_json FROM resources WHERE id = 'shown'`);
+    expect(JSON.parse(String(row.record_json)).ueVersions).toEqual(['5.7', 'UE5']);
+  });
 });

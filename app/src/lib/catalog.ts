@@ -1,6 +1,6 @@
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
-import { applyCurationOverrides } from './curation.js';
+import { applyCurationOverrides, loadCurationData, type CurationData } from './curation.js';
 import { normalizeUeVersions } from './uplugin.js';
 import type { CatalogOutput, CatalogResource, CodeReviewReport } from './types.js';
 
@@ -39,8 +39,30 @@ export function loadCatalog(options: { includeRejected?: boolean } = {}): Catalo
   }
   const raw = readFileSync(catalogPath, 'utf8');
   const parsed = JSON.parse(raw) as CatalogOutput;
-  const overlaid = applyCurationOverrides(parsed.resources).map((r) => {
-    const saved = loadSavedCodeReview(r.id);
+  const resources = siteResources(parsed.resources, options);
+  return {
+    ...parsed,
+    totalCount: resources.length,
+    resources,
+  };
+}
+
+export interface SiteResourceOptions {
+  curation?: CurationData;
+  reviewsDir?: string;
+  includeRejected?: boolean;
+}
+
+/**
+ * catalog.json's resources as the site shows them: curation.json applied, UE versions
+ * normalized, saved code reviews overlaid and, unless includeRejected, rejected ones removed.
+ */
+export function siteResources(
+  resources: CatalogResource[],
+  options: SiteResourceOptions = {},
+): CatalogResource[] {
+  const overlaid = applyCurationOverrides(resources, options.curation ?? loadCurationData()).map((r) => {
+    const saved = loadSavedCodeReview(r.id, options.reviewsDir);
     return {
       ...r,
       ueVersions: normalizeUeVersions(r.ueVersions ?? []),
@@ -57,14 +79,7 @@ export function loadCatalog(options: { includeRejected?: boolean } = {}): Catalo
         : {}),
     };
   });
-  const resources = options.includeRejected
-    ? overlaid
-    : overlaid.filter((r) => r.curation?.status !== 'rejected');
-  return {
-    ...parsed,
-    totalCount: resources.length,
-    resources,
-  };
+  return options.includeRejected ? overlaid : overlaid.filter((r) => r.curation?.status !== 'rejected');
 }
 
 export function loadReadmeHtml(readmeHtmlPath: string | null): string | null {

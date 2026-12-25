@@ -52,7 +52,8 @@ async function resourceAndImages(
   resourceColumn: 'record_json' | '1',
 ): Promise<{ record: string; images: ListingImage[] } | null> {
   const [resource, images] = await db.batch<Record<string, unknown>>([
-    db.prepare(`SELECT ${resourceColumn} AS record FROM resources WHERE id = ?`).bind(id),
+    // A rejected listing has no page on the site, so it isn't served here either.
+    db.prepare(`SELECT ${resourceColumn} AS record FROM resources WHERE id = ? AND curation_status IS NOT 'rejected'`).bind(id),
     imagesStatement(db, id),
   ]);
   const row = resource.results[0];
@@ -73,7 +74,10 @@ export async function resourceImagesBody(db: D1Database, id: string): Promise<st
 
 export async function imageFile(db: D1Database, bucket: R2Bucket, imageId: string): Promise<Response | null> {
   const row = await db
-    .prepare('SELECT r2_key, content_type FROM resource_images WHERE id = ?')
+    .prepare(
+      `SELECT i.r2_key, i.content_type FROM resource_images i JOIN resources r ON r.id = i.resource_id
+      WHERE i.id = ? AND r.curation_status IS NOT 'rejected'`,
+    )
     .bind(imageId)
     .first<{ r2_key: string; content_type: string }>();
   if (!row) return null;
