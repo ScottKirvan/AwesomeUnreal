@@ -79,6 +79,38 @@ describe('newsIngestor', () => {
     expect(items[0].author).toBe('Creator');
   });
 
+  it('drops RSS and Atom items whose link is not an http(s) URL', () => {
+    const rss = `<rss><channel>
+    <item><title>Unreal XSS</title><link>javascript:alert(1)</link><description>Unreal</description></item>
+    <item><title>Unreal Data</title><link>data:text/html,&lt;script&gt;alert(1)&lt;/script&gt;</link><description>Unreal</description></item>
+    <item><title>Unreal Relative</title><link>/relative/path</link><description>Unreal</description></item>
+    <item><title>Unreal Spaced</title><link>  JavaScript:alert(1)</link><description>Unreal</description></item>
+    <item><title>Unreal Entity</title><link>java&#115;cript:alert(1)</link><description>Unreal</description></item>
+    <item><title>Unreal Good</title><link>https://example.com/good</link><description>Unreal</description></item>
+  </channel></rss>`;
+    const rssItems = parseFeedXml(rss, sampleRssFeed);
+    expect(rssItems.map((i) => i.url)).toEqual(['https://example.com/good']);
+
+    const atom = `<feed xmlns="http://www.w3.org/2005/Atom">
+  <entry><title>Bad</title><link rel="alternate" href="javascript:alert(1)"/></entry>
+  <entry><title>Good</title><link rel="alternate" href="http://example.com/ok"/></entry>
+</feed>`;
+    const atomItems = parseFeedXml(atom, sampleAtomFeed);
+    expect(atomItems.map((i) => i.url)).toEqual(['http://example.com/ok']);
+  });
+
+  it('omits image URLs that are not http(s) but keeps the item', () => {
+    const xml = `<rss xmlns:media="http://search.yahoo.com/mrss/"><channel>
+    <item><title>Unreal Thumb</title><link>https://example.com/a</link><description>Unreal</description>
+      <media:thumbnail url="javascript:alert(1)" /></item>
+    <item><title>Unreal Enclosure</title><link>https://example.com/b</link><description>Unreal</description>
+      <enclosure type="image/png" url="data:image/png;base64,AAAA" /></item>
+  </channel></rss>`;
+    const items = parseFeedXml(xml, sampleRssFeed);
+    expect(items.map((i) => i.url)).toEqual(['https://example.com/a', 'https://example.com/b']);
+    expect(items.every((i) => i.imageUrl === undefined)).toBe(true);
+  });
+
   it('deduplicates canonical URLs, ranks recent+popular higher, and fills diverse journal slots', () => {
     const now = Date.parse('2026-12-22T00:00:00Z');
     const ranked = rankNewsItems(
