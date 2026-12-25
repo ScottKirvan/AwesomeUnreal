@@ -237,6 +237,15 @@ CREATE TABLE resource_images (
 );
 CREATE INDEX idx_resource_images_resource ON resource_images(resource_id, sort_order);
 
+-- R2 objects awaiting deletion. The catalog load queues a removed resource's image keys
+-- here in the transaction that deletes it, deletes the objects once that commits, then
+-- clears the keys; a run that stops in between is finished by the next. An image key must
+-- never be reused, or a queued delete could remove the new object.
+CREATE TABLE r2_pending_deletes (
+  r2_key TEXT NOT NULL PRIMARY KEY,
+  queued_at TEXT NOT NULL
+) WITHOUT ROWID;                    -- one b-tree, so each queued key is one row written
+
 -- Who changed what in the admin dashboard.
 CREATE TABLE admin_actions (
   id TEXT PRIMARY KEY,
@@ -343,6 +352,7 @@ CREATE TABLE did_moderation (
 - The loader writes only `id` and `record_json`, upserting with `INSERT ... ON CONFLICT(id) DO UPDATE SET record_json = excluded.record_json WHERE resources.record_json IS NOT excluded.record_json`. That keeps the row's `rowid` (which `resources_fts` uses) and its `resource_images`. Writing a derived column directly is an error.
 - Derived columns are `VIRTUAL`, not `STORED`, so nothing is stored twice. A `STORED` column can't be added later with `ALTER TABLE ADD COLUMN` ([SQLite: Generated Columns](https://www.sqlite.org/gencol.html)).
 - Optional fields whose absence has a documented meaning read as that meaning: `isStaging` and `isFork` as `0`, `enrichmentStatus` as `'ok'`. Other absent optional fields read as `NULL`.
+- `r2_pending_deletes` is an outbox for R2 deletes: the catalog load queues a removed resource's image keys in the transaction that deletes it, deletes the objects after the commit, then clears the keys (§6 item 4). Its name, columns and `WITHOUT ROWID` are `[Proposed — unconfirmed]`.
 - The only index on `resources` is the `subject_url` uniqueness. The catalog is small enough to scan, and on D1 every index adds a row written on each upsert that touches it ([D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/)), against the Free plan's daily limit. Add an index on a derived column when a query needs one.
 - `0001_stage2.sql` must match the Stage 2 statements above exactly; `worker/test/schemaSpec.test.ts` fails if they drift apart.
 
@@ -378,7 +388,7 @@ For any agent implementing **Stage 2** before Stage 3 (`atproto` OAuth / Jetstre
 2. **Stage 2-Only Scope (Defer Stage 3):**
    - **Include in Stage 2:**
      - `wrangler.jsonc` (`ASSETS`, `DB`, `BUCKET`, the rate-limit binding, the custom domain);
-     - D1 migration `0001_stage2.sql`: `resources` (with `resources_fts`), `submissions`, `resource_images` and `admin_actions`, as in §4;
+     - D1 migration `0001_stage2.sql`: `resources` (with `resources_fts`), `submissions`, `resource_images`, `r2_pending_deletes` and `admin_actions`, as in §4;
      - catalog rows loaded into D1 from the enrichment workflow. `catalog.json`, `llms.txt` and `readmes/<id>.html` ship as static assets with the site, so pages and data always come from the same run;
      - read endpoints: `GET /api/catalog`, `GET /api/resources/:id` (without the Stage 3 review and attestation fields), `GET /api/resources/:id/images`, `GET /feeds/rss.xml`, `GET /catalog.json`, `GET /llms.txt` and `POST /mcp`;
      - submission and webhook endpoints: `POST /api/submissions` with Turnstile and rate limits, and `POST /api/webhooks/github`;
@@ -417,8 +427,12 @@ For any agent implementing **Stage 2** before Stage 3 (`atproto` OAuth / Jetstre
      - It reads `id, record_json` and the image keys with `wrangler d1 execute --json --command`, and writes only resources whose `JSON.stringify` text differs from the stored `record_json`. A run with nothing changed writes nothing.
      - Each changed resource takes three statements: remove its old `resources_fts` entry, upsert the row, add the new entry. Each is conditional on the row's current state, so replaying a plan is a no-op. `resources_fts` is never rebuilt, since a rebuild rewrites every row's entries against the Free plan's daily row-write limit.
      - Text goes into the SQL as hex literals (`CAST(X'…' AS TEXT)`), so record content can't end a literal or trip wrangler's statement splitter. Every statement must fit D1's 100,000-byte statement limit; a record that can't fails the run before anything is written. Hex doubles the text, so a record's JSON can be up to about 49,900 bytes (the largest record in the live catalog on 2026-12-24 was 4,637 bytes).
-     - All statements go in one file, run with `wrangler d1 execute --file`: locally that is one D1 batch (one transaction), remotely D1's import, which returns the database to its original state if execution fails. So a load lands whole or not at all. The remote half rests on wrangler's own note when it runs an import; D1's docs don't state it, and it's unverified until the first remote run. Wrangler also warns that the database is unavailable to queries while an import runs; how long that is for a typical run is unmeasured.
-     - R2 objects of removed resources are deleted (`wrangler r2 object delete`) before the database write, while their `resource_images` rows still record the keys, so a failure leaves what the next run needs to finish. A removed row is deleted only if it has no images beyond those, so an image added mid-run keeps the row until the next run. Open issue: if the database write fails after the R2 deletes and the resource returns to the catalog before a run succeeds, its `resource_images` rows point at deleted objects.
+     - All of a load's catalog statements go in one file, run with `wrangler d1 execute --file`: locally that is one D1 batch (one transaction), remotely D1's import, which returns the database to its original state if execution fails. So a load lands whole or not at all. The remote half rests on wrangler's own note when it runs an import; D1's docs don't state it, and it's unverified until the first remote run. Wrangler also warns that the database is unavailable to queries while an import runs; how long that is for a typical run is unmeasured.
+     - Removing a resource goes through `r2_pending_deletes`. The transaction that deletes the row (and, by cascade, its `resource_images`) first copies its image keys into that table, so an image added since the loader read the database is queued too. Only after it commits does the loader delete those objects (`wrangler r2 object delete`) and then the queued rows. Every run starts by draining keys an earlier run left queued. So:
+       - a failure before the commit changes nothing in the database or R2;
+       - a failure after it leaves the keys queued, and the next run deletes them;
+       - no `resource_images` row ever points at a deleted object, and no object is orphaned for good.
+     - Deleting a key that's already gone counts as done. R2's docs don't say what a delete of a missing key returns: the [object delete API](https://developers.cloudflare.com/api/resources/r2/subresources/buckets/subresources/objects/methods/delete) documents only 200 and a generic 4XX, and the [error codes](https://developers.cloudflare.com/r2/api/error-codes/) list `NoSuchKey` as 404. Wrangler 4.176.0 treats any 404 from that API as success, and locally the CLI test deletes an already-gone key without error. That 404 handling would also hide a missing bucket, so the bucket must exist before the first load.
      - The target is `--local` (with `--persist-to` for tests) or `--remote`; nothing else differs. Runs must not overlap, so the workflow needs a `concurrency` group;
    - runs `wrangler deploy`.
 

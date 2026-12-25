@@ -80,6 +80,15 @@ CREATE TABLE resource_images (
 );
 CREATE INDEX idx_resource_images_resource ON resource_images(resource_id, sort_order);
 
+-- R2 objects awaiting deletion. The catalog load queues a removed resource's image keys
+-- here in the transaction that deletes it, deletes the objects once that commits, then
+-- clears the keys; a run that stops in between is finished by the next. An image key must
+-- never be reused, or a queued delete could remove the new object.
+CREATE TABLE r2_pending_deletes (
+  r2_key TEXT NOT NULL PRIMARY KEY,
+  queued_at TEXT NOT NULL
+) WITHOUT ROWID;                    -- one b-tree, so each queued key is one row written
+
 -- Who changed what in the admin dashboard.
 CREATE TABLE admin_actions (
   id TEXT PRIMARY KEY,

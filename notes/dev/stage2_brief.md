@@ -26,7 +26,7 @@ The full list is `cloudflare.md` §6. In short:
      - `POST /api/submissions` (with Turnstile and rate limiting);
      - `POST /api/webhooks/github`;
      - the admin routes behind Cloudflare Access.
-2. **D1 migration `0001_stage2.sql`:** `resources` (with `resources_fts`), `submissions`, `resource_images` and `admin_actions`, exactly as specified in `cloudflare.md` §4.
+2. **D1 migration `0001_stage2.sql`:** `resources` (with `resources_fts`), `submissions`, `resource_images`, `r2_pending_deletes` and `admin_actions`, exactly as specified in `cloudflare.md` §4.
 3. **Data publishing:** extend the GitHub Actions enrichment pipeline to load catalog rows into D1 (batched upserts; never delete and re-insert every row).
 4. **In-app submission form**, replacing the link to the GitHub Issue Form.
 5. **Admin dashboard** at `/admin/`: enrichment failures, submissions and listing images. Image add and remove take effect immediately, and every change is logged.

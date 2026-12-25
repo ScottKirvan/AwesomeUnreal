@@ -87,19 +87,36 @@ async function wrangler(args) {
 export function wranglerTarget({ remote, persistTo, database, bucket }) {
   const where = remote ? ['--remote'] : ['--local', ...(persistTo ? ['--persist-to', persistTo] : [])];
 
+  /**
+   * @param {string} sql
+   * @returns {Promise<Record<string, unknown>[][]>} each statement's rows
+   */
+  async function query(sql) {
+    const out = await wrangler(['d1', 'execute', database, ...where, '--json', '--command', sql]);
+    return /** @type {{ results: Record<string, unknown>[] }[]} */ (JSON.parse(out)).map((r) => r.results);
+  }
+
+  /** @param {Record<string, unknown>[]} rows */
+  const keysOf = (rows) => rows.map((r) => String(r.r2_key));
+
   return {
     async readState() {
-      const out = await wrangler([
-        'd1', 'execute', database, ...where, '--json', '--command',
-        'SELECT id, record_json FROM resources; SELECT resource_id, r2_key FROM resource_images',
-      ]);
-      const [records, images] = /** @type {{ results: Record<string, unknown>[] }[]} */ (JSON.parse(out));
+      const [records, pending] = await query(
+        'SELECT id, record_json FROM resources; SELECT r2_key FROM r2_pending_deletes',
+      );
       return {
-        records: records.results.map((r) => ({ id: String(r.id), recordJson: String(r.record_json) })),
-        images: images.results.map((r) => ({ resourceId: String(r.resource_id), r2Key: String(r.r2_key) })),
+        records: records.map((r) => ({ id: String(r.id), recordJson: String(r.record_json) })),
+        pendingKeys: keysOf(pending),
       };
     },
 
+    async readPendingKeys() {
+      const [pending] = await query('SELECT r2_key FROM r2_pending_deletes');
+      return keysOf(pending);
+    },
+
+    // wrangler (4.176.0) treats a 404 from R2's delete as done, so a key that's already
+    // gone succeeds remotely; locally, R2's delete() of a missing key resolves.
     async deleteObjects(keys) {
       for (const key of keys) {
         await wrangler(['r2', 'object', 'delete', `${bucket}/${key}`, ...where]);

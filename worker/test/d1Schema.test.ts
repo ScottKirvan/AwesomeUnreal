@@ -11,7 +11,7 @@ import type { CatalogOutput, CatalogResource } from '../../app/src/lib/types.js'
 const workerDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const wranglerBin = path.join(workerDir, 'node_modules/wrangler/bin/wrangler.js');
 
-const STAGE2_TABLES = ['admin_actions', 'resource_images', 'resources', 'resources_fts', 'submissions'];
+const STAGE2_TABLES = ['admin_actions', 'r2_pending_deletes', 'resource_images', 'resources', 'resources_fts', 'submissions'];
 const STAGE3_TABLES = [
   'reviews', 'code_reviews', 'stacks', 'profiles', 'watches', 'feeds', 'discord_webhooks',
   'github_links', 'author_meta', 'accounts', 'role_grants', 'ops_scopes', 'entitlements',
@@ -355,6 +355,15 @@ describe('given the Worker test harness with the DB binding', () => {
         ['uploaded_by', 'TEXT', 1, null, 0],
         ['created_at', 'TEXT', 1, null, 0],
       ]);
+    });
+
+    it('then r2_pending_deletes keys each R2 object once, with when it was queued, in a WITHOUT ROWID table', async () => {
+      expect(await tableInfo('r2_pending_deletes')).toEqual([
+        ['r2_key', 'TEXT', 1, null, 1],
+        ['queued_at', 'TEXT', 1, null, 0],
+      ]);
+      const [table] = await all(`SELECT sql FROM sqlite_master WHERE name = 'r2_pending_deletes'`);
+      expect(String(table.sql)).toMatch(/\)\s*WITHOUT ROWID$/);
     });
 
     it('then admin_actions has the §4 columns, types, defaults and keys', async () => {
