@@ -3,7 +3,10 @@ import type { CatalogQuery } from './catalogQuery.js';
 
 // FTS5 trigram queries need at least 3 characters (sqlite.org/fts5.html §4.3.4).
 const MIN_TRIGRAM_QUERY = 3;
-export const FTS_COLUMNS = ['name', 'description', 'topics_json', 'github_owner', 'author', 'category', 'category_group'];
+export const FTS_COLUMNS = [
+  'search_name', 'search_desc', 'search_owner', 'search_author', 'search_contributors', 'search_topics',
+  'search_category', 'search_category_group',
+];
 
 type SortRow = [
   id: string,
@@ -29,29 +32,20 @@ function inList(column: string, values: string[]): Filter {
   return { sql: `${column} IN (SELECT value FROM json_each(?1))`, params: [JSON.stringify(values)] };
 }
 
-function likePattern(q: string): string {
-  return `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+// GLOB is case-sensitive, like the index; [x] makes a wildcard character literal.
+function globPattern(q: string): string {
+  return `*${q.replace(/[*?[]/g, (c) => `[${c}]`)}*`;
 }
 
-// The app matches q as a substring of each field it searches. The trigram index covers
-// every field but the contributors, which are a filtered JSON array no column can hold.
+// The app matches its lowercased query as part of any one of its lowercased search fields.
+// resources_fts holds those fields, so an exact, case-sensitive substring match on one
+// column is the app's match. A phrase keeps FTS5 syntax in q literal.
 function searchFilter(q: string): Filter {
-  const contributors = {
-    sql: `EXISTS (SELECT 1 FROM json_each(r.record_json, '$.contributors') c
-      WHERE coalesce(c.value ->> '$.isBot', 0) = 0 AND instr(lower(c.value ->> '$.login'), ?2) > 0)`,
-    params: [q],
-  };
   const indexed: Filter =
     [...q].length >= MIN_TRIGRAM_QUERY
       ? { sql: 'resources_fts MATCH ?1', params: [`"${q.replace(/"/g, '""')}"`] }
-      : {
-          sql: FTS_COLUMNS.map((c) => `${c} LIKE ?1 ESCAPE '\\'`).join(' OR '),
-          params: [likePattern(q)],
-        };
-  return {
-    sql: `(r.rowid IN (SELECT rowid FROM resources_fts WHERE ${indexed.sql}) OR ${contributors.sql})`,
-    params: [...indexed.params, ...contributors.params],
-  };
+      : { sql: FTS_COLUMNS.map((c) => `${c} GLOB ?1`).join(' OR '), params: [globPattern(q)] };
+  return { sql: `r.rowid IN (SELECT rowid FROM resources_fts WHERE ${indexed.sql})`, params: indexed.params };
 }
 
 export function catalogFilters(query: CatalogQuery): Filter[] {

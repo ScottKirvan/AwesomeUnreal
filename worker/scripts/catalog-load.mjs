@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer';
+import { catalogSearchFields } from '../../app/src/lib/catalogSearch.js';
 
 // D1's "Maximum SQL statement length" (https://developers.cloudflare.com/d1/platform/limits/).
 export const MAX_STATEMENT_BYTES = 100_000;
@@ -6,7 +7,7 @@ export const MAX_STATEMENT_BYTES = 100_000;
 /** @typedef {{ id: string, subjectUrl: string, [field: string]: unknown }} CatalogRecord */
 /**
  * @typedef {{
- *   records: { id: string, recordJson: string, catalogOrder: number }[],
+ *   records: { id: string, recordJson: string, searchJson: string, catalogOrder: number }[],
  *   pendingKeys: string[],
  * }} DatabaseState
  */
@@ -75,7 +76,8 @@ export function sqlText(text) {
 }
 
 // resources_fts's columns, in order (0001_stage2.sql).
-export const FTS_COLUMNS = 'name, description, topics_json, github_owner, author, category, category_group';
+export const FTS_COLUMNS =
+  'search_name, search_desc, search_owner, search_author, search_contributors, search_topics, search_category, search_category_group';
 
 /**
  * resources_fts is an external-content table, so the load keeps it in step itself. A
@@ -84,20 +86,24 @@ export const FTS_COLUMNS = 'name, description, topics_json, github_owner, author
  * replaying a plan is a no-op.
  * @param {string} id
  * @param {string} recordJson
+ * @param {string} searchJson
  * @param {number} catalogOrder
  * @returns {string[]}
  */
-function upsertStatements(id, recordJson, catalogOrder) {
+function upsertStatements(id, recordJson, searchJson, catalogOrder) {
   const idSql = sqlText(id);
   const jsonSql = sqlText(recordJson);
+  const searchSql = sqlText(searchJson);
+  const differs = `(record_json IS NOT ${jsonSql} OR search_json IS NOT ${searchSql})`;
   return [
     `INSERT INTO resources_fts(resources_fts, rowid, ${FTS_COLUMNS}) ` +
-      `SELECT 'delete', rowid, ${FTS_COLUMNS} FROM resources WHERE id = ${idSql} AND record_json IS NOT ${jsonSql}`,
-    `INSERT INTO resources (id, record_json, catalog_order) VALUES (${idSql}, ${jsonSql}, ${catalogOrder}) ` +
-      'ON CONFLICT(id) DO UPDATE SET record_json = excluded.record_json, catalog_order = excluded.catalog_order ' +
-      'WHERE resources.record_json IS NOT excluded.record_json',
-    // changes() is the upsert's count: 1 when it inserted the row or changed its record,
-    // 0 when the row already held this record.
+      `SELECT 'delete', rowid, ${FTS_COLUMNS} FROM resources WHERE id = ${idSql} AND ${differs}`,
+    `INSERT INTO resources (id, record_json, search_json, catalog_order) VALUES (${idSql}, ${jsonSql}, ${searchSql}, ${catalogOrder}) ` +
+      'ON CONFLICT(id) DO UPDATE SET record_json = excluded.record_json, search_json = excluded.search_json, ' +
+      'catalog_order = excluded.catalog_order ' +
+      'WHERE resources.record_json IS NOT excluded.record_json OR resources.search_json IS NOT excluded.search_json',
+    // changes() is the upsert's count: 1 when it inserted the row or changed its record or
+    // search text, 0 when the row already held both.
     `INSERT INTO resources_fts(rowid, ${FTS_COLUMNS}) ` +
       `SELECT rowid, ${FTS_COLUMNS} FROM resources WHERE id = ${idSql} AND changes() = 1`,
   ];
@@ -229,7 +235,15 @@ export function planCatalogLoad(records, state) {
   const statements = deletes.flatMap((id) => withinStatementLimit(id, deleteStatements(id)));
 
   const recordJsons = records.map((record) => JSON.stringify(record));
-  const unchanged = records.map((record, i) => stored.get(record.id)?.recordJson === recordJsons[i]);
+  // The app's search text, so a change to how the app derives it reaches rows whose
+  // records didn't change.
+  const searchJsons = records.map((record) =>
+    JSON.stringify(catalogSearchFields(/** @type {import('../../app/src/lib/types.js').CatalogResource} */ (/** @type {unknown} */ (record)))),
+  );
+  const unchanged = records.map((record, i) => {
+    const current = stored.get(record.id);
+    return current?.recordJson === recordJsons[i] && current.searchJson === searchJsons[i];
+  });
   const orders = catalogOrders(records.map((record, i) => (unchanged[i] ? stored.get(record.id)?.catalogOrder : undefined)));
 
   /** @type {string[]} */
@@ -246,20 +260,25 @@ export function planCatalogLoad(records, state) {
       continue;
     }
     (stored.has(record.id) ? updates : inserts).push(record.id);
-    statements.push(...withinStatementLimit(record.id, upsertStatements(record.id, recordJsons[i], orders[i])));
+    statements.push(...withinStatementLimit(record.id, upsertStatements(record.id, recordJsons[i], searchJsons[i], orders[i])));
   }
   return { inserts, updates, reorders, deletes, statements };
 }
 
 // What planCatalogLoad compares each catalog record against.
-export const READ_STATE_SQL = 'SELECT id, record_json, catalog_order FROM resources';
+export const READ_STATE_SQL = 'SELECT id, record_json, search_json, catalog_order FROM resources';
 
 /**
  * @param {Record<string, unknown>[]} rows the rows of READ_STATE_SQL
  * @returns {DatabaseState['records']}
  */
 export function storedRecords(rows) {
-  return rows.map((r) => ({ id: String(r.id), recordJson: String(r.record_json), catalogOrder: Number(r.catalog_order) }));
+  return rows.map((r) => ({
+    id: String(r.id),
+    recordJson: String(r.record_json),
+    searchJson: String(r.search_json),
+    catalogOrder: Number(r.catalog_order),
+  }));
 }
 
 /**

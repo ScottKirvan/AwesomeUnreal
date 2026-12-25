@@ -1,3 +1,4 @@
+import { normalizeCatalogQuery } from '../../app/src/lib/catalogSearch.js';
 import { defaultDirForKey, type SortDir, type SortKey } from '../../app/src/lib/sort.js';
 
 export const SORT_KEYS: readonly SortKey[] = [
@@ -68,7 +69,7 @@ function oneOf<T extends string>(name: string, value: string, allowed: readonly 
 
 export function parseCatalogQuery(params: URLSearchParams): ParseResult {
   try {
-    const q = (single(params, 'q') ?? '').trim().toLowerCase();
+    const q = normalizeCatalogQuery(single(params, 'q') ?? '');
     if (q.length > MAX_Q_LENGTH) throw new InvalidParameter('q', `q is at most ${MAX_Q_LENGTH} characters`);
 
     const lists = Object.fromEntries(MULTI_PARAMS.map((name) => [name, multi(params, name)])) as Record<MultiParam, string[]>;
@@ -80,7 +81,9 @@ export function parseCatalogQuery(params: URLSearchParams): ParseResult {
     const sortRaw = single(params, 'sort');
     const sort = sortRaw === null ? 'popular' : oneOf('sort', sortRaw, SORT_KEYS);
     const dirRaw = single(params, 'dir');
-    const dir = dirRaw === null ? defaultDirForKey(sort) : oneOf<SortDir>('dir', dirRaw, ['asc', 'desc']);
+    const dirGiven = dirRaw === null ? null : oneOf<SortDir>('dir', dirRaw, ['asc', 'desc']);
+    // As in the app, dir applies only alongside sort; without it the order is popular, descending.
+    const dir = dirGiven !== null && sortRaw !== null ? dirGiven : defaultDirForKey(sort);
 
     return {
       ok: true,

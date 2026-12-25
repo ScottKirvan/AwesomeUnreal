@@ -65,6 +65,11 @@ describe('parseCatalogQuery', () => {
     expect(parsed('sort=stars&dir=asc')).toMatchObject({ sort: 'stars', dir: 'asc' });
   });
 
+  it('given dir without sort, then it is ignored as the app ignores it: popular, descending', () => {
+    expect(parsed('dir=asc')).toMatchObject({ sort: 'popular', dir: 'desc' });
+    expect(canonicalCatalogSearch(parsed('dir=asc'))).toBe(canonicalCatalogSearch(parsed('')));
+  });
+
   it('given every app sort key, then each is accepted', () => {
     for (const key of ['popular', 'readme', 'stars', 'updated', 'name', 'author', 'sponsorable', 'forks', 'created', 'ue']) {
       expect(parsed(`sort=${key}`).sort).toBe(key);
@@ -113,7 +118,7 @@ describe('canonicalCatalogSearch', () => {
   it('given queries that differ in any parameter, then their canonical forms differ', () => {
     const forms = [
       '', 'q=a', 'categoryGroup=a', 'category=a', 'ue=a', 'license=a', 'moduleType=editor',
-      'showArchived=1', 'sort=stars', 'dir=asc', 'limit=5', 'offset=5',
+      'showArchived=1', 'sort=stars', 'sort=name&dir=desc', 'limit=5', 'offset=5',
     ].map((s) => canonicalCatalogSearch(parsed(s)));
     expect(new Set(forms).size).toBe(forms.length);
   });

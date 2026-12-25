@@ -4,6 +4,7 @@ import type { D1Database } from '@cloudflare/workers-types';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestHarness, type TestHarness } from 'wrangler';
 import { catalogRecords } from './catalogRecords.js';
+import { loadIntoD1 } from './d1Target.js';
 import { copyWorkerProject } from './workerProject.js';
 
 const RECORDS = 240;
@@ -95,11 +96,7 @@ describe(`given ${RECORDS} catalog records in local D1`, () => {
     const worker = server.getWorker<{ DB: D1Database }>();
     await worker.applyD1Migrations('DB');
     const { DB: db } = await worker.getEnv();
-    const upsert = db.prepare('INSERT INTO resources (id, record_json) VALUES (?, ?)');
-    await db.batch([
-      ...catalogRecords(RECORDS).map((r) => upsert.bind(r.id, JSON.stringify(r))),
-      db.prepare(`INSERT INTO resources_fts(resources_fts) VALUES ('rebuild')`),
-    ]);
+    await loadIntoD1(db, catalogRecords(RECORDS));
   });
 
   afterAll(async () => {

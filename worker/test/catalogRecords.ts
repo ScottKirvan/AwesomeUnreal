@@ -20,7 +20,7 @@ const CATEGORIES = [
   { category: 'Misc', categorySlug: 'misc' },
 ];
 const WORDS = ['Voxel', 'terrain', 'Gameplay', 'ability', 'Über', 'shader', 'Dialogue', 'ink', 'Rope', 'physics', 'Mesh', 'runtime', 'Água', 'quest', 'Inventory', 'grid'];
-const PREFIXES = ['', '', '', '_', '[', 'Ö', 'a', '1'];
+const PREFIXES = ['', '', '', '_', '[', 'Ö', 'a', '1', '"'];
 const LICENSES = ['MIT', 'Apache-2.0', 'GPL-3.0', 'BSD-3-Clause', null];
 const MODULE_TYPES = ['runtime', 'editor', 'both', 'unknown'] as const;
 const UE_VERSIONS = ['UE4', 'UE5', '4.27', '5.3', '5.4', '5.7'];
