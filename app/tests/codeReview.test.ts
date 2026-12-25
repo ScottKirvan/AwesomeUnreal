@@ -157,6 +157,7 @@ describe('scorePluginCheckout', () => {
             'LoadLibrary(TEXT("evil.dll"));',
             'FHttpModule::Get();',
             'FPlatformMisc::GetEnvironmentVariable(TEXT("AWS_SECRET"));',
+            'const char* SshPath = "~/.ssh/id_rsa";',
             'try { UE_LOG(LogTemp, Warning, TEXT("a")); } catch (...) {}',
             'UE_LOG(LogTemp, Warning, TEXT("b"));',
             'UE_LOG(LogTemp, Warning, TEXT("c"));',
@@ -214,6 +215,7 @@ describe('scorePluginCheckout', () => {
         'cpp-dynamic-load',
         'cpp-network',
         'cpp-host-paths',
+        'cpp-env-var',
         'cpp-evasion-blob',
         'gitleaks-secrets',
         'osv-vulnerabilities',
@@ -222,7 +224,8 @@ describe('scorePluginCheckout', () => {
     expect(byId.safety.score).toBeLessThan(20);
     const hostHit = byId.safety.findings.find((f) => f.rule === 'cpp-host-paths');
     expect(hostHit?.evidence).toContain(':L');
-    expect(hostHit?.evidence).toContain('GetEnvironmentVariable');
+    expect(hostHit?.evidence).toContain('.ssh');
+    expect(byId.safety.findings.find((f) => f.rule === 'cpp-env-var')?.evidence).toContain('GetEnvironmentVariable');
     const osvHit = byId.safety.findings.find((f) => f.rule === 'osv-vulnerabilities');
     expect(osvHit?.evidence).toContain('Newtonsoft.Json@12.0.1');
     expect(byId.safety.findings.find((f) => f.rule === 'gitleaks-secrets')?.evidence).toContain('Config/Test.ini:4');
