@@ -408,8 +408,10 @@ For any agent implementing **Stage 2** before Stage 3 (`atproto` OAuth / Jetstre
    - loads the catalog rows into D1, writing only the rows that changed and deleting rows for entries no longer in the list. Never delete and re-insert every row: `resource_images` cascades from `resources`, so that would wipe the images. The loader is built; the workflow step runs, from `worker/`:
 
      ```sh
-     npm run load-catalog -- --remote --bucket <images-bucket> --catalog ../app/public/catalog.json
+     npm run load-catalog -- --remote --catalog ../app/public/catalog.json
      ```
+
+     The database is the `DB` binding (`--database` overrides it), and the R2 bucket is the `bucket_name` of the `BUCKET` binding in `worker/wrangler.jsonc`.
 
      How it works (`worker/scripts/catalog-load.mjs`, CLI `worker/scripts/load-catalog.mjs`) `[Proposed — unconfirmed]`:
      - It reads `id, record_json` and the image keys with `wrangler d1 execute --json --command`, and writes only resources whose `JSON.stringify` text differs from the stored `record_json`. A run with nothing changed writes nothing.

@@ -19,5 +19,12 @@
       "binding": "DB",
       "database_name": "awesome-unreal"
     }
+  ],
+  "r2_buckets": [
+    // Listing images. The catalog loader deletes objects here by this binding's bucket_name.
+    {
+      "binding": "BUCKET",
+      "bucket_name": "awesome-unreal-images"
+    }
   ]
 }
