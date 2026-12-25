@@ -1,11 +1,11 @@
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { D1Database } from '@cloudflare/workers-types';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestHarness, type TestHarness } from 'wrangler';
 import { MAX_STATEMENT_BYTES, catalogRecords, loadCatalog, planCatalogLoad } from '../scripts/catalog-load.mjs';
+import { copyWorkerProject } from './workerProject.js';
 
 const workerDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const NOW = '2026-12-20T00:00:00Z';
@@ -112,15 +112,6 @@ function bindingTarget(db: D1Database, bucket: Set<string>, faults: Faults = {})
   };
 }
 
-function copyWorkerProject(): string {
-  const root = mkdtempSync(path.join(tmpdir(), 'worker-load-'));
-  for (const entry of ['wrangler.jsonc', 'src', 'migrations']) {
-    cpSync(path.join(workerDir, entry), path.join(root, entry), { recursive: true });
-  }
-  mkdirSync(path.join(root, '.assets'));
-  return root;
-}
-
 describe('given a migrated local D1 database', () => {
   let root: string;
   let server: TestHarness;
@@ -191,8 +182,9 @@ describe('given a migrated local D1 database', () => {
   }
 
   beforeAll(async () => {
-    root = copyWorkerProject();
-    server = createTestHarness({ root, workers: [{ configPath: './wrangler.jsonc' }] });
+    const copy = copyWorkerProject('worker-load-');
+    root = copy.root;
+    server = createTestHarness({ root: copy.workerRoot, workers: [{ configPath: './wrangler.jsonc' }] });
     await server.listen();
   });
 
@@ -262,7 +254,8 @@ describe('given a migrated local D1 database', () => {
       expect(result.rowsWritten).toBeGreaterThan(0);
       expect(result.rowsWritten).toBeLessThan(20);
       expect(await search('marching')).toEqual(['gen-3']);
-      expect(await search('"About gen-3"')).toEqual([]);
+      // Trigram search matches substrings, so gen-30 to gen-39 still match the old text.
+      expect(await search('"About gen-3"')).not.toContain('gen-3');
       await expectSearchIndexInSync();
     });
   });

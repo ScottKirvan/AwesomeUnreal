@@ -19,6 +19,8 @@ CREATE TABLE resources (
   category_group_slug TEXT AS (record_json ->> '$.categoryGroupSlug'),
   source_type TEXT AS (record_json ->> '$.sourceType') NOT NULL
     CHECK (source_type IN ('github', 'external')),
+  github_owner TEXT AS (record_json ->> '$.githubOwner'),            -- searched by resources_fts
+  author TEXT AS (coalesce(nullif(record_json ->> '$.upluginMeta.createdBy', ''), record_json ->> '$.githubOwner')),
   ue_versions_json TEXT AS (record_json -> '$.ueVersions') NOT NULL, -- ?ue= matches with json_each
   license TEXT AS (record_json ->> '$.license'),
   module_type TEXT AS (record_json ->> '$.moduleType') NOT NULL
@@ -27,19 +29,24 @@ CREATE TABLE resources (
   is_fork INTEGER AS (coalesce(record_json ->> '$.isFork', 0)) NOT NULL,
   is_archived INTEGER AS (record_json ->> '$.isArchived') NOT NULL,
   github_stars INTEGER AS (record_json ->> '$.githubStars') NOT NULL,
+  github_forks INTEGER AS (coalesce(record_json ->> '$.githubForks', 0)) NOT NULL,
+  is_sponsorable INTEGER AS (coalesce(json_array_length(record_json, '$.fundingLinks'), 0) > 0) NOT NULL,
   stars_last_year INTEGER AS (record_json ->> '$.starsLastYear'), -- NULL = not fetched
   last_pushed_at TEXT AS (record_json ->> '$.lastPushedAt'),
   default_branch_committed_at TEXT AS (record_json ->> '$.defaultBranchCommittedAt'),
   repo_created_at TEXT AS (record_json ->> '$.repoCreatedAt'),
   enrichment_status TEXT AS (coalesce(record_json ->> '$.enrichmentStatus', 'ok')) NOT NULL
     CHECK (enrichment_status IN ('ok', 'rate_limited', 'not_found', 'error')),
+  curation_status TEXT AS (record_json ->> '$.curation.status'), -- 'rejected' is hidden from the API
   updated_at TEXT AS (record_json ->> '$.updatedAt') NOT NULL
 );
 
--- Full-text search for GET /api/catalog?q= (external-content FTS5 over resources).
+-- Search for GET /api/catalog?q= (external-content FTS5 over resources). The trigram tokenizer
+-- matches any substring, case-insensitively, like the app's search, over the fields it searches.
 -- The catalog load keeps it in step, writing entries only for the rows it changes ('rebuild' would rewrite them all).
 CREATE VIRTUAL TABLE resources_fts USING fts5(
-  name, description, topics_json, content='resources', content_rowid='rowid'
+  name, description, topics_json, github_owner, author, category, category_group,
+  content='resources', content_rowid='rowid', tokenize='trigram'
 );
 
 -- 5. Private App Data (D1-only, never in atproto)
@@ -99,3 +106,17 @@ CREATE TABLE admin_actions (
   created_at TEXT NOT NULL
 );
 CREATE INDEX idx_admin_actions_created ON admin_actions(created_at DESC);
+
+-- The read API's cache generation: one row, bumped by every write to resources or
+-- resource_images. The Worker puts it in each cache key, so changed data gets a new key.
+-- The catalog load changes resources_fts only with its row, in one transaction, so it is covered.
+CREATE TABLE cache_generation (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  generation INTEGER NOT NULL
+);
+CREATE TRIGGER resources_insert_bumps_cache AFTER INSERT ON resources BEGIN INSERT INTO cache_generation (id, generation) VALUES (1, 1) ON CONFLICT (id) DO UPDATE SET generation = generation + 1; END;
+CREATE TRIGGER resources_update_bumps_cache AFTER UPDATE ON resources BEGIN INSERT INTO cache_generation (id, generation) VALUES (1, 1) ON CONFLICT (id) DO UPDATE SET generation = generation + 1; END;
+CREATE TRIGGER resources_delete_bumps_cache AFTER DELETE ON resources BEGIN INSERT INTO cache_generation (id, generation) VALUES (1, 1) ON CONFLICT (id) DO UPDATE SET generation = generation + 1; END;
+CREATE TRIGGER resource_images_insert_bumps_cache AFTER INSERT ON resource_images BEGIN INSERT INTO cache_generation (id, generation) VALUES (1, 1) ON CONFLICT (id) DO UPDATE SET generation = generation + 1; END;
+CREATE TRIGGER resource_images_update_bumps_cache AFTER UPDATE ON resource_images BEGIN INSERT INTO cache_generation (id, generation) VALUES (1, 1) ON CONFLICT (id) DO UPDATE SET generation = generation + 1; END;
+CREATE TRIGGER resource_images_delete_bumps_cache AFTER DELETE ON resource_images BEGIN INSERT INTO cache_generation (id, generation) VALUES (1, 1) ON CONFLICT (id) DO UPDATE SET generation = generation + 1; END;

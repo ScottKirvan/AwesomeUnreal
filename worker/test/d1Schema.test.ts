@@ -1,17 +1,17 @@
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { D1Database } from '@cloudflare/workers-types';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestHarness, type TestHarness } from 'wrangler';
 import type { CatalogOutput, CatalogResource } from '../../app/src/lib/types.js';
+import { copyWorkerProject } from './workerProject.js';
 
 const workerDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const wranglerBin = path.join(workerDir, 'node_modules/wrangler/bin/wrangler.js');
 
-const STAGE2_TABLES = ['admin_actions', 'r2_pending_deletes', 'resource_images', 'resources', 'resources_fts', 'submissions'];
+const STAGE2_TABLES = ['admin_actions', 'cache_generation', 'r2_pending_deletes', 'resource_images', 'resources', 'resources_fts', 'submissions'];
 const STAGE3_TABLES = [
   'reviews', 'code_reviews', 'stacks', 'profiles', 'watches', 'feeds', 'discord_webhooks',
   'github_links', 'author_meta', 'accounts', 'role_grants', 'ops_scopes', 'entitlements',
@@ -93,6 +93,8 @@ const FULL_RECORD_COLUMNS = {
   category_group: 'Plugins',
   category_group_slug: 'plugins',
   source_type: 'github',
+  github_owner: 'a',
+  author: 'a',
   ue_versions_json: '["UE5","5.7"]',
   license: 'MIT',
   module_type: 'both',
@@ -100,11 +102,14 @@ const FULL_RECORD_COLUMNS = {
   is_fork: 1,
   is_archived: 1,
   github_stars: 120,
+  github_forks: 7,
+  is_sponsorable: 1,
   stars_last_year: 35,
   last_pushed_at: '2026-11-01T10:00:00Z',
   default_branch_committed_at: '2026-10-30T09:00:00Z',
   repo_created_at: '2019-04-02T08:00:00Z',
   enrichment_status: 'rate_limited',
+  curation_status: 'flagged',
   updated_at: NOW,
 };
 const DERIVED_COLUMNS = Object.keys(FULL_RECORD_COLUMNS).filter((c) => c !== 'id');
@@ -139,17 +144,6 @@ function minimalRecord(overrides: Record<string, unknown> = {}): Record<string, 
   return { ...required, ...overrides };
 }
 
-// A copy of the Worker project, so the harness and wrangler never share local state
-// with the working tree or with the acceptance tests that stage .assets there.
-function copyWorkerProject(): string {
-  const root = mkdtempSync(path.join(tmpdir(), 'worker-d1-'));
-  for (const entry of ['wrangler.jsonc', 'src', 'migrations']) {
-    cpSync(path.join(workerDir, entry), path.join(root, entry), { recursive: true });
-  }
-  mkdirSync(path.join(root, '.assets'));
-  return root;
-}
-
 function wrangler(cwd: string, args: string[]): string {
   return execFileSync(process.execPath, [wranglerBin, ...args], {
     cwd,
@@ -160,9 +154,10 @@ function wrangler(cwd: string, args: string[]): string {
 
 describe('given a fresh local D1 database, when wrangler applies the migrations', () => {
   let root: string;
+  let workerRoot: string;
 
   beforeAll(() => {
-    root = copyWorkerProject();
+    ({ root, workerRoot } = copyWorkerProject('worker-d1-'));
   });
 
   afterAll(() => {
@@ -172,10 +167,10 @@ describe('given a fresh local D1 database, when wrangler applies the migrations'
   it('then 0001_stage2.sql applies cleanly, and a second run has nothing to apply', () => {
     const args = ['d1', 'migrations', 'apply', 'DB', '--local', '--persist-to', path.join(root, 'state')];
 
-    const first = wrangler(root, args);
+    const first = wrangler(workerRoot, args);
     expect(first).toMatch(/0001_stage2\.sql\s*│\s*✅/);
 
-    const second = wrangler(root, args);
+    const second = wrangler(workerRoot, args);
     expect(second).toMatch(/No migrations to apply/);
     expect(second).not.toMatch(/0001_stage2\.sql/);
   });
@@ -187,6 +182,7 @@ interface Row {
 
 describe('given the Worker test harness with the DB binding', () => {
   let root: string;
+  let workerRoot: string;
   let server: TestHarness;
   let db: D1Database;
 
@@ -247,8 +243,8 @@ describe('given the Worker test harness with the DB binding', () => {
   }
 
   beforeAll(async () => {
-    root = copyWorkerProject();
-    server = createTestHarness({ root, workers: [{ configPath: './wrangler.jsonc' }] });
+    ({ root, workerRoot } = copyWorkerProject('worker-d1-'));
+    server = createTestHarness({ root: workerRoot, workers: [{ configPath: './wrangler.jsonc' }] });
     await server.listen();
   });
 
@@ -308,6 +304,8 @@ describe('given the Worker test harness with the DB binding', () => {
         ['category_group', 'TEXT', 0, null, 0, VIRTUAL],
         ['category_group_slug', 'TEXT', 0, null, 0, VIRTUAL],
         ['source_type', 'TEXT', 1, null, 0, VIRTUAL],
+        ['github_owner', 'TEXT', 0, null, 0, VIRTUAL],
+        ['author', 'TEXT', 0, null, 0, VIRTUAL],
         ['ue_versions_json', 'TEXT', 1, null, 0, VIRTUAL],
         ['license', 'TEXT', 0, null, 0, VIRTUAL],
         ['module_type', 'TEXT', 1, null, 0, VIRTUAL],
@@ -315,11 +313,14 @@ describe('given the Worker test harness with the DB binding', () => {
         ['is_fork', 'INTEGER', 1, null, 0, VIRTUAL],
         ['is_archived', 'INTEGER', 1, null, 0, VIRTUAL],
         ['github_stars', 'INTEGER', 1, null, 0, VIRTUAL],
+        ['github_forks', 'INTEGER', 1, null, 0, VIRTUAL],
+        ['is_sponsorable', 'INTEGER', 1, null, 0, VIRTUAL],
         ['stars_last_year', 'INTEGER', 0, null, 0, VIRTUAL],
         ['last_pushed_at', 'TEXT', 0, null, 0, VIRTUAL],
         ['default_branch_committed_at', 'TEXT', 0, null, 0, VIRTUAL],
         ['repo_created_at', 'TEXT', 0, null, 0, VIRTUAL],
         ['enrichment_status', 'TEXT', 1, null, 0, VIRTUAL],
+        ['curation_status', 'TEXT', 0, null, 0, VIRTUAL],
         ['updated_at', 'TEXT', 1, null, 0, VIRTUAL],
       ]);
     });
@@ -377,12 +378,14 @@ describe('given the Worker test harness with the DB binding', () => {
       ]);
     });
 
-    it('then resources_fts is an external-content FTS5 table over resources name, description and topics', async () => {
+    it('then resources_fts is an external-content trigram FTS5 table over the fields the app searches', async () => {
       const [table] = await all(`SELECT sql FROM sqlite_master WHERE name = 'resources_fts'`);
       expect(String(table.sql).replace(/\s+/g, ' ')).toBe(
-        "CREATE VIRTUAL TABLE resources_fts USING fts5( name, description, topics_json, content='resources', content_rowid='rowid' )",
+        "CREATE VIRTUAL TABLE resources_fts USING fts5( name, description, topics_json, github_owner, author, category, category_group, content='resources', content_rowid='rowid', tokenize='trigram' )",
       );
-      expect((await tableInfo('resources_fts')).map(([name]) => name)).toEqual(['name', 'description', 'topics_json']);
+      expect((await tableInfo('resources_fts')).map(([name]) => name)).toEqual([
+        'name', 'description', 'topics_json', 'github_owner', 'author', 'category', 'category_group',
+      ]);
     });
 
     it('then subject_url on resources and r2_key on resource_images are unique', async () => {
@@ -484,6 +487,8 @@ describe('given the Worker test harness with the DB binding', () => {
         category_group: null,
         category_group_slug: null,
         source_type: 'github',
+        github_owner: null,
+        author: null,
         ue_versions_json: '[]',
         license: null,
         module_type: 'unknown',
@@ -491,11 +496,14 @@ describe('given the Worker test harness with the DB binding', () => {
         is_fork: 0,
         is_archived: 0,
         github_stars: 0,
+        github_forks: 0,
+        is_sponsorable: 0,
         stars_last_year: null,
         last_pushed_at: null,
         default_branch_committed_at: null,
         repo_created_at: null,
         enrichment_status: 'ok',
+        curation_status: null,
         updated_at: NOW,
       });
     });
@@ -708,7 +716,8 @@ describe('given the Worker test harness with the DB binding', () => {
 
     it('when searching a word in the topics, then the matching resource is found', async () => {
       expect(await search('worldgen')).toEqual(['voxel']);
-      expect(await search('"marching cubes"')).toEqual(['voxel']);
+      expect(await search('"marching-cubes"')).toEqual(['voxel']);
+      expect(await search('"marching cubes"')).toEqual([]);
     });
 
     it('when searching a word in no row, then nothing is found', async () => {
@@ -721,6 +730,74 @@ describe('given the Worker test harness with the DB binding', () => {
 
       expect(await search('yarn')).toEqual(['ink']);
       expect(await search('ink')).toEqual([]);
+    });
+
+    it('when searching part of a word in any case, then the substring is found, as the app finds it', async () => {
+      expect(await search('"OXEL TER"')).toEqual(['voxel']);
+      expect(await search('"PLAY ABIL"')).toEqual(['gas']);
+    });
+
+    it('when searching the owner, author, category or category group, then the resource is found', async () => {
+      await upsertRecord(minimalRecord({
+        id: 'owned', subjectUrl: 'https://github.com/octo/owned', name: 'Owned', githubOwner: 'octoperson',
+        upluginMeta: { ...FULL_RECORD.upluginMeta, createdBy: 'Studio Maker' },
+        category: 'Networking Tools', categoryGroup: 'Editor Extensions',
+      }));
+      await run(`INSERT INTO resources_fts(resources_fts) VALUES ('rebuild')`);
+
+      for (const term of ['"toperso"', '"studio mak"', '"working too"', '"editor ext"']) {
+        expect(await search(term), term).toEqual(['owned']);
+      }
+    });
+  });
+
+  describe('given a record whose plugin descriptor names its creator', () => {
+    async function author(overrides: Record<string, unknown>): Promise<unknown> {
+      await upsertRecord(minimalRecord(overrides));
+      return (await all(`SELECT author FROM resources WHERE id = 'res-1'`))[0].author;
+    }
+
+    it('when the author is read, then it is the creator, else the owner, as the app shows it', async () => {
+      const meta = FULL_RECORD.upluginMeta;
+      expect(await author({ githubOwner: 'owner', upluginMeta: { ...meta, createdBy: 'Maker' } })).toBe('Maker');
+      expect(await author({ githubOwner: 'owner', upluginMeta: { ...meta, createdBy: '' } })).toBe('owner');
+      expect(await author({ githubOwner: 'owner', upluginMeta: meta })).toBe('owner');
+      expect(await author({ upluginMeta: null })).toBeNull();
+    });
+  });
+
+  describe('given the read API cache generation', () => {
+    async function generation(): Promise<unknown> {
+      const rows = await all('SELECT generation FROM cache_generation');
+      return rows.length === 0 ? null : rows[0].generation;
+    }
+
+    it('when nothing has been written, then there is no generation row yet', async () => {
+      expect(await generation()).toBeNull();
+    });
+
+    it('when resources are inserted, updated and deleted, then each write bumps the generation', async () => {
+      await upsertRecord(minimalRecord());
+      expect(await generation()).toBe(1);
+      await upsertRecord(minimalRecord({ name: 'One Renamed' }));
+      expect(await generation()).toBe(2);
+      await run(`DELETE FROM resources WHERE id = 'res-1'`);
+      expect(await generation()).toBe(3);
+    });
+
+    it('when images are added, changed and removed, then each write bumps the generation', async () => {
+      await upsertRecord(minimalRecord());
+      const before = Number(await generation());
+      await insertImage('img-1');
+      expect(await generation()).toBe(before + 1);
+      await run(`UPDATE resource_images SET sort_order = 2 WHERE id = 'img-1'`);
+      expect(await generation()).toBe(before + 2);
+      await run(`DELETE FROM resource_images WHERE id = 'img-1'`);
+      expect(await generation()).toBe(before + 3);
+    });
+
+    it('when a second generation row is written, then it is rejected', async () => {
+      await expect(run('INSERT INTO cache_generation (id, generation) VALUES (2, 1)')).rejects.toThrow(/CHECK constraint failed/);
     });
   });
 });

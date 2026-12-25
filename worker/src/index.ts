@@ -1,14 +1,86 @@
-function json(body: unknown, init: ResponseInit = {}): Response {
-  const headers = new Headers(init.headers);
-  headers.set('content-type', 'application/json; charset=utf-8');
-  return new Response(JSON.stringify(body), { ...init, headers });
+import { cached, cacheGeneration, cacheKey } from './cache.js';
+import { catalogBody } from './catalog.js';
+import { canonicalCatalogSearch, parseCatalogQuery } from './catalogQuery.js';
+import { apiError, forMethod, isReadMethod, json, jsonText, methodNotAllowed } from './http.js';
+import { IMAGE_ROUTE, imageFile, resourceBody, resourceImagesBody } from './resources.js';
+
+const MAX_ID_LENGTH = 200;
+
+type Route =
+  | { kind: 'health' }
+  | { kind: 'catalog' }
+  | { kind: 'resource'; id: string }
+  | { kind: 'resourceImages'; id: string }
+  | { kind: 'imageFile'; id: string }
+  | { kind: 'badId' }
+  | null;
+
+function decodeId(segment: string): string | null {
+  try {
+    const id = decodeURIComponent(segment);
+    return id.length > 0 && id.length <= MAX_ID_LENGTH ? id : null;
+  } catch {
+    return null;
+  }
 }
 
-function health(request: Request): Response {
-  if (request.method !== 'GET' && request.method !== 'HEAD') {
-    return json({ error: 'method_not_allowed' }, { status: 405, headers: { allow: 'GET, HEAD' } });
+function matchRoute(pathname: string): Route {
+  if (pathname === '/api/health') return { kind: 'health' };
+  if (pathname === '/api/catalog') return { kind: 'catalog' };
+  const resource = /^\/api\/resources\/([^/]+)(\/images)?$/.exec(pathname);
+  if (resource) {
+    const id = decodeId(resource[1]);
+    if (id === null) return { kind: 'badId' };
+    return resource[2] ? { kind: 'resourceImages', id } : { kind: 'resource', id };
   }
-  return json({ status: 'ok' });
+  const image = new RegExp(`^${IMAGE_ROUTE}([^/]+)$`).exec(pathname);
+  if (image) {
+    const id = decodeId(image[1]);
+    return id === null ? { kind: 'badId' } : { kind: 'imageFile', id };
+  }
+  return null;
+}
+
+const notFound = () => apiError(404, 'not_found');
+
+async function cachedBody(
+  env: Env,
+  ctx: ExecutionContext,
+  cache: Cache,
+  url: URL,
+  search: string,
+  body: () => Promise<string | null>,
+): Promise<Response> {
+  const key = cacheKey(url, search, await cacheGeneration(env.DB));
+  return cached(cache, ctx, key, async () => {
+    const text = await body();
+    return text === null ? notFound() : jsonText(text);
+  });
+}
+
+async function api(request: Request, env: Env, ctx: ExecutionContext, cache: Cache): Promise<Response> {
+  const url = new URL(request.url);
+  const route = matchRoute(url.pathname);
+  if (!route) return notFound();
+  if (!isReadMethod(request)) return methodNotAllowed();
+
+  switch (route.kind) {
+    case 'health':
+      return json({ status: 'ok' });
+    case 'badId':
+      return apiError(400, 'invalid_parameter', { parameter: 'id', message: `id must be 1 to ${MAX_ID_LENGTH} characters of valid percent-encoding` });
+    case 'catalog': {
+      const parsed = parseCatalogQuery(url.searchParams);
+      if (!parsed.ok) return apiError(400, 'invalid_parameter', { parameter: parsed.parameter, message: parsed.message });
+      return cachedBody(env, ctx, cache, url, canonicalCatalogSearch(parsed.query), () => catalogBody(env.DB, parsed.query));
+    }
+    case 'resource':
+      return cachedBody(env, ctx, cache, url, '', () => resourceBody(env.DB, route.id));
+    case 'resourceImages':
+      return cachedBody(env, ctx, cache, url, '', () => resourceImagesBody(env.DB, route.id));
+    case 'imageFile':
+      return (await imageFile(env.DB, env.BUCKET, route.id)) ?? notFound();
+  }
 }
 
 // GitHub Pages serves /x.html and /dir/index.html with 200, but Static Assets'
@@ -20,12 +92,22 @@ function cleanHtmlUrl(request: Request): Request {
   return new Request(url, request);
 }
 
+export async function handle(request: Request, env: Env, ctx: ExecutionContext, cache: Cache): Promise<Response> {
+  const { pathname } = new URL(request.url);
+  if (pathname.startsWith('/api/')) {
+    try {
+      return forMethod(request, await api(request, env, ctx, cache));
+    } catch (error) {
+      console.error(error);
+      return apiError(500, 'internal_error');
+    }
+  }
+  if (pathname.endsWith('.html')) return env.ASSETS.fetch(cleanHtmlUrl(request));
+  return env.ASSETS.fetch(request);
+}
+
 export default {
-  async fetch(request, env): Promise<Response> {
-    const { pathname } = new URL(request.url);
-    if (pathname === '/api/health') return health(request);
-    if (pathname.startsWith('/api/')) return json({ error: 'not_found' }, { status: 404 });
-    if (pathname.endsWith('.html')) return env.ASSETS.fetch(cleanHtmlUrl(request));
-    return env.ASSETS.fetch(request);
+  fetch(request, env, ctx): Promise<Response> {
+    return handle(request, env, ctx, caches.default);
   },
 } satisfies ExportedHandler<Env>;

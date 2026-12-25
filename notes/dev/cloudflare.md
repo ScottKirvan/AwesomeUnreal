@@ -51,13 +51,21 @@ Stage 2 ships everything under **Public Read**, **Submission & GitHub Sync** and
 
 ### Public Read & Ecosystem Endpoints
 - `GET /catalog.json` — A static asset built with the site, so it always matches the pages; full enriched catalog for the Companion Unreal Editor Plugin, CLI, and external tools.
-- `GET /api/catalog` — Parameterized D1 search/filter endpoint (`?q=&category=&ue=&license=&moduleType=`) powering live filtering.
+- `GET /api/catalog` — Parameterized D1 search/filter endpoint (`?q=&category=&ue=&license=&moduleType=`) powering live filtering. Built in Stage 2; the contract below is `[Proposed — unconfirmed]`:
+  - Parameters, read the way the app's catalog page reads its own URL: `q` (substring, case-insensitive, over name, description, owner, author, non-bot contributors, topics, category and category group); `categoryGroup`, `category`, `ue`, `license`, `moduleType` (each a comma list or repeated, matching any value); `showArchived=1|0`; `sort` (the app's keys: `popular`, `readme`, `stars`, `updated`, `name`, `author`, `sponsorable`, `forks`, `created`, `ue`) and `dir=asc|desc` (default per key, as in the app); `limit` (1 to 100, default 50) and `offset`. Unknown parameters are ignored; an invalid value or a repeated single-valued parameter is a 400 `{ "error": "invalid_parameter", "parameter", "message" }`.
+  - Default visibility matches the app: archived listings hidden unless `showArchived=1`, staging and fork listings shown, `curation.status: "rejected"` never shown.
+  - Response: `{ "total", "offset", "limit", "resources": [ ...catalog records ] }`, each record exactly as in `record_json`, which is the `catalog.json` shape.
+  - Sorting uses the app's own `app/src/lib/sort.ts`. Its tie-break is the README order, which D1 doesn't store; `rowid` stands in for it, and matches it only for listings inserted in catalog order.
 - `GET /feeds/rss.xml` — Uses the exact same query parameters as `/api/catalog` to generate an edge-cached custom RSS/Atom feed for any user-built search query.
 - `GET /llms.txt` — A static asset built with the site; concise, AI-agent-friendly index of vetted plugins and endpoints.
 - `POST /mcp` — Read-only MCP (Model Context Protocol) endpoint querying D1 for UE 5.9 and IDE coding agents (search by category, UE version, license, runtime/editor, and compatibility matrix).
 - `GET /api/ratings-summary` — Lightweight JSON (`{ [resourceId]: { avgRating, reviewCount, ueMatrix } }`) merged client-side onto static Astro cards.
 - `GET /api/resources/:id` — Returns full D1 metadata, `atproto` reviews, compatibility matrix, code-review attestations, and the README preview path.
+  - Stage 2 response `[Proposed — unconfirmed]`: `{ "resource": <record_json>, "images": [...] }` (images as below), or a JSON 404. Stage 3 adds its fields beside `resource`.
 - `GET /api/resources/:id/images` — The listing's images (R2 URLs, alt text, order). Detail pages load this when viewed, so a newly added image appears right away without waiting for a rebuild.
+  - Stage 2 response `[Proposed — unconfirmed]`: `{ "images": [{ "id", "url", "altText", "sortOrder", "width", "height", "contentType" }] }` in `sort_order`, or a JSON 404 for an unknown listing. `uploaded_by` is never exposed.
+- `GET /api/images/:imageId` — Serves one image from R2 with its stored `content-type`; the `url` in the listings above points here. Cached by browsers as immutable, on the assumption that a replaced image gets a new id. `[Proposed — unconfirmed]`
+- Every `/api/*` read route answers GET and HEAD only (405 with `Allow: GET, HEAD` otherwise). The JSON routes answer with `content-type: application/json; charset=utf-8`; their successful responses are edge-cached (§7) and sent to browsers with `cache-control: no-cache`; errors carry `no-store`.
 - `GET /api/news` *(Planned for after Stage 2)* — Returns ingested Unreal community newsfeed items from D1 (populated via scheduled Worker/bot from public RSS/approved Discord channels, optionally syndicated to an official `atproto` account).
 
 ### Submission & GitHub Sync Endpoints
@@ -109,6 +117,8 @@ CREATE TABLE resources (
   category_group_slug TEXT AS (record_json ->> '$.categoryGroupSlug'),
   source_type TEXT AS (record_json ->> '$.sourceType') NOT NULL
     CHECK (source_type IN ('github', 'external')),
+  github_owner TEXT AS (record_json ->> '$.githubOwner'),            -- searched by resources_fts
+  author TEXT AS (coalesce(nullif(record_json ->> '$.upluginMeta.createdBy', ''), record_json ->> '$.githubOwner')),
   ue_versions_json TEXT AS (record_json -> '$.ueVersions') NOT NULL, -- ?ue= matches with json_each
   license TEXT AS (record_json ->> '$.license'),
   module_type TEXT AS (record_json ->> '$.moduleType') NOT NULL
@@ -117,19 +127,24 @@ CREATE TABLE resources (
   is_fork INTEGER AS (coalesce(record_json ->> '$.isFork', 0)) NOT NULL,
   is_archived INTEGER AS (record_json ->> '$.isArchived') NOT NULL,
   github_stars INTEGER AS (record_json ->> '$.githubStars') NOT NULL,
+  github_forks INTEGER AS (coalesce(record_json ->> '$.githubForks', 0)) NOT NULL,
+  is_sponsorable INTEGER AS (coalesce(json_array_length(record_json, '$.fundingLinks'), 0) > 0) NOT NULL,
   stars_last_year INTEGER AS (record_json ->> '$.starsLastYear'), -- NULL = not fetched
   last_pushed_at TEXT AS (record_json ->> '$.lastPushedAt'),
   default_branch_committed_at TEXT AS (record_json ->> '$.defaultBranchCommittedAt'),
   repo_created_at TEXT AS (record_json ->> '$.repoCreatedAt'),
   enrichment_status TEXT AS (coalesce(record_json ->> '$.enrichmentStatus', 'ok')) NOT NULL
     CHECK (enrichment_status IN ('ok', 'rate_limited', 'not_found', 'error')),
+  curation_status TEXT AS (record_json ->> '$.curation.status'), -- 'rejected' is hidden from the API
   updated_at TEXT AS (record_json ->> '$.updatedAt') NOT NULL
 );
 
--- Full-text search for GET /api/catalog?q= (external-content FTS5 over resources).
+-- Search for GET /api/catalog?q= (external-content FTS5 over resources). The trigram tokenizer
+-- matches any substring, case-insensitively, like the app's search, over the fields it searches.
 -- The catalog load keeps it in step, writing entries only for the rows it changes ('rebuild' would rewrite them all).
 CREATE VIRTUAL TABLE resources_fts USING fts5(
-  name, description, topics_json, content='resources', content_rowid='rowid'
+  name, description, topics_json, github_owner, author, category, category_group,
+  content='resources', content_rowid='rowid', tokenize='trigram'
 );
 
 -- 2. atproto AppView: Reviews & UE Compatibility
@@ -257,6 +272,20 @@ CREATE TABLE admin_actions (
 );
 CREATE INDEX idx_admin_actions_created ON admin_actions(created_at DESC);
 
+-- The read API's cache generation: one row, bumped by every write to resources or
+-- resource_images. The Worker puts it in each cache key, so changed data gets a new key.
+-- The catalog load changes resources_fts only with its row, in one transaction, so it is covered.
+CREATE TABLE cache_generation (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  generation INTEGER NOT NULL
+);
+CREATE TRIGGER resources_insert_bumps_cache AFTER INSERT ON resources BEGIN INSERT INTO cache_generation (id, generation) VALUES (1, 1) ON CONFLICT (id) DO UPDATE SET generation = generation + 1; END;
+CREATE TRIGGER resources_update_bumps_cache AFTER UPDATE ON resources BEGIN INSERT INTO cache_generation (id, generation) VALUES (1, 1) ON CONFLICT (id) DO UPDATE SET generation = generation + 1; END;
+CREATE TRIGGER resources_delete_bumps_cache AFTER DELETE ON resources BEGIN INSERT INTO cache_generation (id, generation) VALUES (1, 1) ON CONFLICT (id) DO UPDATE SET generation = generation + 1; END;
+CREATE TRIGGER resource_images_insert_bumps_cache AFTER INSERT ON resource_images BEGIN INSERT INTO cache_generation (id, generation) VALUES (1, 1) ON CONFLICT (id) DO UPDATE SET generation = generation + 1; END;
+CREATE TRIGGER resource_images_update_bumps_cache AFTER UPDATE ON resource_images BEGIN INSERT INTO cache_generation (id, generation) VALUES (1, 1) ON CONFLICT (id) DO UPDATE SET generation = generation + 1; END;
+CREATE TRIGGER resource_images_delete_bumps_cache AFTER DELETE ON resource_images BEGIN INSERT INTO cache_generation (id, generation) VALUES (1, 1) ON CONFLICT (id) DO UPDATE SET generation = generation + 1; END;
+
 CREATE TABLE discord_webhooks (
   id TEXT PRIMARY KEY,
   author_did TEXT NOT NULL,
@@ -355,6 +384,11 @@ CREATE TABLE did_moderation (
 - `r2_pending_deletes` is an outbox for R2 deletes: the catalog load queues a removed resource's image keys in the transaction that deletes it, deletes the objects after the commit, then clears the keys (§6 item 4). Its name, columns and `WITHOUT ROWID` are `[Proposed — unconfirmed]`.
 - The only index on `resources` is the `subject_url` uniqueness. The catalog is small enough to scan, and on D1 every index adds a row written on each upsert that touches it ([D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/)), against the Free plan's daily limit. Add an index on a derived column when a query needs one.
 - `0001_stage2.sql` must match the Stage 2 statements above exactly; `worker/test/schemaSpec.test.ts` fails if they drift apart.
+- The read API's additions `[Proposed — unconfirmed]`:
+  - `github_owner`, `author`, `github_forks`, `is_sponsorable` and `curation_status` carry the fields the app's catalog page filters, searches and sorts on. `author` is the app's: the plugin descriptor's `createdBy`, else the owner.
+  - `resources_fts` uses the trigram tokenizer, so `q` matches any substring case-insensitively, as the app's search does. A trigram query needs at least three characters ([SQLite FTS5 §4.3.4](https://www.sqlite.org/fts5.html#the_trigram_tokenizer)); shorter ones use `LIKE` on the same table, which folds case for ASCII only. Contributors aren't indexed (no generated column can filter a JSON array), so `q` also checks their non-bot logins with `json_each`.
+  - `cache_generation` and its triggers version the edge cache: any write to `resources` or `resource_images` bumps it. The catalog load writes a row's `resources_fts` entries in the same transaction as the row, so the row's trigger covers them and the bump commits with them. A direct write to `resources_fts` alone, such as a manual `rebuild`, fires no trigger (a virtual table can't have one); follow it with `INSERT INTO cache_generation (id, generation) VALUES (1, 1) ON CONFLICT (id) DO UPDATE SET generation = generation + 1`.
+  - The app applies `app/src/data/curation.json` and normalizes `ueVersions` when it builds pages, after `catalog.json` is written. D1 holds `catalog.json`'s records, so curation edits and rejections reach the API only if the loader writes the records as the app sees them.
 
 ---
 
@@ -388,7 +422,7 @@ For any agent implementing **Stage 2** before Stage 3 (`atproto` OAuth / Jetstre
 2. **Stage 2-Only Scope (Defer Stage 3):**
    - **Include in Stage 2:**
      - `wrangler.jsonc` (`ASSETS`, `DB`, `BUCKET`, the rate-limit binding, the custom domain);
-     - D1 migration `0001_stage2.sql`: `resources` (with `resources_fts`), `submissions`, `resource_images`, `r2_pending_deletes` and `admin_actions`, as in §4;
+     - D1 migration `0001_stage2.sql`: `resources` (with `resources_fts`), `submissions`, `resource_images`, `r2_pending_deletes`, `admin_actions` and `cache_generation`, as in §4;
      - catalog rows loaded into D1 from the enrichment workflow. `catalog.json`, `llms.txt` and `readmes/<id>.html` ship as static assets with the site, so pages and data always come from the same run;
      - read endpoints: `GET /api/catalog`, `GET /api/resources/:id` (without the Stage 3 review and attestation fields), `GET /api/resources/:id/images`, `GET /feeds/rss.xml`, `GET /catalog.json`, `GET /llms.txt` and `POST /mcp`;
      - submission and webhook endpoints: `POST /api/submissions` with Turnstile and rate limits, and `POST /api/webhooks/github`;
@@ -467,6 +501,8 @@ Figures are Cloudflare's published limits as last known. Check the current pages
 
   So enrichment (hundreds of GitHub API calls plus README sanitizing) has to stay in GitHub Actions, as Stage 1 does. Request handlers must stay light: D1 queries, R2 reads, one Turnstile check, one GitHub PR. Large-result RSS and `/mcp` responses should be cached (next item). Workers Paid raises CPU to 30 s by default if needed.
 - **Worker responses aren't cached automatically.** Static assets and R2 objects are, but a Worker's own response isn't. Edge-cache `GET /feeds/rss.xml?...` and `GET /api/catalog?...` with the Cache API (`caches.default`, keyed on the normalized query string) or a Cache Rule, and purge or version on each catalog sync.
+  - The read API versions rather than purges `[Proposed — unconfirmed]`: the Cache API's `delete` only reaches the data center the Worker runs in ([Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/)). Each request reads `cache_generation` (one row) and keys the cache on the path, the canonical query and that generation, so a write moves every request to a new key at once, everywhere. Stored copies get `max-age=3600`, which bounds how long a missed bump could serve stale data.
+  - A cache miss on a page of 100 records from a 240-record catalog measured about 2 ms of Worker CPU locally (`worker/test/catalogCpu.test.ts`); one response of all 240 measured about 4 ms, most of it parsing and re-encoding the records' JSON, which is why pages stop at 100.
 - **Static Assets routing:** by default a request that matches a static file is served without running the Worker. That's what `/catalog.json`, `/llms.txt` and the README previews want, since they ship with the site. Make sure no static file shadows a Worker route (`/api/*`, `/mcp`, `/feeds/rss.xml`, `/admin/*`), or set `assets.run_worker_first` for those paths. Astro builds a multi-page site, so use `not_found_handling: "404-page"`, not single-page-app mode.
 - **Rate limiting:** don't build counters in KV. KV is eventually consistent and limited to about one write a second per key, so counts race. Use the Workers `ratelimits` binding, as `report-relay` does.
 - **D1:** one database for Stage 2; Free plan storage is 500 MB per database. Bulk loads from Actions (`wrangler d1 execute <db> --remote --file=…`) should use batched upserts: there's a per-statement size limit, and the Free plan has daily row-write limits.

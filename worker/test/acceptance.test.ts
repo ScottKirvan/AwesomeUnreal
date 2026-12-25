@@ -1,20 +1,11 @@
-import {
-  copyFileSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestHarness, type TestHarness } from 'wrangler';
 import { SITE_HOSTS, siteAddress } from '../../site-address.mjs';
 import { stageAssets } from '../scripts/stage-assets.mjs';
+import { copyWorkerProject } from './workerProject.js';
 
 const workerDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const appBuildDir = path.resolve(workerDir, '../app/dist');
@@ -213,13 +204,11 @@ describe('given a static file at a Worker route path, when the Worker serves the
   let root: string;
 
   beforeAll(async () => {
-    root = mkdtempSync(path.join(tmpdir(), 'worker-shadow-'));
-    copyFileSync(path.join(workerDir, 'wrangler.jsonc'), path.join(root, 'wrangler.jsonc'));
-    mkdirSync(path.join(root, 'src'));
-    copyFileSync(path.join(workerDir, 'src/index.ts'), path.join(root, 'src/index.ts'));
-    mkdirSync(path.join(root, '.assets/api'), { recursive: true });
-    writeFileSync(path.join(root, '.assets/api/health'), 'static decoy');
-    server = createTestHarness({ root, workers: [{ configPath: './wrangler.jsonc' }] });
+    const copy = copyWorkerProject('worker-shadow-');
+    root = copy.root;
+    mkdirSync(path.join(copy.workerRoot, '.assets/api'), { recursive: true });
+    writeFileSync(path.join(copy.workerRoot, '.assets/api/health'), 'static decoy');
+    server = createTestHarness({ root: copy.workerRoot, workers: [{ configPath: './wrangler.jsonc' }] });
     await server.listen();
   });
 
