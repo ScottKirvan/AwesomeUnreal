@@ -1,9 +1,12 @@
-import { rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import type { D1Database, R2Bucket } from '@cloudflare/workers-types';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestHarness, type TestHarness } from 'wrangler';
 import { defaultDirForKey, sortItems, ueVersionScore, type SortDir, type SortKey } from '../../app/src/lib/sort.js';
 import type { CatalogResource } from '../../app/src/lib/types.js';
+import { siteRecords } from '../scripts/load-catalog.mjs';
 import { catalogRecords } from './catalogRecords.js';
 import { loadIntoD1 } from './d1Target.js';
 import { copyWorkerProject } from './workerProject.js';
@@ -21,6 +24,7 @@ interface CatalogBody {
 }
 
 const loadCatalog = loadIntoD1;
+const NOW = '2026-12-20T00:00:00Z';
 
 // The app's catalog page (app/src/pages/index.astro): the fields each card carries, its
 // filter predicate, and sortItems from app/src/lib/sort.ts, over the records loadCatalog
@@ -319,6 +323,50 @@ describe('given the read API on local D1 and R2', () => {
       await db.prepare(`INSERT INTO resources_fts(resources_fts) VALUES ('rebuild')`).run();
       await db.prepare(`UPDATE cache_generation SET generation = generation + 1`).run();
       expect((await getJson<CatalogBody>('/api/catalog?q=terrain&limit=100')).total).toBeGreaterThan(0);
+    });
+  });
+
+  describe('given catalog.json records that the app curates and normalizes, loaded by the loader', () => {
+    const [edited, rejected, unnormalized] = catalogRecords(3, 21).map((r) => ({ ...r, isArchived: false }));
+    let appRoot: string;
+
+    beforeEach(async () => {
+      appRoot = mkdtempSync(path.join(tmpdir(), 'site-records-'));
+      mkdirSync(path.join(appRoot, 'src/data'), { recursive: true });
+      writeFileSync(path.join(appRoot, 'src/data/curation.json'), JSON.stringify({
+        stagingEntries: [],
+        overrides: {
+          [edited.id]: { status: 'approved', note: '', reviewedAt: NOW, fields: { license: 'Zlib', name: 'Edited Name' } },
+          [rejected.id]: { status: 'rejected', note: 'Not a UE resource', reviewedAt: NOW },
+        },
+      }));
+      const catalog = { resources: [edited, rejected, { ...unnormalized, ueVersions: ['5.07', 'ue5'] }] };
+      await loadCatalog(db, siteRecords(catalog, appRoot));
+    });
+
+    afterEach(() => {
+      rmSync(appRoot, { recursive: true, force: true });
+    });
+
+    it('then a curation field edit is what the API serves, filters and searches on', async () => {
+      const body = await getJson<{ resource: CatalogResource }>(`/api/resources/${edited.id}`);
+      expect(body.resource).toMatchObject({ name: 'Edited Name', license: 'Zlib', curation: { status: 'approved' } });
+      expect((await getJson<CatalogBody>('/api/catalog?license=Zlib')).resources.map((r) => r.id)).toEqual([edited.id]);
+      expect((await getJson<CatalogBody>('/api/catalog?q=edited%20name')).resources.map((r) => r.id)).toEqual([edited.id]);
+    });
+
+    it('then a rejected record is neither listed nor served, as the site has no page for it', async () => {
+      expect((await allPages('showArchived=1')).resources.map((r) => r.id)).not.toContain(rejected.id);
+      expect((await get(`/api/resources/${rejected.id}`)).status).toBe(404);
+      expect((await get(`/api/resources/${rejected.id}/images`)).status).toBe(404);
+      await insertImage('img-rejected', rejected.id, 0);
+      expect((await get('/api/images/img-rejected')).status).toBe(404);
+    });
+
+    it('then UE versions are normalized as the site shows and filters them', async () => {
+      const body = await getJson<{ resource: CatalogResource }>(`/api/resources/${unnormalized.id}`);
+      expect(body.resource.ueVersions).toEqual(['5.7', 'UE5']);
+      expect((await getJson<CatalogBody>('/api/catalog?ue=5.7')).resources.map((r) => r.id)).toContain(unnormalized.id);
     });
   });
 

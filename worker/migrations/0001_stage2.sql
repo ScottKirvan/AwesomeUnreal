@@ -1,6 +1,7 @@
 -- 1. Enriched Catalog (synced from Data Fork + GitHub)
--- One row per Stage 1 CatalogResource. record_json holds the record exactly as written to
--- catalog.json, so a new catalog field needs no migration. catalog_order is the record's
+-- One row per Stage 1 CatalogResource. record_json holds the record as the site shows it
+-- (catalog.json after the app's curation and normalization), so a new catalog field needs
+-- no migration. catalog_order is the record's
 -- position in the catalog (the README order). Every other column is a VIRTUAL
 -- generated column derived from record_json (computed on read, never stored) for the filters, sorts,
 -- search and integrity rules of the Stage 2 API. A new filter or sort adds one with

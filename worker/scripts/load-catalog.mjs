@@ -1,16 +1,19 @@
 import { execFile } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
+import { siteResources } from '../../app/src/lib/catalog.js';
+import { loadCurationData } from '../../app/src/lib/curation.js';
 import { READ_STATE_SQL, catalogRecords, loadCatalog, storedRecords } from './catalog-load.mjs';
 
 const execFileAsync = promisify(execFile);
 const require = createRequire(import.meta.url);
 const wranglerBin = path.join(path.dirname(require.resolve('wrangler/package.json')), 'bin/wrangler.js');
 const workerDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const appDir = path.resolve(workerDir, '../app');
 
 const USAGE =
   'Usage: node scripts/load-catalog.mjs (--local [--persist-to <dir>] | --remote) ' +
@@ -49,6 +52,29 @@ export function parseLoadArgs(argv) {
     database: values.database,
     catalog: values.catalog,
   };
+}
+
+/**
+ * A catalog.json's resources as the site shows them, by the app's own siteResources:
+ * curation.json applied, UE versions normalized and saved code reviews overlaid. Rejected
+ * resources are kept, with their curation, so a rejection keeps the row and its images;
+ * the API hides them.
+ * @param {unknown} catalog
+ * @param {string} appRoot the app folder holding src/data/curation.json and data/code-reviews
+ * @returns {import('./catalog-load.mjs').CatalogRecord[]}
+ */
+export function siteRecords(catalog, appRoot = appDir) {
+  const curationFile = path.join(appRoot, 'src/data/curation.json');
+  if (!existsSync(curationFile)) throw new Error(`${curationFile} is missing, so the records can't be curated`);
+  const resources = /** @type {import('../../app/src/lib/types.js').CatalogResource[]} */ (
+    /** @type {unknown} */ (catalogRecords(catalog))
+  );
+  const shown = siteResources(resources, {
+    curation: loadCurationData(curationFile),
+    reviewsDir: path.join(appRoot, 'data/code-reviews'),
+    includeRejected: true,
+  });
+  return /** @type {import('./catalog-load.mjs').CatalogRecord[]} */ (/** @type {unknown} */ (shown));
 }
 
 /**
@@ -147,7 +173,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     // The same wrangler config, found from the working directory, that the wrangler commands use.
     const { unstable_readConfig } = await import('wrangler');
     const bucket = bucketName(unstable_readConfig({}));
-    const records = catalogRecords(JSON.parse(readFileSync(options.catalog, 'utf8')));
+    const records = siteRecords(JSON.parse(readFileSync(options.catalog, 'utf8')));
     const result = await loadCatalog({ records, target: wranglerTarget({ ...options, bucket }) });
     const rowsWritten = result.rowsWritten ?? 'not reported by wrangler for a local database';
     console.log(

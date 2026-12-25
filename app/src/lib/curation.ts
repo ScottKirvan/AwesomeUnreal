@@ -24,16 +24,15 @@ export interface CurationData {
 
 const EMPTY_CURATION: CurationData = { stagingEntries: [], overrides: {} };
 
-/** Load curated staging entries and human review overrides from src/data/curation.json. */
-export function loadCurationData(): CurationData {
-  const candidates = [
-    path.resolve(process.cwd(), 'src/data/curation.json'),
-    path.resolve(process.cwd(), 'app/src/data/curation.json'),
-  ];
-  for (const filePath of candidates) {
-    if (!existsSync(filePath)) continue;
+/** Load curated staging entries and human review overrides from src/data/curation.json, or from filePath. */
+export function loadCurationData(filePath?: string): CurationData {
+  const candidates = filePath
+    ? [filePath]
+    : [path.resolve(process.cwd(), 'src/data/curation.json'), path.resolve(process.cwd(), 'app/src/data/curation.json')];
+  for (const candidate of candidates) {
+    if (!existsSync(candidate)) continue;
     try {
-      const parsed = JSON.parse(readFileSync(filePath, 'utf8')) as Partial<CurationData>;
+      const parsed = JSON.parse(readFileSync(candidate, 'utf8')) as Partial<CurationData>;
       return {
         stagingEntries: Array.isArray(parsed.stagingEntries) ? parsed.stagingEntries : [],
         overrides: parsed.overrides && typeof parsed.overrides === 'object' ? parsed.overrides : {},
