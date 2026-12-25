@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "stage": "node scripts/stage-assets.mjs",
+    "load-catalog": "node scripts/load-catalog.mjs",
     "dev": "npm run stage && wrangler dev",
     "types": "wrangler types",
     "test": "vitest run",

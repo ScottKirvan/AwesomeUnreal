@@ -127,7 +127,7 @@ CREATE TABLE resources (
 );
 
 -- Full-text search for GET /api/catalog?q= (external-content FTS5 over resources).
--- The catalog load rebuilds it after writing rows: INSERT INTO resources_fts(resources_fts) VALUES ('rebuild');
+-- The catalog load keeps it in step, writing entries only for the rows it changes ('rebuild' would rewrite them all).
 CREATE VIRTUAL TABLE resources_fts USING fts5(
   name, description, topics_json, content='resources', content_rowid='rowid'
 );
@@ -340,7 +340,7 @@ CREATE TABLE did_moderation (
 ```
 
 **`resources` notes.** Storing each record as JSON with the API's columns derived from it is Scott's decision. The details below are `[Proposed — unconfirmed]`:
-- The loader writes only `id` and `record_json`, upserting with `INSERT ... ON CONFLICT(id) DO UPDATE SET record_json = excluded.record_json`. That keeps the row's `rowid` (which `resources_fts` uses) and its `resource_images`. Writing a derived column directly is an error.
+- The loader writes only `id` and `record_json`, upserting with `INSERT ... ON CONFLICT(id) DO UPDATE SET record_json = excluded.record_json WHERE resources.record_json IS NOT excluded.record_json`. That keeps the row's `rowid` (which `resources_fts` uses) and its `resource_images`. Writing a derived column directly is an error.
 - Derived columns are `VIRTUAL`, not `STORED`, so nothing is stored twice. A `STORED` column can't be added later with `ALTER TABLE ADD COLUMN` ([SQLite: Generated Columns](https://www.sqlite.org/gencol.html)).
 - Optional fields whose absence has a documented meaning read as that meaning: `isStaging` and `isFork` as `0`, `enrichmentStatus` as `'ok'`. Other absent optional fields read as `NULL`.
 - The only index on `resources` is the `subject_url` uniqueness. The catalog is small enough to scan, and on D1 every index adds a row written on each upsert that touches it ([D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/)), against the Free plan's daily limit. Add an index on a derived column when a query needs one.
@@ -405,7 +405,19 @@ For any agent implementing **Stage 2** before Stage 3 (`atproto` OAuth / Jetstre
    - enriches (reusing `enrich.ts --mode slice --schedule` for scheduled runs; see `enrichment.md`);
    - builds the app and the docs into one static-assets directory (app at `/`, docs at `/docs/`);
    - applies D1 migrations (`wrangler d1 migrations apply <db> --remote`);
-   - loads the catalog rows into D1 with batched upserts, deletes rows for entries no longer in the list, and rebuilds `resources_fts`. Never delete and re-insert every row: `resource_images` cascades from `resources`, so that would wipe the images;
+   - loads the catalog rows into D1, writing only the rows that changed and deleting rows for entries no longer in the list. Never delete and re-insert every row: `resource_images` cascades from `resources`, so that would wipe the images. The loader is built; the workflow step runs, from `worker/`:
+
+     ```sh
+     npm run load-catalog -- --remote --bucket <images-bucket> --catalog ../app/public/catalog.json
+     ```
+
+     How it works (`worker/scripts/catalog-load.mjs`, CLI `worker/scripts/load-catalog.mjs`) `[Proposed — unconfirmed]`:
+     - It reads `id, record_json` and the image keys with `wrangler d1 execute --json --command`, and writes only resources whose `JSON.stringify` text differs from the stored `record_json`. A run with nothing changed writes nothing.
+     - Each changed resource takes three statements: remove its old `resources_fts` entry, upsert the row, add the new entry. Each is conditional on the row's current state, so replaying a plan is a no-op. `resources_fts` is never rebuilt, since a rebuild rewrites every row's entries against the Free plan's daily row-write limit.
+     - Text goes into the SQL as hex literals (`CAST(X'…' AS TEXT)`), so record content can't end a literal or trip wrangler's statement splitter. Every statement must fit D1's 100,000-byte statement limit; a record that can't fails the run before anything is written. Hex doubles the text, so a record's JSON can be up to about 49,900 bytes (the largest record in the live catalog on 2026-12-24 was 4,637 bytes).
+     - All statements go in one file, run with `wrangler d1 execute --file`: locally that is one D1 batch (one transaction), remotely D1's import, which returns the database to its original state if execution fails. So a load lands whole or not at all. The remote half rests on wrangler's own note when it runs an import; D1's docs don't state it, and it's unverified until the first remote run. Wrangler also warns that the database is unavailable to queries while an import runs; how long that is for a typical run is unmeasured.
+     - R2 objects of removed resources are deleted (`wrangler r2 object delete`) before the database write, while their `resource_images` rows still record the keys, so a failure leaves what the next run needs to finish. A removed row is deleted only if it has no images beyond those, so an image added mid-run keeps the row until the next run. Open issue: if the database write fails after the R2 deletes and the resource returns to the catalog before a run succeeds, its `resource_images` rows point at deleted objects.
+     - The target is `--local` (with `--persist-to` for tests) or `--remote`; nothing else differs. Runs must not overlap, so the workflow needs a `concurrency` group;
    - runs `wrangler deploy`.
 
    It uses the deploy credentials from §5 and runs on the existing triggers: push to `main`, the sliced schedule (four runs a day; reuse `enrich.ts --mode slice --schedule`), and `repository_dispatch` from the fork.

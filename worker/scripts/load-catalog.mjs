@@ -1,0 +1,135 @@
+import { execFile } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs, promisify } from 'node:util';
+import { catalogRecords, loadCatalog } from './catalog-load.mjs';
+
+const execFileAsync = promisify(execFile);
+const require = createRequire(import.meta.url);
+const wranglerBin = path.join(path.dirname(require.resolve('wrangler/package.json')), 'bin/wrangler.js');
+const workerDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+const USAGE =
+  'Usage: node scripts/load-catalog.mjs (--local [--persist-to <dir>] | --remote) --bucket <r2-bucket> ' +
+  '[--database <name-or-binding>] [--catalog <catalog.json>]';
+
+/**
+ * @typedef {{
+ *   remote: boolean,
+ *   persistTo: string | undefined,
+ *   database: string,
+ *   bucket: string,
+ *   catalog: string,
+ * }} LoadOptions
+ */
+
+/**
+ * @param {string[]} argv
+ * @returns {LoadOptions}
+ */
+export function parseLoadArgs(argv) {
+  const { values } = parseArgs({
+    args: argv,
+    options: {
+      local: { type: 'boolean', default: false },
+      remote: { type: 'boolean', default: false },
+      'persist-to': { type: 'string' },
+      database: { type: 'string', default: 'DB' },
+      bucket: { type: 'string' },
+      catalog: { type: 'string', default: path.resolve(workerDir, '../app/public/catalog.json') },
+    },
+    strict: true,
+  });
+  if (values.local === values.remote) throw new Error(`Pass exactly one of --local or --remote.\n${USAGE}`);
+  if (values['persist-to'] !== undefined && values.remote) throw new Error(`--persist-to is only for --local.\n${USAGE}`);
+  if (!values.bucket) throw new Error(`Pass --bucket, the R2 bucket holding listing images.\n${USAGE}`);
+  return {
+    remote: values.remote,
+    persistTo: values['persist-to'],
+    database: values.database,
+    bucket: values.bucket,
+    catalog: values.catalog,
+  };
+}
+
+/**
+ * @param {string[]} args
+ * @returns {Promise<string>}
+ */
+async function wrangler(args) {
+  try {
+    const { stdout } = await execFileAsync(process.execPath, [wranglerBin, ...args], {
+      encoding: 'utf8',
+      maxBuffer: 512 * 1024 * 1024,
+    });
+    return stdout;
+  } catch (error) {
+    const { stdout = '', stderr = '' } = /** @type {{ stdout?: string, stderr?: string }} */ (error);
+    throw new Error(`wrangler ${args.slice(0, 3).join(' ')} failed:\n${stderr}${stdout}`, { cause: error });
+  }
+}
+
+/**
+ * The same commands for both targets; only the --local/--remote flag differs.
+ * @param {LoadOptions} options
+ * @returns {import('./catalog-load.mjs').CatalogTarget}
+ */
+export function wranglerTarget({ remote, persistTo, database, bucket }) {
+  const where = remote ? ['--remote'] : ['--local', ...(persistTo ? ['--persist-to', persistTo] : [])];
+
+  return {
+    async readState() {
+      const out = await wrangler([
+        'd1', 'execute', database, ...where, '--json', '--command',
+        'SELECT id, record_json FROM resources; SELECT resource_id, r2_key FROM resource_images',
+      ]);
+      const [records, images] = /** @type {{ results: Record<string, unknown>[] }[]} */ (JSON.parse(out));
+      return {
+        records: records.results.map((r) => ({ id: String(r.id), recordJson: String(r.record_json) })),
+        images: images.results.map((r) => ({ resourceId: String(r.resource_id), r2Key: String(r.r2_key) })),
+      };
+    },
+
+    async deleteObjects(keys) {
+      for (const key of keys) {
+        await wrangler(['r2', 'object', 'delete', `${bucket}/${key}`, ...where]);
+      }
+    },
+
+    // `d1 execute --file` runs the whole file as one transaction: locally as one D1
+    // batch, remotely through D1's import, which returns the database to its original
+    // state if the execution fails.
+    async execute(statements) {
+      const dir = mkdtempSync(path.join(tmpdir(), 'load-catalog-'));
+      try {
+        const file = path.join(dir, 'load.sql');
+        writeFileSync(file, statements.map((s) => `${s};\n`).join(''));
+        const out = await wrangler(['d1', 'execute', database, ...where, '--file', file, '--yes', '--json']);
+        const rowsWritten = JSON.parse(out)[0]?.meta?.rows_written;
+        return { rowsWritten: typeof rowsWritten === 'number' ? rowsWritten : null };
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  };
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    const options = parseLoadArgs(process.argv.slice(2));
+    const records = catalogRecords(JSON.parse(readFileSync(options.catalog, 'utf8')));
+    const result = await loadCatalog({ records, target: wranglerTarget(options) });
+    const rowsWritten = result.rowsWritten ?? 'not reported by wrangler for a local database';
+    console.log(
+      `Loaded ${records.length} resources from ${options.catalog} into D1 ${options.database} ` +
+        `(${options.remote ? 'remote' : 'local'}): ${result.inserted} inserted, ${result.updated} updated, ` +
+        `${result.deleted} deleted, ${result.objectsDeleted} R2 objects deleted, rows written: ${rowsWritten}`,
+    );
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+    process.exitCode = 1;
+  }
+}

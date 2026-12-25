@@ -37,7 +37,7 @@ CREATE TABLE resources (
 );
 
 -- Full-text search for GET /api/catalog?q= (external-content FTS5 over resources).
--- The catalog load rebuilds it after writing rows: INSERT INTO resources_fts(resources_fts) VALUES ('rebuild');
+-- The catalog load keeps it in step, writing entries only for the rows it changes ('rebuild' would rewrite them all).
 CREATE VIRTUAL TABLE resources_fts USING fts5(
   name, description, topics_json, content='resources', content_rowid='rowid'
 );

@@ -11,5 +11,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["scripts/**/*.mjs", "test/acceptance.test.ts", "test/stageAssets.test.ts", "test/d1Schema.test.ts", "test/schemaSpec.test.ts", "vitest.config.ts"]
+  "include": ["scripts/**/*.mjs", "test/acceptance.test.ts", "test/stageAssets.test.ts", "test/d1Schema.test.ts", "test/schemaSpec.test.ts", "test/catalogLoad.test.ts", "test/catalogLoadD1.test.ts", "test/loadCatalogCli.test.ts", "vitest.config.ts"]
 }
