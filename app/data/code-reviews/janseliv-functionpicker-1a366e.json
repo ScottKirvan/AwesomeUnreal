@@ -1,0 +1,294 @@
+{
+  "commitSha": "6db263a6fdbb049912bc0f8ca372f1770dc017c9",
+  "branch": "main",
+  "codeReview": {
+    "scope": "full",
+    "evaluatedAt": "2026-12-25T18:30:55.604Z",
+    "overallScore": 89,
+    "buckets": [
+      {
+        "id": "safety",
+        "label": "Safety",
+        "score": 100,
+        "findings": [
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "symlink-escape",
+            "message": "0 escaping symlinks detected.",
+            "penalty": 0,
+            "earnedPoints": 35,
+            "maxPoints": 35
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "unexpected-binaries",
+            "message": "0 prebuilt binaries found.",
+            "penalty": 0,
+            "earnedPoints": 30,
+            "maxPoints": 30
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "gitmodules-present",
+            "message": "No .gitmodules external submodules.",
+            "penalty": 0,
+            "earnedPoints": 10,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "static-capability-scan",
+            "message": "Scanned 2 Build/Target.cs and 13 C++ source file(s) for process, network, file-write, registry, evasion, and dynamic-load capabilities.",
+            "penalty": 0
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "gitleaks-secrets",
+            "message": "Gitleaks: 0 secrets or webhooks detected.",
+            "penalty": 0,
+            "earnedPoints": 35,
+            "maxPoints": 35
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "osv-vulnerabilities",
+            "message": "OSV-Scanner: 0 known dependency vulnerabilities.",
+            "penalty": 0,
+            "earnedPoints": 30,
+            "maxPoints": 30
+          }
+        ]
+      },
+      {
+        "id": "quality",
+        "label": "Code Quality",
+        "score": 74,
+        "findings": [
+          {
+            "bucket": "quality",
+            "severity": "pass",
+            "rule": "monolithic-source-file",
+            "message": "All C++ source files are <= 1,500 lines.",
+            "penalty": 0,
+            "earnedPoints": 20,
+            "maxPoints": 20
+          },
+          {
+            "bucket": "quality",
+            "severity": "pass",
+            "rule": "cpp-try-catch",
+            "message": "0 C++ try/catch blocks found.",
+            "penalty": 0,
+            "earnedPoints": 30,
+            "maxPoints": 30
+          },
+          {
+            "bucket": "quality",
+            "severity": "pass",
+            "rule": "logtemp-spam",
+            "message": "Logging hygiene clean (0 LogTemp, 0 custom log categories).",
+            "penalty": 0,
+            "earnedPoints": 20,
+            "maxPoints": 20
+          },
+          {
+            "bucket": "quality",
+            "severity": "pass",
+            "rule": "placeholder-todos",
+            "message": "Placeholder comment count acceptable (0 TODO/FIXME).",
+            "penalty": 0,
+            "earnedPoints": 10,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "quality",
+            "severity": "info",
+            "rule": "no-automation-tests",
+            "message": "No UE Automation tests or Tests/ directory detected.",
+            "penalty": 10,
+            "earnedPoints": 5,
+            "maxPoints": 15
+          },
+          {
+            "bucket": "quality",
+            "severity": "pass",
+            "rule": "git-incremental-history",
+            "message": "88 commits in git history.",
+            "penalty": 0,
+            "earnedPoints": 15,
+            "maxPoints": 15
+          },
+          {
+            "bucket": "quality",
+            "severity": "warn",
+            "rule": "cppcheck-issues",
+            "message": "cppcheck flagged 8 static C++ issue(s).",
+            "evidence": "Source/FunctionPickerEditor/Private/FunctionPickerType/FunctionPickerCustomization.cpp:195:29: warning: Possible null pointer dereference: ObjectProperty [nullPointer] | return Data ? Cast<UClass>(ObjectProperty->GetObjectPropertyValue(Data)) : nullptr; | Source/FunctionPickerEditor/Private/FunctionPickerType/FunctionPickerCustomization.cpp:191:49: note: Assignment 'ChildProperty=ChildHandleIt?ChildHandleIt->GetProperty():nullptr', assigned value is 0 | const FProperty* ChildProperty = ChildHandleIt ? ChildHandleIt->GetProperty() : nullptr; | Source/FunctionPickerEditor/Private/FunctionPickerType/FunctionPickerCustomization.cpp:192:46: note: ObjectProperty is assigned 'ChildProperty?(CastField<FObjectProperty>(ChildProperty)):nullptr' here. | const FObjectProperty* const ObjectProperty = ChildProperty ? CastField<FObjectProperty>(ChildProperty) : nullptr;",
+            "penalty": 25,
+            "earnedPoints": 0,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "quality",
+            "severity": "warn",
+            "rule": "lizard-complexity",
+            "message": "lizard flagged 2 high-complexity function(s) (CCN > 15).",
+            "evidence": "Source/FunctionPickerEditor/Private/FunctionPickerType/FunctionPickerCustomization.cpp:94: warning: FFunctionPickerCustomization::RefreshCustomProperty has 61 NLOC, 17 CCN, 310 token, 0 PARAM, 78 length, 0 ND | Source/FunctionPickerEditor/Private/FunctionPickerType/FunctionPickerCustomization.cpp:199: warning: FFunctionPickerCustomization::IsSignatureCompatible has 70 NLOC, 18 CCN, 317 token, 1 PARAM, 96 length, 0 ND",
+            "penalty": 8,
+            "earnedPoints": 22,
+            "maxPoints": 30
+          }
+        ]
+      },
+      {
+        "id": "style",
+        "label": "UE Style",
+        "score": 90,
+        "findings": [
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "committed-build-artifacts",
+            "message": "No Binaries/Intermediate/Saved artifacts committed.",
+            "penalty": 0,
+            "earnedPoints": 25,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "style",
+            "severity": "warn",
+            "rule": "uplugin-invalid-json",
+            "message": ".uplugin file is not valid JSON.",
+            "evidence": "FunctionPicker.uplugin",
+            "penalty": 20
+          },
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "missing-pragma-once",
+            "message": "All 7 header(s) include #pragma once.",
+            "penalty": 0,
+            "earnedPoints": 20,
+            "maxPoints": 20
+          },
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "generated-header-order",
+            "message": "*.generated.h include ordering clean.",
+            "penalty": 0,
+            "earnedPoints": 25,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "engine-h-include",
+            "message": "No monolithic Engine.h header includes.",
+            "penalty": 0,
+            "earnedPoints": 15,
+            "maxPoints": 15
+          },
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "raw-uobject-ptr",
+            "message": "No raw UObject* UPROPERTY drift detected.",
+            "penalty": 0,
+            "earnedPoints": 20,
+            "maxPoints": 20
+          },
+          {
+            "bucket": "style",
+            "severity": "info",
+            "rule": "epic-bool-prefix",
+            "message": "1 UPROPERTY bool field(s) missing 'b' prefix.",
+            "penalty": 2,
+            "earnedPoints": 8,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "style",
+            "severity": "info",
+            "rule": "clang-format-drift",
+            "message": "clang-format flagged 1184 formatting issue(s).",
+            "evidence": "Source/FunctionPicker/Private/FunctionPickerData/FunctionPicker.cpp, Source/FunctionPicker/Private/FunctionPickerModule.cpp, Source/FunctionPicker/Public/FunctionPickerData/FunctionPickerTemplate.h, Source/FunctionPicker/Public/FunctionPickerData/FunctionPicker.h, Source/FunctionPicker/Public/FunctionPickerModule.h, Source/FunctionPickerEditor/Private/MyPropertyType/MyPropertyTypeCustomization.cpp",
+            "penalty": 10,
+            "earnedPoints": 0,
+            "maxPoints": 10
+          }
+        ]
+      },
+      {
+        "id": "health",
+        "label": "Repo Health",
+        "score": 92,
+        "findings": [
+          {
+            "bucket": "health",
+            "severity": "info",
+            "rule": "git-bus-factor",
+            "message": "Bus factor: 1 contributor(s) account for 50%+ of commits.",
+            "penalty": 5,
+            "earnedPoints": 5,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "health",
+            "severity": "pass",
+            "rule": "license-clear",
+            "message": "License: MIT.",
+            "penalty": 0,
+            "earnedPoints": 25,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "health",
+            "severity": "pass",
+            "rule": "repo-active",
+            "message": "Last commit 181 day(s) ago.",
+            "penalty": 0,
+            "earnedPoints": 25,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "health",
+            "severity": "pass",
+            "rule": "has-releases",
+            "message": "Tagged GitHub releases published.",
+            "penalty": 0,
+            "earnedPoints": 5,
+            "maxPoints": 5
+          },
+          {
+            "bucket": "health",
+            "severity": "pass",
+            "rule": "responsive-maintainer",
+            "message": "Median issue/PR response time is 0h.",
+            "penalty": 0
+          },
+          {
+            "bucket": "health",
+            "severity": "info",
+            "rule": "ci-missing",
+            "message": "No GitHub Actions CI workflows found.",
+            "penalty": 10
+          },
+          {
+            "bucket": "health",
+            "severity": "info",
+            "rule": "changelog-missing",
+            "message": "No CHANGELOG file found.",
+            "penalty": 5
+          }
+        ]
+      }
+    ]
+  }
+}
