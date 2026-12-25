@@ -73,7 +73,8 @@ export function sqlText(text) {
   return `CAST(X'${Buffer.from(text, 'utf8').toString('hex')}' AS TEXT)`;
 }
 
-const FTS_COLUMNS = 'name, description, topics_json';
+// resources_fts's columns, in order (0001_stage2.sql).
+export const FTS_COLUMNS = 'name, description, topics_json, github_owner, author, category, category_group';
 
 /**
  * resources_fts is an external-content table, so the load keeps it in step itself. A

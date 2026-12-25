@@ -21,7 +21,8 @@
     }
   ],
   "r2_buckets": [
-    // Listing images. The catalog loader deletes objects here by this binding's bucket_name.
+    // Listing images, served by GET /api/images/:id. The catalog loader deletes objects
+    // here by this binding's bucket_name.
     {
       "binding": "BUCKET",
       "bucket_name": "awesome-unreal-images"

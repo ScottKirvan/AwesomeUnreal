@@ -29,9 +29,11 @@ function parseStatements(sql: string): { statements: Statement[]; stray: string[
       current.push(line);
       if (/;\s*(--.*)?$/.test(line)) {
         const text = current.join('\n');
-        const match = /CREATE\s+(?:UNIQUE\s+)?(?:VIRTUAL\s+)?(TABLE|INDEX)\s+(\w+)(?:\s+ON\s+(\w+))?/.exec(text);
+        const match =
+          /CREATE\s+(?:UNIQUE\s+)?(?:VIRTUAL\s+)?(TABLE|INDEX)\s+(\w+)(?:\s+ON\s+(\w+))?/.exec(text) ??
+          /CREATE\s+(TRIGGER)\s+(\w+)\s+(?:BEFORE|AFTER)\s+(?:INSERT|UPDATE|DELETE)\s+ON\s+(\w+)/.exec(text);
         if (!match) throw new Error(`Unrecognised statement:\n${text}`);
-        statements.push({ name: match[2], table: match[1] === 'INDEX' ? match[3] : match[2], text });
+        statements.push({ name: match[2], table: match[1] === 'TABLE' ? match[2] : match[3], text });
         current = null;
       }
     } else if (/^\s*--/.test(line)) {
@@ -63,7 +65,9 @@ describe('given 0001_stage2.sql and the cloudflare.md §4 schema', () => {
 
   it('then the migration holds only CREATE statements and their comments', () => {
     expect(migration.stray).toEqual([]);
-    expect(stage2Tables).toEqual(new Set(['resources', 'resources_fts', 'submissions', 'resource_images', 'r2_pending_deletes', 'admin_actions']));
+    expect(stage2Tables).toEqual(
+      new Set(['resources', 'resources_fts', 'submissions', 'resource_images', 'r2_pending_deletes', 'admin_actions', 'cache_generation']),
+    );
   });
 
   it('then every Stage 2 statement in §4, with its comments, is in the migration verbatim and in the same order', () => {
@@ -90,6 +94,11 @@ describe('given SQL that differs from another copy', () => {
   it('when an index is added, then it is attributed to its table', () => {
     const { statements } = parseStatements(base);
     expect(statements.map((s) => [s.name, s.table])).toEqual([['t', 't'], ['idx_t', 't']]);
+  });
+
+  it('when a trigger is added, then it is attributed to the table it fires on', () => {
+    const { statements } = parseStatements(`${base}CREATE TRIGGER t_bump AFTER UPDATE ON t BEGIN SELECT 1; END;\n`);
+    expect(statements.map((s) => [s.name, s.table])).toEqual([['t', 't'], ['idx_t', 't'], ['t_bump', 't']]);
   });
 
   it('when a statement other than CREATE appears, then it is reported as stray', () => {

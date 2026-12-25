@@ -16,6 +16,7 @@
     "test/permissions.test.ts",
     "test/subjectUrl.test.ts",
     "test/lexicons.test.ts",
-    "test/lexiconsAcceptance.test.ts"
+    "test/lexiconsAcceptance.test.ts",
+    "test/catalogQuery.test.ts"
   ]
 }
