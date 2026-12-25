@@ -15,16 +15,22 @@ on:
   repository_dispatch:
     types: [autoqa-code-review]
 
-permissions:
-  contents: write
-  actions: write
+permissions: {}
 
 jobs:
-  code-review:
+  scan:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      resource_id: ${{ steps.resolve.outputs.resource_id }}
+      commit_sha: ${{ steps.checkout_target.outputs.commit_sha }}
+      branch: ${{ steps.checkout_target.outputs.branch }}
     steps:
       - name: Checkout AwesomeUnreal
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -149,18 +155,18 @@ jobs:
           # jscpd duplication
           mkdir -p /tmp/jscpd-out
           jscpd "$SCAN_ROOT" --reporters json --output /tmp/jscpd-out --silent || true
-          # osv-scanner if available
+          # osv-scanner (pinned release)
           OSV_VULNS=""
           OSV_DETAILS_JSON="[]"
-          if curl -sSLf https://github.com/google/osv-scanner/releases/latest/download/osv-scanner_linux_amd64 -o /tmp/osv-scanner 2>/dev/null; then
+          if curl -sSLf https://github.com/google/osv-scanner/releases/download/v2.8.1/osv-scanner_linux_amd64 -o /tmp/osv-scanner 2>/dev/null; then
             chmod +x /tmp/osv-scanner
             /tmp/osv-scanner --format json -r "$SCAN_ROOT" > /tmp/osv-raw.json 2>/dev/null || true
             OSV_VULNS=$(node -e 'const fs=require("fs");try{const j=JSON.parse(fs.readFileSync("/tmp/osv-raw.json","utf8"));console.log((j.results||[]).reduce((s,r)=>s+(r.packages||[]).reduce((a,p)=>a+(p.vulnerabilities||[]).length,0),0))}catch{console.log(0)}')
             OSV_DETAILS_JSON=$(node -e 'const fs=require("fs");try{const j=JSON.parse(fs.readFileSync("/tmp/osv-raw.json","utf8"));const out=[];for(const r of j.results||[]){const src=(r.source?.path||"").replace(/^\/tmp\/vet-target\//,"");for(const p of r.packages||[]){for(const v of p.vulnerabilities||[]){out.push(`${p.package?.name||"pkg"}@${p.package?.version||"?"} (${v.id})${src?" ["+src+"]":""}`);}}}console.log(JSON.stringify(out.slice(0,6)))}catch{console.log("[]")}')
           fi
-          # openssf scorecard if available
+          # openssf scorecard (pinned release)
           SC_SCORE=""
-          if curl -sSLf https://github.com/ossf/scorecard/releases/latest/download/scorecard_linux_amd64 -o /tmp/scorecard 2>/dev/null; then
+          if curl -sSLf https://github.com/ossf/scorecard/releases/download/v5.7.0/scorecard_linux_amd64 -o /tmp/scorecard 2>/dev/null; then
             chmod +x /tmp/scorecard
             REPO_SLUG=$(echo "$REPO_URL" | sed -E 's#^https?://##; s#\.git$##; s#/$##')
             SC_SCORE=$(GITHUB_AUTH_TOKEN="$GITHUB_AUTH_TOKEN" /tmp/scorecard --repo="$REPO_SLUG" --format=json 2>/dev/null | node -e 'let d="";process.stdin.on("data",c=>d+=c);process.stdin.on("end",()=>{try{const j=JSON.parse(d);if(typeof j.score==="number")console.log(j.score)}catch{}})' || true)
@@ -329,12 +335,28 @@ jobs:
           path: /tmp/code-review-report.json
           retention-days: 14
 
+  persist:
+    needs: scan
+    if: needs.scan.outputs.resource_id != '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - name: Checkout AwesomeUnreal
+        uses: actions/checkout@v4
+
+      - name: Download code review report artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: code-review-report
+          path: /tmp
+
       - name: Persist code review & refresh item
-        if: steps.resolve.outputs.resource_id != '' && github.ref == 'refs/heads/main'
         env:
-          RESOURCE_ID: ${{ steps.resolve.outputs.resource_id }}
-          COMMIT_SHA: ${{ steps.checkout_target.outputs.commit_sha }}
-          BRANCH: ${{ steps.checkout_target.outputs.branch }}
+          RESOURCE_ID: ${{ needs.scan.outputs.resource_id }}
+          COMMIT_SHA: ${{ needs.scan.outputs.commit_sha }}
+          BRANCH: ${{ needs.scan.outputs.branch }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           node --input-type=module -e '
@@ -343,6 +365,7 @@ jobs:
             const id = process.env.RESOURCE_ID;
             if (!/^[a-z0-9-]+$/i.test(id)) process.exit(1);
             const report = JSON.parse(fs.readFileSync("/tmp/code-review-report.json", "utf8"));
+            if (report?.scope !== "full" || !Array.isArray(report?.buckets)) process.exit(1);
             for (const b of report.buckets || []) {
               for (const f of b.findings || []) {
                 if (f.rule === "gitleaks-secrets" && f.severity === "fail") {
