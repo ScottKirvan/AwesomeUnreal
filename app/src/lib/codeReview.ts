@@ -125,7 +125,7 @@ const BUILD_CS_CAPABILITIES: Array<{
 
 const CPP_SAFETY_CAPABILITIES: Array<{ re: RegExp; rule: string; label: string; penalty: number }> = [
   {
-    re: /\b(?:(?:FPlatformProcess::CreateProc|FPlatformProcess::ExecProcess|(?:ShellExecute(?:Ex)?|CreateProcess)[AW]?)\b|(?:popen|system)\s*\()/,
+    re: /\b(?:(?:FPlatformProcess::CreateProc|FPlatformProcess::ExecProcess|(?:ShellExecute(?:Ex)?|CreateProcess)[AW]?)\b|(?:_?popen|system)\s*\()/,
     rule: 'cpp-process-exec',
     label: 'Process or shell execution in C++',
     penalty: 30,
@@ -137,7 +137,7 @@ const CPP_SAFETY_CAPABILITIES: Array<{ re: RegExp; rule: string; label: string; 
     penalty: 20,
   },
   {
-    re: /\b(?:(?:FHttpModule|WinHttp|curl_easy_init|ISocketSubsystem)\b|(?:connect|socket)\s*\()/,
+    re: /\b(?:(?:FHttpModule|WinHttp[A-Za-z]*|curl_easy_init|ISocketSubsystem)\b|(?:connect|socket)\s*\()/,
     rule: 'cpp-network',
     label: 'Network, HTTP, or raw socket calls in C++',
     penalty: 12,

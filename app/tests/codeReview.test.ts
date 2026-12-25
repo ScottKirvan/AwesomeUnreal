@@ -466,6 +466,9 @@ describe('scorePluginCheckout capability scanning', () => {
     ['ShellExecuteExW(&Info);', 'cpp-process-exec'],
     ['HMODULE M = LoadLibraryW(L"evil.dll");', 'cpp-dynamic-load'],
     ['HMODULE M = LoadLibraryExA("evil.dll", nullptr, 0);', 'cpp-dynamic-load'],
+    ['FILE* f = _popen("ls", "r");', 'cpp-process-exec'],
+    ['HINTERNET S = WinHttpOpen(L"x", 0, nullptr, nullptr, 0);', 'cpp-network'],
+    ['WinHttpSendRequest(R, nullptr, 0, nullptr, 0, 0, 0);', 'cpp-network'],
   ])('flags %s as %s', (line, rule) => {
     expect(rulesOf(cppFindings(line))).toContain(rule);
   });
