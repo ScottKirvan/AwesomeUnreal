@@ -11,5 +11,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["scripts/**/*.mjs", "test/acceptance.test.ts", "test/stageAssets.test.ts", "test/d1Schema.test.ts", "test/schemaSpec.test.ts", "test/catalogLoad.test.ts", "test/catalogLoadD1.test.ts", "test/loadCatalogCli.test.ts", "test/readApi.test.ts", "test/catalogCpu.test.ts", "test/catalogRecords.ts", "test/workerProject.ts", "vitest.config.ts"]
+  "include": ["scripts/**/*.mjs", "test/acceptance.test.ts", "test/stageAssets.test.ts", "test/d1Schema.test.ts", "test/schemaSpec.test.ts", "test/catalogLoad.test.ts", "test/catalogLoadD1.test.ts", "test/loadCatalogCli.test.ts", "test/readApi.test.ts", "test/catalogCpu.test.ts", "test/catalogRecords.ts", "test/workerProject.ts", "test/d1Target.ts", "vitest.config.ts"]
 }

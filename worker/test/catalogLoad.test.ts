@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   MAX_STATEMENT_BYTES,
+  catalogOrders,
   catalogRecords,
   clearPendingStatements,
   loadCatalog,
@@ -19,7 +20,7 @@ function rec(id: string, extra: Record<string, unknown> = {}): Rec {
 const EMPTY = { records: [], pendingKeys: [] };
 
 function stateOf(records: Rec[], pendingKeys: string[] = []) {
-  return { records: records.map((r) => ({ id: r.id, recordJson: JSON.stringify(r) })), pendingKeys };
+  return { records: records.map((r, i) => ({ id: r.id, recordJson: JSON.stringify(r), catalogOrder: i })), pendingKeys };
 }
 
 describe('catalogRecords', () => {
@@ -66,7 +67,43 @@ describe('planCatalogLoad', () => {
   it('given the database already holds the same records, then nothing is planned', () => {
     const records = [rec('a'), rec('b')];
     const plan = planCatalogLoad(records, stateOf(records));
-    expect(plan).toMatchObject({ inserts: [], updates: [], deletes: [], statements: [] });
+    expect(plan).toMatchObject({ inserts: [], updates: [], reorders: [], deletes: [], statements: [] });
+  });
+
+  it('given new records, then each is written with its position in the catalog', () => {
+    const plan = planCatalogLoad([rec('a'), rec('b')], EMPTY);
+    const upserts = plan.statements.filter((s: string) => s.startsWith('INSERT INTO resources ('));
+    expect(upserts).toHaveLength(2);
+    expect(upserts[0]).toMatch(/^INSERT INTO resources \(id, record_json, catalog_order\) VALUES \(.*, 0\) ON CONFLICT/);
+    expect(upserts[1]).toMatch(/, 1\) ON CONFLICT/);
+  });
+
+  it('given two records swapped, then one position is rewritten, with no record or search writes', () => {
+    const before = [rec('a'), rec('b'), rec('c'), rec('d')];
+    const plan = planCatalogLoad([rec('a'), rec('c'), rec('b'), rec('d')], stateOf(before));
+    expect(plan).toMatchObject({ inserts: [], updates: [], reorders: ['c'], deletes: [] });
+    expect(plan.statements).toEqual([
+      `UPDATE resources SET catalog_order = 0.5 WHERE id = ${sqlText('c')} AND catalog_order IS NOT 0.5`,
+    ]);
+  });
+
+  it('given a record removed from the middle, then no other row is rewritten', () => {
+    const plan = planCatalogLoad([rec('a'), rec('c')], stateOf([rec('a'), rec('b'), rec('c')]));
+    expect(plan).toMatchObject({ inserts: [], updates: [], reorders: [], deletes: ['b'] });
+  });
+
+  it('given a record inserted at the top, then only it is written', () => {
+    const plan = planCatalogLoad([rec('new'), rec('a'), rec('b')], stateOf([rec('a'), rec('b')]));
+    expect(plan).toMatchObject({ inserts: ['new'], updates: [], reorders: [] });
+    expect(plan.statements.find((s: string) => s.startsWith('INSERT INTO resources ('))).toMatch(/, -1\) ON CONFLICT/);
+  });
+
+  it('given a changed record that also moved, then its update writes its new position and nothing else moves', () => {
+    const plan = planCatalogLoad([rec('b', { name: 'B2' }), rec('a')], stateOf([rec('a'), rec('b')]));
+    expect(plan).toMatchObject({ updates: ['b'], reorders: [] });
+    const upsert = plan.statements.find((s: string) => s.startsWith('INSERT INTO resources ('));
+    expect(upsert).toMatch(/SET record_json = excluded\.record_json, catalog_order = excluded\.catalog_order WHERE/);
+    expect(upsert).toMatch(/, -1\) ON CONFLICT/);
   });
 
   it('given one record changed, then only that record is an update', () => {
@@ -119,6 +156,32 @@ describe('planCatalogLoad', () => {
   it('given a record whose statement would exceed the D1 statement limit, then it throws naming the record', () => {
     const big = rec('big', { description: 'x'.repeat(MAX_STATEMENT_BYTES) });
     expect(() => planCatalogLoad([rec('a'), big], EMPTY)).toThrow(/"big".*100000 bytes/);
+  });
+});
+
+describe('catalogOrders', () => {
+  const increasing = (values: number[]) => values.every((v, i) => i === 0 || values[i - 1] < v);
+
+  it('given values already increasing, with gaps, then every value is kept', () => {
+    expect(catalogOrders([0, 2, 5, 9])).toEqual([0, 2, 5, 9]);
+  });
+
+  it('given new records around and between kept ones, then they are spaced around and between them', () => {
+    expect(catalogOrders([undefined, 0, undefined, undefined, 3, undefined])).toEqual([-1, 0, 1, 2, 3, 4]);
+    expect(catalogOrders([undefined, undefined])).toEqual([0, 1]);
+  });
+
+  it('given any arrangement, then the result increases and keeps a longest increasing run of stored values', () => {
+    const shuffled = [5, 1, 4, 2, 3, 0, undefined, 6];
+    const orders = catalogOrders(shuffled);
+    expect(increasing(orders)).toBe(true);
+    expect(orders.filter((v, i) => v === shuffled[i])).toHaveLength(4);
+  });
+
+  it('given a gap too narrow to split, then every row is renumbered', () => {
+    const lo = 1;
+    const hi = lo + Number.EPSILON;
+    expect(catalogOrders([lo, undefined, undefined, hi])).toEqual([0, 1, 2, 3]);
   });
 });
 
@@ -177,7 +240,7 @@ describe('loadCatalog', () => {
     const target = fakeTarget(stateOf(records));
     const result = await loadCatalog({ records, target });
     expect(target.calls).toEqual(['readState']);
-    expect(result).toEqual({ inserted: 0, updated: 0, deleted: 0, objectsDeleted: 0, rowsWritten: 0 });
+    expect(result).toEqual({ inserted: 0, updated: 0, reordered: 0, deleted: 0, objectsDeleted: 0, rowsWritten: 0 });
   });
 
   it('given keys left pending by an earlier run, then it deletes those objects and clears them before loading', async () => {
@@ -194,7 +257,7 @@ describe('loadCatalog', () => {
     const target = fakeTarget(stateOf([rec('a'), rec('gone')]), { pendingAfterWrite: ['images/gone/1.webp'] });
     const result = await loadCatalog({ records: [rec('a')], target });
     expect(target.calls).toEqual(['readState', PLAN_DELETE, 'readPendingKeys', 'deleteObjects:images/gone/1.webp', CLEAR]);
-    expect(result).toEqual({ inserted: 0, updated: 0, deleted: 1, objectsDeleted: 1, rowsWritten: 14 });
+    expect(result).toEqual({ inserted: 0, updated: 0, reordered: 0, deleted: 1, objectsDeleted: 1, rowsWritten: 14 });
   });
 
   it('given a removed resource without images, then R2 is not called', async () => {

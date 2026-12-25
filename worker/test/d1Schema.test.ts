@@ -289,12 +289,13 @@ describe('given the Worker test harness with the DB binding', () => {
       for (const table of STAGE3_TABLES) expect(names).not.toContain(table);
     });
 
-    it('then resources stores only id and record_json, and every other column is a VIRTUAL generated column', async () => {
+    it('then resources stores only id, record_json and catalog_order, and every other column is a VIRTUAL generated column', async () => {
       const VIRTUAL = 2;
       const rows = await all('PRAGMA table_xinfo(resources)');
       expect(rows.map((r) => [r.name, r.type, r.notnull, r.dflt_value, r.pk, r.hidden])).toEqual([
         ['id', 'TEXT', 1, null, 1, 0],
         ['record_json', 'TEXT', 1, null, 0, 0],
+        ['catalog_order', 'REAL', 1, '0', 0, 0],
         ['subject_url', 'TEXT', 1, null, 0, VIRTUAL],
         ['name', 'TEXT', 1, null, 0, VIRTUAL],
         ['description', 'TEXT', 0, null, 0, VIRTUAL],

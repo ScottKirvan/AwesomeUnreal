@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import type { D1Database } from '@cloudflare/workers-types';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestHarness, type TestHarness } from 'wrangler';
-import { MAX_STATEMENT_BYTES, catalogRecords, loadCatalog, planCatalogLoad } from '../scripts/catalog-load.mjs';
+import { MAX_STATEMENT_BYTES, READ_STATE_SQL, catalogRecords, loadCatalog, planCatalogLoad, storedRecords } from '../scripts/catalog-load.mjs';
 import { copyWorkerProject } from './workerProject.js';
 
 const workerDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -90,9 +90,9 @@ function bindingTarget(db: D1Database, bucket: Set<string>, faults: Faults = {})
   return {
     deletedObjects,
     async readState() {
-      const records = (await db.prepare('SELECT id, record_json FROM resources').all<Row>()).results;
+      const records = (await db.prepare(READ_STATE_SQL).all<Row>()).results;
       const state = {
-        records: records.map((r) => ({ id: String(r.id), recordJson: String(r.record_json) })),
+        records: storedRecords(records),
         pendingKeys: await pendingKeys(),
       };
       await faults.afterReadState?.();
@@ -232,7 +232,7 @@ describe('given a migrated local D1 database', () => {
       const result = await loadCatalog({ records: catalog(), target: d1Target() });
       console.log(`[rows_written] no-change reload: ${result.rowsWritten}`);
 
-      expect(result).toEqual({ inserted: 0, updated: 0, deleted: 0, objectsDeleted: 0, rowsWritten: 0 });
+      expect(result).toEqual({ inserted: 0, updated: 0, reordered: 0, deleted: 0, objectsDeleted: 0, rowsWritten: 0 });
       expect(await snapshot()).toEqual(before);
     });
   });
@@ -257,6 +257,36 @@ describe('given a migrated local D1 database', () => {
       // Trigram search matches substrings, so gen-30 to gen-39 still match the old text.
       expect(await search('"About gen-3"')).not.toContain('gen-3');
       await expectSearchIndexInSync();
+    });
+  });
+
+  describe('when the catalog is reordered', () => {
+    async function positions(): Promise<string[]> {
+      return (await all('SELECT id FROM resources ORDER BY catalog_order')).map((r) => String(r.id));
+    }
+
+    it('then each row holds its position, a move rewrites only the moved positions, and reloading it writes nothing', async () => {
+      const first = catalog();
+      await loadCatalog({ records: first, target: d1Target() });
+      expect(await positions()).toEqual(first.map((r) => r.id));
+      const before = await all('SELECT rowid, id, record_json FROM resources ORDER BY id');
+
+      // gen-5 moves up three places: only its position is rewritten.
+      const from = first.findIndex((r) => r.id === 'gen-5');
+      const moved = [...first];
+      const [item] = moved.splice(from, 1);
+      moved.splice(from - 3, 0, item);
+      const result = await loadCatalog({ records: moved, target: d1Target() });
+      console.log(`[rows_written] moving one resource up three places: ${result.rowsWritten}`);
+
+      expect(result).toMatchObject({ inserted: 0, updated: 0, reordered: 1, deleted: 0 });
+      expect(await positions()).toEqual(moved.map((r) => r.id));
+      expect(await all('SELECT rowid, id, record_json FROM resources ORDER BY id')).toEqual(before);
+      expect(result.rowsWritten).toBeLessThanOrEqual(2);
+      await expectSearchIndexInSync();
+
+      const again = await loadCatalog({ records: moved, target: d1Target() });
+      expect(again).toEqual({ inserted: 0, updated: 0, reordered: 0, deleted: 0, objectsDeleted: 0, rowsWritten: 0 });
     });
   });
 

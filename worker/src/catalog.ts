@@ -6,7 +6,6 @@ const MIN_TRIGRAM_QUERY = 3;
 export const FTS_COLUMNS = ['name', 'description', 'topics_json', 'github_owner', 'author', 'category', 'category_group'];
 
 type SortRow = [
-  ord: number,
   id: string,
   stars: number,
   starsLastYear: number | null,
@@ -76,12 +75,13 @@ function timestamp(value: string | null): number {
   return value ? Date.parse(value) || 0 : 0;
 }
 
-// The same fields the app's catalog cards carry into sortItems.
-export function sortableItem(row: SortRow): SortableItem & { id: string } {
-  const [ord, id, stars, starsLastYear, forks, committedAt, pushedAt, createdAt, ueVersionsJson, name, author, sponsorable, archived] = row;
+// The same fields the app's catalog cards carry into sortItems. order is the row's rank in
+// catalog order, which is the app's card index among the cards it renders.
+export function sortableItem(row: SortRow, order: number): SortableItem & { id: string } {
+  const [id, stars, starsLastYear, forks, committedAt, pushedAt, createdAt, ueVersionsJson, name, author, sponsorable, archived] = row;
   return {
     id,
-    order: ord,
+    order,
     stars,
     starsLastYear: starsLastYear ?? undefined,
     forks,
@@ -125,14 +125,14 @@ export async function catalogBody(db: D1Database, query: CatalogQuery): Promise<
   const where = whereClause(catalogFilters(query));
   const rows = await db
     .prepare(
-      `SELECT r.rowid, r.id, r.github_stars, r.stars_last_year, r.github_forks, r.default_branch_committed_at,
+      `SELECT r.id, r.github_stars, r.stars_last_year, r.github_forks, r.default_branch_committed_at,
         r.last_pushed_at, r.repo_created_at, r.ue_versions_json, r.name, r.author, r.is_sponsorable, r.is_archived
-      FROM resources r WHERE ${where.sql}`,
+      FROM resources r WHERE ${where.sql} ORDER BY r.catalog_order, r.rowid`,
     )
     .bind(...where.params)
     .raw<SortRow>();
 
-  const items = rows.map(sortableItem);
+  const items = rows.map((row, i) => sortableItem(row, i));
   const sorted = query.sort === 'popular' ? sortByPopularity(items, query.dir) : sortItems(items, query.sort, query.dir);
   const page = sorted.slice(query.offset, query.offset + query.limit).map((item) => item.id);
 

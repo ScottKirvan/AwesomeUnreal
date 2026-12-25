@@ -5,6 +5,7 @@ import { createTestHarness, type TestHarness } from 'wrangler';
 import { defaultDirForKey, sortItems, ueVersionScore, type SortDir, type SortKey } from '../../app/src/lib/sort.js';
 import type { CatalogResource } from '../../app/src/lib/types.js';
 import { catalogRecords } from './catalogRecords.js';
+import { loadIntoD1 } from './d1Target.js';
 import { copyWorkerProject } from './workerProject.js';
 
 interface Bindings {
@@ -19,22 +20,7 @@ interface CatalogBody {
   resources: CatalogResource[];
 }
 
-// What the catalog load does: upsert each record, rebuild the search index, then bump the
-// cache generation once more, because the rebuild itself fires no trigger.
-async function loadCatalog(db: D1Database, records: readonly CatalogResource[]): Promise<void> {
-  const upsert = db.prepare(
-    `INSERT INTO resources (id, record_json) VALUES (?, ?)
-     ON CONFLICT(id) DO UPDATE SET record_json = excluded.record_json`,
-  );
-  await db.batch([
-    ...records.map((r) => upsert.bind(r.id, JSON.stringify(r))),
-    db.prepare(`INSERT INTO resources_fts(resources_fts) VALUES ('rebuild')`),
-    db.prepare(
-      `INSERT INTO cache_generation (id, generation) VALUES (1, 1)
-       ON CONFLICT (id) DO UPDATE SET generation = generation + 1`,
-    ),
-  ]);
-}
+const loadCatalog = loadIntoD1;
 
 // The app's catalog page (app/src/pages/index.astro): the fields each card carries, its
 // filter predicate, and sortItems from app/src/lib/sort.ts, over the records loadCatalog
@@ -294,16 +280,28 @@ describe('given the read API on local D1 and R2', () => {
       const target = first.resources[0];
 
       const renamed = records.map((r) => (r.id === target.id ? { ...r, name: 'zzz Renamed' } : r));
-      await loadCatalog(db, renamed.filter((r) => r.id === target.id));
+      await loadCatalog(db, renamed);
       expect(await ids()).toEqual(appCatalogIds(renamed, { sort: 'name' }));
       expect(await ids()).not.toEqual(first.resources.map((r) => r.id));
 
       const added: CatalogResource = { ...records[0], id: 'res-new', subjectUrl: 'https://github.com/new/one', name: 'New One', isArchived: false };
-      await loadCatalog(db, [added]);
-      expect(await ids()).toEqual(appCatalogIds([...renamed, added], { sort: 'name' }));
+      const withAdded = [...renamed.slice(0, 5), added, ...renamed.slice(5)];
+      await loadCatalog(db, withAdded);
+      expect(await ids()).toEqual(appCatalogIds(withAdded, { sort: 'name' }));
 
-      await db.prepare(`DELETE FROM resources WHERE id = 'res-new'`).run();
+      await loadCatalog(db, renamed);
       expect(await ids()).toEqual(appCatalogIds(renamed, { sort: 'name' }));
+    });
+
+    it('when the catalog is reordered, then the README sort and every tie-break follow the new order', async () => {
+      const reordered = [...records.slice(120), ...records.slice(40, 120).reverse(), ...records.slice(0, 40)];
+      const result = await loadCatalog(db, reordered);
+      expect(result).toMatchObject({ inserted: 0, updated: 0, deleted: 0 });
+      expect(result.reordered).toBeGreaterThan(0);
+
+      for (const query of [{ sort: 'readme' as const }, { sort: 'readme' as const, dir: 'desc' as const }, { sort: 'sponsorable' as const }, { sort: 'ue' as const }, {}]) {
+        expect((await allPages(searchOf(query))).resources.map((r) => r.id), JSON.stringify(query)).toEqual(appCatalogIds(reordered, query));
+      }
     });
 
     it('when the search index changes without a generation bump, then the cached response is served, under the normalized key', async () => {

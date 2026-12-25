@@ -1,7 +1,8 @@
 -- 1. Enriched Catalog (synced from Data Fork + GitHub)
 -- One row per Stage 1 CatalogResource. record_json holds the record exactly as written to
--- catalog.json, so a new catalog field needs no migration. Every other column is a VIRTUAL
--- generated column derived from it (computed on read, never stored) for the filters, sorts,
+-- catalog.json, so a new catalog field needs no migration. catalog_order is the record's
+-- position in the catalog (the README order). Every other column is a VIRTUAL
+-- generated column derived from record_json (computed on read, never stored) for the filters, sorts,
 -- search and integrity rules of the Stage 2 API. A new filter or sort adds one with
 -- ALTER TABLE ADD COLUMN, which SQLite allows for VIRTUAL columns.
 CREATE TABLE resources (
@@ -9,6 +10,7 @@ CREATE TABLE resources (
     CHECK (id IS record_json ->> '$.id'),
   record_json TEXT NOT NULL
     CHECK (json_valid(record_json) AND json_type(record_json) = 'object'),
+  catalog_order REAL NOT NULL DEFAULT 0, -- only its order relative to other rows matters
   subject_url TEXT AS (record_json ->> '$.subjectUrl') NOT NULL UNIQUE,
   name TEXT AS (record_json ->> '$.name') NOT NULL,
   description TEXT AS (record_json ->> '$.description'),
