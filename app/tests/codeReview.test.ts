@@ -447,6 +447,82 @@ describe('scorePluginCheckout', () => {
   });
 });
 
+describe('scorePluginCheckout capability scanning', () => {
+  const cppFindings = (content: string) =>
+    scorePluginCheckout([{ path: 'Source/P/Private/P.cpp', content }]).buckets.flatMap((b) => b.findings);
+  const buildCsFindings = (content: string) =>
+    scorePluginCheckout([{ path: 'Source/P/P.Build.cs', content }]).buckets.flatMap((b) => b.findings);
+  const rulesOf = (findings: { rule: string }[]) => findings.map((f) => f.rule);
+
+  it.each([
+    ['system("rm -rf /");', 'cpp-process-exec'],
+    ['FILE* f = popen("ls", "r");', 'cpp-process-exec'],
+    ['system ( "cmd" );', 'cpp-process-exec'],
+    ['connect((int)Fd, (sockaddr*)&Addr, sizeof(Addr));', 'cpp-network'],
+    ['int s = socket( AF_INET, SOCK_STREAM, 0 );', 'cpp-network'],
+    ['CreateProcessW(nullptr, Cmd, nullptr, nullptr, FALSE, 0, nullptr, nullptr, &Si, &Pi);', 'cpp-process-exec'],
+    ['CreateProcessA(nullptr, Cmd, nullptr, nullptr, FALSE, 0, nullptr, nullptr, &Si, &Pi);', 'cpp-process-exec'],
+    ['ShellExecuteW(nullptr, L"open", L"cmd.exe", nullptr, nullptr, SW_HIDE);', 'cpp-process-exec'],
+    ['ShellExecuteExW(&Info);', 'cpp-process-exec'],
+    ['HMODULE M = LoadLibraryW(L"evil.dll");', 'cpp-dynamic-load'],
+    ['HMODULE M = LoadLibraryExA("evil.dll", nullptr, 0);', 'cpp-dynamic-load'],
+  ])('flags %s as %s', (line, rule) => {
+    expect(rulesOf(cppFindings(line))).toContain(rule);
+  });
+
+  it.each([
+    'MySystem("x");',
+    'std::filesystem("x");',
+    'ecosystem("x");',
+    'Subsystem("x");',
+    'MySocket("x");',
+    'ShellExecuted = true;',
+    'CreateProcessing();',
+    'LoadLibraryCache();',
+  ])('does not flag %s', (line) => {
+    const rules = rulesOf(cppFindings(line));
+    expect(rules).not.toContain('cpp-process-exec');
+    expect(rules).not.toContain('cpp-network');
+    expect(rules).not.toContain('cpp-dynamic-load');
+  });
+
+  it('keeps code after a // inside a Build.cs string literal and reports its line', () => {
+    const findings = buildCsFindings('public class P : ModuleRules {\n  string u = "http://x"; Process.Start("cmd");\n}');
+    expect(findings.find((f) => f.rule === 'buildcs-process-spawn')?.evidence).toContain('L2:');
+  });
+
+  it('keeps code after a /* inside a string literal and keeps later line numbers aligned', () => {
+    const findings = cppFindings(['const char* A = "/*"; system("rm");', 'const char* B = "*/";'].join('\n'));
+    expect(findings.find((f) => f.rule === 'cpp-process-exec')?.evidence).toContain('L1:');
+    const later = cppFindings(['/* a', 'b */ const char* C = "//";', 'popen(Cmd, "r");'].join('\n'));
+    expect(later.find((f) => f.rule === 'cpp-process-exec')?.evidence).toContain('L3:');
+  });
+
+  it('handles escaped quotes, char literals, and C# verbatim strings when stripping comments', () => {
+    expect(rulesOf(cppFindings('const char* A = "\\"//"; system("x");'))).toContain('cpp-process-exec');
+    expect(rulesOf(cppFindings('char Q = \'"\'; system("x"); // "tail"'))).toContain('cpp-process-exec');
+    expect(rulesOf(cppFindings('char Q = \'"\'; // system("x");'))).not.toContain('cpp-process-exec');
+    expect(rulesOf(buildCsFindings('string p = @"C:\\dir\\"; // Process.Start("cmd");'))).not.toContain('buildcs-process-spawn');
+    expect(rulesOf(buildCsFindings('string p = @"a\n/* ""b""\n";\nProcess.Start("cmd"); // */'))).toContain('buildcs-process-spawn');
+    expect(rulesOf(buildCsFindings('string p = "x"; // Process.Start("cmd");'))).not.toContain('buildcs-process-spawn');
+  });
+
+  it('handles C++ raw strings and digit separators when stripping comments', () => {
+    expect(rulesOf(cppFindings('auto R1 = R"(a"b)"; // system("x");'))).not.toContain('cpp-process-exec');
+    expect(rulesOf(cppFindings('auto R2 = LR"x(a "//" b)x"; system("x");'))).toContain('cpp-process-exec');
+    expect(rulesOf(cppFindings('int N = 1\'000; // system("x");'))).not.toContain('cpp-process-exec');
+    expect(rulesOf(cppFindings('int N = 0x1\'F; // system("x");'))).not.toContain('cpp-process-exec');
+  });
+
+  it('does not count // inside string literals as comments for prose checks', () => {
+    const urls = Array.from({ length: 4 }, (_, i) => `FString U${i} = TEXT("http://example.com/TODO");`).join('\n');
+    expect(cppFindings(urls).find((f) => f.rule === 'placeholder-todos')?.severity).toBe('pass');
+
+    const real = Array.from({ length: 4 }, (_, i) => `FString U${i} = TEXT("http://x"); // TODO fix ${i}`).join('\n');
+    expect(cppFindings(real).find((f) => f.rule === 'placeholder-todos')?.severity).toBe('info');
+  });
+});
+
 describe('scoreCatalogResource & scoreColor', () => {
   it('computes 4 0-100 buckets from catalog metadata and tree paths', () => {
     const report = scoreCatalogResource(

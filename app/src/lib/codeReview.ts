@@ -125,19 +125,19 @@ const BUILD_CS_CAPABILITIES: Array<{
 
 const CPP_SAFETY_CAPABILITIES: Array<{ re: RegExp; rule: string; label: string; penalty: number }> = [
   {
-    re: /\b(?:FPlatformProcess::CreateProc|FPlatformProcess::ExecProcess|ShellExecute|CreateProcess|popen\s*\(|system\s*\()\b/,
+    re: /\b(?:(?:FPlatformProcess::CreateProc|FPlatformProcess::ExecProcess|(?:ShellExecute(?:Ex)?|CreateProcess)[AW]?)\b|(?:popen|system)\s*\()/,
     rule: 'cpp-process-exec',
     label: 'Process or shell execution in C++',
     penalty: 30,
   },
   {
-    re: /\b(?:LoadLibrary|GetProcAddress|dlopen|dlsym)\b/,
+    re: /\b(?:LoadLibrary(?:Ex)?[AW]?|GetProcAddress|dlopen|dlsym)\b/,
     rule: 'cpp-dynamic-load',
     label: 'Dynamic library loading (LoadLibrary/dlopen)',
     penalty: 20,
   },
   {
-    re: /\b(?:FHttpModule|WinHttp|curl_easy_init|ISocketSubsystem|connect\s*\(|socket\s*\()\b/,
+    re: /\b(?:(?:FHttpModule|WinHttp|curl_easy_init|ISocketSubsystem)\b|(?:connect|socket)\s*\()/,
     rule: 'cpp-network',
     label: 'Network, HTTP, or raw socket calls in C++',
     penalty: 12,
@@ -166,32 +166,124 @@ const MARKDOWN_IN_COMMENT_RE = /`[A-Za-z_][A-Za-z0-9_]*`/;
  * Preserves newlines so line-based checks stay aligned.
  */
 function stripComments(source: string): string {
-  return source
-    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
-    .replace(/\/\/[^\n]*/g, '');
+  let out = '';
+  let pos = 0;
+  for (const span of findCommentSpans(source)) {
+    out += source.slice(pos, span.start);
+    const text = source.slice(span.start, span.end);
+    out += span.block ? text.replace(/[^\n]/g, ' ') : '';
+    pos = span.end;
+  }
+  return out + source.slice(pos);
 }
 
 /** Extracts comment text (full-line and trailing inline `//` comments) for prose/TODO checks. */
 function extractComments(source: string): string[] {
+  const spans = findCommentSpans(source);
   const comments: string[] = [];
-  const lines = source.split(/\r?\n/);
-  let inBlock = false;
-  for (const line of lines) {
-    if (inBlock) {
+  let spanIndex = 0;
+  let lineStart = 0;
+  for (const rawLine of source.split('\n')) {
+    const lineEnd = lineStart + rawLine.length;
+    const line = rawLine.replace(/\r$/, '');
+    while (spanIndex < spans.length && spans[spanIndex].end <= lineStart) spanIndex += 1;
+    const span = spans[spanIndex];
+    if (span && span.start < lineStart) {
       comments.push(line);
-      if (line.includes('*/')) inBlock = false;
-      continue;
+    } else if (span && span.start < lineEnd) {
+      comments.push(line.slice(span.start - lineStart));
     }
-    const blockStart = line.indexOf('/*');
-    const lineComment = line.indexOf('//');
-    if (blockStart !== -1 && (lineComment === -1 || blockStart < lineComment)) {
-      comments.push(line.slice(blockStart));
-      if (!line.includes('*/', blockStart + 2)) inBlock = true;
-    } else if (lineComment !== -1) {
-      comments.push(line.slice(lineComment));
-    }
+    lineStart = lineEnd + 1;
   }
   return comments;
+}
+
+interface CommentSpan {
+  start: number;
+  end: number;
+  block: boolean;
+}
+
+/** Skips string and char literals so a `//` or `/*` inside one never opens a comment. */
+function findCommentSpans(source: string): CommentSpan[] {
+  const spans: CommentSpan[] = [];
+  const n = source.length;
+  let i = 0;
+  while (i < n) {
+    const c = source[i];
+    const next = source[i + 1];
+    if (c === '/' && next === '/') {
+      const nl = source.indexOf('\n', i);
+      const end = nl === -1 ? n : nl;
+      spans.push({ start: i, end, block: false });
+      i = end;
+    } else if (c === '/' && next === '*') {
+      const close = source.indexOf('*/', i + 2);
+      const end = close === -1 ? n : close + 2;
+      spans.push({ start: i, end, block: true });
+      i = end;
+    } else if (c === '"') {
+      i = skipStringLiteral(source, i);
+    } else if (c === "'" && !isDigitSeparator(source, i)) {
+      i = skipQuoted(source, i, "'");
+    } else {
+      i += 1;
+    }
+  }
+  return spans;
+}
+
+function skipStringLiteral(source: string, quote: number): number {
+  if (/@\$?$/.test(source.slice(Math.max(0, quote - 2), quote))) {
+    return skipVerbatim(source, quote);
+  }
+  if (/(?:^|[^A-Za-z0-9_])(?:u8|[uUL])?R$/.test(source.slice(Math.max(0, quote - 4), quote))) {
+    const open = source.indexOf('(', quote);
+    if (open !== -1 && open - quote <= 17) {
+      const terminator = `)${source.slice(quote + 1, open)}"`;
+      const close = source.indexOf(terminator, open);
+      return close === -1 ? source.length : close + terminator.length;
+    }
+  }
+  return skipQuoted(source, quote, '"');
+}
+
+/** C# verbatim strings: no backslash escapes, `""` is a literal quote, and they may span lines. */
+function skipVerbatim(source: string, quote: number): number {
+  let i = quote + 1;
+  while (i < source.length) {
+    if (source[i] === '"') {
+      if (source[i + 1] === '"') {
+        i += 2;
+        continue;
+      }
+      return i + 1;
+    }
+    i += 1;
+  }
+  return i;
+}
+
+function skipQuoted(source: string, quote: number, delimiter: string): number {
+  let i = quote + 1;
+  while (i < source.length) {
+    const c = source[i];
+    if (c === '\\') {
+      i += 2;
+      continue;
+    }
+    if (c === delimiter) return i + 1;
+    if (c === '\n') return i;
+    i += 1;
+  }
+  return i;
+}
+
+/** C++14 digit separators (`1'000'000`) are not char literals. */
+function isDigitSeparator(source: string, quote: number): boolean {
+  let start = quote;
+  while (start > 0 && /[A-Za-z0-9_.]/.test(source[start - 1])) start -= 1;
+  return start < quote && /[0-9]/.test(source[start]);
 }
 
 function tokenizeWords(text: string): Set<string> {
