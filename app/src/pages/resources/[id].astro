@@ -692,6 +692,8 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
 </Layout>
 
 <script>
+  import { readAdminToken } from '../../lib/adminToken.js';
+
   const backLink = document.getElementById('back-to-catalog') as HTMLAnchorElement | null;
   if (backLink) {
     const base = backLink.dataset.base ?? '';
@@ -857,8 +859,7 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
   }
 
   // TEMPORARY (Stage 1): Presence of PAT in browser localStorage indicates admin mode.
-  const PAT_STORAGE_KEY = 'awesomeue_gh_pat';
-  const storedToken = localStorage.getItem(PAT_STORAGE_KEY);
+  const storedToken = readAdminToken(localStorage);
   const adminCodeReviewControls = document.getElementById('admin-code-review-controls');
   const adminCodeReviewBtn = document.getElementById('admin-code-review-btn') as HTMLButtonElement | null;
   const adminCodeReviewStatus = document.getElementById('admin-code-review-status') as HTMLSpanElement | null;
@@ -869,7 +870,7 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
     adminCodeReviewBtn.addEventListener('click', async () => {
       const id = adminCodeReviewBtn.getAttribute('data-resource-id');
       const deployRef = adminCodeReviewBtn.getAttribute('data-deploy-ref') || 'main';
-      const token = localStorage.getItem(PAT_STORAGE_KEY);
+      const token = readAdminToken(localStorage);
       if (!id || !token) return;
 
       adminCodeReviewBtn.disabled = true;
@@ -930,7 +931,7 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
 
       const id = refreshBtn.getAttribute('data-resource-id');
       const deployRef = refreshBtn.getAttribute('data-deploy-ref') || 'main';
-      const token = localStorage.getItem(PAT_STORAGE_KEY);
+      const token = readAdminToken(localStorage);
       if (!id || !token) return;
 
       const startedMs = Date.now() - 10_000;
