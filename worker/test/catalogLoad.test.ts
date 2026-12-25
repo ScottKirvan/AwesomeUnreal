@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   MAX_STATEMENT_BYTES,
@@ -6,6 +7,7 @@ import {
   planCatalogLoad,
   sqlText,
 } from '../scripts/catalog-load.mjs';
+import { bucketName } from '../scripts/load-catalog.mjs';
 
 type Rec = { id: string; subjectUrl: string; [key: string]: unknown };
 
@@ -181,5 +183,23 @@ describe('loadCatalog', () => {
     const result = await loadCatalog({ records: [rec('a'), rec('b'), rec('c')], target });
     expect(target.calls.filter((c) => c.startsWith('execute'))).toHaveLength(1);
     expect(result.inserted).toBe(3);
+  });
+});
+
+describe('bucketName', () => {
+  it("given a wrangler config with a BUCKET R2 binding, then it is that binding's bucket_name", () => {
+    const config = { r2_buckets: [{ binding: 'OTHER', bucket_name: 'x' }, { binding: 'BUCKET', bucket_name: 'images' }] };
+    expect(bucketName(config)).toBe('images');
+  });
+
+  it('given no BUCKET R2 binding, then it throws', () => {
+    expect(() => bucketName({ r2_buckets: [] })).toThrow(/BUCKET/);
+    expect(() => bucketName({})).toThrow(/BUCKET/);
+  });
+
+  it("given the Worker's own wrangler.jsonc, then it names the images bucket", async () => {
+    const { unstable_readConfig } = await import('wrangler');
+    const config = unstable_readConfig({ config: fileURLToPath(new URL('../wrangler.jsonc', import.meta.url)) });
+    expect(bucketName(config)).toBe('awesome-unreal-images');
   });
 });

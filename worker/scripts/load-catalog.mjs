@@ -13,7 +13,7 @@ const wranglerBin = path.join(path.dirname(require.resolve('wrangler/package.jso
 const workerDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const USAGE =
-  'Usage: node scripts/load-catalog.mjs (--local [--persist-to <dir>] | --remote) --bucket <r2-bucket> ' +
+  'Usage: node scripts/load-catalog.mjs (--local [--persist-to <dir>] | --remote) ' +
   '[--database <name-or-binding>] [--catalog <catalog.json>]';
 
 /**
@@ -21,7 +21,6 @@ const USAGE =
  *   remote: boolean,
  *   persistTo: string | undefined,
  *   database: string,
- *   bucket: string,
  *   catalog: string,
  * }} LoadOptions
  */
@@ -38,21 +37,29 @@ export function parseLoadArgs(argv) {
       remote: { type: 'boolean', default: false },
       'persist-to': { type: 'string' },
       database: { type: 'string', default: 'DB' },
-      bucket: { type: 'string' },
       catalog: { type: 'string', default: path.resolve(workerDir, '../app/public/catalog.json') },
     },
     strict: true,
   });
   if (values.local === values.remote) throw new Error(`Pass exactly one of --local or --remote.\n${USAGE}`);
   if (values['persist-to'] !== undefined && values.remote) throw new Error(`--persist-to is only for --local.\n${USAGE}`);
-  if (!values.bucket) throw new Error(`Pass --bucket, the R2 bucket holding listing images.\n${USAGE}`);
   return {
     remote: values.remote,
     persistTo: values['persist-to'],
     database: values.database,
-    bucket: values.bucket,
     catalog: values.catalog,
   };
+}
+
+/**
+ * The bucket of the Worker's BUCKET binding, so the loader and the Worker can't disagree.
+ * @param {{ r2_buckets?: { binding: string, bucket_name?: string }[] }} config
+ * @returns {string}
+ */
+export function bucketName(config) {
+  const binding = config.r2_buckets?.find((b) => b.binding === 'BUCKET');
+  if (!binding?.bucket_name) throw new Error('The wrangler config has no R2 binding BUCKET with a bucket_name');
+  return binding.bucket_name;
 }
 
 /**
@@ -74,7 +81,7 @@ async function wrangler(args) {
 
 /**
  * The same commands for both targets; only the --local/--remote flag differs.
- * @param {LoadOptions} options
+ * @param {LoadOptions & { bucket: string }} options
  * @returns {import('./catalog-load.mjs').CatalogTarget}
  */
 export function wranglerTarget({ remote, persistTo, database, bucket }) {
@@ -120,8 +127,11 @@ export function wranglerTarget({ remote, persistTo, database, bucket }) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const options = parseLoadArgs(process.argv.slice(2));
+    // The same wrangler config, found from the working directory, that the wrangler commands use.
+    const { unstable_readConfig } = await import('wrangler');
+    const bucket = bucketName(unstable_readConfig({}));
     const records = catalogRecords(JSON.parse(readFileSync(options.catalog, 'utf8')));
-    const result = await loadCatalog({ records, target: wranglerTarget(options) });
+    const result = await loadCatalog({ records, target: wranglerTarget({ ...options, bucket }) });
     const rowsWritten = result.rowsWritten ?? 'not reported by wrangler for a local database';
     console.log(
       `Loaded ${records.length} resources from ${options.catalog} into D1 ${options.database} ` +

@@ -8,7 +8,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 const workerDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const wranglerBin = path.join(workerDir, 'node_modules/wrangler/bin/wrangler.js');
 const loaderScript = path.join(workerDir, 'scripts/load-catalog.mjs');
-const BUCKET = 'test-images';
+// The bucket_name of the BUCKET binding in wrangler.jsonc.
+const BUCKET = 'awesome-unreal-images';
 const NOW = '2026-12-20T00:00:00Z';
 const env = { ...process.env, CI: 'true', WRANGLER_SEND_METRICS: 'false' };
 
@@ -46,7 +47,7 @@ describe('given the load-catalog script, a migrated local D1 database and a loca
   }
 
   function loadLocal(catalogFile: string) {
-    return load(['--local', '--persist-to', state, '--bucket', BUCKET, '--catalog', catalogFile]);
+    return load(['--local', '--persist-to', state, '--catalog', catalogFile]);
   }
 
   function objectExists(key: string): boolean {
@@ -94,15 +95,15 @@ describe('given the load-catalog script, a migrated local D1 database and a loca
 
   it('when run without exactly one of --local and --remote, then it fails without touching anything', () => {
     const catalogFile = writeCatalog('args.json', [record('keep')]);
-    const neither = load(['--bucket', BUCKET, '--catalog', catalogFile]);
-    const both = load(['--local', '--remote', '--bucket', BUCKET, '--catalog', catalogFile]);
-    const noBucket = load(['--local', '--catalog', catalogFile]);
+    const neither = load(['--catalog', catalogFile]);
+    const both = load(['--local', '--remote', '--catalog', catalogFile]);
+    const bucketFlag = load(['--local', '--persist-to', state, '--bucket', 'other', '--catalog', catalogFile]);
     for (const result of [neither, both]) {
       expect(result.status).not.toBe(0);
       expect(result.stderr).toMatch(/exactly one of --local or --remote/);
     }
-    expect(noBucket.status).not.toBe(0);
-    expect(noBucket.stderr).toMatch(/--bucket/);
+    expect(bucketFlag.status).not.toBe(0);
+    expect(bucketFlag.stderr).toMatch(/Unknown option '--bucket'/);
     expect(records()).toEqual([]);
   });
 

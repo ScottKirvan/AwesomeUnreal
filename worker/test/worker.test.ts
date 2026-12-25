@@ -3,14 +3,18 @@ import worker from '../src/index.js';
 
 function envWithAssets(response = new Response('from assets', { status: 200 })) {
   const fetch = vi.fn(async (_request: Request) => response.clone());
-  // Only fetch is used; a Fetcher's other members (connect) are not, and no route uses DB yet.
-  const env = { ASSETS: { fetch } as unknown as Fetcher, DB: {} as D1Database } satisfies Env;
+  // Only fetch is used; a Fetcher's other members (connect) are not, and no route uses DB or BUCKET yet.
+  const env = { ASSETS: { fetch } as unknown as Fetcher, DB: {} as D1Database, BUCKET: {} as R2Bucket } satisfies Env;
   return { env, fetch };
 }
 
 describe('Worker Env', () => {
   it('then DB is typed as the D1 binding', () => {
     expectTypeOf<Env['DB']>().toEqualTypeOf<D1Database>();
+  });
+
+  it('then BUCKET is typed as the R2 binding', () => {
+    expectTypeOf<Env['BUCKET']>().toEqualTypeOf<R2Bucket>();
   });
 });
 
