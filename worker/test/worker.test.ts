@@ -229,10 +229,10 @@ describe('catalog SQL', () => {
 describe('sortByPopularity', () => {
   it.each(['asc', 'desc'] as const)('given the 240-record catalog, then the %s order is the one the app sortItems gives', (dir) => {
     const items = catalogRecords(240).map((r, i) => sortableItem([
-      i + 1, r.id, r.githubStars, r.starsLastYear ?? null, r.githubForks, r.defaultBranchCommittedAt ?? null,
+      r.id, r.githubStars, r.starsLastYear ?? null, r.githubForks, r.defaultBranchCommittedAt ?? null,
       r.lastPushedAt, r.repoCreatedAt, JSON.stringify(r.ueVersions), r.name,
       r.upluginMeta?.createdBy || r.githubOwner || null, r.fundingLinks.length > 0 ? 1 : 0, r.isArchived ? 1 : 0,
-    ]));
+    ], i));
     const tied = [{ ...items[0], id: 'tie-a', order: 900 }, { ...items[0], id: 'tie-b', order: 901 }];
     const all = [...items, ...tied];
 
@@ -243,9 +243,9 @@ describe('sortByPopularity', () => {
 describe('sortableItem', () => {
   it('given a row, then it carries the fields the app puts on its catalog cards', () => {
     expect(sortableItem([
-      4, 'res-1', 120, 35, 7, '2026-10-30T09:00:00Z', '2026-11-01T10:00:00Z', '2019-04-02T08:00:00Z',
+      'res-1', 120, 35, 7, '2026-10-30T09:00:00Z', '2026-11-01T10:00:00Z', '2019-04-02T08:00:00Z',
       '["UE5","5.7"]', 'Mixed Case', 'Maker', 1, 1,
-    ])).toEqual({
+    ], 4)).toEqual({
       id: 'res-1',
       order: 4,
       stars: 120,
@@ -262,7 +262,7 @@ describe('sortableItem', () => {
   });
 
   it('given missing optional values, then they read as the app reads them', () => {
-    expect(sortableItem([1, 'r', 0, null, 0, null, '2020-01-01T00:00:00Z', null, '[]', 'n', null, 0, 0])).toMatchObject({
+    expect(sortableItem(['r', 0, null, 0, null, '2020-01-01T00:00:00Z', null, '[]', 'n', null, 0, 0], 1)).toMatchObject({
       starsLastYear: undefined,
       pushedAt: Date.parse('2020-01-01T00:00:00Z'),
       createdAt: 0,

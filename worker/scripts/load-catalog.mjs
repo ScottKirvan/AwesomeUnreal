@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
-import { catalogRecords, loadCatalog } from './catalog-load.mjs';
+import { READ_STATE_SQL, catalogRecords, loadCatalog, storedRecords } from './catalog-load.mjs';
 
 const execFileAsync = promisify(execFile);
 const require = createRequire(import.meta.url);
@@ -102,10 +102,10 @@ export function wranglerTarget({ remote, persistTo, database, bucket }) {
   return {
     async readState() {
       const [records, pending] = await query(
-        'SELECT id, record_json FROM resources; SELECT r2_key FROM r2_pending_deletes',
+        `${READ_STATE_SQL}; SELECT r2_key FROM r2_pending_deletes`,
       );
       return {
-        records: records.map((r) => ({ id: String(r.id), recordJson: String(r.record_json) })),
+        records: storedRecords(records),
         pendingKeys: keysOf(pending),
       };
     },
@@ -152,7 +152,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const rowsWritten = result.rowsWritten ?? 'not reported by wrangler for a local database';
     console.log(
       `Loaded ${records.length} resources from ${options.catalog} into D1 ${options.database} ` +
-        `(${options.remote ? 'remote' : 'local'}): ${result.inserted} inserted, ${result.updated} updated, ` +
+        `(${options.remote ? 'remote' : 'local'}): ${result.inserted} inserted, ${result.updated} updated, ${result.reordered} reordered, ` +
         `${result.deleted} deleted, ${result.objectsDeleted} R2 objects deleted, rows written: ${rowsWritten}`,
     );
   } catch (error) {

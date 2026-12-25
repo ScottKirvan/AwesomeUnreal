@@ -55,7 +55,7 @@ Stage 2 ships everything under **Public Read**, **Submission & GitHub Sync** and
   - Parameters, read the way the app's catalog page reads its own URL: `q` (substring, case-insensitive, over name, description, owner, author, non-bot contributors, topics, category and category group); `categoryGroup`, `category`, `ue`, `license`, `moduleType` (each a comma list or repeated, matching any value); `showArchived=1|0`; `sort` (the app's keys: `popular`, `readme`, `stars`, `updated`, `name`, `author`, `sponsorable`, `forks`, `created`, `ue`) and `dir=asc|desc` (default per key, as in the app); `limit` (1 to 100, default 50) and `offset`. Unknown parameters are ignored; an invalid value or a repeated single-valued parameter is a 400 `{ "error": "invalid_parameter", "parameter", "message" }`.
   - Default visibility matches the app: archived listings hidden unless `showArchived=1`, staging and fork listings shown, `curation.status: "rejected"` never shown.
   - Response: `{ "total", "offset", "limit", "resources": [ ...catalog records ] }`, each record exactly as in `record_json`, which is the `catalog.json` shape.
-  - Sorting uses the app's own `app/src/lib/sort.ts`. Its tie-break is the README order, which D1 doesn't store; `rowid` stands in for it, and matches it only for listings inserted in catalog order.
+  - Sorting uses the app's own `app/src/lib/sort.ts`. The `readme` sort and every tie-break use the catalog (README) order, read from `resources.catalog_order` (§4).
 - `GET /feeds/rss.xml` — Uses the exact same query parameters as `/api/catalog` to generate an edge-cached custom RSS/Atom feed for any user-built search query.
 - `GET /llms.txt` — A static asset built with the site; concise, AI-agent-friendly index of vetted plugins and endpoints.
 - `POST /mcp` — Read-only MCP (Model Context Protocol) endpoint querying D1 for UE 5.9 and IDE coding agents (search by category, UE version, license, runtime/editor, and compatibility matrix).
@@ -98,8 +98,9 @@ Every admin request is checked twice: Access at the edge, and the Worker verifyi
 ```sql
 -- 1. Enriched Catalog (synced from Data Fork + GitHub)
 -- One row per Stage 1 CatalogResource. record_json holds the record exactly as written to
--- catalog.json, so a new catalog field needs no migration. Every other column is a VIRTUAL
--- generated column derived from it (computed on read, never stored) for the filters, sorts,
+-- catalog.json, so a new catalog field needs no migration. catalog_order is the record's
+-- position in the catalog (the README order). Every other column is a VIRTUAL
+-- generated column derived from record_json (computed on read, never stored) for the filters, sorts,
 -- search and integrity rules of the Stage 2 API. A new filter or sort adds one with
 -- ALTER TABLE ADD COLUMN, which SQLite allows for VIRTUAL columns.
 CREATE TABLE resources (
@@ -107,6 +108,7 @@ CREATE TABLE resources (
     CHECK (id IS record_json ->> '$.id'),
   record_json TEXT NOT NULL
     CHECK (json_valid(record_json) AND json_type(record_json) = 'object'),
+  catalog_order REAL NOT NULL DEFAULT 0, -- only its order relative to other rows matters
   subject_url TEXT AS (record_json ->> '$.subjectUrl') NOT NULL UNIQUE,
   name TEXT AS (record_json ->> '$.name') NOT NULL,
   description TEXT AS (record_json ->> '$.description'),
@@ -378,7 +380,8 @@ CREATE TABLE did_moderation (
 ```
 
 **`resources` notes.** Storing each record as JSON with the API's columns derived from it is Scott's decision. The details below are `[Proposed — unconfirmed]`:
-- The loader writes only `id` and `record_json`, upserting with `INSERT ... ON CONFLICT(id) DO UPDATE SET record_json = excluded.record_json WHERE resources.record_json IS NOT excluded.record_json`. That keeps the row's `rowid` (which `resources_fts` uses) and its `resource_images`. Writing a derived column directly is an error.
+- The loader writes only `id`, `record_json` and `catalog_order`, upserting with `INSERT ... ON CONFLICT(id) DO UPDATE SET record_json = excluded.record_json, catalog_order = excluded.catalog_order WHERE resources.record_json IS NOT excluded.record_json`. That keeps the row's `rowid` (which `resources_fts` uses) and its `resource_images`. Writing a derived column directly is an error.
+- `catalog_order` keeps the rows in catalog (README) order; only its order relative to other rows matters. To write as few rows as possible, the loader keeps the longest run of rows whose stored values already increase in the new order and places every other row between its neighbours (a `REAL`, so there is always room; if repeated placing ever exhausts a gap, every row is renumbered). Removing a record rewrites no other row; inserting or moving one rewrites only that row. A row whose record is unchanged but whose position must change gets `UPDATE resources SET catalog_order = ...` alone, with no search-index writes. `[Proposed — unconfirmed]`
 - Derived columns are `VIRTUAL`, not `STORED`, so nothing is stored twice. A `STORED` column can't be added later with `ALTER TABLE ADD COLUMN` ([SQLite: Generated Columns](https://www.sqlite.org/gencol.html)).
 - Optional fields whose absence has a documented meaning read as that meaning: `isStaging` and `isFork` as `0`, `enrichmentStatus` as `'ok'`. Other absent optional fields read as `NULL`.
 - `r2_pending_deletes` is an outbox for R2 deletes: the catalog load queues a removed resource's image keys in the transaction that deletes it, deletes the objects after the commit, then clears the keys (§6 item 4). Its name, columns and `WITHOUT ROWID` are `[Proposed — unconfirmed]`.
@@ -458,8 +461,8 @@ For any agent implementing **Stage 2** before Stage 3 (`atproto` OAuth / Jetstre
      The database is the `DB` binding (`--database` overrides it), and the R2 bucket is the `bucket_name` of the `BUCKET` binding in `worker/wrangler.jsonc`.
 
      How it works (`worker/scripts/catalog-load.mjs`, CLI `worker/scripts/load-catalog.mjs`) `[Proposed — unconfirmed]`:
-     - It reads `id, record_json` and the image keys with `wrangler d1 execute --json --command`, and writes only resources whose `JSON.stringify` text differs from the stored `record_json`. A run with nothing changed writes nothing.
-     - Each changed resource takes three statements: remove its old `resources_fts` entry, upsert the row, add the new entry. Each is conditional on the row's current state, so replaying a plan is a no-op. `resources_fts` is never rebuilt, since a rebuild rewrites every row's entries against the Free plan's daily row-write limit.
+     - It reads `id, record_json, catalog_order` and the image keys with `wrangler d1 execute --json --command`, and writes only resources whose `JSON.stringify` text differs from the stored `record_json`, plus the fewest `catalog_order` rewrites that keep the rows in catalog order (§4). A run with nothing changed writes nothing. Measured locally on a 240-record catalog (`rows_written`): first load 1,200, of which 240 are `cache_generation` trigger bumps; reload with no change 0; one changed record 4 (3 without the trigger); one record moved 2 (1); one record without images removed 3 (2).
+     - Each changed resource takes three statements: remove its old `resources_fts` entry, upsert the row, add the new entry. A resource that only moved takes one `UPDATE` of its `catalog_order`. Each is conditional on the row's current state, so replaying a plan is a no-op. `resources_fts` is never rebuilt, since a rebuild rewrites every row's entries against the Free plan's daily row-write limit.
      - Text goes into the SQL as hex literals (`CAST(X'…' AS TEXT)`), so record content can't end a literal or trip wrangler's statement splitter. Every statement must fit D1's 100,000-byte statement limit; a record that can't fails the run before anything is written. Hex doubles the text, so a record's JSON can be up to about 49,900 bytes (the largest record in the live catalog on 2026-12-24 was 4,637 bytes).
      - All of a load's catalog statements go in one file, run with `wrangler d1 execute --file`: locally that is one D1 batch (one transaction), remotely D1's import, which returns the database to its original state if execution fails. So a load lands whole or not at all. The remote half rests on wrangler's own note when it runs an import; D1's docs don't state it, and it's unverified until the first remote run. Wrangler also warns that the database is unavailable to queries while an import runs; how long that is for a typical run is unmeasured.
      - Removing a resource goes through `r2_pending_deletes`. The transaction that deletes the row (and, by cascade, its `resource_images`) first copies its image keys into that table, so an image added since the loader read the database is queued too. Only after it commits does the loader delete those objects (`wrangler r2 object delete`) and then the queued rows. Every run starts by draining keys an earlier run left queued. So:

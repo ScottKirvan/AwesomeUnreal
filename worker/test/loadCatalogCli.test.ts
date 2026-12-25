@@ -112,21 +112,21 @@ describe('given the load-catalog script, a migrated local D1 database and a loca
     const loaded = loadLocal(writeCatalog('first.json', first));
     expect(loaded.stderr).toBe('');
     expect(loaded.status).toBe(0);
-    expect(loaded.stdout).toMatch(/3 inserted, 0 updated, 0 deleted, 0 R2 objects deleted/);
+    expect(loaded.stdout).toMatch(/3 inserted, 0 updated, 0 reordered, 0 deleted, 0 R2 objects deleted/);
     expect(records()).toEqual(
       [...first].sort((a, b) => a.id.localeCompare(b.id)).map((r) => ({ id: r.id, record_json: JSON.stringify(r) })),
     );
 
     const reloaded = loadLocal(writeCatalog('first-again.json', first));
     expect(reloaded.status).toBe(0);
-    expect(reloaded.stdout).toMatch(/0 inserted, 0 updated, 0 deleted, 0 R2 objects deleted, rows written: 0/);
+    expect(reloaded.stdout).toMatch(/0 inserted, 0 updated, 0 reordered, 0 deleted, 0 R2 objects deleted, rows written: 0/);
 
     const goneKeys = [addImage('g1', 'gone'), addImage('g2', 'gone')];
     const keepKey = addImage('k1', 'keep');
     const second = [record('keep', { description: 'Now with voxels' }), record('staged', { isStaging: true })];
     const changed = loadLocal(writeCatalog('second.json', second));
     expect(changed.status).toBe(0);
-    expect(changed.stdout).toMatch(/0 inserted, 1 updated, 1 deleted, 2 R2 objects deleted/);
+    expect(changed.stdout).toMatch(/0 inserted, 1 updated, 0 reordered, 1 deleted, 2 R2 objects deleted/);
     expect(records().map((r) => r.id)).toEqual(['keep', 'staged']);
     expect(query('SELECT id FROM resource_images')).toEqual([{ id: 'k1' }]);
     for (const key of goneKeys) expect(objectExists(key)).toBe(false);
@@ -140,7 +140,7 @@ describe('given the load-catalog script, a migrated local D1 database and a loca
     const drained = loadLocal(writeCatalog('second-again.json', second));
     expect(drained.stderr).toBe('');
     expect(drained.status).toBe(0);
-    expect(drained.stdout).toMatch(/0 inserted, 0 updated, 0 deleted, 1 R2 objects deleted/);
+    expect(drained.stdout).toMatch(/0 inserted, 0 updated, 0 reordered, 0 deleted, 1 R2 objects deleted/);
     expect(query('SELECT r2_key FROM r2_pending_deletes')).toEqual([]);
     expect(objectExists(keepKey)).toBe(true);
     expect(

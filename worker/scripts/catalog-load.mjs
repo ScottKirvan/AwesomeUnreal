@@ -6,7 +6,7 @@ export const MAX_STATEMENT_BYTES = 100_000;
 /** @typedef {{ id: string, subjectUrl: string, [field: string]: unknown }} CatalogRecord */
 /**
  * @typedef {{
- *   records: { id: string, recordJson: string }[],
+ *   records: { id: string, recordJson: string, catalogOrder: number }[],
  *   pendingKeys: string[],
  * }} DatabaseState
  */
@@ -14,6 +14,7 @@ export const MAX_STATEMENT_BYTES = 100_000;
  * @typedef {{
  *   inserts: string[],
  *   updates: string[],
+ *   reorders: string[],
  *   deletes: string[],
  *   statements: string[],
  * }} LoadPlan
@@ -83,19 +84,20 @@ export const FTS_COLUMNS = 'name, description, topics_json, github_owner, author
  * replaying a plan is a no-op.
  * @param {string} id
  * @param {string} recordJson
+ * @param {number} catalogOrder
  * @returns {string[]}
  */
-function upsertStatements(id, recordJson) {
+function upsertStatements(id, recordJson, catalogOrder) {
   const idSql = sqlText(id);
   const jsonSql = sqlText(recordJson);
   return [
     `INSERT INTO resources_fts(resources_fts, rowid, ${FTS_COLUMNS}) ` +
       `SELECT 'delete', rowid, ${FTS_COLUMNS} FROM resources WHERE id = ${idSql} AND record_json IS NOT ${jsonSql}`,
-    `INSERT INTO resources (id, record_json) VALUES (${idSql}, ${jsonSql}) ` +
-      'ON CONFLICT(id) DO UPDATE SET record_json = excluded.record_json ' +
+    `INSERT INTO resources (id, record_json, catalog_order) VALUES (${idSql}, ${jsonSql}, ${catalogOrder}) ` +
+      'ON CONFLICT(id) DO UPDATE SET record_json = excluded.record_json, catalog_order = excluded.catalog_order ' +
       'WHERE resources.record_json IS NOT excluded.record_json',
-    // changes() is the upsert's count: 1 when it inserted or updated the row, 0 when the
-    // row already held this record.
+    // changes() is the upsert's count: 1 when it inserted the row or changed its record,
+    // 0 when the row already held this record.
     `INSERT INTO resources_fts(rowid, ${FTS_COLUMNS}) ` +
       `SELECT rowid, ${FTS_COLUMNS} FROM resources WHERE id = ${idSql} AND changes() = 1`,
   ];
@@ -137,31 +139,127 @@ function withinStatementLimit(id, statements) {
 }
 
 /**
- * The writes that bring the database to the catalog: only rows whose record_json differs.
+ * A row that kept its record but moved in the catalog only has its position rewritten;
+ * its search entries don't change.
+ * @param {string} id
+ * @param {number} catalogOrder
+ * @returns {string}
+ */
+function reorderStatement(id, catalogOrder) {
+  return `UPDATE resources SET catalog_order = ${catalogOrder} WHERE id = ${sqlText(id)} AND catalog_order IS NOT ${catalogOrder}`;
+}
+
+/**
+ * Indexes of a longest strictly increasing subsequence of the defined values.
+ * @param {(number | undefined)[]} values
+ * @returns {Set<number>}
+ */
+function longestIncreasing(values) {
+  /** @type {number[]} */
+  const tails = []; // tails[k]: index ending the best run of length k + 1
+  /** @type {number[]} */
+  const previous = [];
+  values.forEach((value, i) => {
+    if (value === undefined) return;
+    let lo = 0;
+    let hi = tails.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (/** @type {number} */ (values[tails[mid]]) < value) lo = mid + 1;
+      else hi = mid;
+    }
+    previous[i] = lo > 0 ? tails[lo - 1] : -1;
+    tails[lo] = i;
+  });
+  const kept = new Set();
+  for (let i = tails.at(-1) ?? -1; i >= 0; i = previous[i]) kept.add(i);
+  return kept;
+}
+
+/**
+ * catalog_order values that put the records in catalog order while rewriting as few rows
+ * as possible. Only the relative order matters (the API ranks by it), so the longest run
+ * of rows whose stored values already increase keeps them, and every other row gets a
+ * value spaced between its kept neighbours. Removing a record therefore rewrites no
+ * other row, and inserting or moving one rewrites only that row. Rows being written
+ * anyway (new or changed records) are placed rather than kept. If repeated placing in
+ * one gap ever runs out of floating-point room, every row is renumbered.
+ * @param {(number | undefined)[]} keepable each record's stored value, or undefined
+ * @returns {number[]}
+ */
+export function catalogOrders(keepable) {
+  const kept = longestIncreasing(keepable);
+  const orders = keepable.map((value, i) => (kept.has(i) ? /** @type {number} */ (value) : NaN));
+  for (let start = 0; start < orders.length; ) {
+    if (!Number.isNaN(orders[start])) {
+      start += 1;
+      continue;
+    }
+    let end = start;
+    while (end < orders.length && Number.isNaN(orders[end])) end += 1;
+    const lo = start > 0 ? orders[start - 1] : undefined;
+    const hi = end < orders.length ? orders[end] : undefined;
+    const count = end - start;
+    for (let k = 1; k <= count; k += 1) {
+      orders[start + k - 1] =
+        lo !== undefined && hi !== undefined ? lo + ((hi - lo) * k) / (count + 1)
+          : lo !== undefined ? lo + k
+            : hi !== undefined ? hi - (count + 1 - k)
+              : k - 1;
+    }
+    start = end;
+  }
+  const increasing = orders.every((value, i) => i === 0 || orders[i - 1] < value);
+  return increasing ? orders : orders.map((_, i) => i);
+}
+
+/**
+ * The writes that bring the database to the catalog: only rows whose record_json differs,
+ * plus the fewest catalog_order rewrites that keep the rows in catalog order.
  * @param {CatalogRecord[]} records
  * @param {DatabaseState} state
  * @returns {LoadPlan}
  */
 export function planCatalogLoad(records, state) {
-  const stored = new Map(state.records.map((r) => [r.id, r.recordJson]));
+  const stored = new Map(state.records.map((r) => [r.id, r]));
   const inCatalog = new Set(records.map((r) => r.id));
 
   const deletes = [...stored.keys()].filter((id) => !inCatalog.has(id));
   /** @type {string[]} */
   const statements = deletes.flatMap((id) => withinStatementLimit(id, deleteStatements(id)));
 
+  const recordJsons = records.map((record) => JSON.stringify(record));
+  const unchanged = records.map((record, i) => stored.get(record.id)?.recordJson === recordJsons[i]);
+  const orders = catalogOrders(records.map((record, i) => (unchanged[i] ? stored.get(record.id)?.catalogOrder : undefined)));
+
   /** @type {string[]} */
   const inserts = [];
   /** @type {string[]} */
   const updates = [];
-  for (const record of records) {
-    const recordJson = JSON.stringify(record);
-    const current = stored.get(record.id);
-    if (current === recordJson) continue;
-    (current === undefined ? inserts : updates).push(record.id);
-    statements.push(...withinStatementLimit(record.id, upsertStatements(record.id, recordJson)));
+  /** @type {string[]} */
+  const reorders = [];
+  for (const [i, record] of records.entries()) {
+    if (unchanged[i]) {
+      if (stored.get(record.id)?.catalogOrder === orders[i]) continue;
+      reorders.push(record.id);
+      statements.push(reorderStatement(record.id, orders[i]));
+      continue;
+    }
+    (stored.has(record.id) ? updates : inserts).push(record.id);
+    statements.push(...withinStatementLimit(record.id, upsertStatements(record.id, recordJsons[i], orders[i])));
   }
-  return { inserts, updates, deletes, statements };
+  return { inserts, updates, reorders, deletes, statements };
+}
+
+// What planCatalogLoad compares each catalog record against.
+export const READ_STATE_SQL = 'SELECT id, record_json, catalog_order FROM resources';
+
+/**
+ * @param {Record<string, unknown>[]} rows the rows of READ_STATE_SQL
+ * @returns {DatabaseState['records']}
+ */
+export function storedRecords(rows) {
+  return rows.map((r) => ({ id: String(r.id), recordJson: String(r.record_json), catalogOrder: Number(r.catalog_order) }));
 }
 
 /**
@@ -220,7 +318,7 @@ async function drainPending(target, keys) {
  * row ever points at a deleted object, and a run that stops anywhere leaves its queue for
  * the next.
  * @param {{ records: CatalogRecord[], target: CatalogTarget }} options
- * @returns {Promise<{ inserted: number, updated: number, deleted: number, objectsDeleted: number, rowsWritten: number | null }>}
+ * @returns {Promise<{ inserted: number, updated: number, reordered: number, deleted: number, objectsDeleted: number, rowsWritten: number | null }>}
  */
 export async function loadCatalog({ records, target }) {
   const state = await target.readState();
@@ -240,6 +338,7 @@ export async function loadCatalog({ records, target }) {
   return {
     inserted: plan.inserts.length,
     updated: plan.updates.length,
+    reordered: plan.reorders.length,
     deleted: plan.deletes.length,
     objectsDeleted,
     rowsWritten,
