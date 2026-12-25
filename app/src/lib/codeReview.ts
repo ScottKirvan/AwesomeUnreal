@@ -123,7 +123,13 @@ const BUILD_CS_CAPABILITIES: Array<{
   },
 ];
 
-const CPP_SAFETY_CAPABILITIES: Array<{ re: RegExp; rule: string; label: string; penalty: number }> = [
+const CPP_SAFETY_CAPABILITIES: Array<{
+  re: RegExp;
+  rule: string;
+  label: string;
+  penalty: number;
+  severity?: CodeReviewSeverity;
+}> = [
   {
     re: /\b(?:(?:FPlatformProcess::CreateProc|FPlatformProcess::ExecProcess|(?:ShellExecute(?:Ex)?|CreateProcess)[AW]?)\b|(?:_?popen|system)\s*\()/,
     rule: 'cpp-process-exec',
@@ -143,10 +149,17 @@ const CPP_SAFETY_CAPABILITIES: Array<{ re: RegExp; rule: string; label: string; 
     penalty: 12,
   },
   {
-    re: /(?:FPlatformMisc::GetEnvironmentVariable|\.ssh\b|\\AppData\\|\\LocalAppData\\|USERPROFILE)/i,
+    re: /(?:\.ssh\b|\\AppData\\|\\LocalAppData\\|USERPROFILE)/i,
     rule: 'cpp-host-paths',
-    label: 'Probes environment variables or sensitive host paths',
+    label: 'Probes sensitive host paths (.ssh/AppData/USERPROFILE)',
     penalty: 25,
+  },
+  {
+    re: /\bFPlatformMisc::GetEnvironmentVariable\b/,
+    rule: 'cpp-env-var',
+    label: 'Reads environment variable(s) in C++',
+    penalty: 0,
+    severity: 'info',
   },
   {
     re: /(?:[A-Za-z0-9+/]{120,}={0,2}|(?:0x[0-9a-fA-F]{2}\s*,\s*){32,})/,
@@ -155,6 +168,8 @@ const CPP_SAFETY_CAPABILITIES: Array<{ re: RegExp; rule: string; label: string; 
     penalty: 20,
   },
 ];
+
+const NON_RUNTIME_CPP_RE = /(?:^|\/)(?:Tests?|Docs?)\//i;
 
 const TYPO_PROSE_LEAK_RE = /[\u2014\u2013\u2018\u2019\u201c\u201d\u2026]/g;
 const EMOJI_RE = /[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u;
@@ -873,6 +888,7 @@ export function scorePluginCheckout(
   let missingPchUsageCount = 0;
   let precompiledWithoutSourceCount = 0;
   const monolithicFiles: Array<{ path: string; lines: number }> = [];
+  const cppCapHits = new Map<string, { cap: (typeof CPP_SAFETY_CAPABILITIES)[number]; hits: string[] }>();
 
   for (const file of scopedFiles) {
     const normPath = file.path.replace(/\\/g, '/');
@@ -971,19 +987,18 @@ export function scorePluginCheckout(
         hasTests = true;
       }
 
-      for (const cap of CPP_SAFETY_CAPABILITIES) {
-        if (cap.re.test(codeOnly)) {
-          const hit = findLineMatch(codeOnly, cap.re);
-          addCheck(
-            findings,
-            'safety',
-            'warn',
-            cap.rule,
-            cap.label,
-            0,
-            cap.penalty,
-            hit ? `${normPath}:${hit}` : normPath,
-          );
+      if (!NON_RUNTIME_CPP_RE.test(normPath)) {
+        for (const cap of CPP_SAFETY_CAPABILITIES) {
+          if (cap.re.test(codeOnly)) {
+            const hit = findLineMatch(codeOnly, cap.re);
+            const loc = hit ? `${normPath}:${hit}` : normPath;
+            const entry = cppCapHits.get(cap.rule);
+            if (entry) {
+              entry.hits.push(loc);
+            } else {
+              cppCapHits.set(cap.rule, { cap, hits: [loc] });
+            }
+          }
         }
       }
 
@@ -1036,6 +1051,19 @@ export function scorePluginCheckout(
         if (hits) typoLeakCount += hits.length;
       }
     }
+  }
+
+  for (const { cap, hits } of cppCapHits.values()) {
+    addCheck(
+      findings,
+      'safety',
+      cap.severity ?? 'warn',
+      cap.rule,
+      cap.label,
+      0,
+      cap.penalty,
+      hits.slice(0, 3).join(', '),
+    );
   }
 
   const headerCount = scopedFiles.filter((f) => /\.h$/i.test(f.path)).length;

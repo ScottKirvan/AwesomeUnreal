@@ -137,7 +137,7 @@ jobs:
           # cppcheck (only run when C/C++ translation units exist)
           CPP_FILES=$(find "$SCAN_ROOT" -type f \( -name "*.cpp" -o -name "*.c" -o -name "*.cc" \))
           if [ -n "$CPP_FILES" ]; then
-            cppcheck --enable=warning,performance,portability --suppress=unknownMacro --quiet "$SCAN_ROOT" > /tmp/cppcheck.txt 2>&1 || true
+            cppcheck --enable=warning,performance,portability --suppress=unknownMacro -DUE_VERSION_OLDER_THAN(M,m,p)=0 -DUE_VERSION_NEWER_THAN(M,m,p)=0 --quiet "$SCAN_ROOT" > /tmp/cppcheck.txt 2>&1 || true
             CPP_ISSUES=$(grep -c ":" /tmp/cppcheck.txt || true)
           else
             : > /tmp/cppcheck.txt
