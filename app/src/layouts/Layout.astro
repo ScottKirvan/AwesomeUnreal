@@ -339,33 +339,37 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
       </div>
     </footer>
 
+    <script>
+      import { readAdminToken } from '../lib/adminToken.js';
+
+      const authLink = document.getElementById('auth-nav-link');
+      const isLoggedIn = Boolean(
+        readAdminToken(localStorage) || localStorage.getItem('awesomeue_session'),
+      );
+      if (authLink && isLoggedIn) {
+        const avatarUrl = localStorage.getItem('awesomeue_avatar_url');
+        authLink.setAttribute('aria-label', 'Profile');
+        authLink.setAttribute('title', 'Profile');
+        authLink.classList.add('nav-avatar-link');
+        if (avatarUrl) {
+          const img = document.createElement('img');
+          img.src = avatarUrl;
+          img.alt = 'Profile';
+          img.className = 'nav-avatar';
+          authLink.replaceChildren(img);
+        } else {
+          authLink.innerHTML =
+            '<span class="nav-avatar nav-avatar-fallback" aria-hidden="true">' +
+            '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+            '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>' +
+            '<circle cx="12" cy="7" r="4"></circle>' +
+            '</svg></span>';
+        }
+      }
+    </script>
+
     <script is:inline>
       (() => {
-        const authLink = document.getElementById('auth-nav-link');
-        const isLoggedIn = Boolean(
-          localStorage.getItem('awesomeue_gh_pat') || localStorage.getItem('awesomeue_session'),
-        );
-        if (authLink && isLoggedIn) {
-          const avatarUrl = localStorage.getItem('awesomeue_avatar_url');
-          authLink.setAttribute('aria-label', 'Profile');
-          authLink.setAttribute('title', 'Profile');
-          authLink.classList.add('nav-avatar-link');
-          if (avatarUrl) {
-            const img = document.createElement('img');
-            img.src = avatarUrl;
-            img.alt = 'Profile';
-            img.className = 'nav-avatar';
-            authLink.replaceChildren(img);
-          } else {
-            authLink.innerHTML =
-              '<span class="nav-avatar nav-avatar-fallback" aria-hidden="true">' +
-              '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
-              '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>' +
-              '<circle cx="12" cy="7" r="4"></circle>' +
-              '</svg></span>';
-          }
-        }
-
         const searchBtn = document.getElementById('search-toggle-btn');
         const searchBar = document.getElementById('header-search-bar');
         const searchForm = document.getElementById('header-search-form');

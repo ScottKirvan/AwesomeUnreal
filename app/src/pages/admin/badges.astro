@@ -86,7 +86,8 @@ const manifest = loadBadgeManifest();
 <script id="badge-manifest-data" type="application/json" set:html={serializeJsonForScript(manifest)} />
 
 <script>
-  const PAT_STORAGE_KEY = 'awesomeue_gh_pat';
+  import { readAdminToken } from '../../lib/adminToken.js';
+
   const REPO_OWNER = 'ScottKirvan';
   const REPO_NAME = 'AwesomeUnreal';
   const BADGES_DIR = 'app/public/badges';
@@ -97,7 +98,7 @@ const manifest = loadBadgeManifest();
   const manifestDataEl = document.getElementById('badge-manifest-data');
   const manifest = manifestDataEl ? JSON.parse(manifestDataEl.textContent || '{}') : { badges: [] };
 
-  const token = localStorage.getItem(PAT_STORAGE_KEY);
+  const token = readAdminToken(localStorage);
   if (token) {
     patBadge.className = 'badge badge-green';
     patBadge.textContent = 'Admin PAT active';

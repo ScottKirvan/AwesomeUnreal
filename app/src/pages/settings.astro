@@ -31,19 +31,38 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     </form>
 
     <p id="status-msg" class="status-msg"></p>
+
+    <label class="hide-pat-row" for="hide-pat-toggle">
+      <input id="hide-pat-toggle" type="checkbox" />
+      Hide PAT (browse as a visitor; the PAT stays saved)
+    </label>
   </section>
 </Layout>
 
 <script>
-  const PAT_STORAGE_KEY = 'awesomeue_gh_pat';
+  import {
+    clearAdminToken,
+    hasSavedAdminToken,
+    isAdminTokenHidden,
+    saveAdminToken,
+    setAdminTokenHidden,
+  } from '../lib/adminToken.js';
+
   const form = document.getElementById('pat-form') as HTMLFormElement;
   const input = document.getElementById('pat-input') as HTMLInputElement;
   const clearBtn = document.getElementById('clear-btn') as HTMLButtonElement;
   const statusMsg = document.getElementById('status-msg') as HTMLParagraphElement;
+  const hideToggle = document.getElementById('hide-pat-toggle') as HTMLInputElement;
 
   function renderStatus() {
-    const existing = localStorage.getItem(PAT_STORAGE_KEY);
-    if (existing) {
+    const saved = hasSavedAdminToken(localStorage);
+    const hidden = isAdminTokenHidden(localStorage);
+    hideToggle.checked = hidden;
+    if (saved && hidden) {
+      statusMsg.innerHTML =
+        '<span class="badge badge-amber">PAT hidden</span> PAT is saved but the site behaves as if it is not.';
+      input.placeholder = '•••••••••••••••• (saved, hidden)';
+    } else if (saved) {
       statusMsg.innerHTML =
         '<span class="badge badge-green">Admin mode active</span> PAT is saved in this browser.';
       input.placeholder = '•••••••••••••••• (saved)';
@@ -58,14 +77,19 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     e.preventDefault();
     const val = input.value.trim();
     if (!val) return;
-    localStorage.setItem(PAT_STORAGE_KEY, val);
+    saveAdminToken(localStorage, val);
     input.value = '';
     renderStatus();
   });
 
   clearBtn.addEventListener('click', () => {
-    localStorage.removeItem(PAT_STORAGE_KEY);
+    clearAdminToken(localStorage);
     input.value = '';
+    renderStatus();
+  });
+
+  hideToggle.addEventListener('change', () => {
+    setAdminTokenHidden(localStorage, hideToggle.checked);
     renderStatus();
   });
 
@@ -115,6 +139,18 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     display: flex;
     gap: 0.6rem;
     margin-top: 0.25rem;
+  }
+  .hide-pat-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 1rem;
+    font-weight: 400;
+    cursor: pointer;
+  }
+  .hide-pat-row input {
+    width: auto;
+    margin: 0;
   }
   .status-msg {
     margin: 1rem 0 0;
