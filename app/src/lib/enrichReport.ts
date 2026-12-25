@@ -28,7 +28,7 @@ function describeHttp(failure: EnrichFailure): string {
 
 function describeKept(r: EnrichFailureRecord): string | null {
   if (!r.keptLastGoodData) return null;
-  return r.failure.stage === 'funding' ? 'funding links only' : 'all';
+  return r.failure.stage === 'graphql' ? 'GraphQL data only' : 'all';
 }
 
 function countByReason(records: EnrichFailureRecord[]): Map<EnrichmentFailureReason, number> {
@@ -48,7 +48,7 @@ export function formatEnrichFailureLog(records: EnrichFailureRecord[]): string[]
     const keptScope = describeKept(r);
     let kept = '';
     if (keptScope === 'all') kept = '; kept last good data';
-    else if (keptScope) kept = '; kept fresh data and last good funding links';
+    else if (keptScope) kept = '; kept fresh data and last good GraphQL data';
     lines.push(
       `  [${r.failure.reason}] ${r.id} (${r.subjectUrl}): ${describeHttp(r.failure)} from ${r.failure.url}: ${r.failure.detail}${kept}`,
     );
