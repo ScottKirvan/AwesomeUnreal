@@ -1,10 +1,10 @@
 ---
 import Layout from '../../layouts/Layout.astro';
 import { getBadgeIconUrl, loadBadgeManifest } from '../../lib/badges.js';
+import { serializeJsonForScript } from '../../lib/jsonScript.js';
 
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 const manifest = loadBadgeManifest();
-const manifestJson = JSON.stringify(manifest);
 ---
 
 <Layout
@@ -83,7 +83,7 @@ const manifestJson = JSON.stringify(manifest);
   </section>
 </Layout>
 
-<script id="badge-manifest-data" type="application/json" set:html={manifestJson} />
+<script id="badge-manifest-data" type="application/json" set:html={serializeJsonForScript(manifest)} />
 
 <script>
   const PAT_STORAGE_KEY = 'awesomeue_gh_pat';

@@ -4,6 +4,7 @@ import { loadCatalog } from '../lib/catalog.js';
 import { groupCategories } from '../lib/categories.js';
 import { getCurationFlags } from '../lib/curation.js';
 import type { GalaxyEdge, GalaxyNode } from '../lib/galaxyGraph.js';
+import { serializeJsonForScript } from '../lib/jsonScript.js';
 import { docsHref } from '../lib/siteAddress.js';
 import { sortUeVersionsDesc } from '../lib/sort.js';
 
@@ -113,10 +114,10 @@ for (const r of catalog.resources) {
   }
 }
 
-const graphPayload = JSON.stringify({
+const graphPayload = {
   nodes: Array.from(nodeMap.values()),
   edges,
-});
+};
 ---
 
 <!doctype html>
@@ -587,7 +588,7 @@ const graphPayload = JSON.stringify({
       </div>
     </div>
 
-    <script id="galaxy-data" type="application/json" set:html={graphPayload}></script>
+    <script id="galaxy-data" type="application/json" set:html={serializeJsonForScript(graphPayload)}></script>
     <script>
       import {
         DEFAULT_GALAXY_SETTINGS,

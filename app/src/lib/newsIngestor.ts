@@ -159,7 +159,22 @@ function extractTag(block: string, tagName: string): string | null {
   return m ? decodeXmlEntities(m[1]).trim() : null;
 }
 
+function httpUrlOrNull(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  try {
+    const { protocol } = new URL(trimmed);
+    return protocol === 'http:' || protocol === 'https:' ? trimmed : null;
+  } catch {
+    return null;
+  }
+}
+
 function extractImageUrl(block: string): string | undefined {
+  return httpUrlOrNull(findImageUrl(block)) ?? undefined;
+}
+
+function findImageUrl(block: string): string | undefined {
   const ytVideoId = extractTag(block, 'yt:videoId');
   if (ytVideoId) {
     return `https://i.ytimg.com/vi/${ytVideoId}/hqdefault.jpg`;
@@ -211,15 +226,16 @@ export function parseFeedXml(xml: string, feed: NewsFeedSource): NewsItem[] {
   for (let i = 0; i < blocks.length; i += 1) {
     const block = blocks[i];
     const title = stripHtmlAndTruncate(extractTag(block, 'title') ?? '', 140);
-    let url = '';
+    let rawUrl: string | null = null;
     if (isAtom) {
       const altLink =
         block.match(/<link\b[^>]*\brel=["']alternate["'][^>]*\bhref=["']([^"']+)["']/i) ??
         block.match(/<link\b[^>]*\bhref=["']([^"']+)["']/i);
-      url = altLink ? altLink[1].trim() : '';
+      rawUrl = altLink ? altLink[1] : null;
     } else {
-      url = extractTag(block, 'link') ?? '';
+      rawUrl = extractTag(block, 'link');
     }
+    const url = httpUrlOrNull(rawUrl);
     if (!title || !url) continue;
 
     const rawBody =
