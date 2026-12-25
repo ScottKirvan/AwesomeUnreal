@@ -1,0 +1,339 @@
+{
+  "commitSha": "25201895ab2e65ee775762244fdd64e4a4838626",
+  "branch": "main",
+  "codeReview": {
+    "scope": "full",
+    "evaluatedAt": "2026-12-25T18:29:33.460Z",
+    "overallScore": 77,
+    "buckets": [
+      {
+        "id": "safety",
+        "label": "Safety",
+        "score": 95,
+        "findings": [
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "symlink-escape",
+            "message": "0 escaping symlinks detected.",
+            "penalty": 0,
+            "earnedPoints": 35,
+            "maxPoints": 35
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "unexpected-binaries",
+            "message": "0 prebuilt binaries found.",
+            "penalty": 0,
+            "earnedPoints": 30,
+            "maxPoints": 30
+          },
+          {
+            "bucket": "safety",
+            "severity": "warn",
+            "rule": "helper-scripts-present",
+            "message": "Found 1 helper script(s) outside .github/ — move CI/packaging scripts into .github/scripts/ so they are excluded from plugin packaging and copies.",
+            "evidence": "BuildPlugin.bat",
+            "penalty": 10,
+            "earnedPoints": 0,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "gitmodules-present",
+            "message": "No .gitmodules external submodules.",
+            "penalty": 0,
+            "earnedPoints": 10,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "uplugin-build-steps",
+            "message": ".uplugin has no PreBuildSteps/PostBuildSteps hooks.",
+            "penalty": 0,
+            "earnedPoints": 40,
+            "maxPoints": 40
+          },
+          {
+            "bucket": "safety",
+            "severity": "info",
+            "rule": "static-capability-scan",
+            "message": "Scanned 4 Build/Target.cs and 146 C++ source file(s) for process, network, file-write, registry, evasion, and dynamic-load capabilities.",
+            "penalty": 0
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "gitleaks-secrets",
+            "message": "Gitleaks: 0 secrets or webhooks detected.",
+            "penalty": 0,
+            "earnedPoints": 35,
+            "maxPoints": 35
+          },
+          {
+            "bucket": "safety",
+            "severity": "pass",
+            "rule": "osv-vulnerabilities",
+            "message": "OSV-Scanner: 0 known dependency vulnerabilities.",
+            "penalty": 0,
+            "earnedPoints": 30,
+            "maxPoints": 30
+          }
+        ]
+      },
+      {
+        "id": "quality",
+        "label": "Code Quality",
+        "score": 40,
+        "findings": [
+          {
+            "bucket": "quality",
+            "severity": "warn",
+            "rule": "monolithic-source-file",
+            "message": "Found 2 monolithic C++ source file(s) exceeding 1,500 lines.",
+            "evidence": "Source/ALS/Private/AlsAnimationInstance.cpp (2,079 lines)",
+            "penalty": 20,
+            "earnedPoints": 0,
+            "maxPoints": 20
+          },
+          {
+            "bucket": "quality",
+            "severity": "pass",
+            "rule": "cpp-try-catch",
+            "message": "0 C++ try/catch blocks found.",
+            "penalty": 0,
+            "earnedPoints": 30,
+            "maxPoints": 30
+          },
+          {
+            "bucket": "quality",
+            "severity": "pass",
+            "rule": "logtemp-spam",
+            "message": "Logging hygiene clean (0 LogTemp, 1 custom log categories).",
+            "penalty": 0,
+            "earnedPoints": 20,
+            "maxPoints": 20
+          },
+          {
+            "bucket": "quality",
+            "severity": "info",
+            "rule": "placeholder-todos",
+            "message": "Found 22 placeholder TODO/FIXME comments.",
+            "penalty": 10,
+            "earnedPoints": 0,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "quality",
+            "severity": "info",
+            "rule": "no-automation-tests",
+            "message": "No UE Automation tests or Tests/ directory detected.",
+            "penalty": 10,
+            "earnedPoints": 5,
+            "maxPoints": 15
+          },
+          {
+            "bucket": "quality",
+            "severity": "pass",
+            "rule": "git-incremental-history",
+            "message": "748 commits in git history.",
+            "penalty": 0,
+            "earnedPoints": 15,
+            "maxPoints": 15
+          },
+          {
+            "bucket": "quality",
+            "severity": "info",
+            "rule": "git-high-churn",
+            "message": "High git line churn ratio (0.61 deleted/added).",
+            "penalty": 10,
+            "earnedPoints": 0,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "quality",
+            "severity": "warn",
+            "rule": "cppcheck-issues",
+            "message": "cppcheck flagged 7 static C++ issue(s).",
+            "evidence": "Source/ALS/Private/Nodes/AlsRigUnit_ApplyFootOffsetLocation.cpp:10:1: error: syntax error [syntaxError] | Source/ALS/Private/Nodes/AlsRigUnit_ApplyFootOffsetRotation.cpp:13:1: error: syntax error [syntaxError] | Source/ALS/Private/Nodes/AlsRigUnit_ChainLength.cpp:73:1: error: syntax error [syntaxError] | Source/ALS/Private/Nodes/AlsRigUnit_DistributeRotationSimple.cpp:5:1: error: syntax error [syntaxError] | Source/ALS/Private/Nodes/AlsRigUnit_FootOffsetTrace.cpp:8:1: error: syntax error [syntaxError] | Source/ALS/Private/Nodes/AlsRigUnit_HandIkRetargeting.cpp:5:1: error: syntax error [syntaxError]",
+            "penalty": 25,
+            "earnedPoints": 0,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "quality",
+            "severity": "warn",
+            "rule": "lizard-complexity",
+            "message": "lizard flagged 11 high-complexity function(s) (CCN > 15).",
+            "evidence": "Source/ALSCamera/Private/AlsCameraComponent.cpp:180: warning: UAlsCameraComponent::TickCamera has 118 NLOC, 22 CCN, 809 token, 2 PARAM, 179 length, 0 ND | Source/ALS/Private/Notifies/AlsAnimNotify_FootstepEffects.cpp:78: warning: UAlsAnimNotify_FootstepEffects::Notify has 84 NLOC, 23 CCN, 597 token, 3 PARAM, 112 length, 0 ND | Source/ALS/Private/AlsAnimationInstance.cpp:528: warning: UAlsAnimationInstance::RefreshHead has 103 NLOC, 22 CCN, 588 token, 0 PARAM, 152 length, 0 ND | Source/ALS/Private/AlsAnimationInstance.cpp:1682: warning: UAlsAnimationInstance::RefreshDynamicTransitions has 69 NLOC, 21 CCN, 355 token, 0 PARAM, 97 length, 0 ND | Source/ALS/Private/AlsAnimationInstance.cpp:1903: warning: UAlsAnimationInstance::RefreshTurnInPlace has 81 NLOC, 22 CCN, 411 token, 0 PARAM, 108 length, 0 ND | Source/ALS/Private/AlsCharacter.cpp:326: warning: AAlsCharacter::RefreshMeshProperties has 44 NLOC, 16 CCN, 335 token, 0 PARAM, 76 length, 0 ND",
+            "penalty": 30,
+            "earnedPoints": 0,
+            "maxPoints": 30
+          }
+        ]
+      },
+      {
+        "id": "style",
+        "label": "UE Style",
+        "score": 79,
+        "findings": [
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "committed-build-artifacts",
+            "message": "No Binaries/Intermediate/Saved artifacts committed.",
+            "penalty": 0,
+            "earnedPoints": 25,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "style",
+            "severity": "info",
+            "rule": "uasset-naming",
+            "message": "360 of 564 .uasset file(s) lack standard Allar prefixes (T_, M_, SM_, BP_).",
+            "evidence": "Content/ALS/Animations/Actions/GetUp/AM_Als_GetUp_Back.uasset",
+            "penalty": 10,
+            "earnedPoints": 5,
+            "maxPoints": 15
+          },
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "missing-pragma-once",
+            "message": "All 94 header(s) include #pragma once.",
+            "penalty": 0,
+            "earnedPoints": 20,
+            "maxPoints": 20
+          },
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "generated-header-order",
+            "message": "*.generated.h include ordering clean.",
+            "penalty": 0,
+            "earnedPoints": 25,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "style",
+            "severity": "pass",
+            "rule": "engine-h-include",
+            "message": "No monolithic Engine.h header includes.",
+            "penalty": 0,
+            "earnedPoints": 15,
+            "maxPoints": 15
+          },
+          {
+            "bucket": "style",
+            "severity": "info",
+            "rule": "raw-uobject-ptr",
+            "message": "1 raw UObject* UPROPERTY field(s) instead of TObjectPtr<>.",
+            "penalty": 3,
+            "earnedPoints": 17,
+            "maxPoints": 20
+          },
+          {
+            "bucket": "style",
+            "severity": "info",
+            "rule": "missing-pch-usage",
+            "message": "4 Build.cs file(s) omit explicit PCHUsage.",
+            "penalty": 5,
+            "earnedPoints": 0,
+            "maxPoints": 5
+          },
+          {
+            "bucket": "style",
+            "severity": "info",
+            "rule": "clang-format-drift",
+            "message": "clang-format flagged 16160 formatting issue(s).",
+            "evidence": "Source/ALSCamera/Private/AlsCameraModule.h, Source/ALSCamera/Private/AlsCameraAnimationInstance.cpp, Source/ALSCamera/Private/AlsCameraComponent_Debug.cpp, Source/ALSCamera/Private/AlsCameraSettings.cpp, Source/ALSCamera/Private/AlsCameraModule.cpp, Source/ALSCamera/Private/AlsCameraComponent.cpp",
+            "penalty": 10,
+            "earnedPoints": 0,
+            "maxPoints": 10
+          }
+        ]
+      },
+      {
+        "id": "health",
+        "label": "Repo Health",
+        "score": 92,
+        "findings": [
+          {
+            "bucket": "health",
+            "severity": "info",
+            "rule": "git-bus-factor",
+            "message": "Bus factor: 1 contributor(s) account for 50%+ of commits.",
+            "penalty": 5,
+            "earnedPoints": 5,
+            "maxPoints": 10
+          },
+          {
+            "bucket": "health",
+            "severity": "pass",
+            "rule": "license-clear",
+            "message": "License: MIT.",
+            "penalty": 0,
+            "earnedPoints": 25,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "health",
+            "severity": "pass",
+            "rule": "repo-active",
+            "message": "Last commit 16 day(s) ago.",
+            "penalty": 0,
+            "earnedPoints": 25,
+            "maxPoints": 25
+          },
+          {
+            "bucket": "health",
+            "severity": "pass",
+            "rule": "has-releases",
+            "message": "Tagged GitHub releases published.",
+            "penalty": 0,
+            "earnedPoints": 5,
+            "maxPoints": 5
+          },
+          {
+            "bucket": "health",
+            "severity": "warn",
+            "rule": "slow-maintainer-response",
+            "message": "Median issue/PR response time is 39 days.",
+            "penalty": 15
+          },
+          {
+            "bucket": "health",
+            "severity": "warn",
+            "rule": "unmerged-ue-fix-prs",
+            "message": "1 open PR(s) look like unmerged UE compatibility fixes.",
+            "penalty": 5
+          },
+          {
+            "bucket": "health",
+            "severity": "info",
+            "rule": "active-forks-ahead",
+            "message": "2 recently updated fork(s) active ahead/outside upstream.",
+            "penalty": 10
+          },
+          {
+            "bucket": "health",
+            "severity": "info",
+            "rule": "ci-missing",
+            "message": "No GitHub Actions CI workflows found.",
+            "penalty": 10
+          },
+          {
+            "bucket": "health",
+            "severity": "info",
+            "rule": "changelog-missing",
+            "message": "No CHANGELOG file found.",
+            "penalty": 5
+          }
+        ]
+      }
+    ]
+  }
+}
