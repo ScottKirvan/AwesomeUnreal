@@ -56,6 +56,8 @@ describe('given a .dev.vars holding the Turnstile secret, as local development h
     const result = run(wranglerArgs(scripts.types, 'types'));
 
     expect(result.status, result.stdout + result.stderr).toBe(0);
-    expect(readFileSync(path.join(root, 'worker-configuration.d.ts'), 'utf8')).toBe(committedTypes);
+    // Git stores LF; a core.autocrlf checkout gives CRLF, which commits back as the same bytes.
+    const lf = (text: string) => text.replace(/\r\n/g, '\n');
+    expect(lf(readFileSync(path.join(root, 'worker-configuration.d.ts'), 'utf8'))).toBe(lf(committedTypes));
   });
 });
