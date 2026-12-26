@@ -7,6 +7,7 @@ on:
       - 'app/**'
       - 'docs/**'
       - 'site-address.*'
+      - 'build-environment.*'
       - '.github/workflows/worker-ci.yml'
 
 jobs:

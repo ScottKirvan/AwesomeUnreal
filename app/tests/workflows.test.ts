@@ -243,7 +243,7 @@ describe('deploy.yml Cloudflare deploy', () => {
   it('given a push that changes only the Worker, then the workflow runs and deploys it', () => {
     const push = workflow.on.push as { paths: string[] };
     expect(push.paths).toEqual(
-      expect.arrayContaining(['docs/**', 'app/**', 'site-address.*', 'worker/**', '.github/workflows/deploy.yml']),
+      expect.arrayContaining(['docs/**', 'app/**', 'site-address.*', 'build-environment.*', 'worker/**', '.github/workflows/deploy.yml']),
     );
   });
 

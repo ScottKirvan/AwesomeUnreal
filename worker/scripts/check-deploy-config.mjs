@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { readBuildEnvironment } from '../../build-environment.mjs';
 import { SITE_ENVIRONMENTS, siteAddress, siteEnvironment } from '../../site-address.mjs';
 
 const D1_DATABASE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -68,6 +69,34 @@ export function environmentProblems({ config, wranglerEnv, buildEnv, gitRef }) {
 }
 
 /**
+ * Ways the staged assets (`npm run stage`) were built for another environment than the
+ * one this deploy serves.
+ * @param {{ assetsDir: string, environment: import('../../site-address.d.mts').SiteEnvironment }} options
+ * @returns {string[]}
+ */
+export function stagedEnvironmentProblems({ assetsDir, environment }) {
+  const { appBase, docsBase } = siteAddress(environment);
+  const problems = [];
+  for (const [label, dir] of /** @type {const} */ ([
+    ['The staged app build', path.join(assetsDir, appBase)],
+    ['The staged docs build', path.join(assetsDir, docsBase)],
+  ])) {
+    try {
+      const built = readBuildEnvironment(dir, label);
+      if (built !== environment) {
+        problems.push(
+          `${label} was built for ${built}, but this deploys ${environment}; ` +
+            `rebuild with SITE_ENV=${environment} and run npm run stage`,
+        );
+      }
+    } catch (error) {
+      problems.push(`${error instanceof Error ? error.message : error}, then run npm run stage`);
+    }
+  }
+  return problems;
+}
+
+/**
  * Ways the config would serve the Worker anywhere but the one custom domain.
  * @param {DeployConfig} config
  * @param {string} hostname
@@ -116,7 +145,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     problems = environmentProblems({ config, wranglerEnv: values.env, buildEnv, gitRef: process.env.GITHUB_REF });
     if (problems.length === 0) {
       origin = siteAddress(buildEnv).origin;
-      problems = [...addressProblems(config, new URL(origin).hostname), ...databaseIdProblems(config)];
+      const assetsDir = path.resolve(path.dirname(config.configPath ?? '.'), config.assets?.directory ?? '.assets');
+      problems = [
+        ...addressProblems(config, new URL(origin).hostname),
+        ...databaseIdProblems(config),
+        ...stagedEnvironmentProblems({ assetsDir, environment: buildEnv }),
+      ];
     }
   } catch (error) {
     problems = [error instanceof Error ? error.message : String(error)];
@@ -126,6 +160,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.error('The Worker config is not ready to deploy. Nothing remote was touched.');
     process.exitCode = 1;
   } else {
-    console.log(`The Worker config deploys to ${origin} only, with its D1 database ID set.`);
+    console.log(`The Worker config deploys to ${origin} only, with its D1 database ID set and a build staged for it.`);
   }
 }

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { SITE_ENVIRONMENTS, siteAddress, type SiteEnvironment } from '../../site-address.mjs';
 import { DYNAMIC_FEED_PATH, MCP_PATH } from '../../app/src/lib/generators.js';
+import { writeBuildEnvironment } from '../../build-environment.mjs';
 import {
   addressProblems,
   databaseIdProblems,
@@ -211,11 +212,22 @@ describe('databaseIdProblems', () => {
 });
 
 describe('npm run check-deploy-config', () => {
-  function check(configText: string, args: string[] = [], env: Record<string, string> = {}) {
+  // `staged` is the environment the staged app and docs were built for: by default the
+  // SITE_ENV of the check, as `npm run stage` would leave it; null stages nothing.
+  function check(
+    configText: string,
+    args: string[] = [],
+    env: Record<string, string> = {},
+    staged: SiteEnvironment | null = (env.SITE_ENV as SiteEnvironment | undefined) ?? 'production',
+  ) {
     const dir = mkdtempSync(path.join(tmpdir(), 'deploy-config-'));
     try {
       const file = path.join(dir, 'wrangler.jsonc');
       writeFileSync(file, configText);
+      if (staged) {
+        writeBuildEnvironment(path.join(dir, '.assets'), staged);
+        writeBuildEnvironment(path.join(dir, '.assets', 'docs'), staged);
+      }
       const childEnv: Record<string, string | undefined> = { ...process.env, CI: 'true', WRANGLER_SEND_METRICS: 'false' };
       for (const name of ['SITE_ENV', 'GITHUB_REF', 'CLOUDFLARE_ENV']) delete childEnv[name];
       return spawnSync(process.execPath, [checkScript, '--config', file, ...args], {
@@ -260,6 +272,25 @@ describe('npm run check-deploy-config', () => {
     expect(result.stdout).toContain('https://staging.awesomeunreal.scottkirvan.com');
   });
 
+  it('given staged builds made for production, then deploying them to staging fails, naming the build', () => {
+    const result = check(current, ['--env', 'staging'], { SITE_ENV: 'staging' }, 'production');
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/staged app build was built for production.*staging/);
+    expect(result.stderr).toContain('Nothing remote was touched');
+  });
+
+  it('given staged builds made for staging, then deploying them to production fails, naming the build', () => {
+    const result = check(current, [], { GITHUB_REF: 'refs/heads/main' }, 'staging');
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/staged app build was built for staging.*production/);
+  });
+
+  it('given nothing staged, then it fails and says to stage the build', () => {
+    const result = check(current, [], {}, null);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('npm run stage');
+  });
+
   it('given a production deploy from a branch, then it fails before anything remote', () => {
     const result = check(current, [], { GITHUB_REF: 'refs/heads/feat/x' });
     expect(result.status).toBe(1);
@@ -277,7 +308,7 @@ describe('npm run check-deploy-config', () => {
   });
 
   it('given an unknown SITE_ENV, then it fails, naming the accepted environments', () => {
-    const result = check(current, [], { SITE_ENV: 'prod' });
+    const result = check(current, [], { SITE_ENV: 'prod' }, 'production');
     expect(result.status).toBe(1);
     expect(result.stderr).toMatch(/SITE_ENV.*production.*staging/);
   });

@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestHarness, type TestHarness } from 'wrangler';
 import { SITE_ENVIRONMENTS, siteAddress, siteEnvironment } from '../../site-address.mjs';
+import { readBuildEnvironment } from '../../build-environment.mjs';
 import { wranglerEnvFor } from '../scripts/check-deploy-config.mjs';
 import { stageAssets } from '../scripts/stage-assets.mjs';
 import { copyWorkerProject } from './workerProject.js';
@@ -67,7 +68,7 @@ describe(`given the build of the app and docs for ${environment}, when the ${env
   let catalog: Catalog;
 
   beforeAll(async () => {
-    stageAssets({ appBuildDir, docsBuildDir, outDir: assetsDir, address });
+    stageAssets({ appBuildDir, docsBuildDir, outDir: assetsDir, environment });
     catalog = JSON.parse(readApp('catalog.json').toString('utf8')) as Catalog;
     if (catalog.resources.length === 0) {
       throw new Error('app/public/catalog.json has no resources; detail pages cannot be checked');
@@ -217,6 +218,12 @@ describe(`given the build of the app and docs for ${environment}, when the ${env
     }
     expect(found).toEqual([]);
     expect(readApp('llms.txt').toString('utf8')).toContain(address.appUrl);
+  });
+
+  it(`then the app and docs builds record that they were built for ${environment}, and the staged copy says so`, () => {
+    for (const dir of [appBuildDir, docsBuildDir, assetsDir, path.join(assetsDir, address.docsBase)]) {
+      expect(readBuildEnvironment(dir, dir), dir).toBe(environment);
+    }
   });
 
   it(`then a detail page's admin Refresh button deploys to ${environment}`, () => {
