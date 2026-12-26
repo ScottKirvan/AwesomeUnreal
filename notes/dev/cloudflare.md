@@ -20,7 +20,10 @@ flowchart TB
     Worker --> Turnstile["Cloudflare Turnstile (Anti-Spam)"]
 
     GitHubFork["Data Fork (<you>/awesome-unreal)"] -- "Webhook / Cron Sync" --> Worker
-    Worker -- "Opens Submission PRs" --> GitHubFork
+    Worker -- "Starts autoQA" --> Actions["GitHub Actions (enrichment + autoQA)"]
+    Actions -- "Publishes vetted submissions" --> D1
+    Actions -- "submission v1 (repository_dispatch)" --> GitHubFork
+    GitHubFork -- "Opens its own PR" --> GitHubFork
 
     PDS["User's atproto PDS"] <-- "OAuth + Record Writes" --> Worker
     Jetstream["atproto Jetstream Firehose"] --> DO["Durable Object (Jetstream Consumer)"]
@@ -78,9 +81,27 @@ Stage 2 ships everything under **Public Read**, **Submission & GitHub Sync** and
 - `GET /api/news` *(Planned for after Stage 2)* — Returns ingested Unreal community newsfeed items from D1 (populated via scheduled Worker/bot from public RSS/approved Discord channels, optionally syndicated to an official `atproto` account).
 
 ### Submission & GitHub Sync Endpoints
-- `POST /api/submissions` — Validates Turnstile token + URL reachability (`200 OK`) + duplicate check against D1 → creates a branch, commit, and PR on `ScottKirvan/awesome-unreal` via the GitHub App (§5) → records submission in D1.
-- `GET /api/submissions/mine` — *(Authenticated; Stage 3, needs `atproto` login)* Lists the user's submitted resources and current pipeline status (`opened` → `ci_passed` → `merged` → `upstream_pr`).
-- `POST /api/webhooks/github` — Verifies `X-Hub-Signature-256`; triggers catalog sync on `push` to the fork's live branch and updates submission statuses on `pull_request` events.
+The process is `au_vetting.md`. Anyone can submit, logged in or not. autoQA publishes into D1, and the Data Fork PR comes later, so D1 and the Data Fork may diverge.
+- `POST /api/submissions` — Open to anyone; Turnstile and a per-IP rate limit protect it. It validates the URL (format and reachability) and checks for duplicates against D1 (listings and pending submissions). It then records the submission in D1 and starts autoQA, returning the submission's id. `[Proposed — unconfirmed]` autoQA is started through the refresh GitHub App (§5), which already starts workflows in this repo.
+- **autoQA** runs in GitHub Actions, because a Free-plan Worker can't enrich or review code (§7). `[Proposed — unconfirmed]`
+  - **Pass 1:** enrichment and the fork rules.
+  - **Pass 2:** the code review and the blacklist check.
+  - **Safe:** the listing is published in D1 at once.
+  - **Unsafe or blacklisted:** it's held for the editor queue with a warning.
+- **Submitted listings in D1** `[Proposed — unconfirmed]`:
+  - They're stored in `resources` like any listing, with the record's `submission` field set.
+  - The catalog load never deletes a listing whose record has `submission` set.
+  - When the Data Fork PR merges and the README gains the entry, the next load replaces the submitted record with the ordinary catalog record. Both use the same id, derived from the subject URL.
+  - The submission statuses (received, autoQA, published or held, PR opened, merged or PR rejected, upstream PR) need `submissions.status`'s CHECK list updated; that lands with the implementation step.
+- **Handoff to the Data Fork** `[Proposed — unconfirmed]`:
+  - A published submission is sent to `ScottKirvan/awesome-unreal` as a `repository_dispatch` event, `submit-resource`, with a versioned payload, `submission v1`: `{ "version": 1, "submissionId", "name", "url", "category", "description" }`.
+  - The Data Fork's own workflow validates it against its README rules, formats the entry and opens the PR. Au never edits Data Fork files or follows its README schema; this payload is the whole interface.
+  - The receiving workflow is built on the Data Fork, which is the source of truth for its workflows.
+- **PR outcomes:**
+  - **Merged:** the entry becomes an ordinary catalog listing.
+  - **Rejected:** the listing stays published, and goes to the editor queue to keep it as an Au-only listing or unpublish it.
+- `GET /api/submissions/mine` — *(Authenticated; Stage 3, needs `atproto` login)* Lists the user's submitted resources and their current status.
+- `POST /api/webhooks/github` — Verifies `X-Hub-Signature-256`. On `push` to the fork's live branch, it triggers a catalog sync. On `pull_request` events for Data Fork submission PRs, it updates the submission's status.
 
 ### Admin Endpoints (Stage 2, behind Cloudflare Access)
 Every admin request is checked twice: Access at the edge, and the Worker verifying the Access JWT (§7). Each change is recorded in `admin_actions`.
@@ -430,7 +451,7 @@ CREATE TABLE did_moderation (
 - **Bindings (Stage 2):** `ASSETS` (the combined app and docs build), `DB` (D1), `BUCKET` (R2, images), a `ratelimits` binding for write routes, and Turnstile (secret only, no binding). Cloudflare Access needs no binding, but the Worker needs the Access team domain and application audience tag as plain vars to verify Access JWTs. Stage 3 adds `KV` and `JETSTREAM_DO`.
 - **Plain vars:** `TURNSTILE_SITE_KEY` (public), both GitHub Apps' client IDs (public), the Data Fork's `owner/repo`, the fork's live branch (`main`), and the Access team domain and audience tag.
 - **Secrets (`wrangler secret put`; locally in `.dev.vars`, never committed):**
-  - `GITHUB_APP_PRIVATE_KEY`: for a **new GitHub App just for AwesomeUnreal**, separate from `report-relay`'s. A GitHub App's permissions apply to every repo it's installed on, so sharing one would give `report-relay`'s App write access to code. It's installed only on `ScottKirvan/awesome-unreal`, with Contents and Pull requests read/write. Reuse `report-relay`'s GitHub App auth code (JWT signing, `pemToPkcs8`, installation-token exchange).
+  - `GITHUB_APP_PRIVATE_KEY`: for a **new GitHub App just for AwesomeUnreal**, separate from `report-relay`'s. A GitHub App's permissions apply to every repo it's installed on, so sharing one would give `report-relay`'s App write access to code. It's installed only on `ScottKirvan/awesome-unreal`, with Contents read/write. GitHub requires that permission to send a `repository_dispatch` event, even though the App never edits files there. It needs no Pull requests permission, because the Data Fork opens its own PRs (§3). `[Proposed — unconfirmed]` The autoQA workflow uses it to send the `submission v1` handoff, so its key may live as a GitHub Actions secret rather than a Worker secret. Reuse `report-relay`'s GitHub App auth code (JWT signing, `pemToPkcs8`, installation-token exchange).
   - `GITHUB_REFRESH_APP_PRIVATE_KEY`: for a second GitHub App, installed only on `ScottKirvan/AwesomeUnreal`, whose only permission is Actions read/write. `POST /api/admin/refresh` uses it to start the enrichment workflow. A separate App keeps the submission App from gaining write access to this repo's code, because an App's permissions apply to every repo it's installed on. Both Apps use the same auth module, with different keys and client IDs.
   - `GITHUB_WEBHOOK_SECRET`
   - `TURNSTILE_SECRET_KEY`
