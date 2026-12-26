@@ -20,11 +20,11 @@
     "run_worker_first": ["/api/*", "/*.html"]
   },
   "d1_databases": [
-    // Migrations live in ./migrations, wrangler's default. With no database_id, wrangler
-    // deploy would create a new database, so `npm run check-deploy-config` stops the
-    // deploy until the real database's ID is added as the line after "binding".
+    // Migrations live in ./migrations, wrangler's default. Without database_id, wrangler
+    // deploy would create a new database; `npm run check-deploy-config` refuses that.
     {
       "binding": "DB",
+      "database_id": "9db4b8d2-44fc-430c-8f88-a154390b9ac5",
       "database_name": "awesome-unreal"
     }
   ],
