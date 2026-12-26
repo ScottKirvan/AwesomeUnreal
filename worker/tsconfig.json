@@ -17,6 +17,7 @@
     "test/subjectUrl.test.ts",
     "test/lexicons.test.ts",
     "test/lexiconsAcceptance.test.ts",
-    "test/catalogQuery.test.ts"
+    "test/catalogQuery.test.ts",
+    "test/mcp.test.ts"
   ]
 }

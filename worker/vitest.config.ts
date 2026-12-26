@@ -1,9 +1,15 @@
 import { defineConfig } from 'vitest/config';
 
+const CPU_TESTS = 'test/catalogCpu.test.ts';
+const timeouts = { testTimeout: 60_000, hookTimeout: 120_000 };
+
 export default defineConfig({
   test: {
-    include: ['test/**/*.test.ts'],
-    testTimeout: 60_000,
-    hookTimeout: 120_000,
+    projects: [
+      { test: { name: 'worker', include: ['test/**/*.test.ts'], exclude: [CPU_TESTS], ...timeouts } },
+      // The CPU figures are timings, so they run after every other file, with no other
+      // workerd competing for the machine.
+      { test: { name: 'cpu', include: [CPU_TESTS], sequence: { groupOrder: 1 }, ...timeouts } },
+    ],
   },
 });

@@ -115,12 +115,20 @@ export function sortByPopularity<T extends SortableItem>(items: T[], dir: SortDi
 
 export interface CatalogPage {
   total: number;
-  /** Each record's record_json text, in page order. */
+  /** Each record's projection as JSON text, in page order. */
   records: string[];
 }
 
+/** A JSON text expression over resources r. Its parameters are numbered from ?2. */
+export interface Projection {
+  sql: string;
+  params: unknown[];
+}
+
+export const FULL_RECORD: Projection = { sql: 'r.record_json', params: [] };
+
 // The page of a query: every visible match sorted as the app sorts, then sliced.
-export async function catalogPage(db: D1Database, query: CatalogQuery): Promise<CatalogPage> {
+export async function catalogPage(db: D1Database, query: CatalogQuery, projection = FULL_RECORD): Promise<CatalogPage> {
   const where = whereClause(catalogFilters(query));
   const rows = await db
     .prepare(
@@ -141,18 +149,18 @@ export async function catalogPage(db: D1Database, query: CatalogQuery): Promise<
       : (
           await db
             .prepare(
-              `SELECT r.record_json FROM json_each(?) p JOIN resources r ON r.id = p.value ORDER BY p.key`,
+              `SELECT ${projection.sql} FROM json_each(?1) p JOIN resources r ON r.id = p.value ORDER BY p.key`,
             )
-            .bind(JSON.stringify(page))
+            .bind(JSON.stringify(page), ...projection.params)
             .raw<[string]>()
         ).map(([record]) => record);
 
   return { total: sorted.length, records };
 }
 
-// Returns the response body. Records are copied from record_json as text, never parsed,
-// so the output holds exactly the catalog's objects.
-export async function catalogBody(db: D1Database, query: CatalogQuery): Promise<string> {
-  const { total, records } = await catalogPage(db, query);
+// Returns the response body. Records are copied from D1 as text, never parsed, so by
+// default the output holds exactly the catalog's objects.
+export async function catalogBody(db: D1Database, query: CatalogQuery, projection = FULL_RECORD): Promise<string> {
+  const { total, records } = await catalogPage(db, query, projection);
   return `{"total":${total},"offset":${query.offset},"limit":${query.limit},"resources":[${records.join(',')}]}`;
 }

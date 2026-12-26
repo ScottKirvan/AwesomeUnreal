@@ -17,6 +17,8 @@ function escapeXml(value: string): string {
 /** The Worker's dynamic feed, relative to the app base. No static file may take it. */
 export const DYNAMIC_FEED_PATH = 'feeds/rss.xml';
 const DYNAMIC_FEED_NAME = 'rss';
+/** The Worker's read-only MCP endpoint, relative to the app base. */
+export const MCP_PATH = 'mcp';
 
 // A slug that would land on the dynamic feed, and any slug starting with "_", gains a
 // leading "_". The mapping stays one-to-one and never yields the dynamic feed.
@@ -68,6 +70,7 @@ export function generateLlmsTxt(catalog: CatalogOutput, baseUrl: string): string
     '> Curated, enriched list of open-source Unreal Engine plugins, tools, and resources.',
     '',
     `- Full JSON Catalog: ${cleanBase}/catalog.json`,
+    `- MCP Server (read-only, Streamable HTTP): ${cleanBase}/${MCP_PATH}`,
     `- Source Data Fork: https://github.com/${catalog.sourceRepo}`,
     `- Total Resources: ${catalog.totalCount}`,
     `- Generated: ${catalog.generatedAt}`,

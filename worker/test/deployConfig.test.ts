@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { siteAddress } from '../../site-address.mjs';
-import { DYNAMIC_FEED_PATH } from '../../app/src/lib/generators.js';
+import { DYNAMIC_FEED_PATH, MCP_PATH } from '../../app/src/lib/generators.js';
 import { addressProblems, databaseIdProblems } from '../scripts/check-deploy-config.mjs';
 const workerDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const wranglerConfig = path.join(workerDir, 'wrangler.jsonc');
@@ -34,6 +34,17 @@ describe("the Worker's wrangler.jsonc", () => {
   it('then the dynamic feed route runs the Worker first, so no static file can answer it', async () => {
     const config = await readWorkerConfig();
     expect(config.assets?.run_worker_first).toContain(`/${DYNAMIC_FEED_PATH}`);
+  });
+
+  it('then the MCP endpoint runs the Worker first, so no static file can answer it', async () => {
+    const config = await readWorkerConfig();
+    expect(config.assets?.run_worker_first).toContain(`/${MCP_PATH}`);
+  });
+
+  it('then tool calls on the MCP endpoint have a rate limit binding of their own', async () => {
+    const config = await readWorkerConfig();
+    const limiter = config.ratelimits?.find((binding) => binding.name === 'MCP_RATE_LIMITER');
+    expect(limiter?.simple).toEqual({ limit: expect.any(Number), period: 60 });
   });
 
   // Workers observability is open (cloudflare.md §8); off until Scott decides.

@@ -1,4 +1,5 @@
 export const IMAGE_ROUTE = '/api/images/';
+export const MAX_ID_LENGTH = 200;
 
 interface ImageRow {
   id: string;
