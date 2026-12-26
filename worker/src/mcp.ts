@@ -1,6 +1,6 @@
 import { siteAddress } from '../../site-address.mjs';
 import { MCP_PATH } from '../../app/src/lib/generators.js';
-import { JSON_CONTENT_TYPE } from './http.js';
+import { JSON_CONTENT_TYPE, readBody } from './http.js';
 import { callTool, isToolName, TOOLS } from './mcpTools.js';
 
 // Streamable HTTP, MCP 2026-07-28, stateless: no sessions, no GET stream, one JSON
@@ -71,31 +71,6 @@ function mediaType(value: string): string {
 function acceptsJson(accept: string | null): boolean {
   if (accept === null) return true;
   return accept.split(',').some((range) => ['application/json', 'application/*', '*/*'].includes(mediaType(range)));
-}
-
-async function readBody(request: Request): Promise<string | null> {
-  if (Number(request.headers.get('content-length') ?? 0) > MAX_BODY_BYTES) return null;
-  if (!request.body) return '';
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > MAX_BODY_BYTES) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
-  }
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return new TextDecoder().decode(bytes);
 }
 
 function toMessage(value: unknown): Message | string {
@@ -231,7 +206,7 @@ export async function mcp(request: Request, env: Env, ctx: ExecutionContext, cac
   }
   if (!acceptsJson(request.headers.get('accept'))) return error(undefined, INVALID_REQUEST, 'Accept must allow application/json', 406);
 
-  const text = await readBody(request);
+  const text = await readBody(request, MAX_BODY_BYTES);
   if (text === null) return error(undefined, INVALID_REQUEST, `Request body is over ${MAX_BODY_BYTES} bytes`, 413);
   let parsed: unknown;
   try {
