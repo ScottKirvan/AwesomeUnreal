@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 
 const workerDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // The app modules the Worker source imports, kept at the same relative path.
-const APP_MODULES = ['app/src/lib/sort.ts', 'app/src/lib/catalogSearch.ts', 'app/src/lib/types.ts'];
+const APP_MODULES = [
+  'app/src/lib/sort.ts', 'app/src/lib/catalogSearch.ts', 'app/src/lib/types.ts', 'app/src/lib/generators.ts', 'site-address.mjs',
+];
 
 // A copy of the Worker project, so the harness and wrangler never share local state with
 // the working tree or with other test files. Returns the temporary root to delete and the

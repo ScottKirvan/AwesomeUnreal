@@ -113,9 +113,14 @@ export function sortByPopularity<T extends SortableItem>(items: T[], dir: SortDi
     .map(({ item }) => item);
 }
 
-// Returns the response body. Records are copied from record_json as text, never parsed,
-// so the output holds exactly the catalog's objects.
-export async function catalogBody(db: D1Database, query: CatalogQuery): Promise<string> {
+export interface CatalogPage {
+  total: number;
+  /** Each record's record_json text, in page order. */
+  records: string[];
+}
+
+// The page of a query: every visible match sorted as the app sorts, then sliced.
+export async function catalogPage(db: D1Database, query: CatalogQuery): Promise<CatalogPage> {
   const where = whereClause(catalogFilters(query));
   const rows = await db
     .prepare(
@@ -142,5 +147,12 @@ export async function catalogBody(db: D1Database, query: CatalogQuery): Promise<
             .raw<[string]>()
         ).map(([record]) => record);
 
-  return `{"total":${sorted.length},"offset":${query.offset},"limit":${query.limit},"resources":[${records.join(',')}]}`;
+  return { total: sorted.length, records };
+}
+
+// Returns the response body. Records are copied from record_json as text, never parsed,
+// so the output holds exactly the catalog's objects.
+export async function catalogBody(db: D1Database, query: CatalogQuery): Promise<string> {
+  const { total, records } = await catalogPage(db, query);
+  return `{"total":${total},"offset":${query.offset},"limit":${query.limit},"resources":[${records.join(',')}]}`;
 }

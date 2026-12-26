@@ -5,8 +5,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { siteAddress } from '../../site-address.mjs';
+import { DYNAMIC_FEED_PATH } from '../../app/src/lib/generators.js';
 import { addressProblems, databaseIdProblems } from '../scripts/check-deploy-config.mjs';
-
 const workerDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const wranglerConfig = path.join(workerDir, 'wrangler.jsonc');
 const checkScript = path.join(workerDir, 'scripts/check-deploy-config.mjs');
@@ -29,6 +29,11 @@ describe("the Worker's wrangler.jsonc", () => {
     const config = await readWorkerConfig();
     expect(config.workers_dev).toBe(false);
     expect(config.preview_urls).toBe(false);
+  });
+
+  it('then the dynamic feed route runs the Worker first, so no static file can answer it', async () => {
+    const config = await readWorkerConfig();
+    expect(config.assets?.run_worker_first).toContain(`/${DYNAMIC_FEED_PATH}`);
   });
 
   // Workers observability is open (cloudflare.md §8); off until Scott decides.

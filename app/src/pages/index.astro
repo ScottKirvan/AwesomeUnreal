@@ -791,6 +791,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
     type SortKey,
   } from '../lib/sort.js';
   import { matchesCatalogQuery, normalizeCatalogQuery } from '../lib/catalogSearch.js';
+  import { categoryFeedPath } from '../lib/generators.js';
 
   const SORT_LABELS: Record<SortKey, string> = {
     popular: 'Popular',
@@ -982,7 +983,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
 
     if (selectedCats.size === 1) {
       const [onlyCat] = Array.from(selectedCats);
-      rssEl.href = `${base}/feeds/${onlyCat}.xml`;
+      rssEl.href = `${base}/${categoryFeedPath(onlyCat)}`;
       rssEl.hidden = false;
     } else {
       rssEl.hidden = true;

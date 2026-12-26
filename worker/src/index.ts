@@ -1,7 +1,8 @@
 import { cached, cacheGeneration, cacheKey } from './cache.js';
 import { catalogBody } from './catalog.js';
 import { canonicalCatalogSearch, parseCatalogQuery } from './catalogQuery.js';
-import { apiError, forMethod, isReadMethod, json, jsonText, methodNotAllowed } from './http.js';
+import { FEED_CONTENT_TYPE, FEED_ROUTE, feedBody } from './feed.js';
+import { apiError, conditional, forMethod, isReadMethod, json, jsonText, methodNotAllowed, strongEtag } from './http.js';
 import { IMAGE_ROUTE, imageFile, resourceBody, resourceImagesBody } from './resources.js';
 
 const MAX_ID_LENGTH = 200;
@@ -43,7 +44,18 @@ function matchRoute(pathname: string): Route {
 
 const notFound = () => apiError(404, 'not_found');
 
-async function cachedBody(
+async function cachedResponse(
+  env: Env,
+  ctx: ExecutionContext,
+  cache: Cache,
+  url: URL,
+  search: string,
+  produce: () => Promise<Response>,
+): Promise<Response> {
+  return cached(cache, ctx, cacheKey(url, search, await cacheGeneration(env.DB)), produce);
+}
+
+function cachedBody(
   env: Env,
   ctx: ExecutionContext,
   cache: Cache,
@@ -51,11 +63,30 @@ async function cachedBody(
   search: string,
   body: () => Promise<string | null>,
 ): Promise<Response> {
-  const key = cacheKey(url, search, await cacheGeneration(env.DB));
-  return cached(cache, ctx, key, async () => {
+  return cachedResponse(env, ctx, cache, url, search, async () => {
     const text = await body();
     return text === null ? notFound() : jsonText(text);
   });
+}
+
+function invalidParameter({ parameter, message }: { parameter: string; message: string }): Response {
+  return apiError(400, 'invalid_parameter', { parameter, message });
+}
+
+// Takes /api/catalog's parameters and answers with the same page as RSS. Errors are the
+// API's JSON errors.
+async function feed(request: Request, env: Env, ctx: ExecutionContext, cache: Cache): Promise<Response> {
+  if (!isReadMethod(request)) return methodNotAllowed();
+  const url = new URL(request.url);
+  const parsed = parseCatalogQuery(url.searchParams);
+  if (!parsed.ok) return invalidParameter(parsed);
+  const search = canonicalCatalogSearch(parsed.query);
+  const selfUrl = `${url.origin}${FEED_ROUTE}?${search}`;
+  const response = await cachedResponse(env, ctx, cache, url, search, async () => {
+    const text = await feedBody(env.DB, parsed.query, selfUrl);
+    return new Response(text, { headers: { 'content-type': FEED_CONTENT_TYPE, etag: await strongEtag(text) } });
+  });
+  return conditional(request, response);
 }
 
 async function api(request: Request, env: Env, ctx: ExecutionContext, cache: Cache): Promise<Response> {
@@ -71,7 +102,7 @@ async function api(request: Request, env: Env, ctx: ExecutionContext, cache: Cac
       return apiError(400, 'invalid_parameter', { parameter: 'id', message: `id must be 1 to ${MAX_ID_LENGTH} characters of valid percent-encoding` });
     case 'catalog': {
       const parsed = parseCatalogQuery(url.searchParams);
-      if (!parsed.ok) return apiError(400, 'invalid_parameter', { parameter: parsed.parameter, message: parsed.message });
+      if (!parsed.ok) return invalidParameter(parsed);
       return cachedBody(env, ctx, cache, url, canonicalCatalogSearch(parsed.query), () => catalogBody(env.DB, parsed.query));
     }
     case 'resource':
@@ -94,9 +125,10 @@ function cleanHtmlUrl(request: Request): Request {
 
 export async function handle(request: Request, env: Env, ctx: ExecutionContext, cache: Cache): Promise<Response> {
   const { pathname } = new URL(request.url);
-  if (pathname.startsWith('/api/')) {
+  const route = pathname === FEED_ROUTE ? feed : pathname.startsWith('/api/') ? api : null;
+  if (route) {
     try {
-      return forMethod(request, await api(request, env, ctx, cache));
+      return forMethod(request, await route(request, env, ctx, cache));
     } catch (error) {
       console.error(error);
       return apiError(500, 'internal_error');

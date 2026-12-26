@@ -3,6 +3,8 @@ import { cached, CLIENT_CACHE_CONTROL, cacheKey, EDGE_CACHE_CONTROL } from '../s
 import { sortItems } from '../../app/src/lib/sort.js';
 import { catalogFilters, sortableItem, sortByPopularity, whereClause } from '../src/catalog.js';
 import { parseCatalogQuery } from '../src/catalogQuery.js';
+import { feedChannel } from '../src/feed.js';
+import { conditional, ifNoneMatchHits, strongEtag } from '../src/http.js';
 import worker, { handle } from '../src/index.js';
 import { catalogRecords } from './catalogRecords.js';
 
@@ -71,7 +73,7 @@ describe('Worker default export', () => {
 });
 
 describe('read API requests rejected before any lookup', () => {
-  const routes = ['/api/catalog', '/api/resources/res-1', '/api/resources/res-1/images', '/api/images/img-1'];
+  const routes = ['/api/catalog', '/api/resources/res-1', '/api/resources/res-1/images', '/api/images/img-1', '/feeds/rss.xml'];
 
   it.each(['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'])('given %s to a read route, then 405 with Allow: GET, HEAD and a JSON error', async (method) => {
     const { env } = envWithAssets();
@@ -98,6 +100,19 @@ describe('read API requests rejected before any lookup', () => {
       parameter: 'limit',
       message: 'limit must be a whole number from 1 to 100',
     });
+  });
+
+  it('given an invalid parameter on the RSS feed, then the same 400 JSON error as the catalog, without the database or assets', async () => {
+    const { env, fetch } = envWithAssets();
+
+    const feed = await call(new Request('http://localhost/feeds/rss.xml?limit=100000'), env);
+    const catalog = await call(new Request('http://localhost/api/catalog?limit=100000'), env);
+
+    expect(feed.status).toBe(400);
+    expect(feed.headers.get('content-type')).toBe('application/json; charset=utf-8');
+    expect(feed.headers.get('cache-control')).toBe('no-store');
+    expect(await feed.json()).toEqual(await catalog.json());
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it('given a HEAD request with an invalid parameter, then 400 with no body', async () => {
@@ -367,5 +382,71 @@ describe('Worker fetch handler', () => {
     expect(fetch).toHaveBeenCalledWith(request);
     expect(response.status).toBe(404);
     expect(await response.text()).toBe('404 page');
+  });
+});
+
+describe('ifNoneMatchHits', () => {
+  const etag = '"abc"';
+
+  it.each([
+    ['the same tag', '"abc"'],
+    ['the tag weakened by a proxy', 'W/"abc"'],
+    ['a list holding the tag', '"x", W/"abc" ,"y"'],
+    ['*', ' * '],
+  ])('given %s, then it matches', (_label, header) => {
+    expect(ifNoneMatchHits(header, etag)).toBe(true);
+    expect(ifNoneMatchHits(header, `W/${etag}`)).toBe(true);
+  });
+
+  it.each([
+    ['no header', null],
+    ['another tag', '"abcd"'],
+    ['an unquoted tag', 'abc'],
+    ['an empty header', ''],
+  ])('given %s, then it does not match', (_label, header) => {
+    expect(ifNoneMatchHits(header, etag)).toBe(false);
+  });
+});
+
+describe('conditional', () => {
+  const ok = () => new Response('body', { headers: { etag: '"abc"', 'cache-control': 'no-cache', 'content-type': 'text/plain' } });
+  const asking = (ifNoneMatch: string) => new Request('http://localhost/x', { headers: { 'if-none-match': ifNoneMatch } });
+
+  it('given a matching If-None-Match, then 304 with no body, the ETag and Cache-Control', async () => {
+    const response = conditional(asking('"abc"'), ok());
+
+    expect(response.status).toBe(304);
+    expect(response.headers.get('etag')).toBe('"abc"');
+    expect(response.headers.get('cache-control')).toBe('no-cache');
+    expect(await response.text()).toBe('');
+  });
+
+  it('given a tag that does not match, or a response that is not 200, then the response is unchanged', () => {
+    const response = ok();
+    expect(conditional(asking('"other"'), response)).toBe(response);
+    const error = new Response('x', { status: 500, headers: { etag: '"abc"' } });
+    expect(conditional(asking('"abc"'), error)).toBe(error);
+  });
+});
+
+describe('strongEtag', () => {
+  it('given the same body, then the same quoted tag; given another body, then another', async () => {
+    const tag = await strongEtag('<rss/>');
+    expect(tag).toMatch(/^"[0-9a-f]{32}"$/);
+    expect(await strongEtag('<rss/>')).toBe(tag);
+    expect(await strongEtag('<rss />')).not.toBe(tag);
+  });
+});
+
+describe('feedChannel', () => {
+  it('given equivalent queries spelled differently, then the same channel text', () => {
+    const parse = (search: string) => {
+      const parsed = parseCatalogQuery(new URLSearchParams(search));
+      if (!parsed.ok) throw new Error(parsed.message);
+      return feedChannel(parsed.query, 'https://example.test/feeds/rss.xml');
+    };
+
+    expect(parse('category=b,a&license=MIT')).toEqual(parse('license=MIT&category=a&category=b&category=a'));
+    expect(parse('category=b,a&license=MIT').title).toBe('Awesome Unreal — category a, b; license MIT');
   });
 });

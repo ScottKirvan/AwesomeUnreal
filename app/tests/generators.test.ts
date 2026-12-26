@@ -56,4 +56,19 @@ describe('generators', () => {
     expect(rss).toContain('A &lt;fast&gt; AI plugin');
     expect(rss).toContain('https://awesomeunreal.scottkirvan.com/feeds/ai.xml');
   });
+
+  it('given text with characters XML 1.0 forbids, then they are left out and the rest is kept', () => {
+    const rss = generateCategoryRss(
+      'AI\u0007',
+      'ai',
+      [{ ...sampleResource, name: 'Bad\u0000\u0001\u000b\u001f\ufffe\ud800 Name \u00e9\t', description: 'Tab\tok\u0008' }],
+      'https://example.test/',
+      'Thu, 01 Jan 2026 00:00:00 GMT',
+    );
+
+    expect(rss).not.toMatch(/[^\t\n\r\u0020-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/u);
+    expect(rss).toContain('<title>Bad Name \u00e9\t</title>');
+    expect(rss).toContain('<title>Awesome Unreal — AI</title>');
+    expect(rss).toContain('Tab\tok');
+  });
 });
