@@ -619,14 +619,14 @@ describe('deploy.yml deploy targets', () => {
 
 describe('code-review.yml deploy targets', () => {
   const workflow = readWorkflow('code-review.yml');
-  const scan = workflow.jobs.scan;
+  const resolve = workflow.jobs.resolve;
   const persist = workflow.jobs.persist;
   const refreshStaging = workflow.jobs['refresh-staging'];
-  const targetStep = (scan.steps ?? []).find((s) => s.id === 'deploy-target');
+  const targetStep = (resolve.steps ?? []).find((s) => s.id === 'deploy-target');
   const ifOf = (job: FullJob | undefined, context: Record<string, unknown>) =>
     Boolean(evaluateExpression(String(job?.if ?? 'false'), context));
   const context = (siteEnv: string, ref = 'refs/heads/main') => ({
-    needs: { scan: { outputs: { resource_id: 'foo-1', site_env: siteEnv } } },
+    needs: { resolve: { outputs: { resource_id: 'foo-1', site_env: siteEnv } } },
     github: { ref },
   });
 
@@ -635,15 +635,15 @@ describe('code-review.yml deploy targets', () => {
     expect(inputs.deploy_target).toMatchObject({ type: 'choice', options: ['staging', 'production'], default: 'staging' });
   });
 
-  it('given the scan job, then it chooses the target with the shared script right after checkout, and shares it', () => {
-    expect(scan.steps?.[0]?.uses).toMatch(/^actions\/checkout@/);
-    expect(scan.steps?.[1]).toBe(targetStep);
+  it('given the resolve job, then it chooses the target with the shared script right after checkout, and shares it', () => {
+    expect(resolve.steps?.[0]?.uses).toMatch(/^actions\/checkout@/);
+    expect(resolve.steps?.[1]).toBe(targetStep);
     expect(targetStep?.run).toBe(DEPLOY_TARGET_RUN);
     expect(targetStep?.env).toEqual({
       EVENT_NAME: '${{ github.event_name }}',
       DEPLOY_TARGET: '${{ inputs.deploy_target }}',
     });
-    expect(scan.outputs?.site_env).toBe('${{ steps.deploy-target.outputs.site_env }}');
+    expect(resolve.outputs?.site_env).toBe('${{ steps.deploy-target.outputs.site_env }}');
   });
 
   it('given a production review on main, then only the persist job runs: it saves to main and refreshes production', () => {
@@ -670,7 +670,7 @@ describe('code-review.yml deploy targets', () => {
   });
 
   it('given the staging refresh, then it can only start workflows: no contents write, no checkout, no push', () => {
-    expect(refreshStaging?.needs).toBe('scan');
+    expect(refreshStaging?.needs).toEqual(['resolve', 'scan']);
     expect(refreshStaging?.permissions).toEqual({ actions: 'write' });
     expect(JSON.stringify(refreshStaging?.steps ?? null)).not.toMatch(/actions\/checkout|git push|contents/);
     expect(refreshStaging?.steps).toHaveLength(1);
@@ -681,7 +681,7 @@ describe('code-review.yml deploy targets', () => {
   describe.skipIf(!bash)('running the staging refresh script (gh faked)', { timeout: 30_000 }, () => {
     it('given a staging review of a branch, then it refreshes that resource on staging from the same branch', () => {
       const [step] = refreshStaging?.steps ?? [];
-      expect(step?.env).toMatchObject({ RESOURCE_ID: '${{ needs.scan.outputs.resource_id }}' });
+      expect(step?.env).toMatchObject({ RESOURCE_ID: '${{ needs.resolve.outputs.resource_id }}' });
       const calls = runLoggedScript(bash!, runText(step ?? {}), ['gh', 'git'], {
         RESOURCE_ID: 'foo-1',
         GITHUB_REF_NAME: 'feat/x',

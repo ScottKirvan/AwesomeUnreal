@@ -239,7 +239,7 @@ describe('given the MCP endpoint of the staging Worker in local workerd', () => 
   const staging = siteAddress('staging');
   const production = siteAddress('production');
 
-  function initialize(origin: string): Promise<Response> {
+  function initialize(origin: string) {
     return server.fetch('/mcp', {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', origin },
