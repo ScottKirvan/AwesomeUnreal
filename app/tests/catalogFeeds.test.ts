@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderCatalogFeeds } from '../src/lib/catalogFeeds.js';
-import { buildCatalogOutput } from '../src/lib/generators.js';
+import { buildCatalogOutput, categoryFeedPath, DYNAMIC_FEED_PATH } from '../src/lib/generators.js';
 import type { CatalogResource } from '../src/lib/types.js';
 
 function resource(id: string, category: string, categorySlug: string): CatalogResource {
@@ -68,5 +68,32 @@ describe('renderCatalogFeeds', () => {
 
     expect(second).toEqual(first);
     expect(first[1].content).toContain('<lastBuildDate>Fri, 18 Dec 2026 15:10:51 GMT</lastBuildDate>');
+  });
+
+  it('given a category slugged rss, then its feed is not written at feeds/rss.xml, the Worker route, and every link to it agrees', () => {
+    const withRss = buildCatalogOutput(
+      [resource('r-1', 'RSS', 'rss'), resource('a-1', 'AI', 'ai')],
+      'ScottKirvan/awesome-unreal',
+      '2026-12-18T15:10:51.075Z',
+    );
+
+    const files = renderCatalogFeeds(withRss, 'https://example.test/');
+    const paths = files.map((f) => f.path);
+
+    expect(paths).not.toContain(DYNAMIC_FEED_PATH);
+    const rssFeed = categoryFeedPath('rss');
+    expect(rssFeed).not.toBe(DYNAMIC_FEED_PATH);
+    expect(paths).toEqual(['llms.txt', rssFeed, 'feeds/ai.xml']);
+    const byPath = new Map(files.map((f) => [f.path, f.content]));
+    expect(byPath.get('llms.txt')).toContain(`- RSS (1): https://example.test/${rssFeed}`);
+    expect(byPath.get(rssFeed)).toContain(`href="https://example.test/${rssFeed}" rel="self"`);
+  });
+
+  it('given any slug, then categoryFeedPath never returns the dynamic feed path and keeps distinct slugs apart', () => {
+    const slugs = ['rss', 'ai', 'rss-feeds', 'a', '_rss', 'rss_'];
+    const feedPaths = slugs.map(categoryFeedPath);
+
+    expect(feedPaths).not.toContain(DYNAMIC_FEED_PATH);
+    expect(new Set(feedPaths).size).toBe(slugs.length);
   });
 });

@@ -74,7 +74,8 @@ export default {
     const meanMs = (performance.now() - start) / runs;
     const replayed = await (await handle(target, replayEnv, ctx, missingCache)).text();
     if (replayed !== body) throw new Error('the replay differs from the recorded response');
-    return Response.json({ meanMs, maxMs: Math.max(...times), bytes: body.length, resources: JSON.parse(body).resources.length });
+    const resources = body.startsWith('<?xml') ? body.split('<item>').length - 1 : JSON.parse(body).resources.length;
+    return Response.json({ meanMs, maxMs: Math.max(...times), bytes: body.length, resources });
   },
 };
 `;
@@ -108,6 +109,9 @@ describe(`given ${RECORDS} catalog records in local D1`, () => {
     ['the first page of the full catalog, in the default order', '/api/catalog?showArchived=1&limit=100'],
     ['the last page of the full catalog, sorted by name', '/api/catalog?showArchived=1&limit=100&offset=200&sort=name'],
     ['a search with filters', '/api/catalog?q=lorem&ue=UE5,5.4&showArchived=1&limit=100'],
+    ['the RSS feed of the first 100 of the full catalog, in the default order', '/feeds/rss.xml?showArchived=1&limit=100'],
+    ['the RSS feed of the last page of the full catalog, sorted by name', '/feeds/rss.xml?showArchived=1&limit=100&offset=200&sort=name'],
+    ['the RSS feed of a search with filters', '/feeds/rss.xml?q=lorem&ue=UE5,5.4&showArchived=1&limit=100'],
   ])(`when %s is answered from D1 on a cache miss, then the Worker CPU time stays under ${BUDGET_MS} ms`, async (_label, target) => {
     const response = await server.fetch(`/measure?runs=${RUNS}&path=${encodeURIComponent(target)}`);
     expect(response.status).toBe(200);

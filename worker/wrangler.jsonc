@@ -16,8 +16,9 @@
     "directory": "./.assets",
     "binding": "ASSETS",
     "not_found_handling": "404-page",
-    // /api/*: no static file may shadow a Worker route. /*.html: see cleanHtmlUrl in src/index.ts.
-    "run_worker_first": ["/api/*", "/*.html"]
+    // /api/* and /feeds/rss.xml: no static file may shadow a Worker route. /*.html: see
+    // cleanHtmlUrl in src/index.ts.
+    "run_worker_first": ["/api/*", "/feeds/rss.xml", "/*.html"]
   },
   "d1_databases": [
     // Migrations live in ./migrations, wrangler's default. Without database_id, wrangler
