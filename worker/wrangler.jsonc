@@ -4,6 +4,13 @@
   "main": "./src/index.ts",
   // The newest date the pinned workerd (1.20261216.1) supports.
   "compatibility_date": "2026-12-16",
+  // The Cloudflare host in site-address.mjs; test/deployConfig.test.ts fails if they differ.
+  "routes": [{ "pattern": "awesomeunreal.scottkirvan.com", "custom_domain": true }],
+  // One public address only: no workers.dev or preview URLs.
+  "workers_dev": false,
+  "preview_urls": false,
+  // Off until Scott decides what logs to keep (cloudflare.md §8); IP addresses must not be stored.
+  "observability": { "enabled": false },
   "assets": {
     // Filled by `npm run stage` from app/dist, mounted at the app's base path.
     "directory": "./.assets",
@@ -13,8 +20,9 @@
     "run_worker_first": ["/api/*", "/*.html"]
   },
   "d1_databases": [
-    // Local only so far: database_id is added once the real database exists on the account.
-    // Migrations live in ./migrations, wrangler's default.
+    // Migrations live in ./migrations, wrangler's default. With no database_id, wrangler
+    // deploy would create a new database, so `npm run check-deploy-config` stops the
+    // deploy until the real database's ID is added as the line after "binding".
     {
       "binding": "DB",
       "database_name": "awesome-unreal"

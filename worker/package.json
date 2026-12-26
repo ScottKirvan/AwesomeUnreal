@@ -6,6 +6,7 @@
   "scripts": {
     "stage": "node scripts/stage-assets.mjs",
     "load-catalog": "tsx scripts/load-catalog.mjs",
+    "check-deploy-config": "node scripts/check-deploy-config.mjs",
     "dev": "npm run stage && wrangler dev",
     "types": "wrangler types",
     "test": "vitest run",

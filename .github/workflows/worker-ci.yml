@@ -52,3 +52,5 @@ jobs:
           npm ci
           npm run typecheck
           npm test
+          npm run stage
+          npx wrangler deploy --dry-run

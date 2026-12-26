@@ -420,7 +420,10 @@ CREATE TABLE did_moderation (
   - `GITHUB_WEBHOOK_SECRET`
   - `TURNSTILE_SECRET_KEY`
   - *(Stage 3)* `ATPROTO_OAUTH_JWK` (confidential client key for ATProto OAuth)
-- **Deploy credentials (GitHub Actions secrets, not Worker secrets):** `CLOUDFLARE_API_TOKEN`, scoped to Workers, D1 and R2 edit on this account, and `CLOUDFLARE_ACCOUNT_ID`.
+- **Deploy credentials (GitHub Actions secrets, not Worker secrets):** `CLOUDFLARE_API_TOKEN`, scoped to Workers, D1 and R2 edit on this account, and `CLOUDFLARE_ACCOUNT_ID`. Until both are set, the deploy workflow skips the Cloudflare job with a notice and GitHub Pages deploys as before (§6 item 4).
+  - Token permissions `[Proposed — unconfirmed]`: Account › Workers Scripts › Edit, Account › D1 › Edit and Account › Workers R2 Storage › Edit on this account, and Zone › Workers Routes › Edit on `scottkirvan.com`. That's the [Edit Cloudflare Workers template](https://developers.cloudflare.com/fundamentals/api/reference/template/)'s script, R2 and routes permissions, without its KV and Tail, plus D1. Cloudflare's [custom domains page](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) doesn't say which token permission attaches a custom domain; Workers Routes Edit is assumed and unverified until the first deploy.
+- **Worker config:** the only route is the custom domain `awesomeunreal.scottkirvan.com` (`routes` with `custom_domain: true`), with `workers_dev` and `preview_urls` off, so there's one public address. `worker/test/deployConfig.test.ts` fails if the route differs from `site-address.mjs`. Observability is off (`"observability": { "enabled": false }`) until §8's logging question is decided; Cloudflare turns it on by default for new Workers ([configuration](https://developers.cloudflare.com/workers/wrangler/configuration/)).
+- **D1 database ID:** `worker/wrangler.jsonc` has no `database_id` until the database exists. Local runs and tests don't need one. A deploy without one would make `wrangler deploy` create a new database ([automatic provisioning](https://developers.cloudflare.com/workers/wrangler/configuration/)), so the deploy job runs `npm run check-deploy-config` (`worker/scripts/check-deploy-config.mjs`) first, and it fails before anything remote runs. Adding the ID is one line in the `DB` entry of `d1_databases`: `"database_id": "<uuid>",`.
 - **Cron Trigger:** none in Stage 2. Enrichment already runs in GitHub Actions: four sliced runs a day (`deploy-pages.yml`, `30 */6 * * *`, `enrich.ts --mode slice`), each refreshing the stalest quarter of the catalog, plus `repository_dispatch` from the fork. A Worker can't do the enrichment itself on the Free plan (see §7), so a Worker cron would only duplicate the Actions schedule. In Stage 3, add one cron for the Jetstream Durable Object health check.
 
 ---
@@ -460,7 +463,7 @@ For any agent implementing **Stage 2** before Stage 3 (`atproto` OAuth / Jetstre
      - `/AwesomeUnreal/` (the old docs) gets redirect pages to `/docs/`.
    - That final build must outlive this repo going private (`design.md` §"Repository Topology"). It moves into an `AwesomeUnreal/` folder in the public user-site repo `ScottKirvan/ScottKirvan.github.io`, which serves `www.scottkirvan.com`. That works as long as this repo's own Pages site is turned off. Verify GitHub's precedence rule between a project site and a user-site folder at the same path before relying on it.
    - Retire this repo's Pages deploys (`deploy-pages.yml`'s Pages job, and `docs.yml`, the docs-only Pages deploy behind [#30](https://github.com/ScottKirvan/AwesomeUnreal/issues/30)).
-4. **Deploy pipeline:** a workflow replacing `deploy-pages.yml` that:
+4. **Deploy pipeline:** the `cloudflare` job in `deploy-pages.yml`, beside the GitHub Pages deploy until the cutover (item 3) retires that. It:
    - enriches (reusing `enrich.ts --mode slice --schedule` for scheduled runs; see `enrichment.md`);
    - builds the app and the docs into one static-assets directory (app at `/`, docs at `/docs/`);
    - applies D1 migrations (`wrangler d1 migrations apply <db> --remote`);
@@ -486,6 +489,13 @@ For any agent implementing **Stage 2** before Stage 3 (`atproto` OAuth / Jetstre
    - runs `wrangler deploy`.
 
    It uses the deploy credentials from §5 and runs on the existing triggers: push to `main`, the sliced schedule (four runs a day; reuse `enrich.ts --mode slice --schedule`), and `repository_dispatch` from the fork.
+
+   How the workflow is built `[Proposed — unconfirmed]`:
+   - **One enrichment.** The `build` job enriches and builds for GitHub Pages as before, then uploads `catalog.json`, `readmes/` and `news.json` as the `enriched-catalog` artifact. The `cloudflare` job downloads it into `app/` and builds from it with `SITE_HOST=cloudflare`. `llms.txt` and the feeds aren't shared, since each build renders them for its own address.
+   - **Skipped without credentials.** A job's `if:` can't read secrets ([GitHub: using secrets](https://docs.github.com/en/actions/security-for-github-actions/security-guides/using-secrets-in-github-actions)), so the `build` job's first step sees only `secrets.… != ''` and sets the `cloudflare` output. When either secret is missing, it writes a `::notice` naming it, and the `cloudflare` job is skipped.
+   - **Order.** The `cloudflare` job builds the app and docs, stages the assets, runs `wrangler deploy --dry-run`, runs `npm run check-deploy-config`, applies the migrations (`wrangler d1 migrations apply DB --remote`), loads the catalog and deploys. Each step runs only if the ones before it passed. Only the last three steps get the credentials. `worker-ci.yml` runs the same dry run on pull requests, with no account.
+   - **No overlap.** The workflow's `concurrency` group (`pages`, `cancel-in-progress: false`) covers both jobs, so catalog loads never overlap.
+   - **Triggers.** `worker/**` is added to the push paths, so a Worker-only change deploys.
 5. **Verification Criteria for Stage 2:**
    - Local D1 migration applies cleanly (`wrangler d1 migrations apply <db> --local`).
    - Worker routes have Vitest unit tests covering:
