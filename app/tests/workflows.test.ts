@@ -183,6 +183,209 @@ describe('deploy-pages.yml scheduled enrichment', () => {
   });
 });
 
+interface FullStep extends Step {
+  id?: string;
+  uses?: string;
+  if?: string;
+  with?: Record<string, string>;
+  env?: Record<string, string>;
+  'continue-on-error'?: unknown;
+}
+
+interface FullJob {
+  needs?: string | string[];
+  if?: string;
+  permissions?: Record<string, string>;
+  outputs?: Record<string, string>;
+  env?: Record<string, string>;
+  steps?: FullStep[];
+}
+
+interface FullWorkflow {
+  on: Record<string, { branches?: string[]; paths?: string[]; types?: string[] } | unknown>;
+  concurrency?: { group?: string; 'cancel-in-progress'?: boolean };
+  jobs: Record<string, FullJob>;
+}
+
+const readWorkflow = (file: string) =>
+  parse(readFileSync(path.join(workflowsDir, file), 'utf8')) as FullWorkflow;
+const runText = (step: FullStep) => String(step.run ?? '');
+const needsOf = (job: FullJob) => [job.needs ?? []].flat();
+
+describe('deploy-pages.yml Cloudflare deploy', () => {
+  const workflow = readWorkflow('deploy-pages.yml');
+  const build = workflow.jobs.build;
+  const cloudflare = workflow.jobs.cloudflare;
+  const cfSteps = cloudflare?.steps ?? [];
+  const credentialsStep = (build?.steps ?? []).find((s) => s.id === 'cloudflare-credentials');
+  const stepIndex = (match: (s: FullStep) => boolean) => cfSteps.findIndex(match);
+
+  it('given every trigger, then they are push to main, the schedule, the fork dispatch and manual runs', () => {
+    expect(Object.keys(workflow.on).sort()).toEqual(['push', 'repository_dispatch', 'schedule', 'workflow_dispatch']);
+    const push = workflow.on.push as { branches: string[]; paths: string[] };
+    expect(push.branches).toEqual(['main']);
+    expect((workflow.on.repository_dispatch as { types: string[] }).types).toEqual(['data-fork-updated']);
+  });
+
+  it('given a push that changes only the Worker, then the workflow runs and deploys it', () => {
+    const push = workflow.on.push as { paths: string[] };
+    expect(push.paths).toEqual(expect.arrayContaining(['docs/**', 'app/**', 'site-address.*', 'worker/**']));
+  });
+
+  it('given overlapping triggers, then runs queue in one concurrency group and never cancel a running one', () => {
+    expect(workflow.concurrency?.group).toBeTruthy();
+    expect(workflow.concurrency?.['cancel-in-progress']).toBe(false);
+  });
+
+  it('enriches once, in the build job, for both deploys', () => {
+    const enrichJobs = Object.entries(workflow.jobs).flatMap(([id, job]) =>
+      (job.steps ?? []).filter((s) => runText(s).includes('npm run enrich')).map(() => id),
+    );
+    expect(enrichJobs).toEqual(['build']);
+  });
+
+  it('given the GitHub Pages deploy, then it still deploys the build job’s Pages artifact', () => {
+    expect(needsOf(workflow.jobs.deploy)).toEqual(['build']);
+    expect(workflow.jobs.deploy.steps?.map((s) => s.uses)).toEqual(['actions/deploy-pages@v4']);
+    expect(build.steps?.some((s) => s.uses === 'actions/upload-pages-artifact@v3')).toBe(true);
+  });
+
+  it('given the enriched catalog, then the build job shares it and the Cloudflare job builds from it', () => {
+    const upload = build.steps?.find((s) => s.uses?.startsWith('actions/upload-artifact@'));
+    const download = cfSteps.find((s) => s.uses?.startsWith('actions/download-artifact@'));
+    expect(upload?.with?.path?.split('\n').filter(Boolean).sort()).toEqual([
+      'app/public/catalog.json',
+      'app/public/readmes',
+      'app/src/data/news.json',
+    ]);
+    expect(download?.with?.name).toBe(upload?.with?.name);
+    expect(download?.with?.path).toBe('app');
+    const enrich = build.steps!.findIndex((s) => runText(s).includes('npm run enrich'));
+    expect(build.steps!.indexOf(upload!)).toBeGreaterThan(enrich);
+  });
+
+  it('given the credentials check, then it sees only whether the secrets are set, not their values', () => {
+    expect(credentialsStep?.env).toEqual({
+      HAS_API_TOKEN: "${{ secrets.CLOUDFLARE_API_TOKEN != '' }}",
+      HAS_ACCOUNT_ID: "${{ secrets.CLOUDFLARE_ACCOUNT_ID != '' }}",
+    });
+    expect(build.outputs?.cloudflare).toBe('${{ steps.cloudflare-credentials.outputs.deploy }}');
+  });
+
+  it('given the Cloudflare job, then it runs after the build only when the credentials are present', () => {
+    expect(needsOf(cloudflare)).toEqual(['build']);
+    expect(cloudflare.if).toBe("needs.build.outputs.cloudflare == 'true'");
+    expect(cloudflare.permissions).toEqual({ contents: 'read' });
+  });
+
+  it('builds for Cloudflare, checks the bundle and config, migrates, loads the catalog, then deploys', () => {
+    expect(cloudflare.env?.SITE_HOST).toBe('cloudflare');
+    const order = [
+      stepIndex((s) => s.uses?.startsWith('actions/download-artifact@') ?? false),
+      stepIndex((s) => runText(s).includes('npm run build')),
+      stepIndex((s) => runText(s).includes('npm run docs:build')),
+      stepIndex((s) => runText(s).includes('npm run stage')),
+      stepIndex((s) => /wrangler deploy --dry-run\b/.test(runText(s))),
+      stepIndex((s) => runText(s).includes('npm run check-deploy-config')),
+      stepIndex((s) => runText(s).includes('wrangler d1 migrations apply DB --remote')),
+      stepIndex((s) => runText(s).includes('npm run load-catalog -- --remote --catalog ../app/public/catalog.json')),
+      stepIndex((s) => /wrangler deploy\s*$/m.test(runText(s))),
+    ];
+    expect(order.every((i) => i > -1), JSON.stringify(order)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(new Set(order).size).toBe(order.length);
+  });
+
+  it('given any step fails, then the job stops before the deploy', () => {
+    for (const step of cfSteps) {
+      expect(step.if, step.name).toBeUndefined();
+      expect(step['continue-on-error'], step.name).toBeUndefined();
+    }
+  });
+
+  it('gives the deploy credentials only to the steps that reach Cloudflare', () => {
+    expect(JSON.stringify(cloudflare.env ?? {})).not.toContain('secrets.');
+    const withToken = cfSteps.filter((s) => s.env?.CLOUDFLARE_API_TOKEN).map((s) => runText(s).trim());
+    expect(withToken).toHaveLength(3);
+    for (const step of cfSteps.filter((s) => s.env?.CLOUDFLARE_API_TOKEN)) {
+      expect(step.env).toMatchObject({
+        CLOUDFLARE_API_TOKEN: '${{ secrets.CLOUDFLARE_API_TOKEN }}',
+        CLOUDFLARE_ACCOUNT_ID: '${{ secrets.CLOUDFLARE_ACCOUNT_ID }}',
+      });
+    }
+    const secretUsers = Object.entries(workflow.jobs).flatMap(([id, job]) =>
+      (job.steps ?? [])
+        .filter((s) => /secrets\.CLOUDFLARE_\w+ }}/.test(JSON.stringify(s.env ?? {})))
+        .map(() => id),
+    );
+    expect(new Set(secretUsers)).toEqual(new Set(['cloudflare']));
+  });
+
+  const bash = findBash();
+
+  describe.skipIf(!bash)('running the credentials check script', { timeout: 30_000 }, () => {
+    const run = (env: Record<string, string>) => runOutputStep(bash!, runText(credentialsStep ?? {}), env);
+
+    it('given both secrets are set, then the Cloudflare job is told to deploy', () => {
+      const result = run({ HAS_API_TOKEN: 'true', HAS_ACCOUNT_ID: 'true' });
+      expect(result.status).toBe(0);
+      expect(result.outputs).toEqual({ deploy: 'true' });
+      expect(result.stdout).not.toContain('::notice');
+    });
+
+    it.each([
+      [{ HAS_API_TOKEN: 'false', HAS_ACCOUNT_ID: 'false' }, ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID']],
+      [{ HAS_API_TOKEN: 'true', HAS_ACCOUNT_ID: 'false' }, ['CLOUDFLARE_ACCOUNT_ID']],
+      [{ HAS_API_TOKEN: 'false', HAS_ACCOUNT_ID: 'true' }, ['CLOUDFLARE_API_TOKEN']],
+    ])('given %j, then the job is skipped with a notice naming %j, and the step succeeds', (env, missing) => {
+      const result = run(env);
+      expect(result.status).toBe(0);
+      expect(result.outputs).toEqual({ deploy: 'false' });
+      const notice = result.stdout.split('\n').find((l) => l.startsWith('::notice'));
+      for (const name of missing) expect(notice).toContain(name);
+      expect(notice).toContain('GitHub Pages');
+    });
+  });
+});
+
+describe('worker-ci.yml', () => {
+  const steps = Object.values(readWorkflow('worker-ci.yml').jobs).flatMap((job) => job.steps ?? []);
+
+  it('given a pull request, then it builds the Cloudflare deploy bundle with no Cloudflare account', () => {
+    const workerStep = steps.find((s) => runText(s).includes('wrangler deploy --dry-run'));
+    expect(workerStep).toBeDefined();
+    const script = runText(workerStep!);
+    expect(script.indexOf('npm run stage')).toBeGreaterThan(-1);
+    expect(script.indexOf('npm run stage')).toBeLessThan(script.indexOf('wrangler deploy --dry-run'));
+    expect(JSON.stringify(steps)).not.toContain('secrets.');
+  });
+});
+
+// Runs a step script with bash and returns what it wrote to $GITHUB_OUTPUT.
+function runOutputStep(bash: string, stepScript: string, env: Record<string, string>) {
+  const root = mkdtempSync(path.join(tmpdir(), 'output-step-'));
+  try {
+    const scriptPath = path.join(root, 'step.sh');
+    const outputFile = path.join(root, 'output');
+    writeFileSync(scriptPath, stepScript);
+    writeFileSync(outputFile, '');
+    const result = spawnSync(bash, ['--noprofile', '--norc', '-eo', 'pipefail', scriptPath], {
+      cwd: root,
+      env: { ...process.env, ...env, GITHUB_OUTPUT: outputFile },
+      encoding: 'utf8',
+    });
+    const outputs = Object.fromEntries(
+      readFileSync(outputFile, 'utf8')
+        .split(/\r?\n/)
+        .filter(Boolean)
+        .map((line) => line.split(/=(.*)/s).slice(0, 2)),
+    );
+    return { status: result.status, stdout: result.stdout, stderr: result.stderr, outputs };
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
 // On Windows, a bare `bash` is usually WSL's, so use the Git for Windows one that sits
 // next to git; skip if it can't be found. CI runs on Linux, where `bash` is fine.
 function findBash(): string | null {
