@@ -9,7 +9,7 @@ export const FEED_ROUTE = `/${DYNAMIC_FEED_PATH}`;
 // RSS Board, RSS Autodiscovery: "application/rss+xml" for RSS 2.0 feeds.
 export const FEED_CONTENT_TYPE = 'application/rss+xml; charset=utf-8';
 
-const { appUrl } = siteAddress({ SITE_HOST: 'cloudflare' });
+const { appUrl } = siteAddress();
 
 const LIST_LABELS = [
   ['categoryGroup', 'group'],

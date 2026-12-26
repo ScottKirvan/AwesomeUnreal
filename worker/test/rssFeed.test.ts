@@ -66,7 +66,7 @@ function itemsOf(xml: string): XmlElement[] {
 
 const itemBlocks = (xml: string) => xml.match(/ {4}<item>\n[\s\S]*?\n {4}<\/item>/g) ?? [];
 
-const { appUrl } = siteAddress({ SITE_HOST: 'cloudflare' });
+const { appUrl } = siteAddress();
 const STATIC_SHADOW = '<rss>a static file at the dynamic feed path</rss>';
 const STATIC_AI_FEED = '<rss>the static AI feed</rss>';
 
