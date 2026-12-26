@@ -1,3 +1,4 @@
+import { buildClientMetadata, CLIENT_METADATA_ROUTE } from './auth/clientMetadata.js';
 import { cachedForGeneration } from './cache.js';
 import { catalogBody } from './catalog.js';
 import { canonicalCatalogSearch, parseCatalogQuery } from './catalogQuery.js';
@@ -62,6 +63,13 @@ function invalidParameter({ parameter, message }: { parameter: string; message: 
   return apiError(400, 'invalid_parameter', { parameter, message });
 }
 
+async function clientMetadata(request: Request, env: Env): Promise<Response> {
+  if (!isReadMethod(request)) return methodNotAllowed();
+  return json(buildClientMetadata(siteAddress(env.SITE_ENV).origin), {
+    headers: { 'cache-control': 'public, max-age=300' },
+  });
+}
+
 // Takes /api/catalog's parameters and answers with the same page as RSS. Errors are the
 // API's JSON errors.
 async function feed(request: Request, env: Env, ctx: ExecutionContext, cache: Cache): Promise<Response> {
@@ -114,7 +122,16 @@ function cleanHtmlUrl(request: Request): Request {
 
 export async function handle(request: Request, env: Env, ctx: ExecutionContext, cache: Cache): Promise<Response> {
   const { pathname } = new URL(request.url);
-  const route = pathname === FEED_ROUTE ? feed : pathname === MCP_ROUTE ? mcp : pathname.startsWith('/api/') ? api : null;
+  const route =
+    pathname === FEED_ROUTE
+      ? feed
+      : pathname === MCP_ROUTE
+        ? mcp
+        : pathname === CLIENT_METADATA_ROUTE
+          ? clientMetadata
+          : pathname.startsWith('/api/')
+            ? api
+            : null;
   if (route) {
     try {
       return forMethod(request, await route(request, env, ctx, cache));

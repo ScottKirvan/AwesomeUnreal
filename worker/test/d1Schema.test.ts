@@ -13,9 +13,11 @@ const workerDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 const wranglerBin = path.join(workerDir, 'node_modules/wrangler/bin/wrangler.js');
 
 const STAGE2_TABLES = ['admin_actions', 'cache_generation', 'r2_pending_deletes', 'resource_images', 'resources', 'resources_fts', 'submissions'];
+const STAGE3_AUTH_TABLES = ['accounts', 'oauth_sessions', 'oauth_state'];
+const ALL_TABLES = [...STAGE2_TABLES, ...STAGE3_AUTH_TABLES].sort();
 const STAGE3_TABLES = [
   'reviews', 'code_reviews', 'stacks', 'profiles', 'watches', 'feeds', 'discord_webhooks',
-  'github_links', 'author_meta', 'accounts', 'role_grants', 'ops_scopes', 'entitlements',
+  'github_links', 'author_meta', 'role_grants', 'ops_scopes', 'entitlements',
   'cohorts', 'item_maintainers', 'petitions', 'did_moderation',
 ];
 const NOW = '2026-12-20T00:00:00Z';
@@ -172,15 +174,17 @@ describe('given a fresh local D1 database, when wrangler applies the migrations'
     rmSync(root, { recursive: true, force: true });
   });
 
-  it('then 0001_stage2.sql applies cleanly, and a second run has nothing to apply', () => {
+  it('then 0001_stage2.sql and 0002_stage3_auth.sql apply cleanly, and a second run has nothing to apply', () => {
     const args = ['d1', 'migrations', 'apply', 'DB', '--local', '--persist-to', path.join(root, 'state')];
 
     const first = wrangler(workerRoot, args);
     expect(first).toMatch(/0001_stage2\.sql\s*│\s*✅/);
+    expect(first).toMatch(/0002_stage3_auth\.sql\s*│\s*✅/);
 
     const second = wrangler(workerRoot, args);
     expect(second).toMatch(/No migrations to apply/);
     expect(second).not.toMatch(/0001_stage2\.sql/);
+    expect(second).not.toMatch(/0002_stage3_auth\.sql/);
   });
 });
 
@@ -280,11 +284,11 @@ describe('given the Worker test harness with the DB binding', () => {
   });
 
   describe('when the migrations are applied again', () => {
-    it('then nothing is re-run and 0001_stage2.sql is recorded once', async () => {
+    it('then nothing is re-run and both migrations are recorded once', async () => {
       await server.getWorker<{ DB: D1Database }>().applyD1Migrations('DB');
 
-      const applied = await all('SELECT name FROM d1_migrations');
-      expect(applied.map((r) => r.name)).toEqual(['0001_stage2.sql']);
+      const applied = await all('SELECT name FROM d1_migrations ORDER BY name');
+      expect(applied.map((r) => r.name)).toEqual(['0001_stage2.sql', '0002_stage3_auth.sql']);
     });
   });
 
@@ -294,14 +298,14 @@ describe('given the Worker test harness with the DB binding', () => {
       return rows.map((r) => [r.name, r.type, r.notnull, r.dflt_value, r.pk]);
     }
 
-    it('then exactly the Stage 2 tables exist, and no Stage 3 table does', async () => {
+    it('then exactly the Stage 2 and Stage 3 auth tables exist, and no other Stage 3 table does', async () => {
       const rows = await all(
         `SELECT name FROM sqlite_master WHERE type = 'table'
          AND name NOT LIKE 'resources_fts_%' AND name NOT LIKE 'sqlite_%'
          AND name NOT IN ('d1_migrations', '_cf_KV', '_cf_METADATA') ORDER BY name`,
       );
       const names = rows.map((r) => r.name);
-      expect(names).toEqual(STAGE2_TABLES);
+      expect(names).toEqual(ALL_TABLES);
       for (const table of STAGE3_TABLES) expect(names).not.toContain(table);
     });
 
@@ -463,6 +467,50 @@ describe('given the Worker test harness with the DB binding', () => {
         columns: [['created_at', 1]],
         sql: 'CREATE INDEX idx_admin_actions_created ON admin_actions(created_at DESC)',
       });
+    });
+
+    it('then accounts, oauth_state and oauth_sessions have the Stage 3 auth columns, types, defaults and indexes', async () => {
+      expect(await tableInfo('accounts')).toEqual([
+        ['did', 'TEXT', 0, null, 1],
+        ['status', 'TEXT', 1, "'active'", 0],
+        ['created_at', 'TEXT', 1, null, 0],
+      ]);
+      expect(await tableInfo('oauth_state')).toEqual([
+        ['state', 'TEXT', 0, null, 1],
+        ['pkce_verifier', 'TEXT', 1, null, 0],
+        ['did', 'TEXT', 0, null, 0],
+        ['issuer', 'TEXT', 1, null, 0],
+        ['dpop_jwk_json', 'TEXT', 1, null, 0],
+        ['return_to', 'TEXT', 0, null, 0],
+        ['expires_at', 'TEXT', 1, null, 0],
+        ['created_at', 'TEXT', 1, null, 0],
+      ]);
+      expect(await tableInfo('oauth_sessions')).toEqual([
+        ['session_id', 'TEXT', 0, null, 1],
+        ['did', 'TEXT', 1, null, 0],
+        ['handle', 'TEXT', 0, null, 0],
+        ['pds_url', 'TEXT', 1, null, 0],
+        ['issuer', 'TEXT', 1, null, 0],
+        ['access_token', 'TEXT', 1, null, 0],
+        ['refresh_token', 'TEXT', 0, null, 0],
+        ['dpop_jwk_json', 'TEXT', 1, null, 0],
+        ['expires_at', 'TEXT', 1, null, 0],
+        ['created_at', 'TEXT', 1, null, 0],
+        ['updated_at', 'TEXT', 1, null, 0],
+      ]);
+
+      const indexes = await all(
+        `SELECT name, tbl_name FROM sqlite_master WHERE type = 'index' AND tbl_name IN ('oauth_state', 'oauth_sessions') AND name LIKE 'idx_%' ORDER BY name`,
+      );
+      expect(indexes).toEqual([
+        { name: 'idx_oauth_sessions_did', tbl_name: 'oauth_sessions' },
+        { name: 'idx_oauth_sessions_expires', tbl_name: 'oauth_sessions' },
+        { name: 'idx_oauth_state_expires', tbl_name: 'oauth_state' },
+      ]);
+
+      await expect(
+        run(`INSERT INTO accounts (did, status, created_at) VALUES ('did:plc:bad', 'banned', ?)`, NOW),
+      ).rejects.toThrow(/CHECK constraint failed/);
     });
   });
 
