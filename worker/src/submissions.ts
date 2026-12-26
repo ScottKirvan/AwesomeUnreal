@@ -1,4 +1,5 @@
 import { normalizeSubjectUrl } from '../../app/src/lib/subjectUrl.js';
+import { siteAddress } from '../../site-address.mjs';
 import { apiError, json, readBody } from './http.js';
 
 export const SUBMISSIONS_ROUTE = '/api/submissions';
@@ -9,6 +10,21 @@ export const LIMITS = { name: 100, description: 300, url: 2048, token: 2048, bod
 export const MAX_REDIRECTS = 5;
 export const REACHABILITY_TIMEOUT_MS = 8000;
 export const SITEVERIFY_TIMEOUT_MS = 5000;
+export const TURNSTILE_ACTION = 'submit-resource';
+
+// Cloudflare's documented test secrets
+// (https://developers.cloudflare.com/turnstile/troubleshooting/testing/). Their tokens are
+// served on example.com with no action, so only they skip the hostname and action checks.
+export const TURNSTILE_TEST_SECRETS: ReadonlySet<string> = new Set([
+  '1x0000000000000000000000000000000AA',
+  '2x0000000000000000000000000000000AA',
+  '3x0000000000000000000000000000000AA',
+]);
+
+// The key duplicates compare, as submissions.subject_key computes it in
+// migrations/0003_submission_pipeline.sql: GitHub owner and repo names are
+// case-insensitive, so GitHub URLs compare lowercased.
+const subjectKey = (sql: string) => `CASE WHEN ${sql} LIKE 'https://github.com/%' THEN lower(${sql}) ELSE ${sql} END`;
 
 // The secret is optional so a deploy without it still succeeds; it then refuses submissions.
 export type SubmissionEnv = Env & { TURNSTILE_SECRET_KEY?: string };
@@ -71,13 +87,20 @@ function parseSubmission(body: Record<string, unknown>): Submission | Refusal {
   return { name, url, subjectUrl: normalizeSubjectUrl(url), category: body.category.trim(), description, token };
 }
 
-// https://developers.cloudflare.com/turnstile/get-started/server-side-validation/
-async function verifyTurnstile(secret: string, token: string, ip: string | null, outbound: Outbound): Promise<Refusal | null> {
+// https://developers.cloudflare.com/turnstile/get-started/server-side-validation/ (including
+// its advice to validate the hostname and action).
+async function verifyTurnstile(
+  secret: string,
+  token: string,
+  ip: string | null,
+  hostname: string,
+  outbound: Outbound,
+): Promise<Refusal | null> {
   const form = new URLSearchParams({ secret, response: token, idempotency_key: crypto.randomUUID() });
   if (ip) form.set('remoteip', ip);
   const unavailable = apiError(503, 'turnstile_unavailable', { message: 'The anti-spam check could not be verified. Try again shortly.' });
   for (let attempt = 0; attempt < 2; attempt++) {
-    let outcome: { success?: unknown; 'error-codes'?: unknown };
+    let outcome: { success?: unknown; 'error-codes'?: unknown; hostname?: unknown; action?: unknown };
     try {
       const response = await outbound(SITEVERIFY_URL, { method: 'POST', body: form, signal: AbortSignal.timeout(SITEVERIFY_TIMEOUT_MS) });
       if (!response.ok) continue;
@@ -85,7 +108,11 @@ async function verifyTurnstile(secret: string, token: string, ip: string | null,
     } catch {
       continue;
     }
-    if (outcome.success === true) return null;
+    if (outcome.success === true) {
+      const issuedHere = outcome.hostname === hostname && outcome.action === TURNSTILE_ACTION;
+      if (issuedHere || TURNSTILE_TEST_SECRETS.has(secret)) return null;
+      return apiError(403, 'turnstile_failed', { message: 'The anti-spam check was not completed on this site. Complete it again.' });
+    }
     const codes = Array.isArray(outcome['error-codes']) ? outcome['error-codes'] : [];
     if (codes.includes('internal-error')) continue;
     if (codes.includes('missing-input-secret') || codes.includes('invalid-input-secret')) {
@@ -133,7 +160,7 @@ async function checkReachable(url: string, outbound: Outbound): Promise<Refusal 
   return unreachable(`more than ${MAX_REDIRECTS} redirects`);
 }
 
-const UNIQUE_PENDING = /UNIQUE constraint failed: submissions\.subject_url/;
+const UNIQUE_PENDING = /UNIQUE constraint failed: submissions\.subject_key/;
 
 export function submissionConfig(env: SubmissionEnv): Response {
   return json(
@@ -179,14 +206,15 @@ export async function submit(request: Request, env: SubmissionEnv, outbound: Out
 
   const known = await env.DB.prepare(
     `SELECT EXISTS (SELECT 1 FROM resources WHERE category = ?1) AS category,
-            EXISTS (SELECT 1 FROM resources WHERE subject_url = ?2) AS listed`,
+            EXISTS (SELECT 1 FROM resources WHERE ${subjectKey('subject_url')} = ${subjectKey('?2')}) AS listed`,
   )
     .bind(submission.category, submission.subjectUrl)
     .first<{ category: number; listed: number }>();
   if (!known?.category) return invalidField('category', 'category must be one of the catalog categories');
   if (known.listed) return apiError(409, 'duplicate', { field: 'url', message: 'This resource is already in the catalog.' });
 
-  const turnstile = await verifyTurnstile(secret, submission.token, ip, outbound);
+  const host = new URL(siteAddress(env.SITE_ENV).origin).hostname;
+  const turnstile = await verifyTurnstile(secret, submission.token, ip, host, outbound);
   if (turnstile) return turnstile;
   const reachability = await checkReachable(submission.url, outbound);
   if (reachability) return reachability;

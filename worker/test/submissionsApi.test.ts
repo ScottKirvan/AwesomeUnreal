@@ -14,6 +14,10 @@ const TEST_SITE_KEY = '1x00000000000000000000AA';
 const PASSING_SECRET = '1x0000000000000000000000000000000AA';
 const FAILING_SECRET = '2x0000000000000000000000000000000AA';
 const SPENT_SECRET = '3x0000000000000000000000000000000AA';
+// Stands in for a real widget's secret: siteverify passes, with the hostname and action
+// the token carries (`live` in network()).
+const LIVE_SECRET = '0x4AAAAAAAlive-widget-secret-for-tests';
+const PRODUCTION_HOST = 'awesomeunreal.scottkirvan.com';
 const DUMMY_TOKEN = 'XXXX.DUMMY.TOKEN.XXXX';
 
 const ORIGIN = 'https://awesomeunreal.scottkirvan.com';
@@ -27,7 +31,10 @@ interface Call {
 
 // Stands in for the network: siteverify answers as Cloudflare does for each test secret,
 // and every other URL answers from `pages` (200 when absent).
-function network(pages: Record<string, () => Response | Promise<Response>> = {}) {
+function network(
+  pages: Record<string, () => Response | Promise<Response>> = {},
+  live: { hostname?: string; action?: string } = { hostname: PRODUCTION_HOST, action: 'submit-resource' },
+) {
   const calls: Call[] = [];
   const siteverify = vi.fn((form: URLSearchParams): Response | Promise<Response> => {
     const secret = form.get('secret');
@@ -36,6 +43,7 @@ function network(pages: Record<string, () => Response | Promise<Response>> = {})
     if (secret === PASSING_SECRET) return Response.json({ success: true, 'error-codes': [], hostname: 'example.com' });
     if (secret === FAILING_SECRET) return failure('invalid-input-response');
     if (secret === SPENT_SECRET) return failure('timeout-or-duplicate');
+    if (secret === LIVE_SECRET) return Response.json({ success: true, 'error-codes': [], ...live });
     return failure('invalid-input-secret');
   });
   const outbound: Outbound = async (url, init) => {
@@ -123,6 +131,7 @@ describe('given POST /api/submissions on local D1, with the network stubbed', ()
         {
           id: body.id, submitter_did: null, name: 'Rope Physics', description: 'Verlet rope simulation for UE5.',
           submitted_url: 'https://github.com/someone/rope-physics', subject_url: 'https://github.com/someone/rope-physics',
+          subject_key: 'https://github.com/someone/rope-physics',
           category: 'AI', status: 'received', status_detail: null, autoqa_run_id: null, resource_id: null,
           fork_pr_number: null, upstream_pr_number: null, created_at: expect.any(String), updated_at: expect.any(String),
         },
@@ -231,6 +240,38 @@ describe('given POST /api/submissions on local D1, with the network stubbed', ()
 
       expect(response.status).toBe(201);
       expect(net.siteverify).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('when the secret is a real widget\'s, not a test secret', () => {
+    it('then a token issued on this environment\'s host for the submit-resource action is accepted', async () => {
+      const { response } = await submit(valid(), { secret: LIVE_SECRET });
+
+      expect(response.status).toBe(201);
+    });
+
+    it.each([
+      ['another host', { hostname: 'evil.example', action: 'submit-resource' }],
+      ["Cloudflare's test hostname", { hostname: 'example.com', action: 'submit-resource' }],
+      ['the staging host', { hostname: 'staging.awesomeunreal.scottkirvan.com', action: 'submit-resource' }],
+      ['no hostname', { action: 'submit-resource' }],
+    ])('then a token from %s is refused with 403', async (_label, live) => {
+      const { response, body } = await submit(valid(), { secret: LIVE_SECRET, net: network({}, live) });
+
+      expect(response.status).toBe(403);
+      expect(body).toMatchObject({ error: 'turnstile_failed', message: expect.stringMatching(/not completed on this site/) });
+      expect(await rows()).toEqual([]);
+    });
+
+    it.each([
+      ['another action', { hostname: PRODUCTION_HOST, action: 'login' }],
+      ['no action', { hostname: PRODUCTION_HOST }],
+    ])('then a token for %s is refused with 403', async (_label, live) => {
+      const { response, body } = await submit(valid(), { secret: LIVE_SECRET, net: network({}, live) });
+
+      expect(response.status).toBe(403);
+      expect(body).toMatchObject({ error: 'turnstile_failed', message: expect.stringMatching(/not completed on this site/) });
+      expect(await rows()).toEqual([]);
     });
   });
 
@@ -380,6 +421,29 @@ describe('given POST /api/submissions on local D1, with the network stubbed', ()
   });
 
   describe('when the resource is a duplicate', () => {
+    it('then a GitHub URL listed in another letter case is refused with 409, as GitHub names are case-insensitive', async () => {
+      const { response, body } = await submit(valid({ url: 'https://github.com/listed/PLUGIN' }));
+
+      expect(response.status).toBe(409);
+      expect(body).toEqual({ error: 'duplicate', field: 'url', message: 'This resource is already in the catalog.' });
+    });
+
+    it('then a GitHub URL with a pending submission in another letter case is refused with 409, and the first keeps its case', async () => {
+      expect((await submit(valid({ url: 'https://github.com/Someone/Rope-Physics' }))).response.status).toBe(201);
+
+      const { response, body } = await submit(valid({ url: 'https://github.com/someone/rope-physics' }));
+
+      expect(response.status).toBe(409);
+      expect(body).toMatchObject({ error: 'duplicate', message: expect.stringMatching(/already being processed/) });
+      expect((await rows()).map((r) => r.subject_url)).toEqual(['https://github.com/Someone/Rope-Physics']);
+    });
+
+    it('then URLs on other hosts that differ only in path case are different resources', async () => {
+      expect((await submit(valid({ url: 'https://example.com/Tool' }))).response.status).toBe(201);
+      expect((await submit(valid({ url: 'https://example.com/tool' }))).response.status).toBe(201);
+      expect((await submit(valid({ url: 'https://example.test/tools/OTHER' }))).response.status).toBe(201);
+    });
+
     it('then a URL already listed in the catalog, spelled differently, is refused with 409 before Turnstile is used', async () => {
       const { response, body, net } = await submit(valid({ url: 'http://www.github.com/Listed/Plugin.git/' }));
 

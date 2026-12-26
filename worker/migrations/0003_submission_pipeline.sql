@@ -11,6 +11,7 @@ CREATE TABLE submissions (
   description TEXT NOT NULL,
   submitted_url TEXT NOT NULL,      -- as entered
   subject_url TEXT NOT NULL,        -- normalizeSubjectUrl from app/src/lib/subjectUrl.ts, as resources.subject_url
+  subject_key TEXT AS (CASE WHEN subject_url LIKE 'https://github.com/%' THEN lower(subject_url) ELSE subject_url END) VIRTUAL, -- duplicates compare this: GitHub owner and repo names are case-insensitive
   category TEXT NOT NULL,           -- a catalog category name, as resources.category
   status TEXT NOT NULL
     CHECK (status IN ('received', 'autoqa', 'autoqa_failed', 'published', 'held', 'handed_off', 'pr_opened', 'merged', 'pr_rejected', 'upstream_pr', 'unpublished')),
@@ -32,7 +33,7 @@ INSERT INTO submissions (id, submitter_did, name, description, submitted_url, su
 DROP TABLE submissions_0001;
 
 -- At most one pending submission per URL: every status before the outcome is settled.
-CREATE UNIQUE INDEX idx_submissions_pending_subject ON submissions(subject_url)
+CREATE UNIQUE INDEX idx_submissions_pending_subject ON submissions(subject_key)
   WHERE status IN ('received', 'autoqa', 'published', 'held', 'handed_off', 'pr_opened');
 -- Webhook events find their submission by fork PR number.
 CREATE INDEX idx_submissions_fork_pr ON submissions(fork_pr_number);
