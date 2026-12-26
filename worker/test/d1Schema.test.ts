@@ -229,7 +229,7 @@ describe('given a local D1 database that ran only 0001_stage2.sql and holds subm
   it('then the other columns are copied unchanged and the new ones are empty', () => {
     expect(rows.find((r) => r.id === 'sub-merged')).toEqual({
       id: 'sub-merged', submitter_did: null, name: 'Name 2', description: 'Desc 2', submitted_url: 'https://github.com/a/2/',
-      subject_url: 'https://github.com/a/2', category: 'Editor', status: 'merged', status_detail: null, autoqa_run_id: null,
+      subject_url: 'https://github.com/a/2', subject_key: 'https://github.com/a/2', category: 'Editor', status: 'merged', status_detail: null, autoqa_run_id: null,
       resource_id: null, fork_pr_number: 3, upstream_pr_number: null, created_at: NOW, updated_at: NOW,
     });
   });
@@ -499,8 +499,8 @@ describe('given the Worker test harness with the DB binding', () => {
 
       expect(await describeIndex('idx_submissions_pending_subject')).toEqual({
         table: 'submissions',
-        columns: [['subject_url', 0]],
-        sql: "CREATE UNIQUE INDEX idx_submissions_pending_subject ON submissions(subject_url) WHERE status IN ('received', 'autoqa', 'published', 'held', 'handed_off', 'pr_opened')",
+        columns: [['subject_key', 0]],
+        sql: "CREATE UNIQUE INDEX idx_submissions_pending_subject ON submissions(subject_key) WHERE status IN ('received', 'autoqa', 'published', 'held', 'handed_off', 'pr_opened')",
       });
       expect(await describeIndex('idx_submissions_fork_pr')).toEqual({
         table: 'submissions',
@@ -738,9 +738,27 @@ describe('given the Worker test harness with the DB binding', () => {
       async (status) => {
         await insertSubmission({ status });
 
-        await expect(insertSubmission({ id: 'sub-2' })).rejects.toThrow(/UNIQUE constraint failed: submissions\.subject_url/);
+        await expect(insertSubmission({ id: 'sub-2' })).rejects.toThrow(/UNIQUE constraint failed: submissions\.subject_key/);
       },
     );
+
+    it('then a second pending submission for a GitHub URL in another letter case is rejected', async () => {
+      await insertSubmission({ subject_url: 'https://github.com/Foo/Bar' });
+
+      await expect(insertSubmission({ id: 'sub-2', subject_url: 'https://github.com/foo/bar' })).rejects.toThrow(
+        /UNIQUE constraint failed: submissions\.subject_key/,
+      );
+    });
+
+    it('then pending submissions for non-GitHub URLs that differ only in path case are both accepted', async () => {
+      await insertSubmission({ subject_url: 'https://example.com/Tool' });
+      await insertSubmission({ id: 'sub-2', subject_url: 'https://example.com/tool' });
+
+      expect(await all('SELECT subject_url, subject_key FROM submissions ORDER BY id')).toEqual([
+        { subject_url: 'https://example.com/Tool', subject_key: 'https://example.com/Tool' },
+        { subject_url: 'https://example.com/tool', subject_key: 'https://example.com/tool' },
+      ]);
+    });
 
     it.each(['autoqa_failed', 'merged', 'pr_rejected', 'upstream_pr', 'unpublished'])(
       'then a new submission for a URL whose earlier one is %s is accepted',
