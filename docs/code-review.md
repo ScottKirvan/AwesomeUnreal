@@ -12,10 +12,12 @@ Awesome Unreal treats every third-party repository as **untrusted data first**. 
 2. **Four Unblended Buckets + Overall Score:** Every reviewed repo gets **four independent 0–100 scores**—**Safety**, **Code Quality**, **UE Style**, and **Repo Health**—plus an **Overall** score (the average of the four buckets). Each scored check shows `earned/max` points so you can see exactly how the score was built.
 3. **AI-Agent Indicators vs. AI Slop Warning:** Comment style tells (such as em dashes, step narration, or AI attribution) are emitted as **0-point `INFO` indicators**—using an AI coding agent is not penalized on its own. A separate **`Suspected AI Slop / Unfinished Prototype`** warning only fires on non-mature repos (under 90 days old or lacking multi-contributor/release/incremental history) when **2 or more Unreal prototype tells** co-occur with either a UE hallucination tell (`cpp-try-catch`, `logtemp-spam`, `generated-header-order`) + **Code Quality < 50/100**, or **AI-agent indicators + big-bang commits**.
 
-You can run the core static scanner locally on your own machine:
+The static scanner, CLI, and workflow live in the standalone [AwesomeUnreal-CodeReview](https://github.com/ScottKirvan/AwesomeUnreal-CodeReview) repository. You can clone it and run the core static scanner locally on your own machine:
 
 ```bash
-cd app
+git clone https://github.com/ScottKirvan/AwesomeUnreal-CodeReview.git
+cd AwesomeUnreal-CodeReview
+npm ci
 npx tsx scripts/vet-plugin.ts /path/to/plugin-checkout
 ```
 
