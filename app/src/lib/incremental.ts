@@ -183,3 +183,36 @@ export function mergeEnrichedResources(
   }
   return ordered;
 }
+
+const NON_PLUGIN_CATEGORIES = new Set([
+  'documents',
+  'tutorials',
+  'learning',
+  'books',
+  'articles',
+  'videos',
+]);
+const GITHUB_REPO_URL_RE = /^https:\/\/github\.com\/[^/]+\/[^/]+/i;
+
+/**
+ * Returns newly introduced GitHub plugin resources (having a .uplugin manifest
+ * and not in docs/tutorial categories) that do not yet have a code review.
+ */
+export function findNewPluginsForCodeReview(
+  newlyEnriched: CatalogResource[],
+  existingCatalog: CatalogOutput | null,
+  existingReviewIds: Set<string> = new Set(),
+): CatalogResource[] {
+  if (!existingCatalog) return [];
+  const existingIds = new Set(existingCatalog.resources.map((r) => r.id));
+  return newlyEnriched.filter(
+    (r) =>
+      !existingIds.has(r.id) &&
+      (r.enrichmentStatus === undefined || r.enrichmentStatus === 'ok') &&
+      r.upluginMeta !== null &&
+      !NON_PLUGIN_CATEGORIES.has(r.categorySlug.toLowerCase()) &&
+      GITHUB_REPO_URL_RE.test(r.subjectUrl) &&
+      !r.codeReview &&
+      !existingReviewIds.has(r.id),
+  );
+}

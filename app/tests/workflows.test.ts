@@ -259,17 +259,23 @@ describe('deploy.yml Cloudflare deploy', () => {
     expect(enrichJobs).toEqual(['enrich']);
   });
 
-  it('given the GitHub Pages deploy is retired, then the jobs are enrich and cloudflare and none touches Pages', () => {
-    expect(Object.keys(workflow.jobs)).toEqual(['enrich', 'cloudflare']);
+  it('given the GitHub Pages deploy is retired, then the jobs are enrich, cloudflare, and auto_code_review and none touches Pages', () => {
+    expect(Object.keys(workflow.jobs)).toEqual(['enrich', 'cloudflare', 'auto_code_review']);
     const pagesSteps = Object.values(workflow.jobs)
       .flatMap((job) => job.steps ?? [])
       .filter((s) => /^actions\/(configure-pages|upload-pages-artifact|deploy-pages)@/.test(s.uses ?? ''));
     expect(pagesSteps).toEqual([]);
   });
 
-  it('given the token permissions, then the workflow can only read the repository', () => {
+  it('given the token permissions, then enrich/cloudflare only read the repository and auto_code_review only dispatches workflows', () => {
     expect(workflow.permissions).toEqual({ contents: 'read' });
-    for (const [id, job] of Object.entries(workflow.jobs)) expect(job.permissions, id).toBeUndefined();
+    for (const [id, job] of Object.entries(workflow.jobs)) {
+      if (id === 'auto_code_review') {
+        expect(job.permissions, id).toEqual({ actions: 'write' });
+      } else {
+        expect(job.permissions, id).toBeUndefined();
+      }
+    }
   });
 
   it('given the cached catalog, then it holds only enrichment output, not the files each build renders', () => {

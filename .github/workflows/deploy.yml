@@ -62,6 +62,7 @@ jobs:
       cloudflare: ${{ steps.cloudflare-credentials.outputs.deploy }}
       site_env: ${{ steps.deploy-target.outputs.site_env }}
       wrangler_env: ${{ steps.deploy-target.outputs.wrangler_env }}
+      new_plugin_ids: ${{ steps.enrich.outputs.new_plugin_ids }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -107,6 +108,7 @@ jobs:
             enrich-
 
       - name: Check & Enrich Catalog
+        id: enrich
         working-directory: app
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -115,6 +117,7 @@ jobs:
           ENRICH_TARGET: ${{ inputs.target }}
           ENRICH_SLICES: ${{ inputs.slices }}
           ENRICH_SCHEDULE: ${{ github.event.schedule }}
+          NEW_PLUGINS_OUT: /tmp/new-plugin-reviews.json
         run: |
           npm ci
           enrich_args=()
@@ -145,6 +148,10 @@ jobs:
             npm run enrich -- "${enrich_args[@]}"
           else
             echo "Using cached enriched catalog (0 GitHub API calls)."
+          fi
+          if [[ -f /tmp/new-plugin-reviews.json ]]; then
+            NEW_IDS=$(node -e 'const fs=require("fs");const a=JSON.parse(fs.readFileSync("/tmp/new-plugin-reviews.json","utf8"));console.log(Array.isArray(a)?a.join(" "):"")')
+            echo "new_plugin_ids=$NEW_IDS" >> "$GITHUB_OUTPUT"
           fi
           npm run fetch-news || true
 
@@ -233,3 +240,20 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx wrangler deploy ${WRANGLER_ENV:+--env "$WRANGLER_ENV"}
+
+  auto_code_review:
+    needs: [enrich, cloudflare]
+    if: ${{ always() && needs.enrich.result == 'success' && (needs.cloudflare.result == 'success' || needs.cloudflare.result == 'skipped') && needs.enrich.outputs.new_plugin_ids != '' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch Code Review for New Plugins
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NEW_PLUGIN_IDS: ${{ needs.enrich.outputs.new_plugin_ids }}
+        run: |
+          for id in $NEW_PLUGIN_IDS; do
+            echo "Dispatching code-review.yml for new plugin: $id"
+            gh workflow run code-review.yml --ref main -f target="$id"
+          done
