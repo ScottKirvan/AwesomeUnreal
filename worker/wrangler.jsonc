@@ -16,9 +16,9 @@
     "directory": "./.assets",
     "binding": "ASSETS",
     "not_found_handling": "404-page",
-    // /api/* and /feeds/rss.xml: no static file may shadow a Worker route. /*.html: see
-    // cleanHtmlUrl in src/index.ts.
-    "run_worker_first": ["/api/*", "/feeds/rss.xml", "/*.html"]
+    // /api/*, /feeds/rss.xml and /mcp: no static file may shadow a Worker route. /*.html:
+    // see cleanHtmlUrl in src/index.ts.
+    "run_worker_first": ["/api/*", "/feeds/rss.xml", "/mcp", "/*.html"]
   },
   "d1_databases": [
     // Migrations live in ./migrations, wrangler's default. Without database_id, wrangler
@@ -28,6 +28,11 @@
       "database_id": "9db4b8d2-44fc-430c-8f88-a154390b9ac5",
       "database_name": "awesome-unreal"
     }
+  ],
+  "ratelimits": [
+    // MCP tools/call, per client address and Cloudflare location (src/mcp.ts). Keys carry
+    // an "mcp:" prefix, so they can't meet another Worker's keys in a shared namespace.
+    { "name": "MCP_RATE_LIMITER", "namespace_id": "1101", "simple": { "limit": 120, "period": 60 } }
   ],
   "r2_buckets": [
     // Listing images, served by GET /api/images/:id. The catalog loader deletes objects

@@ -1,11 +1,10 @@
-import { cached, cacheGeneration, cacheKey } from './cache.js';
+import { cachedForGeneration } from './cache.js';
 import { catalogBody } from './catalog.js';
 import { canonicalCatalogSearch, parseCatalogQuery } from './catalogQuery.js';
 import { FEED_CONTENT_TYPE, FEED_ROUTE, feedBody } from './feed.js';
 import { apiError, conditional, forMethod, isReadMethod, json, jsonText, methodNotAllowed, strongEtag } from './http.js';
-import { IMAGE_ROUTE, imageFile, resourceBody, resourceImagesBody } from './resources.js';
-
-const MAX_ID_LENGTH = 200;
+import { MCP_ROUTE, mcp } from './mcp.js';
+import { IMAGE_ROUTE, imageFile, MAX_ID_LENGTH, resourceBody, resourceImagesBody } from './resources.js';
 
 type Route =
   | { kind: 'health' }
@@ -44,17 +43,6 @@ function matchRoute(pathname: string): Route {
 
 const notFound = () => apiError(404, 'not_found');
 
-async function cachedResponse(
-  env: Env,
-  ctx: ExecutionContext,
-  cache: Cache,
-  url: URL,
-  search: string,
-  produce: () => Promise<Response>,
-): Promise<Response> {
-  return cached(cache, ctx, cacheKey(url, search, await cacheGeneration(env.DB)), produce);
-}
-
 function cachedBody(
   env: Env,
   ctx: ExecutionContext,
@@ -63,7 +51,7 @@ function cachedBody(
   search: string,
   body: () => Promise<string | null>,
 ): Promise<Response> {
-  return cachedResponse(env, ctx, cache, url, search, async () => {
+  return cachedForGeneration(env.DB, ctx, cache, url, search, async () => {
     const text = await body();
     return text === null ? notFound() : jsonText(text);
   });
@@ -82,7 +70,7 @@ async function feed(request: Request, env: Env, ctx: ExecutionContext, cache: Ca
   if (!parsed.ok) return invalidParameter(parsed);
   const search = canonicalCatalogSearch(parsed.query);
   const selfUrl = `${url.origin}${FEED_ROUTE}?${search}`;
-  const response = await cachedResponse(env, ctx, cache, url, search, async () => {
+  const response = await cachedForGeneration(env.DB, ctx, cache, url, search, async () => {
     const text = await feedBody(env.DB, parsed.query, selfUrl);
     return new Response(text, { headers: { 'content-type': FEED_CONTENT_TYPE, etag: await strongEtag(text) } });
   });
@@ -125,7 +113,7 @@ function cleanHtmlUrl(request: Request): Request {
 
 export async function handle(request: Request, env: Env, ctx: ExecutionContext, cache: Cache): Promise<Response> {
   const { pathname } = new URL(request.url);
-  const route = pathname === FEED_ROUTE ? feed : pathname.startsWith('/api/') ? api : null;
+  const route = pathname === FEED_ROUTE ? feed : pathname === MCP_ROUTE ? mcp : pathname.startsWith('/api/') ? api : null;
   if (route) {
     try {
       return forMethod(request, await route(request, env, ctx, cache));

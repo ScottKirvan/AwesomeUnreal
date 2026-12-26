@@ -51,34 +51,59 @@ function replaying(results) {
 }
 
 const missingCache = { match: async () => undefined, put: async () => {} };
+const openLimiter = { limit: async () => ({ success: true }) };
+
+// ?mcp= is a JSON-RPC message POSTed to /mcp as a 2025-11-25 client sends it; ?path= is a GET.
+function requestFor(searchParams) {
+  const message = searchParams.get('mcp');
+  if (message === null) return new Request('https://measure.test' + searchParams.get('path'));
+  return new Request('https://measure.test/mcp', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-11-25' },
+    body: message,
+  });
+}
+
+function resourcesIn(body) {
+  if (body.startsWith('<?xml')) return body.split('<item>').length - 1;
+  const parsed = JSON.parse(body);
+  if (!parsed.result) return parsed.resources.length;
+  if (parsed.result.isError) throw new Error(parsed.result.content[0].text);
+  const tool = JSON.parse(parsed.result.content[0].text);
+  return tool.resources ? tool.resources.length : 1;
+}
 
 export default {
   async fetch(request, env, ctx) {
     const { searchParams } = new URL(request.url);
-    const target = new Request('https://measure.test' + searchParams.get('path'));
+    const target = () => requestFor(searchParams);
     const runs = Number(searchParams.get('runs'));
     const results = new Map();
 
-    const recorded = await handle(target, { ...env, DB: recording(env.DB, results) }, ctx, missingCache);
+    const recorded = await handle(target(), { ...env, DB: recording(env.DB, results), MCP_RATE_LIMITER: openLimiter }, ctx, missingCache);
     const body = await recorded.text();
 
-    const replayEnv = { ...env, DB: replaying(results) };
+    const replayEnv = { ...env, DB: replaying(results), MCP_RATE_LIMITER: openLimiter };
     const times = [];
     const start = performance.now();
     for (let i = 0; i < runs; i += 1) {
       const runStart = performance.now();
-      const response = await handle(target, replayEnv, ctx, missingCache);
+      const response = await handle(target(), replayEnv, ctx, missingCache);
       await response.arrayBuffer();
       times.push(performance.now() - runStart);
     }
     const meanMs = (performance.now() - start) / runs;
-    const replayed = await (await handle(target, replayEnv, ctx, missingCache)).text();
+    const replayed = await (await handle(target(), replayEnv, ctx, missingCache)).text();
     if (replayed !== body) throw new Error('the replay differs from the recorded response');
-    const resources = body.startsWith('<?xml') ? body.split('<item>').length - 1 : JSON.parse(body).resources.length;
+    const resources = resourcesIn(body);
     return Response.json({ meanMs, maxMs: Math.max(...times), bytes: body.length, resources });
   },
 };
 `;
+
+function mcpCall(name: string, args: Record<string, unknown>): string {
+  return JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } });
+}
 
 describe(`given ${RECORDS} catalog records in local D1`, () => {
   let root: string;
@@ -112,8 +137,14 @@ describe(`given ${RECORDS} catalog records in local D1`, () => {
     ['the RSS feed of the first 100 of the full catalog, in the default order', '/feeds/rss.xml?showArchived=1&limit=100'],
     ['the RSS feed of the last page of the full catalog, sorted by name', '/feeds/rss.xml?showArchived=1&limit=100&offset=200&sort=name'],
     ['the RSS feed of a search with filters', '/feeds/rss.xml?q=lorem&ue=UE5,5.4&showArchived=1&limit=100'],
+    ['MCP search_catalog of the first 100 of the full catalog', mcpCall('search_catalog', { showArchived: true, limit: 100 })],
+    ['MCP search_catalog of the last page, sorted by name', mcpCall('search_catalog', { showArchived: true, limit: 100, offset: 200, sort: 'name' })],
+    ['MCP search_catalog of a search with filters', mcpCall('search_catalog', { q: 'lorem', ue: ['UE5', '5.4'], showArchived: true, limit: 100 })],
+    ['MCP get_resource', mcpCall('get_resource', { id: 'res-1' })],
+    ['MCP list_filter_values', mcpCall('list_filter_values', {})],
   ])(`when %s is answered from D1 on a cache miss, then the Worker CPU time stays under ${BUDGET_MS} ms`, async (_label, target) => {
-    const response = await server.fetch(`/measure?runs=${RUNS}&path=${encodeURIComponent(target)}`);
+    const query = target.startsWith('/') ? 'path' : 'mcp';
+    const response = await server.fetch(`/measure?runs=${RUNS}&${query}=${encodeURIComponent(target)}`);
     expect(response.status).toBe(200);
     const figures = (await response.json()) as { meanMs: number; maxMs: number; bytes: number; resources: number };
 

@@ -54,6 +54,9 @@ describe('renderCatalogFeeds', () => {
       '- Full JSON Catalog: https://awesomeunreal.scottkirvan.com/catalog.json',
     );
     expect(byPath.get('llms.txt')).toContain('https://awesomeunreal.scottkirvan.com/feeds/audio.xml');
+    expect(byPath.get('llms.txt')).toContain(
+      '- MCP Server (read-only, Streamable HTTP): https://awesomeunreal.scottkirvan.com/mcp',
+    );
     const ai = byPath.get('feeds/ai.xml') ?? '';
     expect(ai).toContain('<link>https://awesomeunreal.scottkirvan.com</link>');
     expect(ai).toContain('href="https://awesomeunreal.scottkirvan.com/feeds/ai.xml"');
