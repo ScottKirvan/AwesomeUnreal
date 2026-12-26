@@ -1,4 +1,5 @@
 name: Code Review (Static Vet)
+run-name: "Code Review: ${{ inputs.target || github.event.client_payload.target }}"
 
 on:
   workflow_dispatch:
@@ -317,13 +318,24 @@ jobs:
 
       - name: Run static code review & write summary
         working-directory: app
+        env:
+          REPO_URL: ${{ steps.resolve.outputs.repo_url }}
+          BRANCH: ${{ steps.checkout_target.outputs.branch }}
+          COMMIT_SHA: ${{ steps.checkout_target.outputs.commit_sha }}
         run: |
           npx tsx scripts/vet-plugin.ts /tmp/vet-target --meta /tmp/repo-meta.json --tools /tmp/tools-report.json --json > /tmp/code-review-report.json
           export CF_ISSUES CPP_ISSUES LIZ_COMPLEX OSV_VULNS OSV_DETAILS_JSON SC_SCORE
           node --input-type=module -e '
             import fs from "node:fs";
             const report = JSON.parse(fs.readFileSync("/tmp/code-review-report.json", "utf8"));
-            const lines = ["## Code Review Report (`" + report.scope + "` — Overall **" + (report.overallScore ?? 0) + "/100**)", ""];
+            const repoUrl = (process.env.REPO_URL || "").trim();
+            const slug = repoUrl.replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/i, "");
+            const branch = (process.env.BRANCH || "").trim();
+            const shortSha = (process.env.COMMIT_SHA || "").trim().slice(0, 10);
+            const refInfo = [branch, shortSha].filter(Boolean).join(" @ ");
+            const targetLabel = slug ? `[${slug}](${repoUrl})` : report.scope;
+            const heading = `## Code Review Report: ${targetLabel}${refInfo ? ` (\`${refInfo}\`)` : ""} — Overall **${report.overallScore ?? 0}/100**`;
+            const lines = [heading, ""];
             if (report.slopWarning?.detected) {
               lines.push(`> **Warning — ${report.slopWarning.label}**: ${report.slopWarning.summary}`, "");
             }
