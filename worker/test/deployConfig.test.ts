@@ -94,7 +94,7 @@ describe('npm run check-deploy-config', () => {
     }
   }
 
-  const noId = readFileSync(wranglerConfig, 'utf8').replace(/^\s*"database_id":.*\n/m, '');
+  const noId = readFileSync(wranglerConfig, 'utf8').replace(/^\s*"database_id":.*\r?\n/m, '');
   const withId = noId.replace('"binding": "DB",', `"binding": "DB",\n      "database_id": "${DATABASE_ID}",`);
 
   it('given a config with no database_id, then it fails, saying nothing remote was touched', () => {
