@@ -58,24 +58,39 @@ jobs:
             let repoUrl = target;
             let resourceId = "";
             const normalizeUrl = (u) => (u || "").trim().replace(/\.git$/i, "").replace(/\/+$/, "").toLowerCase();
+            const cfBase = siteAddress({ SITE_HOST: "cloudflare" }).appUrl;
+            const ghBase = siteAddress({ SITE_HOST: "github-pages" }).appUrl;
+            const fetchJson = async (url) => {
+              try {
+                const res = await fetch(url);
+                return res.ok ? await res.json() : null;
+              } catch {
+                return null;
+              }
+            };
             const loadCat = async () => {
+              const remote = (await fetchJson(new URL("catalog.json", cfBase))) || (await fetchJson(new URL("catalog.json", ghBase)));
+              if (remote) return remote;
               if (fs.existsSync("public/catalog.json")) {
                 return JSON.parse(fs.readFileSync("public/catalog.json", "utf8"));
               }
-              const res = await fetch(new URL("catalog.json", siteAddress().appUrl));
-              if (!res.ok) return null;
-              return res.json();
+              return null;
             };
-            const catalog = await loadCat();
             if (!/^https?:\/\//i.test(target)) {
-              const hit = (catalog?.resources || []).find((r) => r.id === target);
+              const apiData = await fetchJson(new URL(`/api/resources/${encodeURIComponent(target)}`, cfBase));
+              let hit = apiData?.resource;
+              if (!hit) {
+                const catalog = await loadCat();
+                hit = (catalog?.resources || []).find((r) => r.id === target);
+              }
               if (!hit || !hit.subjectUrl) {
-                console.error("Resource not found in catalog.json:", target);
+                console.error("Resource not found in Cloudflare D1 or catalog.json:", target);
                 process.exit(1);
               }
               repoUrl = hit.subjectUrl;
               resourceId = hit.id;
             } else {
+              const catalog = await loadCat();
               const hit = (catalog?.resources || []).find((r) => normalizeUrl(r.subjectUrl) === normalizeUrl(target));
               if (hit) resourceId = hit.id;
             }
