@@ -83,10 +83,14 @@ function specSchemaSql(markdown: string): string {
   return block[1];
 }
 
+// Stage 3's tables come from their own migrations and are outside this check.
+const STAGE2_TABLES = new Set(['resources', 'resources_fts', 'submissions', 'resource_images', 'r2_pending_deletes', 'admin_actions', 'cache_generation']);
+
 describe('given the migrations and the cloudflare.md §4 schema', () => {
   const files = readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).sort();
   const migrations = files.map((file) => ({ file, ...parseStatements(readFileSync(path.join(migrationsDir, file), 'utf8')) }));
-  const schema = schemaAfter(migrations.flatMap((m) => m.statements));
+  const stage2Migrations = migrations.filter((m) => m.statements.some((s) => STAGE2_TABLES.has(s.table)));
+  const schema = new Map([...schemaAfter(migrations.flatMap((m) => m.statements))].filter(([table]) => STAGE2_TABLES.has(table)));
   const spec = parseStatements(specSchemaSql(readFileSync(specPath, 'utf8')));
 
   it('then there is more than one migration, numbered in order from 0001', () => {
@@ -100,14 +104,13 @@ describe('given the migrations and the cloudflare.md §4 schema', () => {
     expect(first.statements.every((s) => s.kind === 'create')).toBe(true);
   });
 
-  it('then every later migration holds only CREATE statements and table rebuilds, with their comments', () => {
-    for (const migration of migrations.slice(1)) expect(migration.stray, migration.file).toEqual([]);
+  it('then every later migration that touches a Stage 2 table holds only CREATE statements and table rebuilds, with their comments', () => {
+    expect(stage2Migrations.map((m) => m.file)).toContain('0003_submission_pipeline.sql');
+    for (const migration of stage2Migrations.slice(1)) expect(migration.stray, migration.file).toEqual([]);
   });
 
-  it('then the migrations leave exactly the Stage 2 tables', () => {
-    expect(new Set(schema.keys())).toEqual(
-      new Set(['resources', 'resources_fts', 'submissions', 'resource_images', 'r2_pending_deletes', 'admin_actions', 'cache_generation']),
-    );
+  it('then the migrations leave every Stage 2 table', () => {
+    expect(new Set(schema.keys())).toEqual(STAGE2_TABLES);
   });
 
   it('then every Stage 2 statement in §4, with its comments, is what the migrations leave, verbatim and in the same order per table', () => {
