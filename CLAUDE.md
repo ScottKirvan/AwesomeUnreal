@@ -129,7 +129,9 @@ found. A commit or PR isn't finished until that check has run.
   `insthync/awesome-unreal`). Its workflows and Issue Form live only on the fork; this
   repo keeps no copy.
 - **Site address:** `site-address.mjs` (repo root) is the one place for the origin, app
-  base (`/`) and docs base (`/docs/`); every build and the Worker read it.
+  base (`/`) and docs base (`/docs/`) of each environment (`production`, `staging`);
+  every build and the Worker read it. Builds pick one with `SITE_ENV` (unset means
+  production).
 - **Docs (`docs/`):** VitePress site, served at `/docs/`.
 - **App (`app/`):** Astro static PWA. Run from `app/`: `npm run typecheck`, `npm test`,
   `npm run build` (renders `llms.txt` and feeds, then the static output and service worker
@@ -141,6 +143,9 @@ found. A commit or PR isn't finished until that check has run.
   (regenerate after editing `wrangler.jsonc`), and `npm run load-catalog`.
 - **Deploy:** `.github/workflows/deploy.yml` enriches once (`enrich` job), then the
   `cloudflare` job builds `app/` and `docs/` into one Workers Static Assets directory,
-  applies D1 migrations, loads the catalog and runs `wrangler deploy`.
+  applies D1 migrations, loads the catalog and runs `wrangler deploy`. Push to `main`, the
+  schedule and the fork's dispatch deploy production; a manual run deploys staging
+  (`wrangler … --env staging`, at `staging.awesomeunreal.scottkirvan.com`) unless
+  `deploy_target` is `production`, which only `main` may choose.
 - **Stage 2 (Cloudflare):** spec in `notes/dev/cloudflare.md` (constraints §7, open
   decisions §8); agent brief in `notes/dev/stage2_brief.md`.

@@ -38,7 +38,13 @@ const untouchedDb = new Proxy({}, {
 function envWithAssets(response = new Response('from assets', { status: 200 })) {
   const fetch = vi.fn(async (_request: Request) => response.clone());
   // Only fetch is used; a Fetcher's other members (connect) are not.
-  const env = { ASSETS: { fetch } as unknown as Fetcher, DB: untouchedDb, BUCKET: {} as R2Bucket, MCP_RATE_LIMITER: {} as RateLimit } satisfies Env;
+  const env = {
+    ASSETS: { fetch } as unknown as Fetcher,
+    DB: untouchedDb,
+    BUCKET: {} as R2Bucket,
+    MCP_RATE_LIMITER: {} as RateLimit,
+    SITE_ENV: 'production',
+  } satisfies Env;
   return { env, fetch };
 }
 

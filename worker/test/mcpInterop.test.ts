@@ -232,3 +232,48 @@ describe('given the Worker in local workerd with 240 catalog records', () => {
     });
   });
 });
+
+describe('given the MCP endpoint of the staging Worker in local workerd', () => {
+  let root: string;
+  let server: TestHarness;
+  const staging = siteAddress('staging');
+  const production = siteAddress('production');
+
+  function initialize(origin: string): Promise<Response> {
+    return server.fetch('/mcp', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', origin },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'staging-check', version: '1' } },
+      }),
+    });
+  }
+
+  beforeAll(async () => {
+    const copy = copyWorkerProject('worker-mcp-staging-');
+    root = copy.root;
+    server = createTestHarness({ root: copy.workerRoot, workers: [{ configPath: './wrangler.jsonc', env: 'staging' }] });
+    await server.listen();
+    await server.getWorker<{ DB: D1Database }>().applyD1Migrations('DB');
+  });
+
+  afterAll(async () => {
+    await server?.close();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('when a browser on the staging site connects, then it is allowed and the server names the staging site', async () => {
+    const response = await initialize(staging.origin);
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { result: { serverInfo: { websiteUrl: string } } };
+    expect(body.result.serverInfo.websiteUrl).toBe(staging.appUrl);
+  });
+
+  it('when a page on the production site connects, then the staging endpoint refuses it', async () => {
+    const response = await initialize(production.origin);
+    expect(response.status).toBe(403);
+  });
+});

@@ -66,7 +66,7 @@ function itemsOf(xml: string): XmlElement[] {
 
 const itemBlocks = (xml: string) => xml.match(/ {4}<item>\n[\s\S]*?\n {4}<\/item>/g) ?? [];
 
-const { appUrl } = siteAddress();
+const { appUrl } = siteAddress('production');
 const STATIC_SHADOW = '<rss>a static file at the dynamic feed path</rss>';
 const STATIC_AI_FEED = '<rss>the static AI feed</rss>';
 
@@ -75,7 +75,7 @@ interface CatalogBody {
   resources: CatalogResource[];
 }
 
-describe('given the dynamic RSS feed on local D1, with static feeds staged beside it', () => {
+describe('given the dynamic RSS feed of the production Worker on local D1, with static feeds staged beside it', () => {
   let root: string;
   let server: TestHarness;
   let db: D1Database;
@@ -329,5 +329,38 @@ describe('given the dynamic RSS feed on local D1, with static feeds staged besid
     expect(itemsOf(body)).toHaveLength(50);
 
     expect(await text('/feeds/ai.xml')).toBe(STATIC_AI_FEED);
+  });
+});
+
+describe('given the dynamic RSS feed of the staging Worker on local D1', () => {
+  let root: string;
+  let server: TestHarness;
+  const staging = siteAddress('staging');
+  const production = siteAddress('production');
+
+  beforeAll(async () => {
+    const copy = copyWorkerProject('worker-rss-feed-staging-');
+    root = copy.root;
+    server = createTestHarness({ root: copy.workerRoot, workers: [{ configPath: './wrangler.jsonc', env: 'staging' }] });
+    await server.listen();
+    const worker = server.getWorker<{ DB: D1Database }>();
+    await worker.applyD1Migrations('DB');
+    await loadIntoD1((await worker.getEnv()).DB, catalogRecords(3));
+  });
+
+  afterAll(async () => {
+    await server?.close();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('then the channel and every item link to the staging app, and nothing names the production address', async () => {
+    const response = await server.fetch('/feeds/rss.xml?showArchived=1');
+    expect(response.status).toBe(200);
+    const feed = await response.text();
+    expect(child(channelOf(feed), 'link').text).toBe(staging.appUrl.replace(/\/$/, ''));
+    const items = itemsOf(feed);
+    expect(items).toHaveLength(3);
+    for (const item of items) expect(child(item, 'comments').text).toMatch(new RegExp(`^${staging.appUrl}resources/`));
+    expect(feed).not.toContain(production.origin);
   });
 });

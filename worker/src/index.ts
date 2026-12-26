@@ -5,6 +5,7 @@ import { FEED_CONTENT_TYPE, FEED_ROUTE, feedBody } from './feed.js';
 import { apiError, conditional, forMethod, isReadMethod, json, jsonText, methodNotAllowed, strongEtag } from './http.js';
 import { MCP_ROUTE, mcp } from './mcp.js';
 import { IMAGE_ROUTE, imageFile, MAX_ID_LENGTH, resourceBody, resourceImagesBody } from './resources.js';
+import { siteAddress } from '../../site-address.mjs';
 
 type Route =
   | { kind: 'health' }
@@ -71,7 +72,7 @@ async function feed(request: Request, env: Env, ctx: ExecutionContext, cache: Ca
   const search = canonicalCatalogSearch(parsed.query);
   const selfUrl = `${url.origin}${FEED_ROUTE}?${search}`;
   const response = await cachedForGeneration(env.DB, ctx, cache, url, search, async () => {
-    const text = await feedBody(env.DB, parsed.query, selfUrl);
+    const text = await feedBody(env.DB, parsed.query, selfUrl, siteAddress(env.SITE_ENV).appUrl);
     return new Response(text, { headers: { 'content-type': FEED_CONTENT_TYPE, etag: await strongEtag(text) } });
   });
   return conditional(request, response);

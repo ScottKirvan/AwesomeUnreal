@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { siteAddress } from '../../site-address.mjs';
+import { SITE_ENVIRONMENTS, siteAddress, siteEnvironment } from '../../site-address.mjs';
 
 const D1_DATABASE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -11,8 +11,61 @@ const D1_DATABASE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
  *   workers_dev?: boolean,
  *   preview_urls?: boolean,
  *   d1_databases?: { binding: string, database_id?: string }[],
+ *   vars?: Record<string, unknown>,
  * }} DeployConfig
  */
+
+const PRODUCTION_REF = 'refs/heads/main';
+
+/**
+ * The wrangler environment that deploys a site environment: production is the top-level
+ * config, and every other environment is the wrangler environment of the same name.
+ * @param {import('../../site-address.d.mts').SiteEnvironment} environment
+ * @returns {string | undefined}
+ */
+export function wranglerEnvFor(environment) {
+  return environment === 'production' ? undefined : environment;
+}
+
+/**
+ * Ways the selected wrangler environment, the build and the git ref disagree about where
+ * this deploy goes, or would put a branch on production.
+ * @param {{
+ *   config: DeployConfig,
+ *   wranglerEnv: string | undefined,
+ *   buildEnv: import('../../site-address.d.mts').SiteEnvironment,
+ *   gitRef: string | undefined,
+ * }} options
+ * @returns {string[]}
+ */
+export function environmentProblems({ config, wranglerEnv, buildEnv, gitRef }) {
+  const served = config.vars?.SITE_ENV;
+  const selected = wranglerEnv ? `--env ${wranglerEnv}` : 'the top-level config';
+  if (typeof served !== 'string' || !SITE_ENVIRONMENTS.includes(/** @type {never} */ (served))) {
+    return [
+      `${selected} must set vars.SITE_ENV to one of ${SITE_ENVIRONMENTS.join(', ')}, not ${JSON.stringify(served)}`,
+    ];
+  }
+  const environment = /** @type {import('../../site-address.d.mts').SiteEnvironment} */ (served);
+  const problems = [];
+  const expected = wranglerEnvFor(environment);
+  if (expected !== wranglerEnv) {
+    problems.push(
+      `vars.SITE_ENV is "${environment}" in ${selected}, but ${environment} deploys with ` +
+        `${expected ? `--env ${expected}` : 'the top-level config'}`,
+    );
+  }
+  if (buildEnv !== environment) {
+    problems.push(
+      `The build was built for ${buildEnv} (SITE_ENV), but ${selected} deploys ${environment}; ` +
+        `rebuild with SITE_ENV=${environment}`,
+    );
+  }
+  if (environment === 'production' && gitRef !== undefined && gitRef !== PRODUCTION_REF) {
+    problems.push(`production deploys only from ${PRODUCTION_REF}, not ${gitRef}`);
+  }
+  return problems;
+}
 
 /**
  * Ways the config would serve the Worker anywhere but the one custom domain.
@@ -51,16 +104,28 @@ export function databaseIdProblems(config) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { values } = parseArgs({ options: { config: { type: 'string' } }, strict: true });
+  const { values } = parseArgs({ options: { config: { type: 'string' }, env: { type: 'string' } }, strict: true });
   const { unstable_readConfig } = await import('wrangler');
-  const config = unstable_readConfig(values.config ? { config: values.config } : {});
-  const hostname = new URL(siteAddress().origin).hostname;
-  const problems = [...addressProblems(config, hostname), ...databaseIdProblems(config)];
+  /** @type {string[]} */
+  let problems;
+  /** @type {string | undefined} */
+  let origin;
+  try {
+    const config = unstable_readConfig({ ...(values.config ? { config: values.config } : {}), env: values.env });
+    const buildEnv = siteEnvironment();
+    problems = environmentProblems({ config, wranglerEnv: values.env, buildEnv, gitRef: process.env.GITHUB_REF });
+    if (problems.length === 0) {
+      origin = siteAddress(buildEnv).origin;
+      problems = [...addressProblems(config, new URL(origin).hostname), ...databaseIdProblems(config)];
+    }
+  } catch (error) {
+    problems = [error instanceof Error ? error.message : String(error)];
+  }
   if (problems.length > 0) {
     for (const problem of problems) console.error(`::error title=Cloudflare deploy config::${problem}`);
     console.error('The Worker config is not ready to deploy. Nothing remote was touched.');
     process.exitCode = 1;
   } else {
-    console.log(`The Worker config deploys to https://${hostname} only, with its D1 database ID set.`);
+    console.log(`The Worker config deploys to ${origin} only, with its D1 database ID set.`);
   }
 }
