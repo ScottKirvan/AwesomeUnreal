@@ -89,6 +89,18 @@ export function bucketName(config) {
 }
 
 /**
+ * Remote `d1 execute --file` prints D1 import progress on stdout before the JSON, so
+ * parse from the first line that opens a JSON array or object.
+ * @param {string} out
+ * @returns {unknown}
+ */
+export function parseWranglerJson(out) {
+  const start = out.search(/^[[{]/m);
+  if (start < 0) throw new Error(`wrangler printed no JSON:\n${out}`);
+  return JSON.parse(out.slice(start));
+}
+
+/**
  * @param {string[]} args
  * @returns {Promise<string>}
  */
@@ -119,7 +131,7 @@ export function wranglerTarget({ remote, persistTo, database, bucket }) {
    */
   async function query(sql) {
     const out = await wrangler(['d1', 'execute', database, ...where, '--json', '--command', sql]);
-    return /** @type {{ results: Record<string, unknown>[] }[]} */ (JSON.parse(out)).map((r) => r.results);
+    return /** @type {{ results: Record<string, unknown>[] }[]} */ (parseWranglerJson(out)).map((r) => r.results);
   }
 
   /** @param {Record<string, unknown>[]} rows */
@@ -158,7 +170,8 @@ export function wranglerTarget({ remote, persistTo, database, bucket }) {
         const file = path.join(dir, 'load.sql');
         writeFileSync(file, statements.map((s) => `${s};\n`).join(''));
         const out = await wrangler(['d1', 'execute', database, ...where, '--file', file, '--yes', '--json']);
-        const rowsWritten = JSON.parse(out)[0]?.meta?.rows_written;
+        const rowsWritten = /** @type {{ meta?: { rows_written?: unknown } }[]} */ (parseWranglerJson(out))[0]?.meta
+          ?.rows_written;
         return { rowsWritten: typeof rowsWritten === 'number' ? rowsWritten : null };
       } finally {
         rmSync(dir, { recursive: true, force: true });
