@@ -19,6 +19,7 @@
     "test/lexiconsAcceptance.test.ts",
     "test/catalogQuery.test.ts",
     "test/mcp.test.ts",
-    "test/authSession.test.ts"
+    "test/authSession.test.ts",
+    "test/submissionsApi.test.ts"
   ]
 }

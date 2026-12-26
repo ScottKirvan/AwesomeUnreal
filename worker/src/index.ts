@@ -6,11 +6,13 @@ import { FEED_CONTENT_TYPE, FEED_ROUTE, feedBody } from './feed.js';
 import { apiError, conditional, forMethod, isReadMethod, json, jsonText, methodNotAllowed, strongEtag } from './http.js';
 import { MCP_ROUTE, mcp } from './mcp.js';
 import { IMAGE_ROUTE, imageFile, MAX_ID_LENGTH, resourceBody, resourceImagesBody } from './resources.js';
+import { type Outbound, submissionConfig, SUBMISSION_CONFIG_ROUTE, SUBMISSIONS_ROUTE, submit } from './submissions.js';
 import { siteAddress } from '../../site-address.mjs';
 
 type Route =
   | { kind: 'health' }
   | { kind: 'catalog' }
+  | { kind: 'submissionConfig' }
   | { kind: 'resource'; id: string }
   | { kind: 'resourceImages'; id: string }
   | { kind: 'imageFile'; id: string }
@@ -29,6 +31,7 @@ function decodeId(segment: string): string | null {
 function matchRoute(pathname: string): Route {
   if (pathname === '/api/health') return { kind: 'health' };
   if (pathname === '/api/catalog') return { kind: 'catalog' };
+  if (pathname === SUBMISSION_CONFIG_ROUTE) return { kind: 'submissionConfig' };
   const resource = /^\/api\/resources\/([^/]+)(\/images)?$/.exec(pathname);
   if (resource) {
     const id = decodeId(resource[1]);
@@ -95,6 +98,8 @@ async function api(request: Request, env: Env, ctx: ExecutionContext, cache: Cac
   switch (route.kind) {
     case 'health':
       return json({ status: 'ok' });
+    case 'submissionConfig':
+      return submissionConfig(env);
     case 'badId':
       return apiError(400, 'invalid_parameter', { parameter: 'id', message: `id must be 1 to ${MAX_ID_LENGTH} characters of valid percent-encoding` });
     case 'catalog': {
@@ -120,18 +125,23 @@ function cleanHtmlUrl(request: Request): Request {
   return new Request(url, request);
 }
 
-export async function handle(request: Request, env: Env, ctx: ExecutionContext, cache: Cache): Promise<Response> {
+const defaultOutbound: Outbound = (url, init) => fetch(url, init);
+
+export async function handle(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+  cache: Cache,
+  outbound: Outbound = defaultOutbound,
+): Promise<Response> {
   const { pathname } = new URL(request.url);
   const route =
-    pathname === FEED_ROUTE
-      ? feed
-      : pathname === MCP_ROUTE
-        ? mcp
-        : pathname === CLIENT_METADATA_ROUTE
-          ? clientMetadata
-          : pathname.startsWith('/api/')
-            ? api
-            : null;
+    pathname === FEED_ROUTE ? feed
+    : pathname === MCP_ROUTE ? mcp
+    : pathname === CLIENT_METADATA_ROUTE ? clientMetadata
+    : pathname === SUBMISSIONS_ROUTE ? (r: Request, e: Env) => submit(r, e, outbound)
+    : pathname.startsWith('/api/') ? api
+    : null;
   if (route) {
     try {
       return forMethod(request, await route(request, env, ctx, cache));

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { D1Database } from '@cloudflare/workers-types';
@@ -21,6 +21,10 @@ const STAGE3_TABLES = [
   'cohorts', 'item_maintainers', 'petitions', 'did_moderation',
 ];
 const NOW = '2026-12-20T00:00:00Z';
+const MIGRATIONS = readdirSync(path.join(workerDir, 'migrations')).filter((f) => f.endsWith('.sql')).sort();
+const SUBMISSION_STATUSES = [
+  'received', 'autoqa', 'autoqa_failed', 'published', 'held', 'handed_off', 'pr_opened', 'merged', 'pr_rejected', 'upstream_pr', 'unpublished',
+];
 
 // Every CatalogResource field the catalog writes today, with a non-default value.
 const FULL_RECORD = {
@@ -174,17 +178,60 @@ describe('given a fresh local D1 database, when wrangler applies the migrations'
     rmSync(root, { recursive: true, force: true });
   });
 
-  it('then 0001_stage2.sql and 0002_stage3_auth.sql apply cleanly, and a second run has nothing to apply', () => {
+  it('then every migration applies cleanly, and a second run has nothing to apply', () => {
     const args = ['d1', 'migrations', 'apply', 'DB', '--local', '--persist-to', path.join(root, 'state')];
 
     const first = wrangler(workerRoot, args);
-    expect(first).toMatch(/0001_stage2\.sql\s*│\s*✅/);
-    expect(first).toMatch(/0002_stage3_auth\.sql\s*│\s*✅/);
+    for (const file of MIGRATIONS) expect(first).toMatch(new RegExp(`${file.replace('.', '\\.')}\\s*│\\s*✅`));
 
     const second = wrangler(workerRoot, args);
     expect(second).toMatch(/No migrations to apply/);
-    expect(second).not.toMatch(/0001_stage2\.sql/);
-    expect(second).not.toMatch(/0002_stage3_auth\.sql/);
+    for (const file of MIGRATIONS) expect(second).not.toContain(file);
+  });
+});
+
+// Production and staging already ran 0001 when 0003 was written, so the later migrations
+// must apply on top of it, keeping any submission rows.
+describe('given a local D1 database that ran only 0001_stage2.sql and holds submissions, when wrangler applies the later migrations', () => {
+  let root: string;
+  let workerRoot: string;
+  let rows: Row[];
+  const OLD_ROWS: [string, string][] = [
+    ['sub-opened', 'opened'], ['sub-ci', 'ci_passed'], ['sub-merged', 'merged'], ['sub-upstream', 'upstream_pr'], ['sub-rejected', 'rejected'],
+  ];
+
+  beforeAll(() => {
+    ({ root, workerRoot } = copyWorkerProject('worker-d1-upgrade-'));
+    const later = path.join(root, 'later-migrations');
+    mkdirSync(later);
+    for (const file of MIGRATIONS.slice(1)) renameSync(path.join(workerRoot, 'migrations', file), path.join(later, file));
+    const state = ['--local', '--persist-to', path.join(root, 'state')];
+    wrangler(workerRoot, ['d1', 'migrations', 'apply', 'DB', ...state]);
+    const values = OLD_ROWS.map(([id, status], n) =>
+      `('${id}', NULL, 'Name ${n}', 'Desc ${n}', 'https://github.com/a/${n}/', 'https://github.com/a/${n}', 'Editor', ${n + 1}, NULL, '${status}', '${NOW}', '${NOW}')`);
+    wrangler(workerRoot, ['d1', 'execute', 'DB', ...state, '--command', `INSERT INTO submissions VALUES ${values.join(', ')}`]);
+    for (const file of MIGRATIONS.slice(1)) renameSync(path.join(later, file), path.join(workerRoot, 'migrations', file));
+    wrangler(workerRoot, ['d1', 'migrations', 'apply', 'DB', ...state]);
+    const out = wrangler(workerRoot, ['d1', 'execute', 'DB', ...state, '--json', '--command', 'SELECT * FROM submissions ORDER BY id']);
+    rows = (JSON.parse(out) as { results: Row[] }[])[0].results;
+  });
+
+  afterAll(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('then every row is kept, with its status mapped onto the pipeline statuses', () => {
+    expect(rows.map((r) => [r.id, r.status])).toEqual([
+      ['sub-ci', 'pr_opened'], ['sub-merged', 'merged'], ['sub-opened', 'pr_opened'], ['sub-rejected', 'pr_rejected'], ['sub-upstream', 'upstream_pr'],
+    ]);
+  });
+
+  it('then the other columns are copied unchanged and the new ones are empty', () => {
+    expect(rows.find((r) => r.id === 'sub-merged')).toEqual({
+      id: 'sub-merged', submitter_did: null, name: 'Name 2', description: 'Desc 2', submitted_url: 'https://github.com/a/2/',
+      subject_url: 'https://github.com/a/2', category: 'Editor', status: 'merged', status_detail: null, autoqa_run_id: null,
+      resource_id: null, fork_pr_number: 3, upstream_pr_number: null, created_at: NOW, updated_at: NOW,
+    });
   });
 });
 
@@ -242,7 +289,7 @@ describe('given the Worker test harness with the DB binding', () => {
       submitted_url: 'https://github.com/a/one/',
       subject_url: 'https://github.com/a/one',
       category: 'Ability System',
-      status: 'opened',
+      status: 'received',
       created_at: NOW,
       updated_at: NOW,
       ...overrides,
@@ -284,11 +331,11 @@ describe('given the Worker test harness with the DB binding', () => {
   });
 
   describe('when the migrations are applied again', () => {
-    it('then nothing is re-run and both migrations are recorded once', async () => {
+    it('then nothing is re-run and each migration is recorded once', async () => {
       await server.getWorker<{ DB: D1Database }>().applyD1Migrations('DB');
 
-      const applied = await all('SELECT name FROM d1_migrations ORDER BY name');
-      expect(applied.map((r) => r.name)).toEqual(['0001_stage2.sql', '0002_stage3_auth.sql']);
+      const applied = await all('SELECT name FROM d1_migrations ORDER BY id');
+      expect(applied.map((r) => r.name)).toEqual(MIGRATIONS);
     });
   });
 
@@ -363,9 +410,12 @@ describe('given the Worker test harness with the DB binding', () => {
         ['submitted_url', 'TEXT', 1, null, 0],
         ['subject_url', 'TEXT', 1, null, 0],
         ['category', 'TEXT', 1, null, 0],
+        ['status', 'TEXT', 1, null, 0],
+        ['status_detail', 'TEXT', 0, null, 0],
+        ['autoqa_run_id', 'INTEGER', 0, null, 0],
+        ['resource_id', 'TEXT', 0, null, 0],
         ['fork_pr_number', 'INTEGER', 0, null, 0],
         ['upstream_pr_number', 'INTEGER', 0, null, 0],
-        ['status', 'TEXT', 1, null, 0],
         ['created_at', 'TEXT', 1, null, 0],
         ['updated_at', 'TEXT', 1, null, 0],
       ]);
@@ -450,7 +500,7 @@ describe('given the Worker test harness with the DB binding', () => {
       expect(await describeIndex('idx_submissions_pending_subject')).toEqual({
         table: 'submissions',
         columns: [['subject_url', 0]],
-        sql: "CREATE UNIQUE INDEX idx_submissions_pending_subject ON submissions(subject_url) WHERE status IN ('opened', 'ci_passed')",
+        sql: "CREATE UNIQUE INDEX idx_submissions_pending_subject ON submissions(subject_url) WHERE status IN ('received', 'autoqa', 'published', 'held', 'handed_off', 'pr_opened')",
       });
       expect(await describeIndex('idx_submissions_fork_pr')).toEqual({
         table: 'submissions',
@@ -682,6 +732,25 @@ describe('given the Worker test harness with the DB binding', () => {
     it('then submissions.status = closed is rejected', async () => {
       await expect(insertSubmission({ status: 'closed' })).rejects.toThrow(/CHECK constraint failed/);
     });
+
+    it.each(['received', 'autoqa', 'published', 'held', 'handed_off', 'pr_opened'])(
+      'then a second pending submission for a URL that has one %s is rejected',
+      async (status) => {
+        await insertSubmission({ status });
+
+        await expect(insertSubmission({ id: 'sub-2' })).rejects.toThrow(/UNIQUE constraint failed: submissions\.subject_url/);
+      },
+    );
+
+    it.each(['autoqa_failed', 'merged', 'pr_rejected', 'upstream_pr', 'unpublished'])(
+      'then a new submission for a URL whose earlier one is %s is accepted',
+      async (status) => {
+        await insertSubmission({ status });
+        await insertSubmission({ id: 'sub-2' });
+
+        expect((await all('SELECT COUNT(*) AS n FROM submissions'))[0].n).toBe(2);
+      },
+    );
   });
 
   describe('when every value in a CHECK list is written', () => {
@@ -692,12 +761,12 @@ describe('given the Worker test harness with the DB binding', () => {
       for (const value of ['github', 'external']) await next('sourceType', value);
       for (const value of ['runtime', 'editor', 'both', 'unknown']) await next('moduleType', value);
       for (const value of ['ok', 'rate_limited', 'not_found', 'error']) await next('enrichmentStatus', value);
-      for (const status of ['opened', 'ci_passed', 'merged', 'upstream_pr', 'rejected']) {
+      for (const status of SUBMISSION_STATUSES) {
         await insertSubmission({ id: `sub-${status}`, subject_url: `https://example.com/${status}`, status });
       }
 
       expect((await all('SELECT COUNT(*) AS n FROM resources'))[0].n).toBe(10);
-      expect((await all('SELECT COUNT(*) AS n FROM submissions'))[0].n).toBe(5);
+      expect((await all('SELECT COUNT(*) AS n FROM submissions'))[0].n).toBe(SUBMISSION_STATUSES.length);
     });
   });
 

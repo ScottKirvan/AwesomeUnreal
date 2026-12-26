@@ -43,6 +43,8 @@ function envWithAssets(response = new Response('from assets', { status: 200 })) 
     DB: untouchedDb,
     BUCKET: {} as R2Bucket,
     MCP_RATE_LIMITER: {} as RateLimit,
+    SUBMISSION_RATE_LIMITER: {} as RateLimit,
+    TURNSTILE_SITE_KEY: '1x00000000000000000000AA',
     SITE_ENV: 'production',
   } satisfies Env;
   return { env, fetch };

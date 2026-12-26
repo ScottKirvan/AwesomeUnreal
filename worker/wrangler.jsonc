@@ -12,7 +12,10 @@
   // Off until Scott decides what logs to keep (cloudflare.md §8); IP addresses must not be stored.
   "observability": { "enabled": false },
   // Which site-address.mjs environment this Worker serves; each environment sets its own.
-  "vars": { "SITE_ENV": "production" },
+  // TURNSTILE_SITE_KEY is public. Until the real widget exists it is Cloudflare's always-pass
+  // test key, which only the test secret accepts; the secret is TURNSTILE_SECRET_KEY
+  // (wrangler secret put), and without it POST /api/submissions refuses every submission.
+  "vars": { "SITE_ENV": "production", "TURNSTILE_SITE_KEY": "1x00000000000000000000AA" },
   "assets": {
     // Filled by `npm run stage` from app/dist, mounted at the app's base path.
     "directory": "./.assets",
@@ -34,7 +37,9 @@
   "ratelimits": [
     // MCP tools/call, per client address and Cloudflare location (src/mcp.ts). Keys carry
     // an "mcp:" prefix, so they can't meet another Worker's keys in a shared namespace.
-    { "name": "MCP_RATE_LIMITER", "namespace_id": "1101", "simple": { "limit": 120, "period": 60 } }
+    { "name": "MCP_RATE_LIMITER", "namespace_id": "1101", "simple": { "limit": 120, "period": 60 } },
+    // POST /api/submissions, per client address and Cloudflare location (src/submissions.ts).
+    { "name": "SUBMISSION_RATE_LIMITER", "namespace_id": "1103", "simple": { "limit": 5, "period": 60 } }
   ],
   "r2_buckets": [
     // Listing images, served by GET /api/images/:id. The catalog loader deletes objects
@@ -54,7 +59,7 @@
       "workers_dev": false,
       "preview_urls": false,
       "observability": { "enabled": false },
-      "vars": { "SITE_ENV": "staging" },
+      "vars": { "SITE_ENV": "staging", "TURNSTILE_SITE_KEY": "1x00000000000000000000AA" },
       "d1_databases": [
         {
           "binding": "DB",
@@ -68,9 +73,10 @@
           "bucket_name": "awesome-unreal-images-staging"
         }
       ],
-      // Its own namespace, so staging traffic never spends production's MCP allowance.
+      // Their own namespaces, so staging traffic never spends production's allowances.
       "ratelimits": [
-        { "name": "MCP_RATE_LIMITER", "namespace_id": "1102", "simple": { "limit": 120, "period": 60 } }
+        { "name": "MCP_RATE_LIMITER", "namespace_id": "1102", "simple": { "limit": 120, "period": 60 } },
+        { "name": "SUBMISSION_RATE_LIMITER", "namespace_id": "1104", "simple": { "limit": 5, "period": 60 } }
       ]
     }
   }

@@ -35,8 +35,18 @@ describe("the Worker's wrangler.jsonc", () => {
       expect(addressProblems(config, host)).toEqual([]);
     });
 
-    it('then it tells the Worker which site environment it serves', async () => {
-      expect((await read()).vars).toEqual({ SITE_ENV: environment });
+    it('then it tells the Worker which site environment it serves, and the public Turnstile site key', async () => {
+      expect((await read()).vars).toEqual({ SITE_ENV: environment, TURNSTILE_SITE_KEY: expect.stringMatching(/^\S+$/) });
+    });
+
+    it('then the Turnstile secret is not in the config: it is a Worker secret, and a deploy without it still succeeds', async () => {
+      expect(readFileSync(wranglerConfig, 'utf8')).not.toMatch(/TURNSTILE_SECRET_KEY"\s*:/);
+      expect(Object.keys((await read()).vars)).not.toContain('TURNSTILE_SECRET_KEY');
+    });
+
+    it('then submissions have a per-address rate limit binding of their own', async () => {
+      const limiter = (await read()).ratelimits?.find((binding) => binding.name === 'SUBMISSION_RATE_LIMITER');
+      expect(limiter?.simple).toEqual({ limit: expect.any(Number), period: 60 });
     });
 
     it('then it has no workers.dev or preview URLs, so the custom domain is the one public address', async () => {
@@ -103,6 +113,18 @@ describe("the Worker's wrangler.jsonc", () => {
     );
     expect(namespaces.every(Boolean)).toBe(true);
     expect(new Set(namespaces).size).toBe(SITE_ENVIRONMENTS.length);
+  });
+
+  it('then production and staging count submissions in separate rate limit namespaces, apart from the MCP ones', async () => {
+    const namespaces = await Promise.all(
+      SITE_ENVIRONMENTS.map(async (environment) => {
+        const config = await readWorkerConfig(wranglerEnvFor(environment));
+        return (config.ratelimits ?? []).map((binding) => binding.namespace_id);
+      }),
+    );
+    const all = namespaces.flat();
+    expect(all.every(Boolean)).toBe(true);
+    expect(new Set(all).size).toBe(all.length);
   });
 
   it('then no two environments share a Worker, a route, a database or a bucket', async () => {
