@@ -1,6 +1,6 @@
-# Awesome Universe Guide
+# Au Universe Guide
 
-Awesome Universe (`/network/`) is an interactive 3D/2D starfield of Unreal Engine plugins, maintainers, and contributors. Every setting in the **⚙ Visuals** drawer is saved locally in your browser so you can experiment freely, and you can type **any number** (even outside a slider's range, or negative) directly into the number boxes above the sliders.
+Au Universe (`/network/`) is an interactive 3D/2D starfield of Unreal Engine plugins, maintainers, and contributors. Every setting in the **⚙ Visuals** drawer is saved locally in your browser so you can experiment freely, and you can type **any number** (even outside a slider's range, or negative) directly into the number boxes above the sliders.
 
 ---
 
@@ -68,7 +68,7 @@ Overlays keep the full universe visible while dimming non-matching stars into th
 - **Cluster Labels**: Displays the auto-generated community name (based on the cluster's dominant category) at each cluster's center.
 - **Group by Cluster**: Turns on spatial cluster gravity so Louvain communities physically separate into distinct constellations. Unchecking it relaxes everything back into the unified spiral galaxy.
 - **Explore Mode (Fly-to)**: Clicking a star smoothly flies the camera to center on it and opens its side preview card instead of navigating away.
-- **Side Preview Pane**: Clicking a star opens a slide-over summary card (`Focus N-hop`, `Fly To`, `Open ↗`) without leaving Awesome Universe.
+- **Side Preview Pane**: Clicking a star opens a slide-over summary card (`Focus N-hop`, `Fly To`, `Open ↗`) without leaving Au Universe.
 - **Session Trail**: Draws a glowing dashed path connecting the stars you've flown to during your session.
 - **Timeline Playback**: Shows a bottom play/scrub bar (`YYYY-MM`) using repository creation dates so you can watch the ecosystem grow chronologically.
 
