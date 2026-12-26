@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-describe('header navigation and left filter sidebar', () => {
+describe('header navigation and site footer', () => {
   it('renders brand, Login/Profile, search toggle, and hamburger menu items in Layout.astro', () => {
     const layout = readFileSync(path.resolve(process.cwd(), 'src/layouts/Layout.astro'), 'utf8');
     expect(layout).toContain('Awesome Unreal');
@@ -20,9 +20,51 @@ describe('header navigation and left filter sidebar', () => {
     expect(layout).toContain('>Members</a>');
     expect(layout).toContain('Suggest New');
     expect(layout).toContain('>Settings</a>');
-    expect(layout).toContain('Privacy Policy');
-    expect(layout).toContain("href={docsHref('privacy')}");
   });
+
+  const layoutSource = () =>
+    readFileSync(path.resolve(process.cwd(), 'src/layouts/Layout.astro'), 'utf8');
+  const section = (source: string, start: string, end: string) => {
+    const from = source.indexOf(start);
+    expect(from, `${start} is in Layout.astro`).toBeGreaterThan(-1);
+    return source.slice(from, source.indexOf(end, from));
+  };
+
+  it('given the hamburger menu, then it no longer lists the Privacy Policy', () => {
+    const menu = section(layoutSource(), '<div id="header-menu"', '</nav>');
+    expect(menu).not.toContain('Privacy');
+  });
+
+  it('given the site footer, then it has the brand, tagline, link row and attribution', () => {
+    const footer = section(layoutSource(), '<footer class="site-footer">', '</footer>');
+    expect(footer).toContain('class="footer-brand"');
+    expect(footer).toContain('Open-source Unreal Engine plugins, tools, and resources.');
+    const links = section(footer, '<nav class="footer-links"', '</nav>');
+    for (const [text, href] of [
+      ['GitHub', '"https://github.com/ScottKirvan/AwesomeUnreal"'],
+      ['Contributing', '"https://github.com/ScottKirvan/AwesomeUnreal/blob/main/CONTRIBUTING.md"'],
+      ['Suggest New', '{submitUrl}'],
+      ['Docs', "{docsHref('')}"],
+      ['Code Review', "{docsHref('code-review')}"],
+      ["What's New", '"https://github.com/ScottKirvan/AwesomeUnreal/releases"'],
+      ['catalog.json', '{`${base}/catalog.json`}'],
+      ['llms.txt', '{`${base}/llms.txt`}'],
+      ['Settings', '{`${base}/settings/`}'],
+      ['Privacy Policy', "{docsHref('privacy')}"],
+      ['Support', '"https://ko-fi.com/ScottKirvan"'],
+    ]) {
+      expect(links).toMatch(new RegExp(`href=${escapeRe(href)}[^>]*>\\s*${escapeRe(text)}\\s*</a>`));
+    }
+    expect(footer).toContain('https://github.com/ScottKirvan/AwesomeUnreal/graphs/contributors');
+    expect(footer).toContain('This material is not official and is not endorsed by Epic.');
+  });
+});
+
+function escapeRe(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+describe('left filter sidebar', () => {
 
   it('renders the left-hand filter sidebar in index.astro', () => {
     const index = readFileSync(path.resolve(process.cwd(), 'src/pages/index.astro'), 'utf8');

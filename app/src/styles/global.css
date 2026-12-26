@@ -280,14 +280,51 @@ a.badge-link:hover {
   font-size: 0.85rem;
 }
 
-.footer-disclaimer {
-  margin: 0 0 0.65rem;
-  font-size: 0.8rem;
-  line-height: 1.55;
+.footer-brand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.footer-brand-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text);
+  font-weight: 700;
+  font-size: 1rem;
+  text-decoration: none;
+}
+
+.footer-tagline {
+  margin: 0;
+}
+
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  margin-bottom: 1rem;
+}
+
+.footer-links a {
+  color: var(--text);
+}
+
+.footer-links a:hover {
+  color: var(--accent);
 }
 
 .footer-meta {
+  margin: 0 0 0.65rem;
+}
+
+.footer-disclaimer {
   margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.55;
 }
 
 .dev-banner {

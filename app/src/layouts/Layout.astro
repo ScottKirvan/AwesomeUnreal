@@ -107,14 +107,6 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
                 Suggest New
               </a>
               <a href={`${base}/settings/`} class="dropdown-item">Settings</a>
-              <a
-                href={docsHref('privacy')}
-                target="_blank"
-                rel="noopener noreferrer"
-                class="dropdown-item"
-              >
-                Privacy Policy
-              </a>
             </div>
           </div>
         </nav>
@@ -320,6 +312,35 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
 
     <footer class="site-footer">
       <div class="container">
+        <div class="footer-brand">
+          <a href={`${base}/`} class="footer-brand-link">
+            <img src={`${base}/icon.svg`} alt="" width="28" height="28" />
+            <span>Awesome Unreal</span>
+          </a>
+          <p class="footer-tagline">Open-source Unreal Engine plugins, tools, and resources.</p>
+        </div>
+        <nav class="footer-links" aria-label="Footer">
+          <a href="https://github.com/ScottKirvan/AwesomeUnreal" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://github.com/ScottKirvan/AwesomeUnreal/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer">Contributing</a>
+          <a href={submitUrl} target="_blank" rel="noopener noreferrer">Suggest New</a>
+          <a href={docsHref('')}>Docs</a>
+          <a href={docsHref('code-review')}>Code Review</a>
+          <a href="https://github.com/ScottKirvan/AwesomeUnreal/releases" target="_blank" rel="noopener noreferrer">What's New</a>
+          <a href={`${base}/catalog.json`}>catalog.json</a>
+          <a href={`${base}/llms.txt`}>llms.txt</a>
+          <a href={`${base}/settings/`}>Settings</a>
+          <a href={docsHref('privacy')}>Privacy Policy</a>
+          <a href="https://ko-fi.com/ScottKirvan" target="_blank" rel="noopener noreferrer">Support</a>
+        </nav>
+        <p class="footer-meta">
+          Maintained by the{' '}
+          <a href="https://github.com/ScottKirvan/AwesomeUnreal/graphs/contributors" target="_blank" rel="noopener noreferrer">Awesome Unreal community</a>{' '}
+          · Catalog updated {lastUpdated} · Built on{' '}
+          <a href="https://github.com/ScottKirvan/awesome-unreal">ScottKirvan/awesome-unreal</a>{' '}
+          (fork of{' '}
+          <a href="https://github.com/insthync/awesome-unreal">insthync/awesome-unreal</a>,
+          Unlicense)
+        </p>
         <p class="footer-disclaimer">
           Portions of the materials used are trademarks and/or copyrighted works of Epic Games, Inc.
           All rights reserved by Epic. This material is not official and is not endorsed by Epic.
@@ -327,14 +348,6 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
           Fab, MetaHuman, Twinmotion, Fortnite, UEFN, and related marks are trademarks or
           registered trademarks of Epic Games, Inc. in the United States and elsewhere. All linked
           repositories and sites remain the property of their respective owners.
-        </p>
-        <p class="footer-meta">
-          Built for the Unreal community · Catalog updated {lastUpdated} · Built on{' '}
-          <a href="https://github.com/ScottKirvan/awesome-unreal">ScottKirvan/awesome-unreal</a>{' '}
-          (fork of{' '}
-          <a href="https://github.com/insthync/awesome-unreal">insthync/awesome-unreal</a>,
-          Unlicense) · <a href={`${base}/catalog.json`}>catalog.json</a> ·{' '}
-          <a href={`${base}/llms.txt`}>llms.txt</a> · <a href={`${base}/settings/`}>Settings</a>
         </p>
       </div>
     </footer>
