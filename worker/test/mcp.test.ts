@@ -56,7 +56,7 @@ function limiter(success = true) {
 
 function envWith({ db = untouchedDb, rateLimiter = limiter() }: { db?: D1Database; rateLimiter?: RateLimit } = {}) {
   const assets = vi.fn(async () => new Response('from assets'));
-  const env = { ASSETS: { fetch: assets } as unknown as Fetcher, DB: db, BUCKET: {} as R2Bucket, MCP_RATE_LIMITER: rateLimiter } satisfies Env;
+  const env = { ASSETS: { fetch: assets } as unknown as Fetcher, DB: db, BUCKET: {} as R2Bucket, MCP_RATE_LIMITER: rateLimiter, SITE_ENV: 'production' } satisfies Env;
   return { env, assets };
 }
 
