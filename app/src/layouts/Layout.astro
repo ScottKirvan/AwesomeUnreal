@@ -15,8 +15,7 @@ const {
 } = Astro.props;
 
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
-const submitUrl =
-  'https://github.com/ScottKirvan/awesome-unreal/issues/new?template=submit-resource.yml';
+const submitUrl = `${base}/submit/`;
 const catalog = loadCatalog();
 const lastUpdated = new Date(catalog.generatedAt).toLocaleDateString('en-US', {
   year: 'numeric',
@@ -103,9 +102,7 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
               <a href={`${base}/members/`} class="dropdown-item">Members</a>
               <a href={`${base}/network/`} class="dropdown-item">Au Universe</a>
               <a href={`${base}/review/`} class="dropdown-item">Review Queue</a>
-              <a href={submitUrl} target="_blank" rel="noopener noreferrer" class="dropdown-item">
-                Suggest New
-              </a>
+              <a href={submitUrl} class="dropdown-item">Suggest New</a>
               <a href={`${base}/settings/`} class="dropdown-item">Settings</a>
             </div>
           </div>
@@ -322,7 +319,7 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
         <nav class="footer-links" aria-label="Footer">
           <a href="https://github.com/ScottKirvan/AwesomeUnreal" target="_blank" rel="noopener noreferrer">GitHub</a>
           <a href="https://github.com/ScottKirvan/AwesomeUnreal/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer">Contributing</a>
-          <a href={submitUrl} target="_blank" rel="noopener noreferrer">Suggest New</a>
+          <a href={submitUrl}>Suggest New</a>
           <a href={docsHref('')}>Docs</a>
           <a href={docsHref('code-review')}>Code Review</a>
           <a href="https://github.com/ScottKirvan/AwesomeUnreal/releases" target="_blank" rel="noopener noreferrer">What's New</a>

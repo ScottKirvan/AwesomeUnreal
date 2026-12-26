@@ -40,7 +40,7 @@ flowchart TB
 | **D1 (SQLite)** | `DB` | 2 | Structured catalog, GitHub/`uplugin` enrichment, submission tracking, resource images and the admin action log; (Stage 3) `atproto` AppView index and permissions |
 | **R2 (Object Storage)** | `BUCKET` | 2 | Resource images: uploaded by admins and editors in Stage 2, and by verified authors in Stage 3. Later, large generated material such as Python API docs |
 | **Cloudflare Access** | — | 2 | Restricts `/admin/*` and `/api/admin/*` to one allow-list of admin and editor email addresses (one-time email code; free up to 50 users, to be confirmed on Cloudflare's pricing page). Everyone on the list has the same powers in Stage 2 |
-| **Rate Limiting** | `SUBMIT_LIMIT` (name TBD) | 2 | Per-IP limits on `POST /api/submissions` (and other write routes). A `ratelimits` binding in `wrangler.jsonc`, the same mechanism `report-relay` uses |
+| **Rate Limiting** | `SUBMISSION_RATE_LIMITER`, `MCP_RATE_LIMITER` | 2 | Per-IP limits on `POST /api/submissions` (and other write routes) and on MCP tool calls. `ratelimits` bindings in `wrangler.jsonc`, the same mechanism `report-relay` uses |
 | **KV** | `KV` | 3 | Short-TTL `atproto` OAuth state/sessions. Not needed in Stage 2 (see §7) |
 | **Durable Object** | `JETSTREAM_DO` | 3 | Holds an outbound WebSocket to `atproto` Jetstream (filtered to our Lexicon NSIDs) and reconnects itself with a Durable Object alarm |
 | **Turnstile** | — | 2 | Bot/spam verification on the "Submit a Resource" form before calling GitHub's API |
@@ -83,6 +83,15 @@ Stage 2 ships everything under **Public Read**, **Submission & GitHub Sync** and
 ### Submission & GitHub Sync Endpoints
 The process is `au_vetting.md`. Anyone can submit, logged in or not. autoQA publishes into D1, and the Data Fork PR comes later, so D1 and the Data Fork may diverge.
 - `POST /api/submissions` — Open to anyone; Turnstile and a per-IP rate limit protect it. It validates the URL (format and reachability) and checks for duplicates against D1 (listings and pending submissions). It then records the submission in D1 and starts autoQA, returning the submission's id. `[Proposed — unconfirmed]` autoQA is started through the refresh GitHub App (§5), which already starts workflows in this repo.
+  - **Intake (built; `worker/src/submissions.ts`).** Starting autoQA comes with autoQA itself; intake only records the submission. It never calls GitHub: its only requests are `siteverify` and the submitted URL. The contract is `[Proposed — unconfirmed]`:
+    - Request: `content-type: application/json`, at most 16 KB, `{ "name", "url", "category", "description", "turnstileToken" }`. `name` (up to 100 characters) and `description` (up to 300) are trimmed, single-line text; `url` is a full `http`/`https` URL of up to 2,048 characters, without credentials, on a host with a dot in its name; `category` is a catalog category name (`resources.category`), as the form's choices, which come from the catalog's categories and filter groups (`groupCategories`).
+    - Checks, in order: the Turnstile secret is set (else 503 `not_configured`, for every request); the rate limit (429 `rate_limited` with `Retry-After: 60`); the body (415 `unsupported_media_type`, 413 `too_large`, 400 `invalid_json`); the fields (400 `invalid_field` with `field` and `message`; a missing token is 400 `turnstile_required`); the category and an existing listing with the same subject URL (409 `duplicate`), both read from D1 before the token is spent; Turnstile; reachability; then the insert, where the pending-submission index refuses a second pending submission for the URL (409 `duplicate`).
+    - Turnstile is verified with `siteverify` ([server-side validation](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/)), sending the secret, the token, the client IP (`CF-Connecting-IP`) as `remoteip` and an `idempotency_key`. A network failure, a non-2xx answer or `internal-error` is retried once with the same key, then 503 `turnstile_unavailable`. `timeout-or-duplicate` (expired or reused) and every other failure are 403 `turnstile_failed`; a token over 2,048 characters is refused without asking. `missing-input-secret` and `invalid-input-secret` are 503 `not_configured`. The response's `hostname` and `action` aren't checked: Cloudflare's test keys answer with `hostname: "example.com"` and no `action` (checked against `siteverify` on 2026-12-26).
+    - Reachability: a `GET` with `redirect: "manual"`, following up to 5 redirects by hand (each must stay `http`/`https`) within one 8-second deadline, so at most 8 subrequests per submission with the two `siteverify` attempts. The final answer must be below 400; the body is never read. Otherwise 400 `invalid_field` on `url`.
+    - Duplicates compare the canonical subject URL: `normalizeSubjectUrl` from `app/src/lib/subjectUrl.ts`, the function the catalog's own ids and `resources.subject_url` come from. It keeps a GitHub path's case, so `github.com/Foo/Bar` and `github.com/foo/bar` are different subjects.
+    - Accepted: 201 `{ "id", "status": "received" }`, the row stored with `status = 'received'`, `submitted_url` as entered (trimmed) and `subject_url` canonical. Every response carries `cache-control: no-store`; any other method is a 405 with `Allow: POST`.
+    - IP addresses are used for the rate limit key (`submit:<ip>`) and `remoteip` only: never stored, logged or returned.
+  - `GET /api/submissions/config` `[Proposed — unconfirmed]` — `{ "turnstileSiteKey", "accepting" }` for the form: the environment's public `TURNSTILE_SITE_KEY`, and whether `TURNSTILE_SECRET_KEY` is set. `no-store`. The form at `/submit/` reads it, so each environment's key stays in `wrangler.jsonc` alone; when `accepting` is false it says submissions aren't open and can't be sent.
 - **autoQA** runs in GitHub Actions, because a Free-plan Worker can't enrich or review code (§7). `[Proposed — unconfirmed]`
   - **Pass 1:** enrichment and the fork rules.
   - **Pass 2:** the code review and the blacklist check.
@@ -92,7 +101,7 @@ The process is `au_vetting.md`. Anyone can submit, logged in or not. autoQA publ
   - They're stored in `resources` like any listing, with the record's `submission` field set.
   - The catalog load never deletes a listing whose record has `submission` set.
   - When the Data Fork PR merges and the README gains the entry, the next load replaces the submitted record with the ordinary catalog record. Both use the same id, derived from the subject URL.
-  - The submission statuses (received, autoQA, published or held, PR opened, merged or PR rejected, upstream PR) need `submissions.status`'s CHECK list updated; that lands with the implementation step.
+  - The submission statuses are `submissions.status`'s CHECK list, set by `0003_submission_pipeline.sql` `[Proposed — unconfirmed]`: `received` (intake), `autoqa` (autoQA running), `autoqa_failed` (it couldn't finish), `published` or `held` (pass 2's verdict), `handed_off` (the `submission v1` payload was sent), `pr_opened`, then `merged` or `pr_rejected` (the Data Fork PR), `upstream_pr`, and `unpublished` (an editor rejected the listing). The first six are pending: the partial unique index allows one pending submission per subject URL. `0003` maps rows written under `0001`'s statuses: `opened` and `ci_passed` to `pr_opened`, `rejected` to `pr_rejected`; `merged` and `upstream_pr` keep their names.
 - **Handoff to the Data Fork** `[Proposed — unconfirmed]`:
   - A published submission is sent to `ScottKirvan/awesome-unreal` as a `repository_dispatch` event, `submit-resource`, with a versioned payload, `submission v1`: `{ "version": 1, "submissionId", "name", "url", "category", "description" }`.
   - **`category` is a section code name, not a heading.** The Data Fork maintains and owns the lookup from code name to README heading. A code name never changes when its heading is reworded, so a rename doesn't break the payload.
@@ -262,24 +271,28 @@ CREATE TABLE feeds (
 CREATE INDEX idx_feeds_author ON feeds(author_did);
 
 -- 5. Private App Data (D1-only, never in atproto)
+-- One row per submission, from intake to the Data Fork PR's outcome (au_vetting.md).
 CREATE TABLE submissions (
   id TEXT PRIMARY KEY,
   submitter_did TEXT,               -- Stage 3 (atproto login); NULL in Stage 2
   name TEXT NOT NULL,
   description TEXT NOT NULL,
   submitted_url TEXT NOT NULL,      -- as entered
-  subject_url TEXT NOT NULL,        -- canonicalized the same way as resources.subject_url
-  category TEXT NOT NULL,
+  subject_url TEXT NOT NULL,        -- normalizeSubjectUrl from app/src/lib/subjectUrl.ts, as resources.subject_url
+  category TEXT NOT NULL,           -- a catalog category name, as resources.category
+  status TEXT NOT NULL
+    CHECK (status IN ('received', 'autoqa', 'autoqa_failed', 'published', 'held', 'handed_off', 'pr_opened', 'merged', 'pr_rejected', 'upstream_pr', 'unpublished')),
+  status_detail TEXT,               -- why it was held, failed or unpublished
+  autoqa_run_id INTEGER,            -- the GitHub Actions run vetting it
+  resource_id TEXT,                 -- the listing it published as (not a foreign key, so the row outlives it)
   fork_pr_number INTEGER,
   upstream_pr_number INTEGER,
-  status TEXT NOT NULL
-    CHECK (status IN ('opened', 'ci_passed', 'merged', 'upstream_pr', 'rejected')),
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
--- At most one pending submission per URL.
+-- At most one pending submission per URL: every status before the outcome is settled.
 CREATE UNIQUE INDEX idx_submissions_pending_subject ON submissions(subject_url)
-  WHERE status IN ('opened', 'ci_passed');
+  WHERE status IN ('received', 'autoqa', 'published', 'held', 'handed_off', 'pr_opened');
 -- Webhook events find their submission by fork PR number.
 CREATE INDEX idx_submissions_fork_pr ON submissions(fork_pr_number);
 
@@ -431,7 +444,8 @@ CREATE TABLE did_moderation (
 - Optional fields whose absence has a documented meaning read as that meaning: `isStaging` and `isFork` as `0`, `enrichmentStatus` as `'ok'`. Other absent optional fields read as `NULL`.
 - `r2_pending_deletes` is an outbox for R2 deletes: the catalog load queues a removed resource's image keys in the transaction that deletes it, deletes the objects after the commit, then clears the keys (§6 item 4). Its name, columns and `WITHOUT ROWID` are `[Proposed — unconfirmed]`.
 - The only index on `resources` is the `subject_url` uniqueness. The catalog is small enough to scan, and on D1 every index adds a row written on each upsert that touches it ([D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/)), against the Free plan's daily limit. Add an index on a derived column when a query needs one.
-- `0001_stage2.sql` must match the Stage 2 statements above exactly; `worker/test/schemaSpec.test.ts` fails if they drift apart.
+- The migrations, run in order, must leave exactly the Stage 2 statements above; `worker/test/schemaSpec.test.ts` fails if they drift apart. `0001_stage2.sql` is applied to the production and staging databases and is never edited. A later migration may hold only `CREATE` statements and table rebuilds (`ALTER TABLE … RENAME TO`, `INSERT INTO … SELECT`, `DROP TABLE`), since SQLite can't change a `CHECK` in place ([ALTER TABLE](https://www.sqlite.org/lang_altertable.html)). D1 records each applied file in `d1_migrations` and applies only the ones not recorded ([D1 migrations](https://developers.cloudflare.com/d1/reference/migrations/)).
+- `0003_submission_pipeline.sql` rebuilds `submissions` with the pipeline's statuses and the columns autoQA and the handoff need (`status_detail`, `autoqa_run_id`, `resource_id`), copying any existing rows (`worker/test/d1Schema.test.ts` applies it to a database that ran only `0001` and holds rows). `[Proposed — unconfirmed]`
 - The read API's additions `[Proposed — unconfirmed]`:
   - `author`, `github_forks`, `is_sponsorable` and `curation_status` carry the fields the app's catalog page filters and sorts on. `author` is the app's: the plugin descriptor's `createdBy`, else the owner.
   - `search_json` holds the app's own search text for the record: `catalogSearchFields` from `app/src/lib/catalogSearch.ts`, which the catalog page also uses, gives one JavaScript-lowercased string per searched field, with topics and non-bot contributors joined by commas. The loader writes it with the record and rewrites it whenever it differs from what the app derives now, even if the record didn't change. The `search_*` columns are its fields, and `resources_fts` indexes them with the trigram tokenizer, `case_sensitive 1`. The Worker lowercases `q` with the app's own `normalizeCatalogQuery`, so an exact substring match on one column is the app's match, Unicode case, commas and quotes included. A trigram query needs at least three characters ([SQLite FTS5 §4.3.4](https://www.sqlite.org/fts5.html#the_trigram_tokenizer)); shorter ones use `GLOB`, case-sensitive like the index, on the same columns.
@@ -453,6 +467,10 @@ CREATE TABLE did_moderation (
   - `worker/test/deployConfig.test.ts` checks both environments: each one's only route is the custom domain of its `site-address.mjs` address, it sets `SITE_ENV` to itself, and no two share a Worker, route, database or bucket.
 - **Bindings (Stage 2):** `ASSETS` (the combined app and docs build), `DB` (D1), `BUCKET` (R2, images), a `ratelimits` binding for write routes, and Turnstile (secret only, no binding). Cloudflare Access needs no binding, but the Worker needs the Access team domain and application audience tag as plain vars to verify Access JWTs. Stage 3 adds `KV` and `JETSTREAM_DO`.
 - **Plain vars:** `TURNSTILE_SITE_KEY` (public), both GitHub Apps' client IDs (public), the Data Fork's `owner/repo`, the fork's live branch (`main`), and the Access team domain and audience tag.
+  - **Turnstile** `[Proposed — unconfirmed]`: each environment's `vars` has `TURNSTILE_SITE_KEY`. Until Scott creates the widgets, both are Cloudflare's always-pass test site key `1x00000000000000000000AA` ([testing](https://developers.cloudflare.com/turnstile/troubleshooting/testing/)), which works on any hostname. A real secret rejects the test key's dummy token, so the site key and the secret change together. Without `TURNSTILE_SECRET_KEY` the Worker deploys and runs, and `POST /api/submissions` answers every request with 503 `not_configured`.
+  - Locally, `worker/.dev.vars` (ignored by git) holds `TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA` (always passes); `2x0000000000000000000000000000000AA` always fails and `3x0000000000000000000000000000000AA` answers `timeout-or-duplicate`. `wrangler types` reads `.dev.vars` too, so regenerate `worker-configuration.d.ts` without it, or `npm run typecheck` will see a binding CI doesn't.
+  - **To create in the Cloudflare dashboard (Turnstile › Add widget):** one widget per environment, so each has its own secret and analytics: "Awesome Unreal" with hostname `awesomeunreal.scottkirvan.com`, and "Awesome Unreal (staging)" with hostname `staging.awesomeunreal.scottkirvan.com`, both in Managed mode. Put each sitekey in its environment's `TURNSTILE_SITE_KEY` in `worker/wrangler.jsonc` (a PR), and set each secret with `wrangler secret put TURNSTILE_SECRET_KEY` and `wrangler secret put TURNSTILE_SECRET_KEY --env staging`, in the same deploy.
+  - **Rate limit** `[Proposed — unconfirmed]`: `SUBMISSION_RATE_LIMITER`, 5 submissions a minute per `CF-Connecting-IP` and Cloudflare location ([Rate Limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/): counters are per location, and `period` is 10 or 60 seconds), namespace `1103` in production and `1104` in staging, apart from MCP's `1101`/`1102` and `report-relay`'s `3810`/`3811`. Cloudflare advises against IP keys, but an anonymous form has no other client identity. Every request counts, including refused ones.
 - **Secrets (`wrangler secret put`; locally in `.dev.vars`, never committed):**
   - `GITHUB_APP_PRIVATE_KEY`: for a **new GitHub App just for AwesomeUnreal**, separate from `report-relay`'s. A GitHub App's permissions apply to every repo it's installed on, so sharing one would give `report-relay`'s App write access to code. It's installed only on `ScottKirvan/awesome-unreal`, with Contents read/write. GitHub requires that permission to send a `repository_dispatch` event, even though the App never edits files there. It needs no Pull requests permission, because the Data Fork opens its own PRs (§3). `[Proposed — unconfirmed]` The autoQA workflow uses it to send the `submission v1` handoff, so its key may live as a GitHub Actions secret rather than a Worker secret. Reuse `report-relay`'s GitHub App auth code (JWT signing, `pemToPkcs8`, installation-token exchange).
   - `GITHUB_REFRESH_APP_PRIVATE_KEY`: for a second GitHub App, installed only on `ScottKirvan/AwesomeUnreal`, whose only permission is Actions read/write. `POST /api/admin/refresh` uses it to start the enrichment workflow. A separate App keeps the submission App from gaining write access to this repo's code, because an App's permissions apply to every repo it's installed on. Both Apps use the same auth module, with different keys and client IDs.
@@ -479,7 +497,7 @@ For any agent implementing **Stage 2** before Stage 3 (`atproto` OAuth / Jetstre
 2. **Stage 2-Only Scope (Defer Stage 3):**
    - **Include in Stage 2:**
      - `wrangler.jsonc` (`ASSETS`, `DB`, `BUCKET`, the rate-limit binding, the custom domain);
-     - D1 migration `0001_stage2.sql`: `resources` (with `resources_fts`), `submissions`, `resource_images`, `r2_pending_deletes`, `admin_actions` and `cache_generation`, as in §4;
+     - D1 migration `0001_stage2.sql`: `resources` (with `resources_fts`), `submissions`, `resource_images`, `r2_pending_deletes`, `admin_actions` and `cache_generation`, as in §4, and `0003_submission_pipeline.sql`, which rebuilds `submissions` for the pipeline;
      - catalog rows loaded into D1 from the enrichment workflow. `catalog.json`, `llms.txt` and `readmes/<id>.html` ship as static assets with the site, so pages and data always come from the same run;
      - read endpoints: `GET /api/catalog`, `GET /api/resources/:id` (without the Stage 3 review and attestation fields), `GET /api/resources/:id/images`, `GET /feeds/rss.xml`, `GET /catalog.json`, `GET /llms.txt` and `POST /mcp`;
      - submission and webhook endpoints: `POST /api/submissions` with Turnstile and rate limits, and `POST /api/webhooks/github`;

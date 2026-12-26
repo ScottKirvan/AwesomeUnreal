@@ -5,7 +5,7 @@ description: Privacy Policy for Awesome Unreal.
 
 # Privacy Policy
 
-*Last updated: December 21, 2026*
+*Last updated: December 26, 2026*
 
 Awesome Unreal is an independent, community-maintained Unreal Engine catalog and resource directory. We aim to collect as little personal data as possible.
 
@@ -17,6 +17,7 @@ Awesome Unreal is an independent, community-maintained Unreal Engine catalog and
 ## Third-Party Services & External Requests
 
 - **GitHub & GitHub Pages:** Public catalog data, repository metadata, avatars, and README images are fetched from GitHub (`github.com`, `api.github.com`, `raw.githubusercontent.com`, and `repository-images.githubusercontent.com`). When your browser loads avatars, images, or triggers an admin refresh, GitHub's standard privacy policy applies.
+- **Resource Submissions:** The Submit a Resource form sends the name, URL, category and description you enter to our server, which stores them in Cloudflare D1 to vet the resource; accepted resources are published in the public catalog. The form uses [Cloudflare Turnstile](https://www.cloudflare.com/privacypolicy/) to block automated spam, which runs in your browser. Your IP address is passed to Turnstile's verification and used to limit how often one address can submit; it is never stored or logged by Awesome Unreal.
 - **External Links:** Clicking repository, sponsor, documentation, Discord, or Ko-fi links takes you to third-party sites governed by their respective privacy policies.
 
 ## Analytics

@@ -1,0 +1,224 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { loadCatalog } from '../lib/catalog.js';
+import { groupCategories } from '../lib/categories.js';
+
+const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
+const categoryGroups = groupCategories(loadCatalog().categories);
+---
+
+<Layout title="Submit a Resource — Awesome Unreal">
+  <nav class="breadcrumb">
+    <a href={`${base}/`}>← Back</a>
+  </nav>
+
+  <section class="submit-panel">
+    <h1>Submit a Resource</h1>
+
+    <form id="submission-form" class="submission-form" novalidate>
+      <label for="submission-name">Name</label>
+      <input id="submission-name" name="name" type="text" maxlength="100" required autocomplete="off" />
+
+      <label for="submission-url">Repository or resource URL</label>
+      <input id="submission-url" name="url" type="url" maxlength="2048" required placeholder="https://github.com/owner/repo" />
+
+      <label for="submission-category">Category</label>
+      <select id="submission-category" name="category" required>
+        <option value="">Choose a category</option>
+        {categoryGroups.map((group) => (
+          <optgroup label={group.label}>
+            {group.categories.map((category) => (
+              <option value={category.name}>{category.name}</option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+
+      <label for="submission-description">Short description</label>
+      <input id="submission-description" name="description" type="text" maxlength="300" required autocomplete="off" />
+
+      <div id="turnstile-widget" class="turnstile-widget"></div>
+
+      <div class="actions">
+        <button id="submission-submit" type="submit" class="btn btn-primary" disabled>Submit</button>
+      </div>
+    </form>
+
+    <p id="submission-status" class="status-msg" role="status" aria-live="polite"></p>
+  </section>
+</Layout>
+
+<script>
+  import {
+    isSubmissionConfig,
+    submissionOutcome,
+    submissionPayload,
+    SUBMISSION_CONFIG_ENDPOINT,
+    SUBMISSIONS_ENDPOINT,
+    TURNSTILE_ACTION,
+    TURNSTILE_SCRIPT,
+  } from '../lib/submissionForm.js';
+
+  interface Turnstile {
+    render(container: string | HTMLElement, options: Record<string, unknown>): string;
+    reset(widgetId: string): void;
+  }
+
+  const form = document.getElementById('submission-form') as HTMLFormElement;
+  const submitBtn = document.getElementById('submission-submit') as HTMLButtonElement;
+  const statusEl = document.getElementById('submission-status') as HTMLParagraphElement;
+  const widget = document.getElementById('turnstile-widget') as HTMLDivElement;
+
+  let token = '';
+  let widgetId: string | null = null;
+  let turnstile: Turnstile | null = null;
+
+  function showStatus(text: string, kind: 'info' | 'error' | 'success') {
+    statusEl.textContent = text;
+    statusEl.dataset.kind = kind;
+  }
+
+  function updateButton() {
+    submitBtn.disabled = !token;
+  }
+
+  function resetChallenge() {
+    token = '';
+    updateButton();
+    if (turnstile && widgetId !== null) turnstile.reset(widgetId);
+  }
+
+  function loadTurnstile(siteKey: string) {
+    const script = document.createElement('script');
+    script.src = TURNSTILE_SCRIPT;
+    script.async = true;
+    script.addEventListener('load', () => {
+      turnstile = (window as unknown as { turnstile?: Turnstile }).turnstile ?? null;
+      if (!turnstile) return showStatus('The anti-spam check could not load. Reload the page to try again.', 'error');
+      widgetId = turnstile.render(widget, {
+        sitekey: siteKey,
+        action: TURNSTILE_ACTION,
+        callback: (value: string) => {
+          token = value;
+          updateButton();
+        },
+        'expired-callback': () => resetChallenge(),
+        'error-callback': () => {
+          token = '';
+          updateButton();
+          showStatus('The anti-spam check failed. Reload the page to try again.', 'error');
+        },
+      });
+    });
+    script.addEventListener('error', () => showStatus('The anti-spam check could not load. Reload the page to try again.', 'error'));
+    document.head.append(script);
+  }
+
+  async function start() {
+    try {
+      const response = await fetch(SUBMISSION_CONFIG_ENDPOINT, { headers: { accept: 'application/json' } });
+      const config: unknown = response.ok ? await response.json() : null;
+      if (!isSubmissionConfig(config)) throw new Error('no config');
+      if (!config.accepting) {
+        showStatus('Submissions are not open on this site yet.', 'info');
+        return;
+      }
+      loadTurnstile(config.turnstileSiteKey);
+    } catch {
+      showStatus('Submissions are unavailable right now. Try again later.', 'error');
+    }
+  }
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!form.reportValidity() || !token) return;
+    const data = new FormData(form);
+    const payload = submissionPayload(
+      {
+        name: String(data.get('name') ?? ''),
+        url: String(data.get('url') ?? ''),
+        category: String(data.get('category') ?? ''),
+        description: String(data.get('description') ?? ''),
+      },
+      token,
+    );
+    submitBtn.disabled = true;
+    showStatus('Submitting…', 'info');
+    let outcome;
+    try {
+      const response = await fetch(SUBMISSIONS_ENDPOINT, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      outcome = submissionOutcome(response.status, await response.json().catch(() => null));
+    } catch {
+      outcome = submissionOutcome(0, null);
+    }
+    if (outcome.ok) {
+      form.hidden = true;
+      showStatus(`Received. Your submission is ${outcome.id}, status: ${outcome.status}.`, 'success');
+      return;
+    }
+    showStatus(outcome.message, 'error');
+    // A token is spent once siteverify has seen it, so every retry needs a new one.
+    resetChallenge();
+  });
+
+  start();
+</script>
+
+<style>
+  .breadcrumb {
+    padding: 1.25rem 0 0.5rem;
+    font-size: 0.875rem;
+  }
+  .submit-panel {
+    max-width: 640px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.5rem;
+    margin-top: 1rem;
+  }
+  h1 {
+    margin: 0 0 1rem;
+    font-size: 1.5rem;
+  }
+  .submission-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+  label {
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+  input,
+  select {
+    width: 100%;
+    padding: 0.6rem 0.75rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 0.9rem;
+  }
+  .turnstile-widget {
+    min-height: 65px;
+  }
+  .actions {
+    display: flex;
+    gap: 0.6rem;
+  }
+  .status-msg {
+    margin-top: 1rem;
+    font-size: 0.9rem;
+  }
+  .status-msg[data-kind='error'] {
+    color: var(--red);
+  }
+  .status-msg[data-kind='success'] {
+    color: var(--green);
+  }
+</style>
