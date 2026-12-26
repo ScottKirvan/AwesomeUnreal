@@ -52,7 +52,7 @@ Thank you! Your help makes a real and direct difference.
 
 ## Documentation
 
-- [Awesome Universe Guide](/universe) — Controls, presets, metric encodings, overlays, and visual settings.
+- [Au Universe Guide](/universe) — Controls, presets, metric encodings, overlays, and visual settings.
 
 ## Appendix
 

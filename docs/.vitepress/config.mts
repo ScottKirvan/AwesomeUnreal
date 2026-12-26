@@ -15,7 +15,7 @@ export default defineConfig({
         text: 'AwesomeUnreal Docs',
         items: [
           { text: 'Overview', link: '/' },
-          { text: 'Awesome Universe', link: '/universe' },
+          { text: 'Au Universe', link: '/universe' },
           { text: 'Code Review Standards', link: '/code-review' },
         ]
       },
