@@ -1130,6 +1130,28 @@ const graphPayload = {
           const name = btn.dataset.preset ?? 'telescope';
           const preset = GALAXY_PRESETS[name] ?? DEFAULT_GALAXY_SETTINGS;
           applyAndSaveVisuals({ ...DEFAULT_GALAXY_SETTINGS, ...preset });
+          if (name === 'ueVersion') {
+            is3D = true;
+            if (toggle3DBtn) toggle3DBtn.textContent = '3D';
+            controller.setMode('3d');
+            controller.setCameraState({
+              mode: '3d',
+              camX: 0,
+              camY: 0,
+              zoom: 1.3876,
+              rotX: 0.72,
+              rotY: 0.12,
+            });
+            searchEl.value = '';
+            ueShowNone = false;
+            archEl.checked = true;
+            filtersWrap
+              .querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
+              .forEach((cb) => {
+                if (cb !== archEl) cb.checked = false;
+              });
+            applyGalaxyFilters();
+          }
         });
       });
 
