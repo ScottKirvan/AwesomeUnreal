@@ -8,8 +8,12 @@ export default defineConfig({
   themeConfig: {
     nav: [
       { text: 'Home', link: '/' },
+      { text: 'Docs', link: '/universe' },
       { text: 'GitHub', link: 'https://github.com/ScottKirvan/AwesomeUnreal' }
     ],
+    search: {
+      provider: 'local'
+    },
     sidebar: [
       {
         text: 'AwesomeUnreal Docs',

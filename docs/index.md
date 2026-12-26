@@ -7,6 +7,9 @@ hero:
   tagline: TODO - Replace with your project tagline.
   actions:
     - theme: brand
+      text: Read the Docs
+      link: /universe
+    - theme: alt
       text: View on GitHub
       link: https://github.com/ScottKirvan/AwesomeUnreal
     - theme: alt
@@ -49,11 +52,3 @@ Thank you! Your help makes a real and direct difference.
 </div>
 
 <!-- End Sponsors -->
-
-## Documentation
-
-- [Au Universe Guide](/universe) — Controls, presets, metric encodings, overlays, and visual settings.
-
-## Appendix
-
-- [Privacy Policy](/privacy)
