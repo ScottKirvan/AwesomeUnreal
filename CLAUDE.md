@@ -131,7 +131,8 @@ found. A commit or PR isn't finished until that check has run.
 - **Site address:** `site-address.mjs` (repo root) is the one place for the origin, app
   base (`/`) and docs base (`/docs/`) of each environment (`production`, `staging`);
   every build and the Worker read it. Builds pick one with `SITE_ENV` (unset means
-  production).
+  production) and record it in `site-environment.json` (`build-environment.mjs`);
+  `npm run stage` refuses a build made for another environment.
 - **Docs (`docs/`):** VitePress site, served at `/docs/`.
 - **App (`app/`):** Astro static PWA. Run from `app/`: `npm run typecheck`, `npm test`,
   `npm run build` (renders `llms.txt` and feeds, then the static output and service worker

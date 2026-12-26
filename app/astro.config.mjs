@@ -1,8 +1,11 @@
 import { defineConfig } from 'astro/config';
 import { AstroPWAIntegration as AstroPWA } from '@vite-pwa/astro';
-import { siteAddress } from '../site-address.mjs';
+import { fileURLToPath } from 'node:url';
+import { writeBuildEnvironment } from '../build-environment.mjs';
+import { siteAddress, siteEnvironment } from '../site-address.mjs';
 
-const { origin, appBase } = siteAddress();
+const environment = siteEnvironment();
+const { origin, appBase } = siteAddress(environment);
 
 export default defineConfig({
   site: origin,
@@ -11,6 +14,12 @@ export default defineConfig({
   base: appBase === '/' ? appBase : appBase.slice(0, -1),
   output: 'static',
   integrations: [
+    {
+      name: 'site-environment',
+      hooks: {
+        'astro:build:done': ({ dir }) => writeBuildEnvironment(fileURLToPath(dir), environment),
+      },
+    },
     AstroPWA({
       registerType: 'autoUpdate',
       manifest: {

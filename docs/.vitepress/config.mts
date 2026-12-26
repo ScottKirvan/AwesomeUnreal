@@ -1,10 +1,14 @@
 import { defineConfig } from 'vitepress'
-import { siteAddress } from '../../site-address.mjs'
+import { writeBuildEnvironment } from '../../build-environment.mjs'
+import { siteAddress, siteEnvironment } from '../../site-address.mjs'
+
+const environment = siteEnvironment()
 
 export default defineConfig({
   title: "AwesomeUnreal",
   description: "TODO - Replace with your project description.",
-  base: siteAddress().docsBase,
+  base: siteAddress(environment).docsBase,
+  buildEnd: (siteConfig) => writeBuildEnvironment(siteConfig.outDir, environment),
   themeConfig: {
     nav: [
       { text: 'Home', link: '/' },
