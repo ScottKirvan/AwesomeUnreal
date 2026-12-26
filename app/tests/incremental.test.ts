@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { mergeEnrichedResources, planEnrich, preserveLastGoodData } from '../src/lib/incremental.js';
+import {
+  findNewPluginsForCodeReview,
+  mergeEnrichedResources,
+  planEnrich,
+  preserveLastGoodData,
+} from '../src/lib/incremental.js';
 import type { EnrichFailure } from '../src/lib/githubEnricher.js';
 import type {
   CatalogOutput,
@@ -297,6 +302,91 @@ describe('incremental handling of failed enrichments', () => {
     expect(preserveLastGoodData([{ resource: fresh, failure: null }], catalogOf(cachedA))).toEqual([
       fresh,
     ]);
+  });
+});
+
+describe('findNewPluginsForCodeReview', () => {
+  const pluginMeta = {
+    friendlyName: 'TestPlugin',
+    versionName: '1.0',
+    engineVersion: '5.5',
+    canContainContent: false,
+    modules: [],
+    plugins: [],
+    supportedTargetPlatforms: [],
+    hasPrebuiltBinaries: false,
+    upluginPath: 'TestPlugin.uplugin',
+  };
+
+  const makeCatalog = (...resources: CatalogResource[]): CatalogOutput => ({
+    generatedAt: '2026-01-01T00:00:00.000Z',
+    sourceRepo: 'ScottKirvan/AwesomeUnrealData',
+    totalCount: resources.length,
+    categories: [],
+    resources,
+  });
+
+  const baseB: CatalogResource = {
+    ...cachedA,
+    ...entryB,
+  };
+
+  it('selects only new GitHub plugins with a .uplugin manifest and no prior review', () => {
+    const existing = makeCatalog(cachedA);
+    const newPlugin: CatalogResource = {
+      ...baseB,
+      upluginMeta: pluginMeta,
+      enrichmentStatus: 'ok',
+    };
+    const newDocsRepo: CatalogResource = {
+      ...baseB,
+      id: 'owner-docs-111111',
+      subjectUrl: 'https://github.com/owner/docs',
+      category: 'Documents',
+      categorySlug: 'documents',
+      upluginMeta: null,
+      enrichmentStatus: 'ok',
+    };
+    const newDocWithUpluginCategory: CatalogResource = {
+      ...baseB,
+      id: 'owner-tut-222222',
+      subjectUrl: 'https://github.com/owner/tut',
+      category: 'Tutorials',
+      categorySlug: 'tutorials',
+      upluginMeta: pluginMeta,
+      enrichmentStatus: 'ok',
+    };
+    const alreadyInCatalog: CatalogResource = {
+      ...cachedA,
+      upluginMeta: pluginMeta,
+      enrichmentStatus: 'ok',
+    };
+    const failedNewPlugin: CatalogResource = {
+      ...baseB,
+      id: 'owner-fail-333333',
+      subjectUrl: 'https://github.com/owner/fail',
+      upluginMeta: pluginMeta,
+      enrichmentStatus: 'rate_limited',
+    };
+    const alreadyReviewed: CatalogResource = {
+      ...baseB,
+      id: 'owner-reviewed-444444',
+      subjectUrl: 'https://github.com/owner/reviewed',
+      upluginMeta: pluginMeta,
+      enrichmentStatus: 'ok',
+    };
+
+    const hits = findNewPluginsForCodeReview(
+      [newPlugin, newDocsRepo, newDocWithUpluginCategory, alreadyInCatalog, failedNewPlugin, alreadyReviewed],
+      existing,
+      new Set(['owner-reviewed-444444']),
+    );
+    expect(hits.map((r) => r.id)).toEqual([newPlugin.id]);
+  });
+
+  it('returns empty on cold-start rebuilds with no existing catalog', () => {
+    const newPlugin: CatalogResource = { ...baseB, upluginMeta: pluginMeta, enrichmentStatus: 'ok' };
+    expect(findNewPluginsForCodeReview([newPlugin], null)).toEqual([]);
   });
 });
 

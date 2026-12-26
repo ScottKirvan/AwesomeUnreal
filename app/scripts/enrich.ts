@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
   applyCurationOverrides,
@@ -14,6 +14,7 @@ import {
 import { buildCatalogOutput } from '../src/lib/generators.js';
 import { enrichEntry } from '../src/lib/githubEnricher.js';
 import {
+  findNewPluginsForCodeReview,
   mergeEnrichedResources,
   planEnrich,
   preserveLastGoodData,
@@ -223,6 +224,22 @@ async function main(): Promise<void> {
   const merged = mergeEnrichedResources(entries, cachedToKeep, newlyEnriched);
   const catalog = buildCatalogOutput(merged, args.source);
   await writeFile(catalogPath, JSON.stringify(catalog, null, 2), 'utf8');
+
+  const newPluginsOut = process.env.NEW_PLUGINS_OUT?.trim();
+  if (newPluginsOut) {
+    const reviewsDir = path.resolve(args.outDir, '..', 'data', 'code-reviews');
+    const existingReviewIds = new Set<string>();
+    if (existsSync(reviewsDir)) {
+      for (const file of await readdir(reviewsDir)) {
+        if (file.endsWith('.json')) existingReviewIds.add(file.slice(0, -5));
+      }
+    }
+    const newPlugins = findNewPluginsForCodeReview(newlyEnriched, existingCatalog, existingReviewIds).slice(0, 5);
+    await writeFile(newPluginsOut, JSON.stringify(newPlugins.map((r) => r.id)), 'utf8');
+    if (newPlugins.length > 0) {
+      console.log(`Queued ${newPlugins.length} new plugin(s) for automatic code review: ${newPlugins.map((r) => r.id).join(', ')}`);
+    }
+  }
 
   console.log(
     `Done! Wrote catalog.json (${catalog.totalCount} items) to ${args.outDir}; "npm run build" renders llms.txt and the feeds from it.`,
