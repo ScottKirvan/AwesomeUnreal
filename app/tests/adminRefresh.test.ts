@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { refreshDispatch } from '../src/lib/adminRefresh.js';
+import { codeReviewDispatch, refreshDispatch } from '../src/lib/adminRefresh.js';
 
 const detail = readFileSync(path.resolve(process.cwd(), 'src/pages/resources/[id].astro'), 'utf8');
 
@@ -47,5 +47,32 @@ describe('refreshDispatch', () => {
     expect(detail).toMatch(/const deployTarget = siteEnvironment\(\);/);
     expect(detail).toMatch(/getAttribute\('data-deploy-target'\)/);
     expect(detail).toMatch(/JSON\.stringify\(\s*refreshDispatch\(/);
+  });
+});
+
+describe('codeReviewDispatch', () => {
+  it('given a staging page, then the code review run is told its target is staging', () => {
+    expect(codeReviewDispatch({ resourceId: 'foo-1', ref: 'feat/x', deployTarget: 'staging' })).toEqual({
+      ref: 'feat/x',
+      inputs: { target: 'foo-1', deploy_target: 'staging' },
+    });
+  });
+
+  it('given a production page, then the code review run on main is told its target is production', () => {
+    expect(codeReviewDispatch({ resourceId: 'foo-1', ref: 'main', deployTarget: 'production' })).toEqual({
+      ref: 'main',
+      inputs: { target: 'foo-1', deploy_target: 'production' },
+    });
+  });
+
+  it.each(['', null])('given the deploy target %j, then it throws instead of letting the workflow default', (deployTarget) => {
+    expect(() => codeReviewDispatch({ resourceId: 'foo-1', ref: 'main', deployTarget })).toThrow(/deploy target/);
+  });
+
+  it('given the detail page, then the code review button carries the page environment and the click dispatches with it', () => {
+    const button = /<button[^>]*id="admin-code-review-btn"[^>]*>/s.exec(detail)?.[0] ?? '';
+    expect(button).toContain('data-deploy-target={deployTarget}');
+    expect(detail).toMatch(/adminCodeReviewBtn\.getAttribute\('data-deploy-target'\)/);
+    expect(detail).toMatch(/JSON\.stringify\(\s*codeReviewDispatch\(/);
   });
 });

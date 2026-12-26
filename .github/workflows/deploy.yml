@@ -63,39 +63,16 @@ jobs:
       site_env: ${{ steps.deploy-target.outputs.site_env }}
       wrangler_env: ${{ steps.deploy-target.outputs.wrangler_env }}
     steps:
-      # Manual runs deploy staging unless production is chosen, and production deploys only
-      # from main. wrangler_env is empty for production, the top-level wrangler config.
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Manual runs deploy staging unless production is chosen; production only from main.
       - name: Choose Deploy Target
         id: deploy-target
         env:
           EVENT_NAME: ${{ github.event_name }}
           DEPLOY_TARGET: ${{ inputs.deploy_target }}
-        run: |
-          case "$EVENT_NAME" in
-            push | schedule | repository_dispatch) target=production ;;
-            workflow_dispatch) target="$DEPLOY_TARGET" ;;
-            *)
-              echo "::error title=Deploy target::No deploy target for a \"$EVENT_NAME\" run."
-              exit 1
-              ;;
-          esac
-          case "$target" in
-            staging) wrangler_env=staging ;;
-            production)
-              if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
-                echo "::error title=Deploy target::production deploys only from refs/heads/main, not $GITHUB_REF. Run it on main, or choose staging."
-                exit 1
-              fi
-              wrangler_env=''
-              ;;
-            *)
-              echo "::error title=Deploy target::Unknown deploy target \"$target\"; choose staging or production."
-              exit 1
-              ;;
-          esac
-          echo "Deploying $target from $GITHUB_REF."
-          echo "site_env=$target" >> "$GITHUB_OUTPUT"
-          echo "wrangler_env=$wrangler_env" >> "$GITHUB_OUTPUT"
+        run: bash .github/scripts/deploy-target.sh
 
       # A job's if: can't read secrets, so this step tells the Cloudflare job whether they're set.
       - name: Check Cloudflare Deploy Credentials
@@ -113,9 +90,6 @@ jobs:
             echo "::notice title=Cloudflare deploy skipped::The ${missing[*]} repository secret(s) are not set, so the site is not deployed. The catalog is still enriched and cached."
             echo "deploy=false" >> "$GITHUB_OUTPUT"
           fi
-
-      - name: Checkout
-        uses: actions/checkout@v4
 
       - name: Setup Node.js
         uses: actions/setup-node@v4

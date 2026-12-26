@@ -180,6 +180,7 @@ const deployTarget = siteEnvironment();
               class="btn"
               data-resource-id={resource.id}
               data-deploy-ref={deployRef}
+              data-deploy-target={deployTarget}
             >
               Run Code Review (Admin)
             </button>
@@ -695,7 +696,7 @@ const deployTarget = siteEnvironment();
 </Layout>
 
 <script>
-  import { refreshDispatch } from '../../lib/adminRefresh.js';
+  import { codeReviewDispatch, refreshDispatch } from '../../lib/adminRefresh.js';
   import { readAdminToken } from '../../lib/adminToken.js';
 
   const backLink = document.getElementById('back-to-catalog') as HTMLAnchorElement | null;
@@ -874,6 +875,7 @@ const deployTarget = siteEnvironment();
     adminCodeReviewBtn.addEventListener('click', async () => {
       const id = adminCodeReviewBtn.getAttribute('data-resource-id');
       const deployRef = adminCodeReviewBtn.getAttribute('data-deploy-ref') || 'main';
+      const deployTarget = adminCodeReviewBtn.getAttribute('data-deploy-target');
       const token = readAdminToken(localStorage);
       if (!id || !token) return;
 
@@ -889,10 +891,9 @@ const deployTarget = siteEnvironment();
               Accept: 'application/vnd.github+json',
               Authorization: `Bearer ${token}`,
             },
-            body: JSON.stringify({
-              ref: deployRef,
-              inputs: { target: id },
-            }),
+            body: JSON.stringify(
+              codeReviewDispatch({ resourceId: id, ref: deployRef, deployTarget }),
+            ),
           },
         );
         if (!res.ok) {

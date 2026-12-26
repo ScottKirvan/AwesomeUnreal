@@ -439,6 +439,10 @@ describe('workflows that start deploy.yml', () => {
   });
 });
 
+// The one script that chooses a deploy target, run by deploy.yml and code-review.yml.
+const DEPLOY_TARGET_SCRIPT = path.resolve(workflowsDir, '../scripts/deploy-target.sh');
+const DEPLOY_TARGET_RUN = 'bash .github/scripts/deploy-target.sh';
+
 describe('deploy.yml deploy targets', () => {
   const workflow = readWorkflow('deploy.yml');
   const enrich = workflow.jobs.enrich;
@@ -451,9 +455,11 @@ describe('deploy.yml deploy targets', () => {
     expect(inputs.deploy_target).toMatchObject({ type: 'choice', options: ['staging', 'production'], default: 'staging' });
   });
 
-  it('given the enrich job, then choosing the target is its first step, before any checkout, cache or enrichment', () => {
+  it('given the enrich job, then choosing the target follows the checkout, before the cache or enrichment', () => {
     expect(targetStep).toBeDefined();
-    expect(enrich.steps?.[0]).toBe(targetStep);
+    expect(enrich.steps?.[0]?.uses).toMatch(/^actions\/checkout@/);
+    expect(enrich.steps?.[1]).toBe(targetStep);
+    expect(targetStep?.run).toBe(DEPLOY_TARGET_RUN);
     expect(targetStep?.env).toEqual({
       EVENT_NAME: '${{ github.event_name }}',
       DEPLOY_TARGET: '${{ inputs.deploy_target }}',
@@ -521,8 +527,8 @@ describe('deploy.yml deploy targets', () => {
 
   const bash = findBash();
 
-  describe.skipIf(!bash)('running the deploy target script', { timeout: 30_000 }, () => {
-    const run = (env: Record<string, string>) => runOutputStep(bash!, runText(targetStep ?? {}), env);
+  describe.skipIf(!bash)('running .github/scripts/deploy-target.sh', { timeout: 30_000 }, () => {
+    const run = (env: Record<string, string>) => runOutputStep(bash!, readFileSync(DEPLOY_TARGET_SCRIPT, 'utf8'), env);
     const main = 'refs/heads/main';
 
     it.each(['push', 'schedule', 'repository_dispatch'])('given a %s run on main, then it deploys production', (event) => {
@@ -610,6 +616,111 @@ describe('deploy.yml deploy targets', () => {
     });
   });
 });
+
+describe('code-review.yml deploy targets', () => {
+  const workflow = readWorkflow('code-review.yml');
+  const scan = workflow.jobs.scan;
+  const persist = workflow.jobs.persist;
+  const refreshStaging = workflow.jobs['refresh-staging'];
+  const targetStep = (scan.steps ?? []).find((s) => s.id === 'deploy-target');
+  const ifOf = (job: FullJob | undefined, context: Record<string, unknown>) =>
+    Boolean(evaluateExpression(String(job?.if ?? 'false'), context));
+  const context = (siteEnv: string, ref = 'refs/heads/main') => ({
+    needs: { scan: { outputs: { resource_id: 'foo-1', site_env: siteEnv } } },
+    github: { ref },
+  });
+
+  it('given a manual run, then it offers staging and production, staging by default', () => {
+    const inputs = (workflow.on.workflow_dispatch as { inputs: Record<string, unknown> }).inputs;
+    expect(inputs.deploy_target).toMatchObject({ type: 'choice', options: ['staging', 'production'], default: 'staging' });
+  });
+
+  it('given the scan job, then it chooses the target with the shared script right after checkout, and shares it', () => {
+    expect(scan.steps?.[0]?.uses).toMatch(/^actions\/checkout@/);
+    expect(scan.steps?.[1]).toBe(targetStep);
+    expect(targetStep?.run).toBe(DEPLOY_TARGET_RUN);
+    expect(targetStep?.env).toEqual({
+      EVENT_NAME: '${{ github.event_name }}',
+      DEPLOY_TARGET: '${{ inputs.deploy_target }}',
+    });
+    expect(scan.outputs?.site_env).toBe('${{ steps.deploy-target.outputs.site_env }}');
+  });
+
+  it('given a production review on main, then only the persist job runs: it saves to main and refreshes production', () => {
+    expect(ifOf(persist, context('production'))).toBe(true);
+    expect(ifOf(refreshStaging, context('production'))).toBe(false);
+    expect(persist.permissions).toEqual({ contents: 'write', actions: 'write' });
+  });
+
+  it.each(['refs/heads/main', 'refs/heads/feat/x'])(
+    'given a staging review on %s, then nothing is saved to main and only staging is refreshed',
+    (ref) => {
+      expect(ifOf(persist, context('staging', ref))).toBe(false);
+      expect(ifOf(refreshStaging, context('staging', ref))).toBe(true);
+    },
+  );
+
+  it('given production off main somehow, then the persist job still does not run', () => {
+    expect(ifOf(persist, context('production', 'refs/heads/feat/x'))).toBe(false);
+  });
+
+  it.each([[''], ['prod']])('given the site environment %j, then neither job runs', (siteEnv) => {
+    expect(ifOf(persist, context(siteEnv))).toBe(false);
+    expect(ifOf(refreshStaging, context(siteEnv))).toBe(false);
+  });
+
+  it('given the staging refresh, then it can only start workflows: no contents write, no checkout, no push', () => {
+    expect(refreshStaging?.needs).toBe('scan');
+    expect(refreshStaging?.permissions).toEqual({ actions: 'write' });
+    expect(JSON.stringify(refreshStaging?.steps ?? null)).not.toMatch(/actions\/checkout|git push|contents/);
+    expect(refreshStaging?.steps).toHaveLength(1);
+  });
+
+  const bash = findBash();
+
+  describe.skipIf(!bash)('running the staging refresh script (gh faked)', { timeout: 30_000 }, () => {
+    it('given a staging review of a branch, then it refreshes that resource on staging from the same branch', () => {
+      const [step] = refreshStaging?.steps ?? [];
+      expect(step?.env).toMatchObject({ RESOURCE_ID: '${{ needs.scan.outputs.resource_id }}' });
+      const calls = runLoggedScript(bash!, runText(step ?? {}), ['gh', 'git'], {
+        RESOURCE_ID: 'foo-1',
+        GITHUB_REF_NAME: 'feat/x',
+        GITHUB_REPOSITORY: 'ScottKirvan/AwesomeUnreal',
+      });
+      expect(calls).toEqual([
+        'gh workflow run deploy.yml --repo ScottKirvan/AwesomeUnreal --ref feat/x -f enrich_mode=single -f target=foo-1 -f deploy_target=staging',
+      ]);
+    });
+  });
+});
+
+// Runs a script with bash, with the named commands replaced by loggers, and returns the
+// commands they were asked to run.
+function runLoggedScript(bash: string, script: string, commands: string[], env: Record<string, string>): string[] {
+  const root = mkdtempSync(path.join(tmpdir(), 'logged-script-'));
+  try {
+    const binDir = path.join(root, 'bin');
+    mkdirSync(binDir);
+    for (const name of commands) writeFileSync(path.join(binDir, name), FAKE_COMMAND, { mode: 0o755 });
+    const log = path.join(root, 'commands.log');
+    writeFileSync(log, '');
+    const scriptPath = path.join(root, 'step.sh');
+    writeFileSync(scriptPath, script);
+    const childEnv: Record<string, string | undefined> = { ...process.env };
+    const pathKey = Object.keys(childEnv).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH';
+    childEnv[pathKey] = `${binDir}${path.delimiter}${childEnv[pathKey] ?? ''}`;
+    Object.assign(childEnv, env, { COMMAND_LOG: log });
+    const result = spawnSync(bash, ['--noprofile', '--norc', '-eo', 'pipefail', scriptPath], {
+      cwd: root,
+      env: childEnv,
+      encoding: 'utf8',
+    });
+    if (result.status !== 0) throw new Error(`the script failed: ${result.stderr}`);
+    return readFileSync(log, 'utf8').split(/\r?\n/).filter(Boolean);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
 
 // A GitHub Actions expression evaluator for what the concurrency group uses: property
 // paths, string literals, == and != (case-insensitive, as GitHub compares strings), and
