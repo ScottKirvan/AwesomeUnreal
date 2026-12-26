@@ -5,6 +5,7 @@ import { formatCodeReviewMeta, scoreColor } from '../../lib/codeReview.js';
 import { getCurationFlags } from '../../lib/curation.js';
 import { buildExampleReviews } from '../../lib/reviews.js';
 import { docsHref } from '../../lib/siteAddress.js';
+import { siteEnvironment } from '../../../../site-address.mjs';
 import { sortUeVersionsDesc } from '../../lib/sort.js';
 import type { CatalogResource } from '../../lib/types.js';
 
@@ -29,6 +30,7 @@ const { submoduleCmd, uprojectJson } = buildIntegrationSnippets(resource);
 const enrichStatus = resource.enrichmentStatus ?? 'ok';
 const isEnrichFailed = enrichStatus !== 'ok';
 const deployRef = process.env.GITHUB_REF_NAME || 'main';
+const deployTarget = siteEnvironment();
 ---
 
 <Layout title={`${resource.name} — Awesome Unreal`} description={resource.description}>
@@ -156,6 +158,7 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
             data-resource-id={resource.id}
             data-enrich-status={enrichStatus}
             data-deploy-ref={deployRef}
+            data-deploy-target={deployTarget}
             title={
               isEnrichFailed
                 ? `Showing cached copy (last enrich: ${enrichStatus})`
@@ -692,6 +695,7 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
 </Layout>
 
 <script>
+  import { refreshDispatch } from '../../lib/adminRefresh.js';
   import { readAdminToken } from '../../lib/adminToken.js';
 
   const backLink = document.getElementById('back-to-catalog') as HTMLAnchorElement | null;
@@ -931,6 +935,7 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
 
       const id = refreshBtn.getAttribute('data-resource-id');
       const deployRef = refreshBtn.getAttribute('data-deploy-ref') || 'main';
+      const deployTarget = refreshBtn.getAttribute('data-deploy-target');
       const token = readAdminToken(localStorage);
       if (!id || !token) return;
 
@@ -947,10 +952,9 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
               Accept: 'application/vnd.github+json',
               Authorization: `Bearer ${token}`,
             },
-            body: JSON.stringify({
-              ref: deployRef,
-              inputs: { enrich_mode: 'single', target: id },
-            }),
+            body: JSON.stringify(
+              refreshDispatch({ resourceId: id, ref: deployRef, deployTarget }),
+            ),
           },
         );
 

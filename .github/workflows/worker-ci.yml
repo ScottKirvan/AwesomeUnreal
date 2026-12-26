@@ -51,3 +51,27 @@ jobs:
           npm test
           npm run stage
           npx wrangler deploy --dry-run
+
+      # The staging bundle: the same build for the staging address, served by the staging
+      # environment, so neither environment's build names the other's address.
+      - name: Build App for Staging
+        working-directory: app
+        env:
+          SITE_ENV: staging
+        run: npm run build
+
+      - name: Build Docs for Staging
+        working-directory: docs
+        env:
+          SITE_ENV: staging
+        run: npm run docs:build
+
+      - name: Test and Check Staging Worker
+        working-directory: worker
+        env:
+          SITE_ENV: staging
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          npm run stage
+          npx vitest run test/acceptance.test.ts
+          npx wrangler deploy --dry-run --env staging

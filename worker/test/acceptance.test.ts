@@ -3,7 +3,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestHarness, type TestHarness } from 'wrangler';
-import { siteAddress } from '../../site-address.mjs';
+import { SITE_ENVIRONMENTS, siteAddress, siteEnvironment } from '../../site-address.mjs';
+import { wranglerEnvFor } from '../scripts/check-deploy-config.mjs';
 import { stageAssets } from '../scripts/stage-assets.mjs';
 import { copyWorkerProject } from './workerProject.js';
 
@@ -11,7 +12,10 @@ const workerDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 const appBuildDir = path.resolve(workerDir, '../app/dist');
 const docsBuildDir = path.resolve(workerDir, '../docs/.vitepress/dist');
 const assetsDir = path.join(workerDir, '.assets');
-const address = siteAddress();
+// The environment the app and docs were built for (SITE_ENV, production by default), served
+// by the same wrangler environment a deploy uses.
+const environment = siteEnvironment();
+const address = siteAddress(environment);
 
 interface Catalog {
   categories: Array<{ slug: string }>;
@@ -58,7 +62,7 @@ function retiredAddressPatterns(): RegExp[] {
   ];
 }
 
-describe('given the build of the app and docs, when the Worker serves it', () => {
+describe(`given the build of the app and docs for ${environment}, when the ${environment} Worker serves it`, () => {
   let server: TestHarness;
   let catalog: Catalog;
 
@@ -68,7 +72,10 @@ describe('given the build of the app and docs, when the Worker serves it', () =>
     if (catalog.resources.length === 0) {
       throw new Error('app/public/catalog.json has no resources; detail pages cannot be checked');
     }
-    server = createTestHarness({ root: workerDir, workers: [{ configPath: './wrangler.jsonc' }] });
+    server = createTestHarness({
+      root: workerDir,
+      workers: [{ configPath: './wrangler.jsonc', env: wranglerEnvFor(environment) }],
+    });
     await server.listen();
   });
 
@@ -191,6 +198,31 @@ describe('given the build of the app and docs, when the Worker serves it', () =>
       }
     }
     expect(leftovers).toEqual([]);
+  });
+
+  it(`then no file served names another environment's address, only ${address.origin}`, () => {
+    const others = SITE_ENVIRONMENTS.filter((e) => e !== environment).map((e) => new URL(siteAddress(e).origin).hostname);
+    expect(others.length).toBeGreaterThan(0);
+    // A host counts only as a whole name: the production host is the tail of the staging one.
+    const patterns = others.map((host) => new RegExp(`(?<![\\w.-])${escapeRegExp(host)}(?![\\w-])`, 'g'));
+    const found: string[] = [];
+    for (const file of textFiles(assetsDir)) {
+      const text = readFileSync(file, 'utf8');
+      for (const pattern of patterns) {
+        for (const match of text.matchAll(pattern)) {
+          const at = match.index ?? 0;
+          found.push(`${path.relative(assetsDir, file)}: …${text.slice(Math.max(0, at - 40), at + 60)}…`);
+        }
+      }
+    }
+    expect(found).toEqual([]);
+    expect(readApp('llms.txt').toString('utf8')).toContain(address.appUrl);
+  });
+
+  it(`then a detail page's admin Refresh button deploys to ${environment}`, () => {
+    const detail = readApp(`resources/${catalog.resources[0].id}/index.html`).toString('utf8');
+    const button = /<button[^>]*id="admin-refresh-btn"[^>]*>/.exec(detail)?.[0] ?? '';
+    expect(button).toContain(`data-deploy-target="${environment}"`);
   });
 });
 

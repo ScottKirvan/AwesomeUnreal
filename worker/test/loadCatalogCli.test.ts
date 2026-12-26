@@ -12,6 +12,8 @@ const loaderScript = path.join(workerDir, 'scripts/load-catalog.mjs');
 const tsxCli = path.join(workerDir, 'node_modules/tsx/dist/cli.mjs');
 // The bucket_name of the BUCKET binding in wrangler.jsonc.
 const BUCKET = 'awesome-unreal-images';
+// The same binding's bucket_name in the staging environment.
+const STAGING_BUCKET = 'awesome-unreal-images-staging';
 const NOW = '2026-12-20T00:00:00Z';
 const env = { ...process.env, CI: 'true', WRANGLER_SEND_METRICS: 'false' };
 
@@ -163,5 +165,54 @@ describe('given the load-catalog script, a migrated local D1 database and a loca
     expect(loaded.status).toBe(0);
     const [row] = query(`SELECT record_json FROM resources WHERE id = 'shown'`);
     expect(JSON.parse(String(row.record_json)).ueVersions).toEqual(['5.7', 'UE5']);
+  });
+
+  it('given --env staging, then it loads the staging database and deletes from the staging bucket, and production is untouched', () => {
+    const staging = ['--env', 'staging'];
+    const stagingQuery = (sql: string): Record<string, unknown>[] =>
+      JSON.parse(wrangler(['d1', 'execute', 'DB', '--local', '--persist-to', state, ...staging, '--json', '--command', sql]))[0]
+        .results;
+    const exists = (bucket: string, key: string) =>
+      spawnSync(process.execPath, [wranglerBin, 'r2', 'object', 'get', `${bucket}/${key}`, '--local', '--persist-to', state, '--pipe'], {
+        cwd: root,
+        encoding: 'utf8',
+        env,
+      }).status === 0;
+    wrangler(['d1', 'migrations', 'apply', 'DB', '--local', '--persist-to', state, ...staging]);
+    const productionBefore = records();
+
+    const loaded = load(['--local', '--persist-to', state, ...staging, '--catalog', writeCatalog('staging-first.json', [record('stg-keep'), record('stg-gone')])]);
+    expect(loaded.stderr).toBe('');
+    expect(loaded.status).toBe(0);
+    expect(loaded.stdout).toMatch(/2 inserted/);
+    expect(loaded.stdout).toContain('--env staging');
+    expect(stagingQuery('SELECT id FROM resources ORDER BY id')).toEqual([{ id: 'stg-gone' }, { id: 'stg-keep' }]);
+
+    const key = 'images/stg-gone/s1.webp';
+    stagingQuery(
+      `INSERT INTO resource_images (id, resource_id, r2_key, alt_text, content_type, bytes, uploaded_by, created_at)
+       VALUES ('s1', 'stg-gone', '${key}', 'Shot', 'image/webp', 17, 'admin@example.com', '${NOW}')`,
+    );
+    const file = path.join(root, 'staging-image.webp');
+    writeFileSync(file, 'not really a webp');
+    for (const bucket of [STAGING_BUCKET, BUCKET]) {
+      wrangler(['r2', 'object', 'put', `${bucket}/${key}`, '--local', '--persist-to', state, '--file', file]);
+    }
+
+    const removed = load(['--local', '--persist-to', state, ...staging, '--catalog', writeCatalog('staging-second.json', [record('stg-keep')])]);
+    expect(removed.stderr).toBe('');
+    expect(removed.status).toBe(0);
+    expect(removed.stdout).toMatch(/1 deleted, 1 R2 objects deleted/);
+    expect(exists(STAGING_BUCKET, key)).toBe(false);
+    expect(exists(BUCKET, key)).toBe(true);
+    expect(records()).toEqual(productionBefore);
+  }, 300_000);
+
+  it('given an --env the wrangler config does not define, then it fails without touching anything', () => {
+    const before = records();
+    const result = load(['--local', '--persist-to', state, '--env', 'nope', '--catalog', writeCatalog('nope.json', [record('nope')])]);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toMatch(/nope/);
+    expect(records()).toEqual(before);
   });
 });

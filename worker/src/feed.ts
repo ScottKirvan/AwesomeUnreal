@@ -1,15 +1,12 @@
-import { siteAddress } from '../../site-address.mjs';
 import { DYNAMIC_FEED_PATH, generateRss, type RssChannel } from '../../app/src/lib/generators.js';
 import type { CatalogResource } from '../../app/src/lib/types.js';
 import { catalogPage } from './catalog.js';
 import type { CatalogQuery } from './catalogQuery.js';
 
-// Root-relative because the Worker serves the Cloudflare host, whose app base is "/".
+// Root-relative because every environment's app base is "/".
 export const FEED_ROUTE = `/${DYNAMIC_FEED_PATH}`;
 // RSS Board, RSS Autodiscovery: "application/rss+xml" for RSS 2.0 feeds.
 export const FEED_CONTENT_TYPE = 'application/rss+xml; charset=utf-8';
-
-const { appUrl } = siteAddress();
 
 const LIST_LABELS = [
   ['categoryGroup', 'group'],
@@ -44,7 +41,7 @@ export function feedChannel(query: CatalogQuery, selfUrl: string): RssChannel {
 }
 
 // The same page /api/catalog returns for the query, rendered by the app's RSS generator.
-export async function feedBody(db: D1Database, query: CatalogQuery, selfUrl: string): Promise<string> {
+export async function feedBody(db: D1Database, query: CatalogQuery, selfUrl: string, appUrl: string): Promise<string> {
   const { records } = await catalogPage(db, query);
   const resources = records.map((record) => JSON.parse(record) as CatalogResource);
   return generateRss(feedChannel(query, selfUrl), resources, appUrl);

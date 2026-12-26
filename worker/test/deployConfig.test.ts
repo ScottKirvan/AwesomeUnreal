@@ -4,53 +4,169 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { siteAddress } from '../../site-address.mjs';
+import { SITE_ENVIRONMENTS, siteAddress, type SiteEnvironment } from '../../site-address.mjs';
 import { DYNAMIC_FEED_PATH, MCP_PATH } from '../../app/src/lib/generators.js';
-import { addressProblems, databaseIdProblems } from '../scripts/check-deploy-config.mjs';
+import {
+  addressProblems,
+  databaseIdProblems,
+  environmentProblems,
+  wranglerEnvFor,
+} from '../scripts/check-deploy-config.mjs';
 const workerDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const wranglerConfig = path.join(workerDir, 'wrangler.jsonc');
 const checkScript = path.join(workerDir, 'scripts/check-deploy-config.mjs');
-const hostname = new URL(siteAddress().origin).hostname;
+const hostname = new URL(siteAddress('production').origin).hostname;
 const DATABASE_ID = '0b1c2d3e-4f50-4617-8293-a4b5c6d7e8f9';
 
-async function readWorkerConfig() {
+async function readWorkerConfig(env?: string) {
   const { unstable_readConfig } = await import('wrangler');
-  return unstable_readConfig({ config: wranglerConfig });
+  return unstable_readConfig({ config: wranglerConfig, env });
 }
 
 describe("the Worker's wrangler.jsonc", () => {
-  it('given site-address.mjs, then its only route is the custom domain of the site address', async () => {
-    const config = await readWorkerConfig();
-    expect(config.routes).toEqual([{ pattern: hostname, custom_domain: true }]);
-    expect(addressProblems(config, hostname)).toEqual([]);
+  describe.each(SITE_ENVIRONMENTS)('given the %s environment', (environment) => {
+    const host = new URL(siteAddress(environment).origin).hostname;
+    const read = () => readWorkerConfig(wranglerEnvFor(environment));
+
+    it(`then its only route is the custom domain of the ${environment} site address`, async () => {
+      const config = await read();
+      expect(config.routes).toEqual([{ pattern: host, custom_domain: true }]);
+      expect(addressProblems(config, host)).toEqual([]);
+    });
+
+    it('then it tells the Worker which site environment it serves', async () => {
+      expect((await read()).vars).toEqual({ SITE_ENV: environment });
+    });
+
+    it('then it has no workers.dev or preview URLs, so the custom domain is the one public address', async () => {
+      const config = await read();
+      expect(config.workers_dev).toBe(false);
+      expect(config.preview_urls).toBe(false);
+    });
+
+    it('then the dynamic feed route runs the Worker first, so no static file can answer it', async () => {
+      expect((await read()).assets?.run_worker_first).toContain(`/${DYNAMIC_FEED_PATH}`);
+    });
+
+    // Workers observability is open (cloudflare.md §8); off until Scott decides.
+    it('then Workers observability is off', async () => {
+      expect((await read()).observability).toEqual({ enabled: false });
+    });
+
+    it('then its D1 binding has a database ID', async () => {
+      expect(databaseIdProblems(await read())).toEqual([]);
+    });
   });
 
-  it('then it has no workers.dev or preview URLs, so the custom domain is the one public address', async () => {
+  it('given production, then the Worker, its domain, its database and its bucket are the ones already live', async () => {
     const config = await readWorkerConfig();
-    expect(config.workers_dev).toBe(false);
-    expect(config.preview_urls).toBe(false);
+    expect(config.name).toBe('awesome-unreal');
+    expect(config.d1_databases).toEqual([
+      { binding: 'DB', database_id: '9db4b8d2-44fc-430c-8f88-a154390b9ac5', database_name: 'awesome-unreal' },
+    ]);
+    expect(config.r2_buckets).toEqual([{ binding: 'BUCKET', bucket_name: 'awesome-unreal-images' }]);
   });
 
-  it('then the dynamic feed route runs the Worker first, so no static file can answer it', async () => {
-    const config = await readWorkerConfig();
-    expect(config.assets?.run_worker_first).toContain(`/${DYNAMIC_FEED_PATH}`);
+  it('given staging, then it is its own Worker with its own database and bucket', async () => {
+    const config = await readWorkerConfig('staging');
+    expect(config.name).toBe('awesome-unreal-staging');
+    expect(config.d1_databases).toEqual([
+      { binding: 'DB', database_id: '12c9dfad-8a85-49d6-9918-bb080a388f24', database_name: 'awesome-unreal-staging' },
+    ]);
+    expect(config.r2_buckets).toEqual([{ binding: 'BUCKET', bucket_name: 'awesome-unreal-images-staging' }]);
   });
 
-  it('then the MCP endpoint runs the Worker first, so no static file can answer it', async () => {
-    const config = await readWorkerConfig();
-    expect(config.assets?.run_worker_first).toContain(`/${MCP_PATH}`);
+  it.each(SITE_ENVIRONMENTS)(
+    'given the %s environment, then the MCP endpoint runs the Worker first, so no static file can answer it',
+    async (environment) => {
+      const config = await readWorkerConfig(wranglerEnvFor(environment));
+      expect(config.assets?.run_worker_first).toContain(`/${MCP_PATH}`);
+    },
+  );
+
+  it.each(SITE_ENVIRONMENTS)(
+    'given the %s environment, then tool calls on the MCP endpoint have a rate limit binding of their own',
+    async (environment) => {
+      const config = await readWorkerConfig(wranglerEnvFor(environment));
+      const limiter = config.ratelimits?.find((binding) => binding.name === 'MCP_RATE_LIMITER');
+      expect(limiter?.simple).toEqual({ limit: expect.any(Number), period: 60 });
+    },
+  );
+
+  it('then production and staging count MCP tool calls in separate rate limit namespaces', async () => {
+    const namespaces = await Promise.all(
+      SITE_ENVIRONMENTS.map(async (environment) => {
+        const config = await readWorkerConfig(wranglerEnvFor(environment));
+        return config.ratelimits?.find((binding) => binding.name === 'MCP_RATE_LIMITER')?.namespace_id;
+      }),
+    );
+    expect(namespaces.every(Boolean)).toBe(true);
+    expect(new Set(namespaces).size).toBe(SITE_ENVIRONMENTS.length);
   });
 
-  it('then tool calls on the MCP endpoint have a rate limit binding of their own', async () => {
-    const config = await readWorkerConfig();
-    const limiter = config.ratelimits?.find((binding) => binding.name === 'MCP_RATE_LIMITER');
-    expect(limiter?.simple).toEqual({ limit: expect.any(Number), period: 60 });
+  it('then no two environments share a Worker, a route, a database or a bucket', async () => {
+    const configs = await Promise.all(SITE_ENVIRONMENTS.map((e) => readWorkerConfig(wranglerEnvFor(e))));
+    for (const pick of [
+      (c: (typeof configs)[number]) => c.name,
+      (c: (typeof configs)[number]) => JSON.stringify(c.routes),
+      (c: (typeof configs)[number]) => c.d1_databases[0]?.database_id,
+      (c: (typeof configs)[number]) => c.d1_databases[0]?.database_name,
+      (c: (typeof configs)[number]) => c.r2_buckets[0]?.bucket_name,
+    ]) {
+      expect(new Set(configs.map(pick)).size).toBe(configs.length);
+    }
+  });
+});
+
+describe('wranglerEnvFor', () => {
+  it('given production, then it is the top-level config; given staging, then the staging environment', () => {
+    expect(wranglerEnvFor('production')).toBeUndefined();
+    expect(wranglerEnvFor('staging')).toBe('staging');
+  });
+});
+
+describe('environmentProblems', () => {
+  const staging = { vars: { SITE_ENV: 'staging' } };
+  const production = { vars: { SITE_ENV: 'production' } };
+
+  it.each<[string, typeof staging, string | undefined, SiteEnvironment, string | undefined]>([
+    ['production, built for production, from main', production, undefined, 'production', 'refs/heads/main'],
+    ['production, built for production, run locally', production, undefined, 'production', undefined],
+    ['staging, built for staging, from main', staging, 'staging', 'staging', 'refs/heads/main'],
+    ['staging, built for staging, from a branch', staging, 'staging', 'staging', 'refs/heads/feat/x'],
+  ])('given %s, then there are none', (_label, config, wranglerEnv, buildEnv, gitRef) => {
+    expect(environmentProblems({ config, wranglerEnv, buildEnv, gitRef })).toEqual([]);
   });
 
-  // Workers observability is open (cloudflare.md §8); off until Scott decides.
-  it('then Workers observability is off', async () => {
-    const config = await readWorkerConfig();
-    expect(config.observability).toEqual({ enabled: false });
+  it.each(['refs/heads/feat/x', 'refs/heads/mainline', 'refs/tags/v1.0.0', 'refs/pull/1/merge'])(
+    'given production from %s, then it is refused',
+    (gitRef) => {
+      const problems = environmentProblems({ config: production, wranglerEnv: undefined, buildEnv: 'production', gitRef });
+      expect(problems.join('\n')).toMatch(/production.*refs\/heads\/main/);
+    },
+  );
+
+  it('given a staging config but a production build, then it is refused', () => {
+    const problems = environmentProblems({ config: staging, wranglerEnv: 'staging', buildEnv: 'production', gitRef: undefined });
+    expect(problems.join('\n')).toMatch(/built for production.*staging/);
+  });
+
+  it('given a production config but a staging build, then it is refused', () => {
+    const problems = environmentProblems({ config: production, wranglerEnv: undefined, buildEnv: 'staging', gitRef: undefined });
+    expect(problems.join('\n')).toMatch(/built for staging.*production/);
+  });
+
+  it.each([
+    ['no SITE_ENV var', {}],
+    ['an unknown SITE_ENV var', { vars: { SITE_ENV: 'prod' } }],
+  ])('given %s, then it is refused', (_label, config) => {
+    const problems = environmentProblems({ config, wranglerEnv: undefined, buildEnv: 'production', gitRef: undefined });
+    expect(problems.join('\n')).toMatch(/SITE_ENV/);
+  });
+
+  it('given the staging var in the top-level config, then it is refused: production is the top level', () => {
+    const problems = environmentProblems({ config: staging, wranglerEnv: undefined, buildEnv: 'staging', gitRef: undefined });
+    expect(problems.join('\n')).toMatch(/--env staging/);
   });
 });
 
@@ -95,22 +211,25 @@ describe('databaseIdProblems', () => {
 });
 
 describe('npm run check-deploy-config', () => {
-  function check(configText: string) {
+  function check(configText: string, args: string[] = [], env: Record<string, string> = {}) {
     const dir = mkdtempSync(path.join(tmpdir(), 'deploy-config-'));
     try {
       const file = path.join(dir, 'wrangler.jsonc');
       writeFileSync(file, configText);
-      return spawnSync(process.execPath, [checkScript, '--config', file], {
+      const childEnv: Record<string, string | undefined> = { ...process.env, CI: 'true', WRANGLER_SEND_METRICS: 'false' };
+      for (const name of ['SITE_ENV', 'GITHUB_REF', 'CLOUDFLARE_ENV']) delete childEnv[name];
+      return spawnSync(process.execPath, [checkScript, '--config', file, ...args], {
         cwd: workerDir,
         encoding: 'utf8',
-        env: { ...process.env, CI: 'true', WRANGLER_SEND_METRICS: 'false' },
+        env: { ...childEnv, ...env },
       });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   }
 
-  const noId = readFileSync(wranglerConfig, 'utf8').replace(/^\s*"database_id":.*\r?\n/m, '');
+  const current = readFileSync(wranglerConfig, 'utf8');
+  const noId = current.replace(/^\s*"database_id":.*\r?\n/m, '');
   const withId = noId.replace('"binding": "DB",', `"binding": "DB",\n      "database_id": "${DATABASE_ID}",`);
 
   it('given a config with no database_id, then it fails, saying nothing remote was touched', () => {
@@ -125,5 +244,41 @@ describe('npm run check-deploy-config', () => {
     const result = check(withId);
     expect(result.stderr).toBe('');
     expect(result.status).toBe(0);
+  });
+
+  it('given a production build from main, then production passes, naming its address', () => {
+    const result = check(current, [], { GITHUB_REF: 'refs/heads/main' });
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('https://awesomeunreal.scottkirvan.com');
+  });
+
+  it('given a staging build from a branch, then --env staging passes, naming the staging address', () => {
+    const result = check(current, ['--env', 'staging'], { SITE_ENV: 'staging', GITHUB_REF: 'refs/heads/feat/x' });
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('https://staging.awesomeunreal.scottkirvan.com');
+  });
+
+  it('given a production deploy from a branch, then it fails before anything remote', () => {
+    const result = check(current, [], { GITHUB_REF: 'refs/heads/feat/x' });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('refs/heads/main');
+    expect(result.stderr).toContain('Nothing remote was touched');
+  });
+
+  it.each([
+    ['a production build checked against staging', ['--env', 'staging'], {}],
+    ['a staging build checked against production', [], { SITE_ENV: 'staging' }],
+  ])('given %s, then it fails', (_label, args, env) => {
+    const result = check(current, args, env);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/built for/);
+  });
+
+  it('given an unknown SITE_ENV, then it fails, naming the accepted environments', () => {
+    const result = check(current, [], { SITE_ENV: 'prod' });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/SITE_ENV.*production.*staging/);
   });
 });

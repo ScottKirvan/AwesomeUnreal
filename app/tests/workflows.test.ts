@@ -316,8 +316,8 @@ describe('deploy.yml Cloudflare deploy', () => {
       stepIndex((s) => /wrangler deploy --dry-run\b/.test(runText(s))),
       stepIndex((s) => runText(s).includes('npm run check-deploy-config')),
       stepIndex((s) => runText(s).includes('wrangler d1 migrations apply DB --remote')),
-      stepIndex((s) => runText(s).includes('npm run load-catalog -- --remote --catalog ../app/public/catalog.json')),
-      stepIndex((s) => /wrangler deploy\s*$/m.test(runText(s))),
+      stepIndex((s) => runText(s).includes('npm run load-catalog -- --remote')),
+      stepIndex((s) => /wrangler deploy(?! --dry-run)/.test(runText(s))),
     ];
     expect(order.every((i) => i > -1), JSON.stringify(order)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
@@ -379,16 +379,317 @@ describe('deploy.yml Cloudflare deploy', () => {
 
 describe('worker-ci.yml', () => {
   const steps = Object.values(readWorkflow('worker-ci.yml').jobs).flatMap((job) => job.steps ?? []);
+  const dryRunSteps = steps.filter((s) => runText(s).includes('wrangler deploy --dry-run'));
+  const dryRunOf = (flag: RegExp) => dryRunSteps.find((s) => flag.test(runText(s)));
 
-  it('given a pull request, then it builds the Cloudflare deploy bundle with no Cloudflare account', () => {
-    const workerStep = steps.find((s) => runText(s).includes('wrangler deploy --dry-run'));
-    expect(workerStep).toBeDefined();
-    const script = runText(workerStep!);
-    expect(script.indexOf('npm run stage')).toBeGreaterThan(-1);
-    expect(script.indexOf('npm run stage')).toBeLessThan(script.indexOf('wrangler deploy --dry-run'));
+  it('given a pull request, then it builds both deploy bundles with no Cloudflare account', () => {
+    expect(dryRunSteps).toHaveLength(2);
+    for (const step of dryRunSteps) {
+      const script = runText(step);
+      expect(script.indexOf('npm run stage'), step.name).toBeGreaterThan(-1);
+      expect(script.indexOf('npm run stage'), step.name).toBeLessThan(script.indexOf('wrangler deploy --dry-run'));
+    }
     expect(JSON.stringify(steps)).not.toContain('secrets.');
   });
+
+  it('given the production bundle, then it is built, staged and dry-run with no SITE_ENV and no --env', () => {
+    const production = dryRunOf(/wrangler deploy --dry-run\s*$/m);
+    expect(production).toBeDefined();
+    const upToIt = steps.slice(0, steps.indexOf(production!) + 1);
+    for (const step of upToIt) expect(step.env?.SITE_ENV, step.name).toBeUndefined();
+    expect(upToIt.some((s) => runText(s).includes('npm run build'))).toBe(true);
+    expect(upToIt.some((s) => runText(s).includes('npm run docs:build'))).toBe(true);
+  });
+
+  it('given the staging bundle, then the app and docs are rebuilt, then staged, tested and dry-run for staging', () => {
+    const staging = dryRunOf(/wrangler deploy --dry-run --env staging\s*$/m);
+    expect(staging).toBeDefined();
+    const index = steps.indexOf(staging!);
+    const stagingSteps = steps.filter((s) => s.env?.SITE_ENV === 'staging');
+    expect(stagingSteps).toContain(staging);
+    const builds = stagingSteps.filter(
+      (s) => runText(s).includes('npm run build') || runText(s).includes('npm run docs:build'),
+    );
+    expect(builds).toHaveLength(2);
+    for (const build of builds) {
+      expect(steps.indexOf(build)).toBeGreaterThan(steps.indexOf(dryRunOf(/wrangler deploy --dry-run\s*$/m)!));
+      expect(steps.indexOf(build)).toBeLessThan(index);
+    }
+    const script = runText(staging!);
+    expect(script.indexOf('npm run stage')).toBeLessThan(script.indexOf('test/acceptance.test.ts'));
+    expect(script.indexOf('test/acceptance.test.ts')).toBeLessThan(script.indexOf('wrangler deploy --dry-run'));
+  });
 });
+
+describe('workflows that start deploy.yml', () => {
+  const files = readdirSync(workflowsDir).filter((f) => /\.ya?ml$/i.test(f));
+  const startLines = (file: string) =>
+    readFileSync(path.join(workflowsDir, file), 'utf8')
+      .split('\n')
+      .filter((l) => /gh workflow run deploy\.yml/.test(l));
+
+  it.each(files)('%s names the deploy target of every deploy.yml run it starts', (file) => {
+    for (const line of startLines(file)) expect(line).toMatch(/-f deploy_target=(staging|production)\b/);
+  });
+
+  it('given code-review.yml saves a review to main, then it refreshes production from main', () => {
+    const [line] = startLines('code-review.yml');
+    expect(line).toMatch(/--ref main\b/);
+    expect(line).toMatch(/-f deploy_target=production\b/);
+  });
+});
+
+describe('deploy.yml deploy targets', () => {
+  const workflow = readWorkflow('deploy.yml');
+  const enrich = workflow.jobs.enrich;
+  const cloudflare = workflow.jobs.cloudflare;
+  const targetStep = (enrich.steps ?? []).find((s) => s.id === 'deploy-target');
+  const ENV_FLAG = '${WRANGLER_ENV:+--env "$WRANGLER_ENV"}';
+
+  it('given a manual run, then it offers staging and production, staging by default', () => {
+    const inputs = (workflow.on.workflow_dispatch as { inputs: Record<string, unknown> }).inputs;
+    expect(inputs.deploy_target).toMatchObject({ type: 'choice', options: ['staging', 'production'], default: 'staging' });
+  });
+
+  it('given the enrich job, then choosing the target is its first step, before any checkout, cache or enrichment', () => {
+    expect(targetStep).toBeDefined();
+    expect(enrich.steps?.[0]).toBe(targetStep);
+    expect(targetStep?.env).toEqual({
+      EVENT_NAME: '${{ github.event_name }}',
+      DEPLOY_TARGET: '${{ inputs.deploy_target }}',
+    });
+    expect(enrich.outputs).toMatchObject({
+      site_env: '${{ steps.deploy-target.outputs.site_env }}',
+      wrangler_env: '${{ steps.deploy-target.outputs.wrangler_env }}',
+    });
+  });
+
+  it('given the Cloudflare job, then every build, check and wrangler command gets the chosen target', () => {
+    expect(cloudflare.env).toMatchObject({
+      SITE_ENV: '${{ needs.enrich.outputs.site_env }}',
+      WRANGLER_ENV: '${{ needs.enrich.outputs.wrangler_env }}',
+    });
+    for (const step of cloudflare.steps ?? []) {
+      expect(step.env?.SITE_ENV, step.name).toBeUndefined();
+      expect(step.env?.WRANGLER_ENV, step.name).toBeUndefined();
+      for (const line of runText(step).split('\n')) {
+        if (/wrangler |check-deploy-config|load-catalog/.test(line)) expect(line, step.name).toContain(ENV_FLAG);
+      }
+    }
+  });
+
+  describe('the concurrency group', () => {
+    const group = workflow.concurrency?.group ?? '';
+    const groupOf = (context: Record<string, unknown>) =>
+      group.replace(/\$\{\{(.*?)\}\}/gs, (_m, expression: string) => String(evaluateExpression(expression, context)));
+    const main = 'refs/heads/main';
+    const dispatch = (deployTarget: string, ref: string) => ({
+      github: { event_name: 'workflow_dispatch', ref, run_id: '42' },
+      inputs: { deploy_target: deployTarget },
+    });
+
+    it.each(['push', 'schedule', 'repository_dispatch'])('given a %s run, then it queues as production', (event) => {
+      expect(groupOf({ github: { event_name: event, ref: main, run_id: '42' }, inputs: {} })).toBe('deploy-production');
+    });
+
+    it('given a manual production run on main, then it queues as production', () => {
+      expect(groupOf(dispatch('production', main))).toBe('deploy-production');
+    });
+
+    it.each([main, 'refs/heads/feat/x'])(
+      'given a manual staging run on %s, then it queues as staging, apart from production',
+      (ref) => {
+        expect(groupOf(dispatch('staging', ref))).toBe('deploy-staging');
+      },
+    );
+
+    it.each([
+      ['production', 'refs/heads/feat/x'],
+      ['prod', main],
+      ['', main],
+    ])(
+      'given a manual %j run on %s, then it has a group of its own, so it can neither wait on nor cancel a real deploy',
+      (target, ref) => {
+        expect(groupOf(dispatch(target, ref))).toBe('deploy-42');
+      },
+    );
+
+    it('then runs for one target queue and never cancel a running one', () => {
+      expect(workflow.concurrency?.['cancel-in-progress']).toBe(false);
+    });
+  });
+
+  const bash = findBash();
+
+  describe.skipIf(!bash)('running the deploy target script', { timeout: 30_000 }, () => {
+    const run = (env: Record<string, string>) => runOutputStep(bash!, runText(targetStep ?? {}), env);
+    const main = 'refs/heads/main';
+
+    it.each(['push', 'schedule', 'repository_dispatch'])('given a %s run on main, then it deploys production', (event) => {
+      const result = run({ EVENT_NAME: event, DEPLOY_TARGET: '', GITHUB_REF: main });
+      expect(result.status).toBe(0);
+      expect(result.outputs).toEqual({ site_env: 'production', wrangler_env: '' });
+    });
+
+    it('given a manual production run on main, then it deploys production', () => {
+      const result = run({ EVENT_NAME: 'workflow_dispatch', DEPLOY_TARGET: 'production', GITHUB_REF: main });
+      expect(result.status).toBe(0);
+      expect(result.outputs).toEqual({ site_env: 'production', wrangler_env: '' });
+    });
+
+    it.each([main, 'refs/heads/feat/x', 'refs/tags/v1.0.0'])(
+      'given a manual staging run on %s, then it deploys staging',
+      (ref) => {
+        const result = run({ EVENT_NAME: 'workflow_dispatch', DEPLOY_TARGET: 'staging', GITHUB_REF: ref });
+        expect(result.status).toBe(0);
+        expect(result.outputs).toEqual({ site_env: 'staging', wrangler_env: 'staging' });
+      },
+    );
+
+    it.each([
+      ['workflow_dispatch', 'production', 'refs/heads/feat/x'],
+      ['workflow_dispatch', 'production', 'refs/heads/mainline'],
+      ['workflow_dispatch', 'production', 'refs/tags/v1.0.0'],
+      ['push', '', 'refs/heads/feat/x'],
+      ['schedule', '', 'refs/heads/feat/x'],
+    ])('given a %s %j run on %s, then it fails before anything, naming main', (event, target, ref) => {
+      const result = run({ EVENT_NAME: event, DEPLOY_TARGET: target, GITHUB_REF: ref });
+      expect(result.status).not.toBe(0);
+      expect(result.outputs).toEqual({});
+      expect(result.stdout).toMatch(/::error.*production.*refs\/heads\/main/);
+    });
+
+    it.each([
+      ['workflow_dispatch', 'prod'],
+      ['workflow_dispatch', ''],
+      ['workflow_dispatch', 'Production'],
+      ['pull_request', ''],
+      ['', ''],
+    ])('given a %j run with target %j, then it fails, saying what it accepts', (event, target) => {
+      const result = run({ EVENT_NAME: event, DEPLOY_TARGET: target, GITHUB_REF: main });
+      expect(result.status).not.toBe(0);
+      expect(result.outputs).toEqual({});
+      expect(result.stdout).toContain('::error');
+    });
+  });
+
+  describe.skipIf(!bash)('running the Cloudflare job scripts (npm and npx faked)', { timeout: 60_000 }, () => {
+    const commands = (target: { SITE_ENV: string; WRANGLER_ENV: string }) =>
+      runJobScripts(bash!, cloudflare.steps ?? [], target);
+
+    it('given production, then no command names a wrangler environment, so each uses the top-level config', () => {
+      expect(commands({ SITE_ENV: 'production', WRANGLER_ENV: '' })).toEqual([
+        'npm ci',
+        'npm run build',
+        'npm ci',
+        'npm run docs:build',
+        'npm ci',
+        'npm run stage',
+        'npx wrangler deploy --dry-run',
+        'npm run check-deploy-config --',
+        'npx wrangler d1 migrations apply DB --remote',
+        'npm run load-catalog -- --remote --catalog ../app/public/catalog.json',
+        'npx wrangler deploy',
+      ]);
+    });
+
+    it('given staging, then every check, migration, load and deploy names --env staging', () => {
+      expect(commands({ SITE_ENV: 'staging', WRANGLER_ENV: 'staging' })).toEqual([
+        'npm ci',
+        'npm run build',
+        'npm ci',
+        'npm run docs:build',
+        'npm ci',
+        'npm run stage',
+        'npx wrangler deploy --dry-run --env staging',
+        'npm run check-deploy-config -- --env staging',
+        'npx wrangler d1 migrations apply DB --remote --env staging',
+        'npm run load-catalog -- --remote --env staging --catalog ../app/public/catalog.json',
+        'npx wrangler deploy --env staging',
+      ]);
+    });
+  });
+});
+
+// A GitHub Actions expression evaluator for what the concurrency group uses: property
+// paths, string literals, == and != (case-insensitive, as GitHub compares strings), and
+// && and || (returning an operand, as GitHub does). A missing property is null.
+function evaluateExpression(expression: string, context: Record<string, unknown>): unknown {
+  const tokens = expression.match(/'(?:[^']|'')*'|&&|\|\||==|!=|[\w.-]+/g) ?? [];
+  let at = 0;
+  const lookup = (name: string) =>
+    name.split('.').reduce<unknown>((value, key) => (value as Record<string, unknown> | null)?.[key] ?? null, context);
+  const primary = (): unknown => {
+    const token = tokens[at++];
+    if (token === undefined) throw new Error(`Unexpected end of ${expression}`);
+    return token.startsWith("'") ? token.slice(1, -1).replaceAll("''", "'") : lookup(token);
+  };
+  const same = (a: unknown, b: unknown) =>
+    typeof a === 'string' && typeof b === 'string' ? a.toLowerCase() === b.toLowerCase() : a === b;
+  const comparison = (): unknown => {
+    const left = primary();
+    if (tokens[at] !== '==' && tokens[at] !== '!=') return left;
+    const op = tokens[at++];
+    const right = primary();
+    return op === '==' ? same(left, right) : !same(left, right);
+  };
+  const and = (): unknown => {
+    let value = comparison();
+    while (tokens[at] === '&&') {
+      at++;
+      const right = comparison();
+      value = value ? right : value;
+    }
+    return value;
+  };
+  const or = (): unknown => {
+    let value = and();
+    while (tokens[at] === '||') {
+      at++;
+      const right = and();
+      value = value ? value : right;
+    }
+    return value;
+  };
+  const value = or();
+  if (at !== tokens.length) throw new Error(`Unparsed tokens in ${expression}: ${tokens.slice(at).join(' ')}`);
+  return value;
+}
+
+const FAKE_COMMAND = `#!/usr/bin/env bash
+echo "$(basename "$0") $*" >> "$COMMAND_LOG"
+`;
+
+// Runs each run: script of a job's steps with bash, in order, with npm and npx replaced
+// by loggers, and returns the commands they were asked to run.
+function runJobScripts(bash: string, steps: FullStep[], env: Record<string, string>): string[] {
+  const root = mkdtempSync(path.join(tmpdir(), 'job-scripts-'));
+  try {
+    const binDir = path.join(root, 'bin');
+    mkdirSync(binDir);
+    for (const name of ['npm', 'npx']) writeFileSync(path.join(binDir, name), FAKE_COMMAND, { mode: 0o755 });
+    const log = path.join(root, 'commands.log');
+    writeFileSync(log, '');
+    const childEnv: Record<string, string | undefined> = { ...process.env };
+    const pathKey = Object.keys(childEnv).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH';
+    childEnv[pathKey] = `${binDir}${path.delimiter}${childEnv[pathKey] ?? ''}`;
+    Object.assign(childEnv, env, { COMMAND_LOG: log });
+    for (const [i, step] of steps.entries()) {
+      if (typeof step.run !== 'string') continue;
+      const scriptPath = path.join(root, `step-${i}.sh`);
+      writeFileSync(scriptPath, step.run);
+      const result = spawnSync(bash, ['--noprofile', '--norc', '-eo', 'pipefail', scriptPath], {
+        cwd: root,
+        env: childEnv,
+        encoding: 'utf8',
+      });
+      if (result.status !== 0) throw new Error(`${step.name} failed: ${result.stderr}`);
+    }
+    return readFileSync(log, 'utf8').split(/\r?\n/).filter(Boolean);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
 
 // Runs a step script with bash and returns what it wrote to $GITHUB_OUTPUT.
 function runOutputStep(bash: string, stepScript: string, env: Record<string, string>) {
