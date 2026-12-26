@@ -1,33 +1,6 @@
 import { createHash } from 'node:crypto';
 
-export function normalizeSubjectUrl(rawUrl: string): string {
-  const trimmed = rawUrl.trim();
-  let parsed: URL;
-  try {
-    parsed = new URL(trimmed);
-  } catch {
-    return trimmed;
-  }
-
-  parsed.protocol = parsed.protocol.toLowerCase();
-  parsed.hostname = parsed.hostname.toLowerCase();
-
-  const isGitHub = parsed.hostname === 'github.com' || parsed.hostname === 'www.github.com';
-  if (isGitHub) {
-    parsed.hostname = 'github.com';
-    parsed.protocol = 'https:';
-    parsed.search = '';
-    parsed.hash = '';
-  }
-
-  let pathname = parsed.pathname.replace(/\/+$/, '');
-  if (isGitHub) {
-    pathname = pathname.replace(/\.git$/i, '');
-  }
-  parsed.pathname = pathname || '';
-
-  return parsed.toString();
-}
+export { normalizeSubjectUrl } from './subjectUrl.js';
 
 export function parseGitHubRepo(subjectUrl: string): { owner: string; repo: string } | null {
   try {
