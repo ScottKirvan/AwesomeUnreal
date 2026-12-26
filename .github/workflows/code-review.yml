@@ -13,6 +13,13 @@ on:
         required: false
         type: string
         default: ''
+      deploy_target:
+        description: Which site to refresh with the review (production saves it to main, and only from main)
+        type: choice
+        options:
+          - staging
+          - production
+        default: staging
   repository_dispatch:
     types: [autoqa-code-review]
 
@@ -27,9 +34,21 @@ jobs:
       repo_url: ${{ steps.resolve.outputs.repo_url }}
       resource_id: ${{ steps.resolve.outputs.resource_id }}
       ref: ${{ steps.resolve.outputs.ref }}
+      site_env: ${{ steps.deploy-target.outputs.site_env }}
     steps:
       - name: Checkout AwesomeUnreal
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # The same choice as deploy.yml: a review started from a staging page refreshes
+      # staging only, and production (which saves the review to main) needs main.
+      - name: Choose Deploy Target
+        id: deploy-target
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DEPLOY_TARGET: ${{ inputs.deploy_target }}
+        run: bash .github/scripts/deploy-target.sh
 
       - name: Resolve target repository URL
         id: resolve
@@ -99,7 +118,7 @@ jobs:
 
   persist:
     needs: [resolve, scan]
-    if: needs.resolve.outputs.resource_id != '' && github.ref == 'refs/heads/main'
+    if: needs.resolve.outputs.resource_id != '' && needs.resolve.outputs.site_env == 'production' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -154,3 +173,18 @@ jobs:
             git push origin HEAD:main
           fi
           gh workflow run deploy.yml --ref main -f enrich_mode=single -f target="${RESOURCE_ID}" -f deploy_target=production
+
+  # A staging review saves nothing to main; it only refreshes the resource on staging, from
+  # the branch the review ran on. The review itself is in this run's summary and artifact.
+  refresh-staging:
+    needs: [resolve, scan]
+    if: needs.resolve.outputs.resource_id != '' && needs.resolve.outputs.site_env == 'staging'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Refresh item on staging
+        env:
+          RESOURCE_ID: ${{ needs.resolve.outputs.resource_id }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f enrich_mode=single -f target="$RESOURCE_ID" -f deploy_target=staging
