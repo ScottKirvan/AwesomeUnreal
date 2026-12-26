@@ -1,4 +1,4 @@
-import { buildClientMetadata, CLIENT_METADATA_ROUTE } from './auth/clientMetadata.js';
+import { API_ME_ROUTE, type AuthEnv, handleApiMe, handleOAuthRoute } from './auth/routes.js';
 import { cachedForGeneration } from './cache.js';
 import { catalogBody } from './catalog.js';
 import { canonicalCatalogSearch, parseCatalogQuery } from './catalogQuery.js';
@@ -11,6 +11,7 @@ import { siteAddress } from '../../site-address.mjs';
 
 type Route =
   | { kind: 'health' }
+  | { kind: 'me' }
   | { kind: 'catalog' }
   | { kind: 'submissionConfig' }
   | { kind: 'resource'; id: string }
@@ -30,6 +31,7 @@ function decodeId(segment: string): string | null {
 
 function matchRoute(pathname: string): Route {
   if (pathname === '/api/health') return { kind: 'health' };
+  if (pathname === API_ME_ROUTE) return { kind: 'me' };
   if (pathname === '/api/catalog') return { kind: 'catalog' };
   if (pathname === SUBMISSION_CONFIG_ROUTE) return { kind: 'submissionConfig' };
   const resource = /^\/api\/resources\/([^/]+)(\/images)?$/.exec(pathname);
@@ -66,13 +68,6 @@ function invalidParameter({ parameter, message }: { parameter: string; message: 
   return apiError(400, 'invalid_parameter', { parameter, message });
 }
 
-async function clientMetadata(request: Request, env: Env): Promise<Response> {
-  if (!isReadMethod(request)) return methodNotAllowed();
-  return json(buildClientMetadata(siteAddress(env.SITE_ENV).origin), {
-    headers: { 'cache-control': 'public, max-age=300' },
-  });
-}
-
 // Takes /api/catalog's parameters and answers with the same page as RSS. Errors are the
 // API's JSON errors.
 async function feed(request: Request, env: Env, ctx: ExecutionContext, cache: Cache): Promise<Response> {
@@ -89,7 +84,7 @@ async function feed(request: Request, env: Env, ctx: ExecutionContext, cache: Ca
   return conditional(request, response);
 }
 
-async function api(request: Request, env: Env, ctx: ExecutionContext, cache: Cache): Promise<Response> {
+async function api(request: Request, env: AuthEnv, ctx: ExecutionContext, cache: Cache): Promise<Response> {
   const url = new URL(request.url);
   const route = matchRoute(url.pathname);
   if (!route) return notFound();
@@ -100,6 +95,8 @@ async function api(request: Request, env: Env, ctx: ExecutionContext, cache: Cac
       return json({ status: 'ok' });
     case 'submissionConfig':
       return submissionConfig(env);
+    case 'me':
+      return handleApiMe(request, env);
     case 'badId':
       return apiError(400, 'invalid_parameter', { parameter: 'id', message: `id must be 1 to ${MAX_ID_LENGTH} characters of valid percent-encoding` });
     case 'catalog': {
@@ -129,7 +126,7 @@ const defaultOutbound: Outbound = (url, init) => fetch(url, init);
 
 export async function handle(
   request: Request,
-  env: Env,
+  env: AuthEnv,
   ctx: ExecutionContext,
   cache: Cache,
   outbound: Outbound = defaultOutbound,
@@ -138,7 +135,7 @@ export async function handle(
   const route =
     pathname === FEED_ROUTE ? feed
     : pathname === MCP_ROUTE ? mcp
-    : pathname === CLIENT_METADATA_ROUTE ? clientMetadata
+    : pathname.startsWith('/oauth/') ? (r: Request, e: AuthEnv) => handleOAuthRoute(r, e, outbound)
     : pathname === SUBMISSIONS_ROUTE ? (r: Request, e: Env) => submit(r, e, outbound)
     : pathname.startsWith('/api/') ? api
     : null;
