@@ -1,4 +1,4 @@
-name: Deploy Docs & App to GitHub Pages
+name: Deploy to Cloudflare
 
 on:
   push:
@@ -8,7 +8,7 @@ on:
       - 'app/**'
       - 'site-address.*'
       - 'worker/**'
-      - '.github/workflows/deploy-pages.yml'
+      - '.github/workflows/deploy.yml'
   schedule:
     # Each run refreshes the stalest 1/N of the catalog, N being the runs per day of this
     # cron (enrich.ts --schedule, and --schedule-file for hand-started slice runs).
@@ -38,16 +38,14 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
-# Also keeps catalog loads into D1 from overlapping, which the loader requires.
+# Keeps catalog loads into D1 from overlapping, which the loader requires.
 concurrency:
-  group: pages
+  group: deploy
   cancel-in-progress: false
 
 jobs:
-  build:
+  enrich:
     runs-on: ubuntu-latest
     outputs:
       cloudflare: ${{ steps.cloudflare-credentials.outputs.deploy }}
@@ -65,7 +63,7 @@ jobs:
           if (( ${#missing[@]} == 0 )); then
             echo "deploy=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::notice title=Cloudflare deploy skipped::The ${missing[*]} repository secret(s) are not set, so the Worker is not deployed. GitHub Pages deploys as usual."
+            echo "::notice title=Cloudflare deploy skipped::The ${missing[*]} repository secret(s) are not set, so the site is not deployed. The catalog is still enriched and cached."
             echo "deploy=false" >> "$GITHUB_OUTPUT"
           fi
 
@@ -82,14 +80,12 @@ jobs:
         with:
           path: |
             app/public/catalog.json
-            app/public/llms.txt
-            app/public/feeds
             app/public/readmes
           key: enrich-${{ github.run_id }}
           restore-keys: |
             enrich-
 
-      - name: Enrich & Build Astro PWA
+      - name: Check & Enrich Catalog
         working-directory: app
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -109,7 +105,7 @@ jobs:
             if [[ "$ENRICH_MODE" == "single" ]]; then
               enrich_args=(--mode single --target "$ENRICH_TARGET")
             elif [[ "$ENRICH_MODE" == "slice" ]]; then
-              enrich_args=(--mode slice --schedule-file ../.github/workflows/deploy-pages.yml)
+              enrich_args=(--mode slice --schedule-file ../.github/workflows/deploy.yml)
               if [[ -n "$ENRICH_SLICES" ]]; then
                 enrich_args+=(--slices "$ENRICH_SLICES")
               fi
@@ -130,10 +126,8 @@ jobs:
             echo "Using cached enriched catalog (0 GitHub API calls)."
           fi
           npm run fetch-news || true
-          npm run build
 
-      # The Cloudflare build uses this run's enrichment rather than enriching again.
-      # llms.txt and the feeds are left out: each build renders them for its own address.
+      # llms.txt and the feeds are left out: the build renders them from the catalog.
       - name: Share Enriched Catalog
         uses: actions/upload-artifact@v4
         with:
@@ -145,47 +139,11 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      - name: Build VitePress Docs
-        working-directory: docs
-        run: |
-          npm ci
-          npm run docs:build
-
-      - name: Assemble GitHub Pages Artifact
-        run: |
-          rm -rf _site
-          mkdir -p _site/app
-          cp -r docs/.vitepress/dist/. _site/
-          cp -r app/dist/. _site/app/
-          touch _site/.nojekyll
-
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
-
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: _site
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
-
   cloudflare:
-    needs: build
-    if: needs.build.outputs.cloudflare == 'true'
+    needs: enrich
+    if: needs.enrich.outputs.cloudflare == 'true'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
     env:
-      SITE_HOST: cloudflare
       WRANGLER_SEND_METRICS: 'false'
     steps:
       - name: Checkout

@@ -36,7 +36,7 @@ let site: StaticServer;
 test.beforeAll(async () => {
   expect(resource, 'the build needs at least one catalog resource').toBeDefined();
   expect(readmePath, 'the build needs at least one README preview').toBeDefined();
-  expect(base, 'dist was built for a different SITE_HOST than this run selects').toBe(
+  expect(base, 'dist was built for another address than site-address.mjs').toBe(
     siteAddress().appBase,
   );
   site = await startStaticServer({ distDir, base, dynamicPaths: workerRoutes });

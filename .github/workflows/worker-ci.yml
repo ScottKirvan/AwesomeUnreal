@@ -12,9 +12,6 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    # The Worker serves the Cloudflare build; every step builds and checks that address.
-    env:
-      SITE_HOST: cloudflare
     steps:
       - name: Checkout
         uses: actions/checkout@v4

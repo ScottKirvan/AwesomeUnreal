@@ -14,6 +14,8 @@ describe('admin refresh status dot', () => {
     expect(detail).toContain('status-red');
     expect(detail).toContain('data-enrich-status');
     expect(detail).toContain('data-deploy-ref');
-    expect(detail).toContain('deploy-pages.yml/runs');
+    expect(detail).toContain('actions/workflows/deploy.yml/dispatches');
+    expect(detail).toContain('actions/workflows/deploy.yml/runs');
+    expect(detail).not.toContain('deploy-pages.yml');
   });
 });

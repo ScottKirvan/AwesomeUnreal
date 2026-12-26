@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestHarness, type TestHarness } from 'wrangler';
-import { SITE_HOSTS, siteAddress } from '../../site-address.mjs';
+import { siteAddress } from '../../site-address.mjs';
 import { stageAssets } from '../scripts/stage-assets.mjs';
 import { copyWorkerProject } from './workerProject.js';
 
@@ -47,23 +47,18 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-// Addresses of the hosts this build is not for. A base path counts only where it starts
-// a path of its own: "ScottKirvan/AwesomeUnreal" is the repository, not a base.
-function otherHostPatterns(): RegExp[] {
-  return Object.entries(SITE_HOSTS)
-    .filter(([host]) => host !== address.host)
-    .flatMap(([, other]) => [
-      new RegExp(escapeRegExp(new URL(other.origin).host), 'g'),
-      ...[other.appBase, other.docsBase]
-        .filter((base) => base !== '/')
-        .map(
-          (base) =>
-            new RegExp(`(?<!ScottKirvan)${escapeRegExp(base.slice(0, -1))}(?=[/"'\`?#\\s)]|$)`, 'g'),
-        ),
-    ]);
+// The GitHub Pages addresses the site left at the Stage 2 cutover. A base path counts
+// only where it starts a path of its own: "ScottKirvan/AwesomeUnreal" is the repository.
+function retiredAddressPatterns(): RegExp[] {
+  return [
+    new RegExp(escapeRegExp('scottkirvan.github.io'), 'g'),
+    ...['/AwesomeUnreal/app', '/AwesomeUnreal'].map(
+      (base) => new RegExp(`(?<!ScottKirvan)${escapeRegExp(base)}(?=[/"'\`?#\\s)]|$)`, 'g'),
+    ),
+  ];
 }
 
-describe(`given the ${address.host} build of the app and docs, when the Worker serves it`, () => {
+describe('given the build of the app and docs, when the Worker serves it', () => {
   let server: TestHarness;
   let catalog: Catalog;
 
@@ -183,8 +178,8 @@ describe(`given the ${address.host} build of the app and docs, when the Worker s
     }
   });
 
-  it('then no file served refers to another host’s address or base path', () => {
-    const patterns = otherHostPatterns();
+  it('then no file served refers to the retired GitHub Pages addresses', () => {
+    const patterns = retiredAddressPatterns();
     const leftovers: string[] = [];
     for (const file of textFiles(assetsDir)) {
       const text = readFileSync(file, 'utf8');

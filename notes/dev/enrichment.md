@@ -8,7 +8,7 @@ incremental|full|single|slice`, `--target <id|url>`, `--slices <n>`, `--schedule
 
 `npm run build` renders `public/llms.txt` and `public/feeds/*.xml` from
 `public/catalog.json` first (`scripts/render-catalog-feeds.ts`), with absolute URLs on
-the address `SITE_HOST` selects (`site-address.mjs` at the repo root). Rendering at
+the site address (`site-address.mjs` at the repo root). Rendering at
 build time keeps those URLs matching the build even when the catalog comes from an
 earlier run's cache. `[Proposed — unconfirmed]`
 
@@ -26,13 +26,13 @@ N is taken from the first of these that's present:
 3. the single cron line of the workflow named by `--schedule-file` (`cronFromWorkflow` in
    `app/src/lib/workflowSchedule.ts`).
 
-How `deploy-pages.yml` uses it:
+How `deploy.yml` uses it:
 - Scheduled runs pass `github.event.schedule`.
 - Hand-started `slice` runs pass `--schedule-file` with the workflow's own path, plus
   `--slices` only when that input is filled in. That keeps the cron line the one place N
   is set.
 - `--check-args` validates the arguments offline and exits. The enrich step runs it first,
-  so bad inputs fail before any build or enrichment work.
+  so bad inputs fail before typecheck, tests or enrichment.
 
 - Schedule `30 */6 * * *` (00:30, 06:30, 12:30 and 18:30 UTC),
   so N = 4.
@@ -40,10 +40,8 @@ How `deploy-pages.yml` uses it:
   refreshed even beyond the slice, so a skipped run doesn't break the once-a-day guarantee.
 - External (non-GitHub) entries cost no API calls, so they're
   refreshed on every slice run and don't count toward the slice size.
-- The workflow names its own path for `--schedule-file`;
-  Stage 2's workflow passes its own path the same way.
-- The docs build step runs after the app step, so the argument
-  check comes first.
+- The workflow names its own path for `--schedule-file`
+  (`../.github/workflows/deploy.yml`, from `app/`); `app/tests/workflows.test.ts` checks it.
 
 ## Enrichment failure status (#33)
 

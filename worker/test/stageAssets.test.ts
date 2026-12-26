@@ -10,8 +10,7 @@ let appBuildDir: string;
 let docsBuildDir: string;
 let outDir: string;
 
-const githubPages = siteAddress({});
-const cloudflare = siteAddress({ SITE_HOST: 'cloudflare' });
+const cloudflare = siteAddress();
 
 function writeFile(file: string, content: string) {
   mkdirSync(path.dirname(file), { recursive: true });
@@ -43,7 +42,7 @@ afterEach(() => {
 
 describe('scopeFromManifest', () => {
   it('given an absolute scope, then it returns it', () => {
-    expect(scopeFromManifest({ scope: '/AwesomeUnreal/app/' })).toBe('/AwesomeUnreal/app/');
+    expect(scopeFromManifest({ scope: '/' })).toBe('/');
   });
 
   it('given a manifest with no scope, then it throws', () => {
@@ -64,20 +63,11 @@ describe('stageAssets', () => {
     expect(staged('docs/privacy.html')).toBe('<h1>privacy</h1>');
   });
 
-  it('given GitHub Pages builds, then the docs are at /AwesomeUnreal/ and the app inside them at app/', () => {
-    writeBuilds('/AwesomeUnreal/app/');
-
-    stageAssets({ appBuildDir, docsBuildDir, outDir, address: githubPages });
-
-    expect(staged('AwesomeUnreal/index.html')).toBe('<h1>docs</h1>');
-    expect(staged('AwesomeUnreal/app/index.html')).toBe('<h1>app</h1>');
-  });
-
-  it('given an app built for another host than the one selected, then it throws and says to rebuild', () => {
-    writeBuilds('/AwesomeUnreal/app/');
+  it('given an app built for another base than the site address, then it throws and says to rebuild', () => {
+    writeBuilds('/old/app/');
 
     expect(() => stageAssets({ appBuildDir, docsBuildDir, outDir, address: cloudflare })).toThrow(
-      /built for "\/AwesomeUnreal\/app\/".*SITE_HOST/,
+      /built for "\/old\/app\/".*site-address\.mjs.*rebuild/,
     );
   });
 
