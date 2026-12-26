@@ -30,15 +30,15 @@ The full list is `cloudflare.md` §6. In short:
 3. **Data publishing:** extend the GitHub Actions enrichment pipeline to load catalog rows into D1 (batched upserts; never delete and re-insert every row).
 4. **In-app submission form**, replacing the link to the GitHub Issue Form.
 5. **Admin dashboard** at `/admin/`: enrichment failures, submissions and listing images. Image add and remove take effect immediately, and every change is logged.
-6. **Deploy workflow** replacing `deploy-pages.yml`:
+6. **Deploy workflow** `deploy.yml`, replacing `deploy-pages.yml`:
    - enrich;
    - build the app and docs;
    - apply D1 migrations;
    - load D1;
    - `wrangler deploy`.
 
-   It runs on the triggers `deploy-pages.yml` already uses, including the sliced schedule (`enrichment.md`).
-7. **Cutover** from `www.scottkirvan.com/AwesomeUnreal/` (app and docs), including installed PWAs (`cloudflare.md` §6 item 3).
+   It runs on the triggers `deploy-pages.yml` used, including the sliced schedule (`enrichment.md`).
+7. **Cutover** from `www.scottkirvan.com/AwesomeUnreal/` (app and docs): a clean break with no redirects (`cloudflare.md` §6 item 3).
 
 ## Constraints (load-bearing; don't change without asking Scott)
 

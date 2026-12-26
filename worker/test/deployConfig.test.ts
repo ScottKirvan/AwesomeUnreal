@@ -10,7 +10,7 @@ import { addressProblems, databaseIdProblems } from '../scripts/check-deploy-con
 const workerDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const wranglerConfig = path.join(workerDir, 'wrangler.jsonc');
 const checkScript = path.join(workerDir, 'scripts/check-deploy-config.mjs');
-const hostname = new URL(siteAddress({ SITE_HOST: 'cloudflare' }).origin).hostname;
+const hostname = new URL(siteAddress().origin).hostname;
 const DATABASE_ID = '0b1c2d3e-4f50-4617-8293-a4b5c6d7e8f9';
 
 async function readWorkerConfig() {
@@ -19,7 +19,7 @@ async function readWorkerConfig() {
 }
 
 describe("the Worker's wrangler.jsonc", () => {
-  it('given site-address.mjs, then its only route is the custom domain of the Cloudflare host', async () => {
+  it('given site-address.mjs, then its only route is the custom domain of the site address', async () => {
     const config = await readWorkerConfig();
     expect(config.routes).toEqual([{ pattern: hostname, custom_domain: true }]);
     expect(addressProblems(config, hostname)).toEqual([]);

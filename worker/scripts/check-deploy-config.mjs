@@ -25,7 +25,7 @@ export function addressProblems(config, hostname) {
   const expected = [{ pattern: hostname, custom_domain: true }];
   if (JSON.stringify(config.routes ?? []) !== JSON.stringify(expected)) {
     problems.push(
-      `routes must be exactly ${JSON.stringify(expected)} (the Cloudflare host in site-address.mjs), ` +
+      `routes must be exactly ${JSON.stringify(expected)} (the host in site-address.mjs), ` +
         `not ${JSON.stringify(config.routes ?? [])}`,
     );
   }
@@ -54,7 +54,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const { values } = parseArgs({ options: { config: { type: 'string' } }, strict: true });
   const { unstable_readConfig } = await import('wrangler');
   const config = unstable_readConfig(values.config ? { config: values.config } : {});
-  const hostname = new URL(siteAddress({ SITE_HOST: 'cloudflare' }).origin).hostname;
+  const hostname = new URL(siteAddress().origin).hostname;
   const problems = [...addressProblems(config, hostname), ...databaseIdProblems(config)];
   if (problems.length > 0) {
     for (const problem of problems) console.error(`::error title=Cloudflare deploy config::${problem}`);

@@ -940,7 +940,7 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
 
       try {
         const res = await fetch(
-          'https://api.github.com/repos/ScottKirvan/AwesomeUnreal/actions/workflows/deploy-pages.yml/dispatches',
+          'https://api.github.com/repos/ScottKirvan/AwesomeUnreal/actions/workflows/deploy.yml/dispatches',
           {
             method: 'POST',
             headers: {
@@ -966,7 +966,7 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
         for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
           await new Promise((r) => setTimeout(r, 5000));
           const runsRes = await fetch(
-            'https://api.github.com/repos/ScottKirvan/AwesomeUnreal/actions/workflows/deploy-pages.yml/runs?event=workflow_dispatch&per_page=5',
+            'https://api.github.com/repos/ScottKirvan/AwesomeUnreal/actions/workflows/deploy.yml/runs?event=workflow_dispatch&per_page=5',
             {
               headers: {
                 Accept: 'application/vnd.github+json',

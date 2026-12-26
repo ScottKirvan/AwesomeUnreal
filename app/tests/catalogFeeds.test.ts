@@ -62,16 +62,6 @@ describe('renderCatalogFeeds', () => {
     expect(ai).not.toContain('b-2');
   });
 
-  it('given the GitHub Pages app address, then the URLs match what enrichment wrote before', () => {
-    const files = renderCatalogFeeds(catalog, 'https://scottkirvan.github.io/AwesomeUnreal/app/');
-    const ai = files.find((f) => f.path === 'feeds/ai.xml')?.content ?? '';
-
-    expect(ai).toContain('<link>https://scottkirvan.github.io/AwesomeUnreal/app</link>');
-    expect(ai).toContain(
-      'href="https://scottkirvan.github.io/AwesomeUnreal/app/feeds/ai.xml" rel="self"',
-    );
-  });
-
   it('given the same catalog built twice, then the feeds are identical (their date is the catalog date)', () => {
     const first = renderCatalogFeeds(catalog, 'https://example.test/');
     const second = renderCatalogFeeds(catalog, 'https://example.test/');

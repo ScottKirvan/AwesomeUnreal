@@ -391,4 +391,4 @@ jobs:
             git pull --rebase origin main || true
             git push origin HEAD:main
           fi
-          gh workflow run deploy-pages.yml --ref main -f enrich_mode=single -f target="${RESOURCE_ID}"
+          gh workflow run deploy.yml --ref main -f enrich_mode=single -f target="${RESOURCE_ID}"

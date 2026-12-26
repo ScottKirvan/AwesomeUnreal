@@ -39,9 +39,9 @@ describe('generators', () => {
 
   it('generates llms.txt with catalog and feed URLs', () => {
     const catalog = buildCatalogOutput([sampleResource], 'ScottKirvan/awesome-unreal', '2026-01-01');
-    const txt = generateLlmsTxt(catalog, 'https://scottkirvan.github.io/AwesomeUnreal/app');
-    expect(txt).toContain('https://scottkirvan.github.io/AwesomeUnreal/app/catalog.json');
-    expect(txt).toContain('https://scottkirvan.github.io/AwesomeUnreal/app/feeds/ai.xml');
+    const txt = generateLlmsTxt(catalog, 'https://awesomeunreal.scottkirvan.com');
+    expect(txt).toContain('https://awesomeunreal.scottkirvan.com/catalog.json');
+    expect(txt).toContain('https://awesomeunreal.scottkirvan.com/feeds/ai.xml');
   });
 
   it('generates valid XML RSS with escaped characters', () => {
@@ -49,11 +49,11 @@ describe('generators', () => {
       'AI',
       'ai',
       [sampleResource],
-      'https://scottkirvan.github.io/AwesomeUnreal/app',
+      'https://awesomeunreal.scottkirvan.com',
       'Thu, 01 Jan 2026 00:00:00 GMT',
     );
     expect(rss).toContain('<title>Bar &amp; Grill</title>');
     expect(rss).toContain('A &lt;fast&gt; AI plugin');
-    expect(rss).toContain('https://scottkirvan.github.io/AwesomeUnreal/app/feeds/ai.xml');
+    expect(rss).toContain('https://awesomeunreal.scottkirvan.com/feeds/ai.xml');
   });
 });

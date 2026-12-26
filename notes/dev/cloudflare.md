@@ -411,7 +411,7 @@ CREATE TABLE did_moderation (
 
 - **Account and plan:** the Cloudflare account that already holds the `scottkirvan.com` zone and `report-relay`, on the **Workers Free plan** (§7 limits apply).
 - **Address:** `https://awesomeunreal.scottkirvan.com`, as a Worker custom domain on the `scottkirvan.com` zone. The app is at `/` and the docs at `/docs/`. Keep the base URL a single config value feeding Astro `site`/`base`, the PWA manifest, the docs base, Turnstile hostnames, the webhook URL and absolute URLs in `llms.txt` and RSS, so a later move is one change. The address may change again before v1. When it does, keep the old hostname as a Cloudflare route that 301-redirects to the new one, so installed PWAs and feed subscribers follow.
-  - **Where it lives:** `site-address.mjs` at the repo root holds each host's origin, app base and docs base; `SITE_HOST=cloudflare` selects this address for a build, and unset means GitHub Pages. Astro (`site`, `base`, manifest, service worker), VitePress (`base`), the app's docs links, `llms.txt` and RSS (rendered at build time), the Worker staging and `code-review.yml` all read it. `[Proposed — unconfirmed]`
+  - **Where it lives:** `site-address.mjs` at the repo root holds the origin, app base and docs base, and every build uses it; there's no per-build host selection since the cutover (§6 item 3). Astro (`site`, `base`, manifest, service worker), VitePress (`base`), the app's docs links, `llms.txt` and RSS (rendered at build time), the Worker staging and `code-review.yml` all read it. `[Proposed — unconfirmed]`
 - **Bindings (Stage 2):** `ASSETS` (the combined app and docs build), `DB` (D1), `BUCKET` (R2, images), a `ratelimits` binding for write routes, and Turnstile (secret only, no binding). Cloudflare Access needs no binding, but the Worker needs the Access team domain and application audience tag as plain vars to verify Access JWTs. Stage 3 adds `KV` and `JETSTREAM_DO`.
 - **Plain vars:** `TURNSTILE_SITE_KEY` (public), both GitHub Apps' client IDs (public), the Data Fork's `owner/repo`, the fork's live branch (`main`), and the Access team domain and audience tag.
 - **Secrets (`wrangler secret put`; locally in `.dev.vars`, never committed):**
@@ -420,11 +420,11 @@ CREATE TABLE did_moderation (
   - `GITHUB_WEBHOOK_SECRET`
   - `TURNSTILE_SECRET_KEY`
   - *(Stage 3)* `ATPROTO_OAUTH_JWK` (confidential client key for ATProto OAuth)
-- **Deploy credentials (GitHub Actions secrets, not Worker secrets):** `CLOUDFLARE_API_TOKEN`, scoped to Workers, D1 and R2 edit on this account, and `CLOUDFLARE_ACCOUNT_ID`. Until both are set, the deploy workflow skips the Cloudflare job with a notice and GitHub Pages deploys as before (§6 item 4).
+- **Deploy credentials (GitHub Actions secrets, not Worker secrets):** `CLOUDFLARE_API_TOKEN`, scoped to Workers, D1 and R2 edit on this account, and `CLOUDFLARE_ACCOUNT_ID`. Until both are set, the deploy workflow skips the Cloudflare job with a notice, so nothing deploys (§6 item 4).
   - Token permissions `[Proposed — unconfirmed]`: Account › Workers Scripts › Edit, Account › D1 › Edit and Account › Workers R2 Storage › Edit on this account, and Zone › Workers Routes › Edit on `scottkirvan.com`. That's the [Edit Cloudflare Workers template](https://developers.cloudflare.com/fundamentals/api/reference/template/)'s script, R2 and routes permissions, without its KV and Tail, plus D1. Cloudflare's [custom domains page](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) doesn't say which token permission attaches a custom domain; Workers Routes Edit is assumed and unverified until the first deploy.
 - **Worker config:** the only route is the custom domain `awesomeunreal.scottkirvan.com` (`routes` with `custom_domain: true`), with `workers_dev` and `preview_urls` off, so there's one public address. `worker/test/deployConfig.test.ts` fails if the route differs from `site-address.mjs`. Observability is off (`"observability": { "enabled": false }`) until §8's logging question is decided; Cloudflare turns it on by default for new Workers ([configuration](https://developers.cloudflare.com/workers/wrangler/configuration/)).
 - **D1 database ID:** `worker/wrangler.jsonc` has no `database_id` until the database exists. Local runs and tests don't need one. A deploy without one would make `wrangler deploy` create a new database ([automatic provisioning](https://developers.cloudflare.com/workers/wrangler/configuration/)), so the deploy job runs `npm run check-deploy-config` (`worker/scripts/check-deploy-config.mjs`) first, and it fails before anything remote runs. Adding the ID is one line in the `DB` entry of `d1_databases`: `"database_id": "<uuid>",`.
-- **Cron Trigger:** none in Stage 2. Enrichment already runs in GitHub Actions: four sliced runs a day (`deploy-pages.yml`, `30 */6 * * *`, `enrich.ts --mode slice`), each refreshing the stalest quarter of the catalog, plus `repository_dispatch` from the fork. A Worker can't do the enrichment itself on the Free plan (see §7), so a Worker cron would only duplicate the Actions schedule. In Stage 3, add one cron for the Jetstream Durable Object health check.
+- **Cron Trigger:** none in Stage 2. Enrichment already runs in GitHub Actions: four sliced runs a day (`deploy.yml`, `30 */6 * * *`, `enrich.ts --mode slice`), each refreshing the stalest quarter of the catalog, plus `repository_dispatch` from the fork. A Worker can't do the enrichment itself on the Free plan (see §7), so a Worker cron would only duplicate the Actions schedule. In Stage 3, add one cron for the Jetstream Durable Object health check.
 
 ---
 
@@ -433,8 +433,8 @@ CREATE TABLE did_moderation (
 For any agent implementing **Stage 2** before Stage 3 (`atproto` OAuth / Jetstream). The agent brief is [`stage2_brief.md`](stage2_brief.md).
 
 1. **Current Stage 1 Baseline:**
-   - Frontend & enrichment live in `app/` (Astro static PWA, output `app/dist/`), configured with `site: 'https://scottkirvan.github.io'` and `base: '/AwesomeUnreal/app'`, read from `site-address.mjs` (§5) by `app/astro.config.mjs`, which derives the PWA manifest's `start_url`, `scope` and icon paths from the same value.
-   - The live address is actually `https://www.scottkirvan.com/AwesomeUnreal/app/`. The user site `ScottKirvan/ScottKirvan.github.io` has the custom domain `www.scottkirvan.com`, so `scottkirvan.github.io/AwesomeUnreal/...` 301-redirects there. Installed PWAs are bound to the `www.scottkirvan.com` origin and the `/AwesomeUnreal/app/` scope. `www` is a DNS-only CNAME on Cloudflare pointing to GitHub Pages, not proxied.
+   - Frontend & enrichment live in `app/` (Astro static PWA, output `app/dist/`). Stage 1 built it for GitHub Pages with `site: 'https://scottkirvan.github.io'` and `base: '/AwesomeUnreal/app'`. Since the cutover (item 3), `site-address.mjs` (§5) holds only the Cloudflare address, and `app/astro.config.mjs` derives `site`, `base` and the PWA manifest's `start_url`, `scope` and icon paths from it.
+   - Stage 1's live address was `https://www.scottkirvan.com/AwesomeUnreal/app/`. The user site `ScottKirvan/ScottKirvan.github.io` has the custom domain `www.scottkirvan.com`, so `scottkirvan.github.io/AwesomeUnreal/...` 301-redirects there. Stage 1 installs of the PWA are bound to the `www.scottkirvan.com` origin and the `/AwesomeUnreal/app/` scope. `www` is a DNS-only CNAME on Cloudflare pointing to GitHub Pages, not proxied.
    - Enrichment (`app/scripts/enrich.ts`) runs in GitHub Actions and writes `app/public/catalog.json` and `readmes/*.html`; `npm run build` renders `llms.txt` and `feeds/*.xml` from the catalog. These are build outputs, not committed.
    - Data Fork is `ScottKirvan/awesome-unreal` (`main` branch; `master` mirrors upstream `insthync/awesome-unreal`). Its live workflows are `issue-to-pr.yml`, `vet-submission.yml`, `sync-upstream.yml`, `push-upstream.yml` and `notify-app.yml`, plus the `submit-resource.yml` Issue Form. They live only on the fork; this repo keeps no copy.
 2. **Stage 2-Only Scope (Defer Stage 3):**
@@ -457,13 +457,13 @@ For any agent implementing **Stage 2** before Stage 3 (`atproto` OAuth / Jetstre
    - **Not in Stage 2:** `GET /api/news` and the news feed. Stage 2 is core functionality on Cloudflare; the news feed comes after.
    - **Temporary Stage 1 Admin PAT:** `app/src/pages/settings.astro` and the `Refresh Now (Admin)` button in `app/src/pages/resources/[id].astro` are replaced by the Access-gated `POST /api/admin/refresh`, and then removed.
 3. **Cutover from GitHub Pages:**
-   - Move to `https://awesomeunreal.scottkirvan.com` (app at `/`, docs at `/docs/`). Update `site`, `base` and every manifest path together, from one config value.
-   - Installed PWAs and their service workers are bound to `https://www.scottkirvan.com/AwesomeUnreal/app/` (item 1). GitHub Pages can't send HTTP redirects, so the old addresses serve a final build:
-     - `/AwesomeUnreal/app/` gets a service worker that unregisters itself and clears its caches, plus pages that redirect to the matching new address;
-     - `/AwesomeUnreal/` (the old docs) gets redirect pages to `/docs/`.
-   - That final build must outlive this repo going private (`design.md` §"Repository Topology"). It moves into an `AwesomeUnreal/` folder in the public user-site repo `ScottKirvan/ScottKirvan.github.io`, which serves `www.scottkirvan.com`. That works as long as this repo's own Pages site is turned off. Verify GitHub's precedence rule between a project site and a user-site folder at the same path before relying on it.
-   - Retire this repo's Pages deploys (`deploy-pages.yml`'s Pages job, and `docs.yml`, the docs-only Pages deploy behind [#30](https://github.com/ScottKirvan/AwesomeUnreal/issues/30)).
-4. **Deploy pipeline:** the `cloudflare` job in `deploy-pages.yml`, beside the GitHub Pages deploy until the cutover (item 3) retires that. It:
+   - Stage 2 hosts the app and docs only on Cloudflare, at `https://awesomeunreal.scottkirvan.com` (app at `/`, docs at `/docs/`). `site`, `base` and every manifest path come from the one address in `site-address.mjs`.
+   - **A clean break, by Scott's decision (pre-alpha):** the old addresses get no redirects and no replacement service worker, so there's nothing to maintain.
+     - Old links and bookmarks under `www.scottkirvan.com/AwesomeUnreal/` (and `scottkirvan.github.io/AwesomeUnreal/`, which 301s there) 404 once this repo's GitHub Pages site is turned off.
+     - Stage 1 installs of the PWA keep their old service worker and its cached app shell, bound to `https://www.scottkirvan.com/AwesomeUnreal/app/` (item 1). They don't move to the new address on their own; users reinstall from it. That's acceptable pre-alpha.
+   - The deploy workflow is `deploy.yml` (renamed from `deploy-pages.yml`) and deploys only to Cloudflare. Its GitHub Pages build, artifact and deploy job are gone, and so are the `pages: write` and `id-token: write` permissions.
+   - The last GitHub Pages deploy stays live, frozen, until Pages is turned off in this repo's settings. Scott does that by hand.
+4. **Deploy pipeline:** the `cloudflare` job in `deploy.yml`. It:
    - enriches (reusing `enrich.ts --mode slice --schedule` for scheduled runs; see `enrichment.md`);
    - builds the app and the docs into one static-assets directory (app at `/`, docs at `/docs/`);
    - applies D1 migrations (`wrangler d1 migrations apply <db> --remote`);
@@ -491,10 +491,10 @@ For any agent implementing **Stage 2** before Stage 3 (`atproto` OAuth / Jetstre
    It uses the deploy credentials from §5 and runs on the existing triggers: push to `main`, the sliced schedule (four runs a day; reuse `enrich.ts --mode slice --schedule`), and `repository_dispatch` from the fork.
 
    How the workflow is built `[Proposed — unconfirmed]`:
-   - **One enrichment.** The `build` job enriches and builds for GitHub Pages as before, then uploads `catalog.json`, `readmes/` and `news.json` as the `enriched-catalog` artifact. The `cloudflare` job downloads it into `app/` and builds from it with `SITE_HOST=cloudflare`. `llms.txt` and the feeds aren't shared, since each build renders them for its own address.
-   - **Skipped without credentials.** A job's `if:` can't read secrets ([GitHub: using secrets](https://docs.github.com/en/actions/security-for-github-actions/security-guides/using-secrets-in-github-actions)), so the `build` job's first step sees only `secrets.… != ''` and sets the `cloudflare` output. When either secret is missing, it writes a `::notice` naming it, and the `cloudflare` job is skipped.
+   - **One enrichment.** The `enrich` job checks the arguments, typechecks, tests and enriches, then uploads `catalog.json`, `readmes/` and `news.json` as the `enriched-catalog` artifact. The `cloudflare` job downloads it into `app/` and builds the app and docs from it. `llms.txt` and the feeds are neither cached nor shared, since the build renders them from the catalog.
+   - **Skipped without credentials.** A job's `if:` can't read secrets ([GitHub: using secrets](https://docs.github.com/en/actions/security-for-github-actions/security-guides/using-secrets-in-github-actions)), so the `build` job's first step sees only `secrets.… != ''` and sets the `cloudflare` output. When either secret is missing, it writes a `::notice` naming it, and the `cloudflare` job is skipped, so nothing deploys.
    - **Order.** The `cloudflare` job builds the app and docs, stages the assets, runs `wrangler deploy --dry-run`, runs `npm run check-deploy-config`, applies the migrations (`wrangler d1 migrations apply DB --remote`), loads the catalog and deploys. Each step runs only if the ones before it passed. Only the last three steps get the credentials. `worker-ci.yml` runs the same dry run on pull requests, with no account.
-   - **No overlap.** The workflow's `concurrency` group (`pages`, `cancel-in-progress: false`) covers both jobs, so catalog loads never overlap.
+   - **No overlap.** The workflow's `concurrency` group (`deploy`, `cancel-in-progress: false`) covers both jobs, so catalog loads never overlap.
    - **Triggers.** `worker/**` is added to the push paths, so a Worker-only change deploys.
 5. **Verification Criteria for Stage 2:**
    - Local D1 migration applies cleanly (`wrangler d1 migrations apply <db> --local`).
@@ -511,7 +511,7 @@ For any agent implementing **Stage 2** before Stage 3 (`atproto` OAuth / Jetstre
    - `cd app && npm run typecheck && npm test && npm run build` passes with zero errors, and the Worker's own tests pass in CI.
    - `wrangler dev` serves `app/dist/` and all Stage 2 endpoints locally.
    - After deploy: the Stage 1 features (search, filters, detail pages, README previews, static feeds, installability) work on the new address with no regressions.
-   - After cutover: an installed PWA from the old address loses its old service worker and lands on the new address, and old docs links reach `/docs/`.
+   - After cutover: nothing the Worker serves refers to the old GitHub Pages addresses (`worker/test/acceptance.test.ts`). The old addresses aren't redirected (item 3).
 
 ---
 

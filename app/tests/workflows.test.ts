@@ -45,7 +45,15 @@ describe('GitHub workflow run: scripts', () => {
   const files = readdirSync(workflowsDir).filter((f) => /\.ya?ml$/i.test(f));
 
   it('finds the workflows to check', () => {
-    expect(files).toContain('deploy-pages.yml');
+    expect(files).toContain('deploy.yml');
+  });
+
+  it.each(files)('%s names the deploy workflow by its current file name', (file) => {
+    expect(readFileSync(path.join(workflowsDir, file), 'utf8')).not.toContain('deploy-pages');
+  });
+
+  it.each(files)('%s sets no SITE_HOST: the site has one address', (file) => {
+    expect(readFileSync(path.join(workflowsDir, file), 'utf8')).not.toContain('SITE_HOST');
   });
 
   it.each(files)('%s has no ${{ }} expressions inside run: scripts', (file) => {
@@ -61,9 +69,9 @@ interface DeployWorkflow {
   jobs: Record<string, { steps?: Array<Step & { env?: Record<string, string> }> }>;
 }
 
-describe('deploy-pages.yml scheduled enrichment', () => {
+describe('deploy.yml scheduled enrichment', () => {
   const workflow = parse(
-    readFileSync(path.join(workflowsDir, 'deploy-pages.yml'), 'utf8'),
+    readFileSync(path.join(workflowsDir, 'deploy.yml'), 'utf8'),
   ) as DeployWorkflow;
   const enrichStep = Object.values(workflow.jobs)
     .flatMap((job) => job.steps ?? [])
@@ -91,11 +99,15 @@ describe('deploy-pages.yml scheduled enrichment', () => {
     expect(inputs.slices).toBeDefined();
   });
 
-  it('checks the enrichment arguments before the docs build', () => {
-    const steps = Object.values(workflow.jobs).flatMap((job) => job.steps ?? []);
-    const docsBuild = steps.findIndex((s) => String(s.run ?? '').includes('docs:build'));
-    expect(docsBuild).toBeGreaterThan(-1);
-    expect(steps.indexOf(enrichStep!)).toBeLessThan(docsBuild);
+  it('given a hand-started slice run, then --schedule-file names this workflow, so N comes from its cron', () => {
+    const scheduleFile = /--schedule-file ([^\s)]+)/.exec(script)?.[1];
+    expect(scheduleFile).toBeDefined();
+    expect(path.resolve(process.cwd(), scheduleFile!)).toBe(path.join(workflowsDir, 'deploy.yml'));
+  });
+
+  it('given the enrich step, then it builds neither the app nor the docs: the Cloudflare job does', () => {
+    expect(script).not.toContain('npm run build');
+    expect(script).not.toContain('docs:build');
   });
 
   const bash = findBash();
@@ -152,11 +164,11 @@ describe('deploy-pages.yml scheduled enrichment', () => {
       expect(enrichCalls(result.npmCalls)).toEqual(['run enrich -- --mode full']);
     });
 
-    it('given a push to main, then no enrichment happens and the app is still built', () => {
+    it('given a push to main, then no enrichment happens and the cached catalog is used', () => {
       const result = run({ EVENT_NAME: 'push' });
       expect(result.status).toBe(0);
       expect(enrichCalls(result.npmCalls)).toEqual([]);
-      expect(result.npmCalls).toContain('run build');
+      expect(result.stdout).toContain('Using cached enriched catalog');
     });
 
     it('given a repository_dispatch from the Data Fork, then it does an incremental run', () => {
@@ -203,6 +215,7 @@ interface FullJob {
 
 interface FullWorkflow {
   on: Record<string, { branches?: string[]; paths?: string[]; types?: string[] } | unknown>;
+  permissions?: Record<string, string>;
   concurrency?: { group?: string; 'cancel-in-progress'?: boolean };
   jobs: Record<string, FullJob>;
 }
@@ -212,12 +225,12 @@ const readWorkflow = (file: string) =>
 const runText = (step: FullStep) => String(step.run ?? '');
 const needsOf = (job: FullJob) => [job.needs ?? []].flat();
 
-describe('deploy-pages.yml Cloudflare deploy', () => {
-  const workflow = readWorkflow('deploy-pages.yml');
-  const build = workflow.jobs.build;
+describe('deploy.yml Cloudflare deploy', () => {
+  const workflow = readWorkflow('deploy.yml');
+  const enrich = workflow.jobs.enrich;
   const cloudflare = workflow.jobs.cloudflare;
   const cfSteps = cloudflare?.steps ?? [];
-  const credentialsStep = (build?.steps ?? []).find((s) => s.id === 'cloudflare-credentials');
+  const credentialsStep = (enrich?.steps ?? []).find((s) => s.id === 'cloudflare-credentials');
   const stepIndex = (match: (s: FullStep) => boolean) => cfSteps.findIndex(match);
 
   it('given every trigger, then they are push to main, the schedule, the fork dispatch and manual runs', () => {
@@ -229,7 +242,9 @@ describe('deploy-pages.yml Cloudflare deploy', () => {
 
   it('given a push that changes only the Worker, then the workflow runs and deploys it', () => {
     const push = workflow.on.push as { paths: string[] };
-    expect(push.paths).toEqual(expect.arrayContaining(['docs/**', 'app/**', 'site-address.*', 'worker/**']));
+    expect(push.paths).toEqual(
+      expect.arrayContaining(['docs/**', 'app/**', 'site-address.*', 'worker/**', '.github/workflows/deploy.yml']),
+    );
   });
 
   it('given overlapping triggers, then runs queue in one concurrency group and never cancel a running one', () => {
@@ -237,21 +252,36 @@ describe('deploy-pages.yml Cloudflare deploy', () => {
     expect(workflow.concurrency?.['cancel-in-progress']).toBe(false);
   });
 
-  it('enriches once, in the build job, for both deploys', () => {
+  it('enriches once, in the enrich job', () => {
     const enrichJobs = Object.entries(workflow.jobs).flatMap(([id, job]) =>
       (job.steps ?? []).filter((s) => runText(s).includes('npm run enrich')).map(() => id),
     );
-    expect(enrichJobs).toEqual(['build']);
+    expect(enrichJobs).toEqual(['enrich']);
   });
 
-  it('given the GitHub Pages deploy, then it still deploys the build job’s Pages artifact', () => {
-    expect(needsOf(workflow.jobs.deploy)).toEqual(['build']);
-    expect(workflow.jobs.deploy.steps?.map((s) => s.uses)).toEqual(['actions/deploy-pages@v4']);
-    expect(build.steps?.some((s) => s.uses === 'actions/upload-pages-artifact@v3')).toBe(true);
+  it('given the GitHub Pages deploy is retired, then the jobs are enrich and cloudflare and none touches Pages', () => {
+    expect(Object.keys(workflow.jobs)).toEqual(['enrich', 'cloudflare']);
+    const pagesSteps = Object.values(workflow.jobs)
+      .flatMap((job) => job.steps ?? [])
+      .filter((s) => /^actions\/(configure-pages|upload-pages-artifact|deploy-pages)@/.test(s.uses ?? ''));
+    expect(pagesSteps).toEqual([]);
   });
 
-  it('given the enriched catalog, then the build job shares it and the Cloudflare job builds from it', () => {
-    const upload = build.steps?.find((s) => s.uses?.startsWith('actions/upload-artifact@'));
+  it('given the token permissions, then the workflow can only read the repository', () => {
+    expect(workflow.permissions).toEqual({ contents: 'read' });
+    for (const [id, job] of Object.entries(workflow.jobs)) expect(job.permissions, id).toBeUndefined();
+  });
+
+  it('given the cached catalog, then it holds only enrichment output, not the files each build renders', () => {
+    const cache = enrich.steps?.find((s) => s.uses?.startsWith('actions/cache@'));
+    expect(cache?.with?.path?.split('\n').filter(Boolean).sort()).toEqual([
+      'app/public/catalog.json',
+      'app/public/readmes',
+    ]);
+  });
+
+  it('given the enriched catalog, then the enrich job shares it and the Cloudflare job builds from it', () => {
+    const upload = enrich.steps?.find((s) => s.uses?.startsWith('actions/upload-artifact@'));
     const download = cfSteps.find((s) => s.uses?.startsWith('actions/download-artifact@'));
     expect(upload?.with?.path?.split('\n').filter(Boolean).sort()).toEqual([
       'app/public/catalog.json',
@@ -260,8 +290,8 @@ describe('deploy-pages.yml Cloudflare deploy', () => {
     ]);
     expect(download?.with?.name).toBe(upload?.with?.name);
     expect(download?.with?.path).toBe('app');
-    const enrich = build.steps!.findIndex((s) => runText(s).includes('npm run enrich'));
-    expect(build.steps!.indexOf(upload!)).toBeGreaterThan(enrich);
+    const enrichIndex = enrich.steps!.findIndex((s) => runText(s).includes('npm run enrich'));
+    expect(enrich.steps!.indexOf(upload!)).toBeGreaterThan(enrichIndex);
   });
 
   it('given the credentials check, then it sees only whether the secrets are set, not their values', () => {
@@ -269,17 +299,15 @@ describe('deploy-pages.yml Cloudflare deploy', () => {
       HAS_API_TOKEN: "${{ secrets.CLOUDFLARE_API_TOKEN != '' }}",
       HAS_ACCOUNT_ID: "${{ secrets.CLOUDFLARE_ACCOUNT_ID != '' }}",
     });
-    expect(build.outputs?.cloudflare).toBe('${{ steps.cloudflare-credentials.outputs.deploy }}');
+    expect(enrich.outputs?.cloudflare).toBe('${{ steps.cloudflare-credentials.outputs.deploy }}');
   });
 
-  it('given the Cloudflare job, then it runs after the build only when the credentials are present', () => {
-    expect(needsOf(cloudflare)).toEqual(['build']);
-    expect(cloudflare.if).toBe("needs.build.outputs.cloudflare == 'true'");
-    expect(cloudflare.permissions).toEqual({ contents: 'read' });
+  it('given the Cloudflare job, then it runs after enrichment only when the credentials are present', () => {
+    expect(needsOf(cloudflare)).toEqual(['enrich']);
+    expect(cloudflare.if).toBe("needs.enrich.outputs.cloudflare == 'true'");
   });
 
-  it('builds for Cloudflare, checks the bundle and config, migrates, loads the catalog, then deploys', () => {
-    expect(cloudflare.env?.SITE_HOST).toBe('cloudflare');
+  it('builds the app and docs, checks the bundle and config, migrates, loads the catalog, then deploys', () => {
     const order = [
       stepIndex((s) => s.uses?.startsWith('actions/download-artifact@') ?? false),
       stepIndex((s) => runText(s).includes('npm run build')),
@@ -343,7 +371,8 @@ describe('deploy-pages.yml Cloudflare deploy', () => {
       expect(result.outputs).toEqual({ deploy: 'false' });
       const notice = result.stdout.split('\n').find((l) => l.startsWith('::notice'));
       for (const name of missing) expect(notice).toContain(name);
-      expect(notice).toContain('GitHub Pages');
+      expect(notice).toContain('not deployed');
+      expect(notice).not.toContain('GitHub Pages');
     });
   });
 });
@@ -424,8 +453,8 @@ function runEnrichStep(
     mkdirSync(path.join(root, '.github', 'workflows'), { recursive: true });
     mkdirSync(binDir);
     copyFileSync(
-      path.join(workflowsDir, 'deploy-pages.yml'),
-      path.join(root, '.github', 'workflows', 'deploy-pages.yml'),
+      path.join(workflowsDir, 'deploy.yml'),
+      path.join(root, '.github', 'workflows', 'deploy.yml'),
     );
     if (catalogExists) writeFileSync(path.join(appDir, 'public', 'catalog.json'), '{}');
     writeFileSync(path.join(binDir, 'npm'), FAKE_NPM, { mode: 0o755 });
