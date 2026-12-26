@@ -95,6 +95,9 @@ The process is `au_vetting.md`. Anyone can submit, logged in or not. autoQA publ
   - The submission statuses (received, autoQA, published or held, PR opened, merged or PR rejected, upstream PR) need `submissions.status`'s CHECK list updated; that lands with the implementation step.
 - **Handoff to the Data Fork** `[Proposed — unconfirmed]`:
   - A published submission is sent to `ScottKirvan/awesome-unreal` as a `repository_dispatch` event, `submit-resource`, with a versioned payload, `submission v1`: `{ "version": 1, "submissionId", "name", "url", "category", "description" }`.
+  - **`category` is a section code name, not a heading.** The Data Fork maintains and owns the lookup from code name to README heading. A code name never changes when its heading is reworded, so a rename doesn't break the payload.
+  - Au reads the same lookup. Its README parser assigns each listing's `categorySlug` from it instead of generating one from the heading text, and the submission form offers its entries. `[Proposed — unconfirmed]` The lookup is a file in the Data Fork's repo; its name and format are the Data Fork's choice.
+  - **`other`:** submitters pick "Other" when no section fits (for example, a kind of resource the README has no section for yet). The payload then carries `"category": "other"`, and the Data Fork's PR leaves the section for a maintainer to choose. `[Proposed — unconfirmed]` How the Data Fork marks such a PR is its own choice.
   - The Data Fork's own workflow validates it against its README rules, formats the entry and opens the PR. Au never edits Data Fork files or follows its README schema; this payload is the whole interface.
   - The receiving workflow is built on the Data Fork, which is the source of truth for its workflows.
 - **PR outcomes:**
