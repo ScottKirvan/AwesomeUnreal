@@ -261,7 +261,7 @@ describe('ATProto OAuth Worker routes and full login lifecycle', () => {
       SUBMISSION_RATE_LIMITER: {} as RateLimit,
       OAUTH_RATE_LIMITER: { limit: vi.fn(async () => ({ success: true })) } as unknown as RateLimit,
       SITE_ENV: 'production',
-      TURNSTILE_SITE_KEY: '1x00000000000000000000AA',
+      TURNSTILE_SITE_KEY: '1x00000000000000000000AA' as Env['TURNSTILE_SITE_KEY'],
       ATPROTO_OAUTH_JWK: clientJwkJson,
       SESSION_SECRET,
       ...overrides,

@@ -145,7 +145,7 @@ found. A commit or PR isn't finished until that check has run.
 - **Submissions:** the form is `app/src/pages/submit.astro` (`/submit/`); `POST
   /api/submissions` is `worker/src/submissions.ts`. It needs the Worker secret
   `TURNSTILE_SECRET_KEY` and refuses every submission without it; locally, put Cloudflare's
-  test secret in `worker/.dev.vars` (`cloudflare.md` §5).
+  test site key and secret in `worker/.dev.vars` (`cloudflare.md` §5).
 - **Deploy:** `.github/workflows/deploy.yml` enriches once (`enrich` job), then the
   `cloudflare` job builds `app/` and `docs/` into one Workers Static Assets directory,
   applies D1 migrations, loads the catalog and runs `wrangler deploy`. Push to `main`, the

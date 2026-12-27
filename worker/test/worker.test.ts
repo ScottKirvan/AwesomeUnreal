@@ -45,7 +45,7 @@ function envWithAssets(response = new Response('from assets', { status: 200 })) 
     MCP_RATE_LIMITER: {} as RateLimit,
     SUBMISSION_RATE_LIMITER: {} as RateLimit,
     OAUTH_RATE_LIMITER: {} as RateLimit,
-    TURNSTILE_SITE_KEY: '1x00000000000000000000AA',
+    TURNSTILE_SITE_KEY: '1x00000000000000000000AA' as Env['TURNSTILE_SITE_KEY'],
     SITE_ENV: 'production',
   } satisfies Env;
   return { env, fetch };
