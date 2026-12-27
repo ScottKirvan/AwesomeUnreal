@@ -52,10 +52,39 @@ test.afterAll(async () => {
 
 interface Api {
   posted: unknown[];
+  previewed: string[];
 }
 
-async function stubApi(page: Page, options: { accepting?: boolean; respond?: (route: Route) => Promise<void> } = {}): Promise<Api> {
-  const api: Api = { posted: [] };
+interface PreviewReply {
+  status?: number;
+  json?: unknown;
+}
+type PreviewAnswer = PreviewReply | ((url: string) => Promise<PreviewReply>);
+
+// What GET /api/submissions/preview answers for the repository most tests submit, as the
+// Worker does when GitHub can be read.
+const ROPE_PREVIEW = { nameSource: 'github', name: 'Rope-Physics', description: 'Verlet rope simulation, as GitHub describes it.' };
+
+function defaultPreview(url: string): PreviewReply {
+  if (url === 'https://github.com/someone/rope-physics') return { json: ROPE_PREVIEW };
+  return { json: { nameSource: 'submitter', name: null, description: '' } };
+}
+
+async function stubApi(
+  page: Page,
+  options: { accepting?: boolean; respond?: (route: Route) => Promise<void>; preview?: PreviewAnswer } = {},
+): Promise<Api> {
+  const api: Api = { posted: [], previewed: [] };
+  await page.route(
+    (url) => url.origin === site.origin && url.pathname === '/api/submissions/preview',
+    async (route) => {
+      const asked = new URL(route.request().url()).searchParams.get('url') ?? '';
+      api.previewed.push(asked);
+      const preview = options.preview;
+      const answer = typeof preview === 'function' ? await preview(asked) : (preview ?? defaultPreview(asked));
+      return route.fulfill({ status: answer.status ?? 200, json: answer.json ?? {} });
+    },
+  );
   await page.route('https://challenges.cloudflare.com/turnstile/v0/api.js*', (route) =>
     route.fulfill({ contentType: 'text/javascript', body: TURNSTILE_STUB }),
   );
@@ -70,12 +99,167 @@ async function stubApi(page: Page, options: { accepting?: boolean; respond?: (ro
   return api;
 }
 
+// The visitor enters the URL; the form fills in the rest it can.
 async function fillForm(page: Page) {
-  await page.fill('#submission-name', 'Rope Physics');
   await page.fill('#submission-url', 'https://github.com/someone/rope-physics');
+  await expect(page.locator('#submission-name')).toHaveValue('Rope-Physics');
   await page.selectOption('#submission-category', firstCategory);
   await page.fill('#submission-description', 'Verlet rope simulation for UE5.');
 }
+
+const turnstileReady = (page: Page) =>
+  expect.poll(() => page.evaluate(() => (window as unknown as { turnstileCalls?: { render: unknown[] } }).turnstileCalls?.render.length ?? 0)).toBe(1);
+
+test('given a GitHub repository URL, when the visitor enters only the URL, then the name and description are filled in from GitHub without leaving the page', async ({
+  page,
+}) => {
+  const api = await stubApi(page);
+  await page.goto(`${site.origin}${base}submit/`);
+  await page.evaluate(() => ((window as unknown as { stayedOnPage: boolean }).stayedOnPage = true));
+
+  await page.fill('#submission-url', 'https://github.com/someone/rope-physics');
+
+  await expect(page.locator('#submission-name')).toHaveValue('Rope-Physics');
+  await expect(page.locator('#submission-description')).toHaveValue(ROPE_PREVIEW.description);
+  await expect(page.locator('#submission-description-count')).toHaveText(`${ROPE_PREVIEW.description.length} / 300`);
+  expect(api.previewed.at(-1)).toBe('https://github.com/someone/rope-physics');
+  expect(await page.evaluate(() => (window as unknown as { stayedOnPage?: boolean }).stayedOnPage)).toBe(true);
+});
+
+test('given a GitHub repository URL, when its name is filled in, then the visitor cannot edit it but can edit the description', async ({ page }) => {
+  await stubApi(page);
+  await page.goto(`${site.origin}${base}submit/`);
+  await page.fill('#submission-url', 'https://github.com/someone/rope-physics');
+  await expect(page.locator('#submission-name')).toHaveValue('Rope-Physics');
+
+  await expect(page.locator('#submission-name')).not.toBeEditable();
+  await expect(page.locator('#submission-name-note')).toBeVisible();
+  await page.locator('#submission-name').press('End');
+  await page.keyboard.type('X');
+  await expect(page.locator('#submission-name')).toHaveValue('Rope-Physics');
+  await page.fill('#submission-description', 'My own words.');
+  await expect(page.locator('#submission-description')).toHaveValue('My own words.');
+});
+
+test('given GitHub could not be read, when a GitHub repository URL is entered, then the name is the repository from the URL as typed, still locked, and the description is left to write', async ({
+  page,
+}) => {
+  await stubApi(page, { preview: { status: 503, json: { error: 'internal_error' } } });
+  await page.goto(`${site.origin}${base}submit/`);
+
+  await page.fill('#submission-url', 'https://github.com/Someone/Rope-Physics.git');
+
+  await expect(page.locator('#submission-name')).toHaveValue('Rope-Physics');
+  await expect(page.locator('#submission-name')).not.toBeEditable();
+  await expect(page.locator('#submission-description')).toHaveValue('');
+});
+
+test('given a URL that is not a GitHub repository, when it is entered, then the visitor types the name, and it is what is posted', async ({ page }) => {
+  const api = await stubApi(page);
+  await page.goto(`${site.origin}${base}submit/`);
+  await turnstileReady(page);
+
+  await page.fill('#submission-url', 'https://example.com/tools/rope');
+  await expect(page.locator('#submission-name')).toBeEditable();
+  await expect(page.locator('#submission-name-note')).toBeHidden();
+  await page.fill('#submission-name', 'Rope Tools');
+  await page.selectOption('#submission-category', firstCategory);
+  await page.fill('#submission-description', 'Rope tools for UE5.');
+  await page.click('#submission-submit');
+
+  await expect(page.locator('#submission-form')).toBeHidden();
+  expect(api.posted).toEqual([
+    { name: 'Rope Tools', url: 'https://example.com/tools/rope', category: firstCategory, description: 'Rope tools for UE5.', turnstileToken: DUMMY_TOKEN },
+  ]);
+});
+
+test('given a GitHub name was filled in, when the URL changes to one that is not on GitHub, then the locked name is cleared for the visitor to type', async ({
+  page,
+}) => {
+  await stubApi(page);
+  await page.goto(`${site.origin}${base}submit/`);
+  await page.fill('#submission-url', 'https://github.com/someone/rope-physics');
+  await expect(page.locator('#submission-name')).toHaveValue('Rope-Physics');
+
+  await page.fill('#submission-url', 'https://example.com/tools/rope');
+
+  await expect(page.locator('#submission-name')).toBeEditable();
+  await expect(page.locator('#submission-name')).toHaveValue('');
+  await expect(page.locator('#submission-description')).toHaveValue('');
+});
+
+test('given the form, then Submit stays disabled until the name, URL, category, description and Turnstile token are all there', async ({ page }) => {
+  let releaseTurnstile = () => {};
+  await stubApi(page);
+  await page.route('https://challenges.cloudflare.com/turnstile/v0/api.js*', async (route) => {
+    await new Promise<void>((resolve) => (releaseTurnstile = resolve));
+    await route.fulfill({ contentType: 'text/javascript', body: TURNSTILE_STUB });
+  });
+  await page.goto(`${site.origin}${base}submit/`);
+  const submit = page.locator('#submission-submit');
+
+  await expect(submit).toBeDisabled();
+  await page.fill('#submission-url', 'https://example.com/tools/rope');
+  await expect(page.locator('#submission-name')).toBeEditable();
+  await expect(submit).toBeDisabled();
+  await page.fill('#submission-name', 'Rope Tools');
+  await expect(submit).toBeDisabled();
+  await page.selectOption('#submission-category', firstCategory);
+  await expect(submit).toBeDisabled();
+  await page.fill('#submission-description', '   ');
+  await expect(submit).toBeDisabled();
+  await page.fill('#submission-description', 'Rope tools for UE5.');
+  await expect(submit).toBeDisabled();
+
+  releaseTurnstile();
+
+  await expect(submit).toBeEnabled();
+  await page.fill('#submission-name', '');
+  await expect(submit).toBeDisabled();
+});
+
+test('given the description box, when the visitor types or pastes line breaks, then each becomes a single space in the box and in what is posted', async ({
+  page,
+}) => {
+  const api = await stubApi(page);
+  await page.goto(`${site.origin}${base}submit/`);
+  await fillForm(page);
+  const description = page.locator('#submission-description');
+
+  expect(await description.evaluate((element) => element.tagName)).toBe('TEXTAREA');
+  await description.fill('');
+  await description.pressSequentially('Verlet rope');
+  await description.press('Enter');
+  await description.pressSequentially('simulation');
+  await expect(description).toHaveValue('Verlet rope simulation');
+  await description.press('End');
+  await page.evaluate(() => {
+    const box = document.getElementById('submission-description') as HTMLTextAreaElement;
+    box.setRangeText('\r\n\r\nfor UE5.', box.value.length, box.value.length, 'end');
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await expect(description).toHaveValue('Verlet rope simulation for UE5.');
+  await expect(page.locator('#submission-description-count')).toHaveText('31 / 300');
+
+  await page.click('#submission-submit');
+
+  await expect(page.locator('#submission-form')).toBeHidden();
+  expect((api.posted[0] as { description: string }).description).toBe('Verlet rope simulation for UE5.');
+});
+
+test('given a long description, then the box wraps it over several lines', async ({ page }) => {
+  await stubApi(page);
+  await page.goto(`${site.origin}${base}submit/`);
+  const description = page.locator('#submission-description');
+
+  await description.fill('word '.repeat(50).trim());
+
+  const { height, lineHeight } = await description.evaluate((element) => ({
+    height: element.scrollHeight,
+    lineHeight: parseFloat(getComputedStyle(element).lineHeight) || 16,
+  }));
+  expect(height).toBeGreaterThan(lineHeight * 2.5);
+});
 
 test('given the submission form, then its category choices are the catalog categories in their filter groups', async ({ page }) => {
   await stubApi(page);
@@ -106,7 +290,7 @@ test('given a visitor who fills in the form and passes Turnstile, when they subm
   await expect(page.locator('#submission-form')).toBeHidden();
   expect(api.posted).toEqual([
     {
-      name: 'Rope Physics',
+      name: 'Rope-Physics',
       url: 'https://github.com/someone/rope-physics',
       category: firstCategory,
       description: 'Verlet rope simulation for UE5.',

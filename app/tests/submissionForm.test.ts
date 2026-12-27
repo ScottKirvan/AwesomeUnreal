@@ -3,8 +3,13 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   characterCount,
+  fallbackPreview,
+  githubRepository,
   isSubmissionConfig,
+  isSubmissionPreview,
+  joinLines,
   lengthProblem,
+  previewRequestUrl,
   SUBMISSION_LIMITS,
   submissionOutcome,
   submissionPayload,
@@ -46,6 +51,86 @@ describe('submissionPayload', () => {
     expect(
       submissionPayload({ name: ' Rope ', url: ' https://github.com/a/rope ', category: 'AI', description: ' Ropes. ' }, 'tok'),
     ).toEqual({ name: 'Rope', url: 'https://github.com/a/rope', category: 'AI', description: 'Ropes.', turnstileToken: 'tok' });
+  });
+
+  it('given a description over several lines, then its line breaks are single spaces', () => {
+    const fields = { name: 'Rope', url: 'https://example.com/rope', category: 'AI', description: 'Ropes\r\nand\n\nchains.\n' };
+    expect(submissionPayload(fields, 'tok').description).toBe('Ropes and chains.');
+  });
+});
+
+describe('joinLines', () => {
+  it.each([
+    ['a line feed', 'a\nb'],
+    ['a carriage return and line feed', 'a\r\nb'],
+    ['a lone carriage return', 'a\rb'],
+    ['a blank line between paragraphs', 'a\n\nb'],
+    ['spaces around a line break', 'a  \n  b'],
+    ['a Unicode line separator', 'a\u2028b'],
+    ['a Unicode paragraph separator', 'a\u2029b'],
+  ])('given %s, then it becomes one space', (_label, text) => {
+    expect(joinLines(text)).toBe('a b');
+  });
+
+  it('given one line, then it is unchanged, spaces included', () => {
+    expect(joinLines('  one  line  ')).toBe('  one  line  ');
+  });
+});
+
+describe('githubRepository', () => {
+  it.each([
+    ['https://github.com/Owner/Rope-Physics', { owner: 'Owner', repo: 'Rope-Physics' }],
+    ['  http://www.GitHub.com/Owner/Rope.Physics.git/  ', { owner: 'Owner', repo: 'Rope.Physics' }],
+    ['https://github.com/owner/repo?tab=readme#top', { owner: 'owner', repo: 'repo' }],
+    ['https://github.com/a-b/c_d', { owner: 'a-b', repo: 'c_d' }],
+  ])('given %s, then it is that repository, spelled as typed', (url, repository) => {
+    expect(githubRepository(url)).toEqual(repository);
+  });
+
+  it.each([
+    'https://github.com/owner',
+    'https://github.com/owner/repo/tree/main/Plugins/Rope',
+    'https://gitlab.com/owner/repo',
+    'https://github.com.example.com/owner/repo',
+    'ftp://github.com/owner/repo',
+    'https://github.com/own%20er/repo',
+    'not a url',
+    '',
+  ])('given %s, then it is not a GitHub repository URL', (url) => {
+    expect(githubRepository(url)).toBeNull();
+  });
+});
+
+describe('fallbackPreview', () => {
+  it('given a GitHub repository URL, then the name is its repository segment as typed, with no description', () => {
+    expect(fallbackPreview('https://github.com/Owner/Rope-Physics.git')).toEqual({ nameSource: 'url_path', name: 'Rope-Physics', description: '' });
+  });
+
+  it('given any other URL, then the submitter names it', () => {
+    expect(fallbackPreview('https://example.com/rope')).toEqual({ nameSource: 'submitter', name: null, description: '' });
+  });
+});
+
+describe('previewRequestUrl', () => {
+  it('given a URL, then it is the preview endpoint with the URL as its one parameter', () => {
+    expect(previewRequestUrl('https://github.com/a/b?x=1&y=2')).toBe(
+      '/api/submissions/preview?url=https%3A%2F%2Fgithub.com%2Fa%2Fb%3Fx%3D1%26y%3D2',
+    );
+  });
+});
+
+describe('isSubmissionPreview', () => {
+  it.each([
+    [{ nameSource: 'github', name: 'Rope', description: 'Ropes.' }, true],
+    [{ nameSource: 'url_path', name: 'Rope', description: '' }, true],
+    [{ nameSource: 'submitter', name: null, description: '' }, true],
+    [{ nameSource: 'github', name: null, description: '' }, false],
+    [{ nameSource: 'submitter', name: 'Typed', description: '' }, false],
+    [{ nameSource: 'other', name: 'Rope', description: '' }, false],
+    [{ nameSource: 'github', name: 'Rope' }, false],
+    [null, false],
+  ])('given %j, then it is %s', (value, expected) => {
+    expect(isSubmissionPreview(value)).toBe(expected);
   });
 });
 

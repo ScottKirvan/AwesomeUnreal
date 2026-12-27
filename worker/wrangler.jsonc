@@ -41,7 +41,9 @@
     // POST /api/submissions, per client address and Cloudflare location (src/submissions.ts).
     { "name": "SUBMISSION_RATE_LIMITER", "namespace_id": "1103", "simple": { "limit": 5, "period": 60 } },
     // GET /oauth/login, per client address and Cloudflare location (src/auth/routes.ts).
-    { "name": "OAUTH_RATE_LIMITER", "namespace_id": "1105", "simple": { "limit": 10, "period": 60 } }
+    { "name": "OAUTH_RATE_LIMITER", "namespace_id": "1105", "simple": { "limit": 10, "period": 60 } },
+    // GET /api/submissions/preview, per client address and Cloudflare location (src/submissions.ts).
+    { "name": "PREVIEW_RATE_LIMITER", "namespace_id": "1107", "simple": { "limit": 30, "period": 60 } }
   ],
   "r2_buckets": [
     // Listing images, served by GET /api/images/:id. The catalog loader deletes objects
@@ -79,7 +81,8 @@
       "ratelimits": [
         { "name": "MCP_RATE_LIMITER", "namespace_id": "1102", "simple": { "limit": 120, "period": 60 } },
         { "name": "SUBMISSION_RATE_LIMITER", "namespace_id": "1104", "simple": { "limit": 5, "period": 60 } },
-        { "name": "OAUTH_RATE_LIMITER", "namespace_id": "1106", "simple": { "limit": 10, "period": 60 } }
+        { "name": "OAUTH_RATE_LIMITER", "namespace_id": "1106", "simple": { "limit": 10, "period": 60 } },
+        { "name": "PREVIEW_RATE_LIMITER", "namespace_id": "1108", "simple": { "limit": 30, "period": 60 } }
       ]
     }
   }

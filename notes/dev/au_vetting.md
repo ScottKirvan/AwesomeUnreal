@@ -8,7 +8,9 @@ Three-tier vetting workflow for Stage 2 (`worker/` + Cloudflare D1/Access) and m
 - **Editor:** Sub-admin permissions-based role with full edit, accept/reject, and blacklist authority.
 
 ## Process
-1. **Submitter intake:** Submitter enters the repository URL (minimal step).
+1. **Submitter intake:** Submitter enters the repository URL (minimal step). The form fills in the name and short description from it (`cloudflare.md` §3, `GET /api/submissions/preview`):
+   - **GitHub repository:** the name is the repository's own, as GitHub spells it, and the submitter can't change it (a maintainer or editor can, later). The description is GitHub's, and the submitter can edit it.
+   - **Any other URL:** the submitter types the name, and the submission is flagged for the editor queue (`submissions.name_source = 'submitter'`).
 2. **autoQA Pass 1 (Enrichment & Fork Rules):**
    - Populates enrichment metadata, sanity checks, and fork detection:
      1. Downstream fork not in DB → allow.

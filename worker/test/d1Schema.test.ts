@@ -228,10 +228,56 @@ describe('given a local D1 database that ran only 0001_stage2.sql and holds subm
 
   it('then the other columns are copied unchanged and the new ones are empty', () => {
     expect(rows.find((r) => r.id === 'sub-merged')).toEqual({
-      id: 'sub-merged', submitter_did: null, name: 'Name 2', description: 'Desc 2', submitted_url: 'https://github.com/a/2/',
+      id: 'sub-merged', submitter_did: null, name: 'Name 2', name_source: 'submitter', description: 'Desc 2', submitted_url: 'https://github.com/a/2/',
       subject_url: 'https://github.com/a/2', subject_key: 'https://github.com/a/2', category: 'Editor', status: 'merged', status_detail: null, autoqa_run_id: null,
       resource_id: null, fork_pr_number: 3, upstream_pr_number: null, created_at: NOW, updated_at: NOW,
     });
+  });
+});
+
+// Production and staging ran 0001–0003 when 0004 was written: every pipeline column is
+// copied, and each earlier name counts as typed by its submitter.
+describe('given a local D1 database that ran 0001 to 0003 and holds pipeline submissions, when wrangler applies 0004', () => {
+  let root: string;
+  let rows: Row[];
+
+  beforeAll(() => {
+    let workerRoot: string;
+    ({ root, workerRoot } = copyWorkerProject('worker-d1-upgrade-0004-'));
+    const later = path.join(root, 'later-migrations');
+    mkdirSync(later);
+    const pending = MIGRATIONS.filter((file) => file >= '0004');
+    for (const file of pending) renameSync(path.join(workerRoot, 'migrations', file), path.join(later, file));
+    const state = ['--local', '--persist-to', path.join(root, 'state')];
+    wrangler(workerRoot, ['d1', 'migrations', 'apply', 'DB', ...state]);
+    wrangler(workerRoot, ['d1', 'execute', 'DB', ...state, '--command',
+      `INSERT INTO submissions (id, name, description, submitted_url, subject_url, category, status, status_detail, autoqa_run_id, resource_id, fork_pr_number, upstream_pr_number, created_at, updated_at)
+       VALUES ('sub-held', 'Held', 'Desc', 'https://github.com/a/held/', 'https://github.com/a/held', 'Editor', 'held', 'unsafe', 42, 'res-held', 7, 8, '${NOW}', '${NOW}'),
+              ('sub-new', 'New', 'Desc', 'https://example.com/new', 'https://example.com/new', 'Editor', 'received', NULL, NULL, NULL, NULL, NULL, '${NOW}', '${NOW}')`]);
+    for (const file of pending) renameSync(path.join(later, file), path.join(workerRoot, 'migrations', file));
+    const applied = wrangler(workerRoot, ['d1', 'migrations', 'apply', 'DB', ...state]);
+    expect(applied).toMatch(/0004_submission_name_source\.sql\s*│\s*✅/);
+    const out = wrangler(workerRoot, ['d1', 'execute', 'DB', ...state, '--json', '--command', 'SELECT * FROM submissions ORDER BY id']);
+    rows = (JSON.parse(out) as { results: Row[] }[])[0].results;
+  });
+
+  afterAll(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('then every row and column is kept, and each name is marked as typed by the submitter', () => {
+    expect(rows).toEqual([
+      {
+        id: 'sub-held', submitter_did: null, name: 'Held', name_source: 'submitter', description: 'Desc', submitted_url: 'https://github.com/a/held/',
+        subject_url: 'https://github.com/a/held', subject_key: 'https://github.com/a/held', category: 'Editor', status: 'held', status_detail: 'unsafe',
+        autoqa_run_id: 42, resource_id: 'res-held', fork_pr_number: 7, upstream_pr_number: 8, created_at: NOW, updated_at: NOW,
+      },
+      {
+        id: 'sub-new', submitter_did: null, name: 'New', name_source: 'submitter', description: 'Desc', submitted_url: 'https://example.com/new',
+        subject_url: 'https://example.com/new', subject_key: 'https://example.com/new', category: 'Editor', status: 'received', status_detail: null,
+        autoqa_run_id: null, resource_id: null, fork_pr_number: null, upstream_pr_number: null, created_at: NOW, updated_at: NOW,
+      },
+    ]);
   });
 });
 
@@ -285,6 +331,7 @@ describe('given the Worker test harness with the DB binding', () => {
     const row: Record<string, unknown> = {
       id: 'sub-1',
       name: 'One',
+      name_source: 'github',
       description: 'A plugin',
       submitted_url: 'https://github.com/a/one/',
       subject_url: 'https://github.com/a/one',
@@ -406,6 +453,7 @@ describe('given the Worker test harness with the DB binding', () => {
         ['id', 'TEXT', 0, null, 1],
         ['submitter_did', 'TEXT', 0, null, 0],
         ['name', 'TEXT', 1, null, 0],
+        ['name_source', 'TEXT', 1, null, 0],
         ['description', 'TEXT', 1, null, 0],
         ['submitted_url', 'TEXT', 1, null, 0],
         ['subject_url', 'TEXT', 1, null, 0],
@@ -733,6 +781,14 @@ describe('given the Worker test harness with the DB binding', () => {
       await expect(insertSubmission({ status: 'closed' })).rejects.toThrow(/CHECK constraint failed/);
     });
 
+    it('then a submission whose name_source is not github, url_path or submitter is rejected', async () => {
+      await expect(insertSubmission({ name_source: 'client' })).rejects.toThrow(/CHECK constraint failed/);
+    });
+
+    it('then a submission without a name_source is rejected', async () => {
+      await expect(insertSubmission({ name_source: null })).rejects.toThrow(/NOT NULL constraint failed: submissions\.name_source/);
+    });
+
     it.each(['received', 'autoqa', 'published', 'held', 'handed_off', 'pr_opened'])(
       'then a second pending submission for a URL that has one %s is rejected',
       async (status) => {
@@ -782,9 +838,12 @@ describe('given the Worker test harness with the DB binding', () => {
       for (const status of SUBMISSION_STATUSES) {
         await insertSubmission({ id: `sub-${status}`, subject_url: `https://example.com/${status}`, status });
       }
+      for (const source of ['github', 'url_path', 'submitter']) {
+        await insertSubmission({ id: `sub-${source}`, subject_url: `https://example.com/name-${source}`, status: 'merged', name_source: source });
+      }
 
       expect((await all('SELECT COUNT(*) AS n FROM resources'))[0].n).toBe(10);
-      expect((await all('SELECT COUNT(*) AS n FROM submissions'))[0].n).toBe(SUBMISSION_STATUSES.length);
+      expect((await all('SELECT COUNT(*) AS n FROM submissions'))[0].n).toBe(SUBMISSION_STATUSES.length + 3);
     });
   });
 
