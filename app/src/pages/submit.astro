@@ -18,7 +18,8 @@ const categoryGroups = groupCategories(loadCatalog().categories);
 
     <form id="submission-form" class="submission-form" novalidate>
       <label for="submission-url">Repository or resource URL</label>
-      <input id="submission-url" name="url" type="url" maxlength={SUBMISSION_LIMITS.url} required placeholder="https://github.com/owner/repo" />
+      <input id="submission-url" name="url" type="url" maxlength={SUBMISSION_LIMITS.url} required placeholder="https://github.com/owner/repo" aria-describedby="submission-url-note" />
+      <span id="submission-url-note" class="field-note">Enter the URL first. The other fields fill in from it.</span>
 
       <label for="submission-name">Name</label>
       <input
@@ -95,6 +96,7 @@ const categoryGroups = groupCategories(loadCatalog().categories);
   const urlInput = document.getElementById('submission-url') as HTMLInputElement;
   const nameInput = document.getElementById('submission-name') as HTMLInputElement;
   const nameNote = document.getElementById('submission-name-note') as HTMLSpanElement;
+  const urlNote = document.getElementById('submission-url-note') as HTMLSpanElement;
   const categorySelect = document.getElementById('submission-category') as HTMLSelectElement;
   const descriptionInput = document.getElementById('submission-description') as HTMLTextAreaElement;
 
@@ -150,6 +152,7 @@ const categoryGroups = groupCategories(loadCatalog().categories);
     urlReady = ready;
     for (const field of [nameInput, categorySelect, descriptionInput]) field.disabled = !ready;
     widget.hidden = !ready;
+    urlNote.hidden = ready;
     if (ready) renderChallenge();
     updateButton();
   }
@@ -357,7 +360,24 @@ const categoryGroups = groupCategories(loadCatalog().categories);
     line-height: 1.4;
     resize: vertical;
   }
-  input[readonly] {
+  input:disabled,
+  select:disabled,
+  textarea:disabled,
+  .actions .btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  input:disabled,
+  select:disabled,
+  textarea:disabled {
+    background: transparent;
+    border-style: dashed;
+  }
+  label:has(+ :disabled),
+  :disabled ~ .char-count {
+    opacity: 0.45;
+  }
+  input[readonly]:not(:disabled) {
     color: var(--text-muted);
     cursor: default;
   }

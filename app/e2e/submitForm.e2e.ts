@@ -127,6 +127,45 @@ test('given the form has just opened, then only the URL can be filled in: the ot
   expect(await turnstileRenders(page)).toBe(0);
 });
 
+const looksDisabled = (page: Page, selector: string) =>
+  page.locator(selector).evaluate((element) => {
+    const style = getComputedStyle(element);
+    return Number(style.opacity) <= 0.6 && style.cursor === 'not-allowed';
+  });
+
+const labelOpacity = (page: Page, forId: string) =>
+  page.locator(`label[for="${forId}"]`).evaluate((element) => Number(getComputedStyle(element).opacity));
+
+test('given the form has just opened, then the disabled fields, their labels and Submit look disabled, and a note says to enter the URL first', async ({ page }) => {
+  await stubApi(page);
+  await page.goto(`${site.origin}${base}submit/`);
+
+  for (const field of [...dependentFields, '#submission-submit']) expect(await looksDisabled(page, field), field).toBe(true);
+  for (const id of ['submission-name', 'submission-category', 'submission-description']) expect(await labelOpacity(page, id), id).toBeLessThanOrEqual(0.6);
+  expect(await labelOpacity(page, 'submission-url')).toBe(1);
+  for (const count of ['#submission-name-count', '#submission-description-count']) {
+    expect(await page.locator(count).evaluate((element) => Number(getComputedStyle(element).opacity)), count).toBeLessThanOrEqual(0.6);
+  }
+  expect(await looksDisabled(page, '#submission-url')).toBe(false);
+  await expect(page.locator('#submission-url-note')).toHaveText('Enter the URL first. The other fields fill in from it.');
+  await expect(page.locator('#submission-url-note')).toBeVisible();
+});
+
+test('given a usable URL has been looked up, then the fields and labels look available and the note is gone', async ({ page }) => {
+  await stubApi(page);
+  await page.goto(`${site.origin}${base}submit/`);
+
+  await page.fill('#submission-url', 'https://example.com/some-tool');
+  await expect(page.locator('#submission-description')).toBeEnabled();
+
+  for (const field of dependentFields) expect(await looksDisabled(page, field), field).toBe(false);
+  for (const id of ['submission-name', 'submission-category', 'submission-description']) expect(await labelOpacity(page, id), id).toBe(1);
+  for (const count of ['#submission-name-count', '#submission-description-count']) {
+    expect(await page.locator(count).evaluate((element) => Number(getComputedStyle(element).opacity)), count).toBe(1);
+  }
+  await expect(page.locator('#submission-url-note')).toBeHidden();
+});
+
 test('given a URL that cannot be looked up, when it is typed, then the other fields stay disabled', async ({ page }) => {
   await stubApi(page);
   await page.goto(`${site.origin}${base}submit/`);
