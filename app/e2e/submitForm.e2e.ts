@@ -110,6 +110,58 @@ async function fillForm(page: Page) {
 const turnstileReady = (page: Page) =>
   expect.poll(() => page.evaluate(() => (window as unknown as { turnstileCalls?: { render: unknown[] } }).turnstileCalls?.render.length ?? 0)).toBe(1);
 
+const dependentFields = ['#submission-name', '#submission-category', '#submission-description'];
+
+const turnstileRenders = (page: Page) =>
+  page.evaluate(() => (window as unknown as { turnstileCalls?: { render: unknown[] } }).turnstileCalls?.render.length ?? 0);
+
+test('given the form has just opened, then only the URL can be filled in: the other fields, the anti-spam check and Submit wait for it', async ({ page }) => {
+  await stubApi(page);
+  await page.goto(`${site.origin}${base}submit/`);
+
+  await expect(page.locator('#submission-url')).toBeEnabled();
+  for (const field of dependentFields) await expect(page.locator(field)).toBeDisabled();
+  await expect(page.locator('#submission-submit')).toBeDisabled();
+  await expect(page.locator('#turnstile-widget')).toBeHidden();
+  await page.waitForTimeout(500);
+  expect(await turnstileRenders(page)).toBe(0);
+});
+
+test('given a URL that cannot be looked up, when it is typed, then the other fields stay disabled', async ({ page }) => {
+  await stubApi(page);
+  await page.goto(`${site.origin}${base}submit/`);
+
+  await page.fill('#submission-url', 'not a url');
+  await page.waitForTimeout(600);
+
+  for (const field of dependentFields) await expect(page.locator(field)).toBeDisabled();
+  await expect(page.locator('#turnstile-widget')).toBeHidden();
+});
+
+test('given a usable URL, when it has been looked up, then the other fields and the anti-spam check become available', async ({ page }) => {
+  await stubApi(page);
+  await page.goto(`${site.origin}${base}submit/`);
+
+  await page.fill('#submission-url', 'https://example.com/some-tool');
+
+  for (const field of dependentFields) await expect(page.locator(field)).toBeEnabled();
+  await expect(page.locator('#turnstile-widget')).toBeVisible();
+  await expect.poll(() => turnstileRenders(page)).toBe(1);
+});
+
+test('given the fields are available, when the URL is cleared, then they are disabled again and keep what was entered', async ({ page }) => {
+  await stubApi(page);
+  await page.goto(`${site.origin}${base}submit/`);
+  await fillForm(page);
+
+  await page.fill('#submission-url', '');
+
+  for (const field of dependentFields) await expect(page.locator(field)).toBeDisabled();
+  await expect(page.locator('#submission-submit')).toBeDisabled();
+  await expect(page.locator('#submission-category')).toHaveValue(firstCategory);
+  await expect(page.locator('#submission-description')).toHaveValue('Verlet rope simulation for UE5.');
+});
+
 test('given a GitHub repository URL, when the visitor enters only the URL, then the name and description are filled in from GitHub without leaving the page', async ({
   page,
 }) => {
@@ -157,9 +209,9 @@ test('given GitHub could not be read, when a GitHub repository URL is entered, t
 test('given a URL that is not a GitHub repository, when it is entered, then the visitor types the name, and it is what is posted', async ({ page }) => {
   const api = await stubApi(page);
   await page.goto(`${site.origin}${base}submit/`);
-  await turnstileReady(page);
 
   await page.fill('#submission-url', 'https://example.com/tools/rope');
+  await turnstileReady(page);
   await expect(page.locator('#submission-name')).toBeEditable();
   await expect(page.locator('#submission-name-note')).toBeHidden();
   await page.fill('#submission-name', 'Rope Tools');
@@ -250,7 +302,9 @@ test('given the description box, when the visitor types or pastes line breaks, t
 test('given a long description, then the box wraps it over several lines', async ({ page }) => {
   await stubApi(page);
   await page.goto(`${site.origin}${base}submit/`);
+  await page.fill('#submission-url', 'https://example.com/some-tool');
   const description = page.locator('#submission-description');
+  await expect(description).toBeEnabled();
 
   await description.fill('word '.repeat(50).trim());
 
