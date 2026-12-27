@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config';
 
-const CPU_TESTS = 'test/catalogCpu.test.ts';
+const CPU_TESTS = 'test/*Cpu.test.ts';
 const timeouts = { testTimeout: 60_000, hookTimeout: 120_000 };
 
 export default defineConfig({
