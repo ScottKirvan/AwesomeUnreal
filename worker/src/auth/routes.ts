@@ -20,7 +20,9 @@ import {
 } from './clientMetadata.js';
 import {
   buildClearSessionCookie,
+  buildClearSignedInHintCookie,
   buildSessionCookie,
+  buildSignedInHintCookie,
   consumeOAuthState,
   createOAuthSession,
   deleteOAuthSession,
@@ -28,6 +30,7 @@ import {
   pruneExpiredAuthRows,
   readSessionCookie,
   saveOAuthState,
+  SIGNED_IN_COOKIE_NAME,
   signSessionToken,
   upsertAccount,
   verifySessionToken,
@@ -83,8 +86,18 @@ function redirectResponse(location: string, headers: HeadersInit = {}): Response
   return new Response(null, { status: 302, headers: responseHeaders });
 }
 
-function unauthenticatedMe(): Response {
-  return json({ authenticated: false, user: null }, { headers: { 'cache-control': 'no-store' } });
+function appendAuthError(returnTo: string, message: string): string {
+  const url = new URL(returnTo, 'https://example.com');
+  url.searchParams.set('authError', message);
+  return `${url.pathname}${url.search}${url.hash}`;
+}
+
+function unauthenticatedMe(request: Request): Response {
+  const headers = new Headers({ 'cache-control': 'no-store' });
+  if (request.headers.get('cookie')?.includes(SIGNED_IN_COOKIE_NAME)) {
+    headers.append('set-cookie', buildClearSignedInHintCookie(request.url));
+  }
+  return json({ authenticated: false, user: null }, { headers });
 }
 
 async function handleClientMetadata(request: Request, env: AuthEnv): Promise<Response> {
@@ -129,47 +142,54 @@ async function handleLogin(request: Request, env: AuthEnv, fetchFn: FetchLike): 
     });
   }
 
-  const identity = await resolveIdentity(handle, fetchFn);
-  const authServer = await discoverAuthServer(identity.pdsUrl, fetchFn);
-  const pkce = await generatePkcePair();
-  const dpop = await generateDpopKeyPair();
-  const state = randomStateToken();
+  try {
+    const identity = await resolveIdentity(handle, fetchFn);
+    const authServer = await discoverAuthServer(identity.pdsUrl, fetchFn);
+    const pkce = await generatePkcePair();
+    const dpop = await generateDpopKeyPair();
+    const state = randomStateToken();
 
-  const origin = siteAddress(env.SITE_ENV).origin;
-  const clientId = `${origin}${CLIENT_METADATA_ROUTE}`;
-  const redirectUri = `${origin}${OAUTH_CALLBACK_ROUTE}`;
+    const origin = siteAddress(env.SITE_ENV).origin;
+    const clientId = `${origin}${CLIENT_METADATA_ROUTE}`;
+    const redirectUri = `${origin}${OAUTH_CALLBACK_ROUTE}`;
 
-  const par = await pushAuthorizationRequest({
-    parEndpoint: authServer.pushed_authorization_request_endpoint,
-    issuer: authServer.issuer,
-    clientId,
-    redirectUri,
-    state,
-    codeChallenge: pkce.challenge,
-    dpopPrivateJwk: dpop.privateJwk,
-    loginHint: identity.did,
-    clientPrivateJwkJson: env.ATPROTO_OAUTH_JWK,
-    fetchFn,
-  });
+    const par = await pushAuthorizationRequest({
+      parEndpoint: authServer.pushed_authorization_request_endpoint,
+      issuer: authServer.issuer,
+      clientId,
+      redirectUri,
+      state,
+      codeChallenge: pkce.challenge,
+      dpopPrivateJwk: dpop.privateJwk,
+      loginHint: identity.did,
+      clientPrivateJwkJson: env.ATPROTO_OAUTH_JWK,
+      fetchFn,
+    });
 
-  const nowMs = Date.now();
-  const nowIso = new Date(nowMs).toISOString();
-  await pruneExpiredAuthRows(env.DB, nowIso);
-  await saveOAuthState(env.DB, {
-    state,
-    pkceVerifier: pkce.verifier,
-    did: identity.did,
-    issuer: authServer.issuer,
-    dpopJwkJson: dpop.privateJwkJson,
-    returnTo,
-    expiresAt: new Date(nowMs + STATE_TTL_MS).toISOString(),
-    createdAt: nowIso,
-  });
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    await pruneExpiredAuthRows(env.DB, nowIso);
+    await saveOAuthState(env.DB, {
+      state,
+      pkceVerifier: pkce.verifier,
+      did: identity.did,
+      issuer: authServer.issuer,
+      dpopJwkJson: dpop.privateJwkJson,
+      returnTo,
+      expiresAt: new Date(nowMs + STATE_TTL_MS).toISOString(),
+      createdAt: nowIso,
+    });
 
-  const authUrl = new URL(authServer.authorization_endpoint);
-  authUrl.searchParams.set('client_id', clientId);
-  authUrl.searchParams.set('request_uri', par.requestUri);
-  return redirectResponse(authUrl.toString());
+    const authUrl = new URL(authServer.authorization_endpoint);
+    authUrl.searchParams.set('client_id', clientId);
+    authUrl.searchParams.set('request_uri', par.requestUri);
+    return redirectResponse(authUrl.toString());
+  } catch (error) {
+    if (error instanceof OAuthFlowError) {
+      return redirectResponse(appendAuthError(returnTo, error.message));
+    }
+    throw error;
+  }
 }
 
 async function handleCallback(request: Request, env: AuthEnv, fetchFn: FetchLike): Promise<Response> {
@@ -179,13 +199,19 @@ async function handleCallback(request: Request, env: AuthEnv, fetchFn: FetchLike
   }
   const url = new URL(request.url);
   const oauthError = url.searchParams.get('error');
+  const rawState = url.searchParams.get('state')?.trim() ?? '';
   if (oauthError) {
-    const description = url.searchParams.get('error_description');
-    return apiError(400, 'oauth_error', { message: description ?? oauthError });
+    const cancelledState = rawState ? await consumeOAuthState(env.DB, rawState) : null;
+    const returnTo = validateReturnTo(cancelledState?.returnTo ?? null) ?? '/';
+    const message =
+      oauthError === 'access_denied'
+        ? 'Sign-in was cancelled.'
+        : url.searchParams.get('error_description')?.trim() || oauthError;
+    return redirectResponse(appendAuthError(returnTo, message));
   }
 
   const code = url.searchParams.get('code')?.trim() ?? '';
-  const state = url.searchParams.get('state')?.trim() ?? '';
+  const state = rawState;
   const iss = url.searchParams.get('iss')?.trim() ?? '';
   if (!code || !state || !iss) {
     const missing = !code ? 'code' : !state ? 'state' : 'iss';
@@ -197,10 +223,11 @@ async function handleCallback(request: Request, env: AuthEnv, fetchFn: FetchLike
 
   const oauthState = await consumeOAuthState(env.DB, state);
   if (!oauthState) {
-    return apiError(400, 'invalid_state', { message: 'Invalid or expired OAuth state' });
+    return redirectResponse(appendAuthError('/', 'Sign-in session expired. Please try again.'));
   }
+  const returnTo = validateReturnTo(oauthState.returnTo) ?? '/';
   if (iss !== oauthState.issuer) {
-    return apiError(400, 'invalid_issuer', { message: 'Authorization server issuer mismatch' });
+    return redirectResponse(appendAuthError(returnTo, 'Authorization server issuer mismatch.'));
   }
 
   const authServer = await fetchAuthServerMetadata(oauthState.issuer, fetchFn);
@@ -255,8 +282,11 @@ async function handleCallback(request: Request, env: AuthEnv, fetchFn: FetchLike
 
   const token = await signSessionToken(sessionId, sessionSecret, SESSION_TTL_SECONDS, nowMs);
   const cookie = buildSessionCookie(token, request.url, SESSION_TTL_SECONDS);
-  const target = validateReturnTo(oauthState.returnTo) ?? '/';
-  return redirectResponse(target, { 'set-cookie': cookie });
+  const hintCookie = buildSignedInHintCookie(request.url, SESSION_TTL_SECONDS);
+  const headers = new Headers();
+  headers.append('set-cookie', cookie);
+  headers.append('set-cookie', hintCookie);
+  return redirectResponse(returnTo, headers);
 }
 
 async function handleLogout(request: Request, env: AuthEnv): Promise<Response> {
@@ -274,15 +304,10 @@ async function handleLogout(request: Request, env: AuthEnv): Promise<Response> {
     }
   }
 
-  return json(
-    { ok: true },
-    {
-      headers: {
-        'set-cookie': buildClearSessionCookie(request.url),
-        'cache-control': 'no-store',
-      },
-    },
-  );
+  const headers = new Headers({ 'cache-control': 'no-store' });
+  headers.append('set-cookie', buildClearSessionCookie(request.url));
+  headers.append('set-cookie', buildClearSignedInHintCookie(request.url));
+  return json({ ok: true }, { headers });
 }
 
 /**
@@ -292,17 +317,17 @@ export async function handleApiMe(request: Request, env: AuthEnv): Promise<Respo
   if (!isReadMethod(request)) return methodNotAllowed();
   const rawCookie = readSessionCookie(request);
   if (!rawCookie || !env.SESSION_SECRET) {
-    return unauthenticatedMe();
+    return unauthenticatedMe(request);
   }
 
   const sessionId = await verifySessionToken(rawCookie, env.SESSION_SECRET);
   if (!sessionId) {
-    return unauthenticatedMe();
+    return unauthenticatedMe(request);
   }
 
   const session = await getOAuthSession(env.DB, sessionId);
   if (!session) {
-    return unauthenticatedMe();
+    return unauthenticatedMe(request);
   }
 
   return json(

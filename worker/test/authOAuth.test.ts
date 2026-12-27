@@ -414,9 +414,11 @@ describe('ATProto OAuth Worker routes and full login lifecycle', () => {
     expect(setCookie).toContain('Secure');
     const cookiePair = extractCookiePair(setCookie);
 
-    // State replay is rejected
+    // State replay is rejected without setting a session cookie
     const replayRes = await handle(new Request(callbackUrl.toString()), env, makeCtx(), {} as Cache, fetchFn);
-    expect(replayRes.status).toBe(400);
+    expect(replayRes.status).toBe(302);
+    expect(replayRes.headers.get('set-cookie')).toBeNull();
+    expect(new URL(replayRes.headers.get('location')!, 'https://awesomeunreal.scottkirvan.com').searchParams.get('authError')).toBeTruthy();
 
     // 4. Authenticated /api/me returns user profile
     const meAuthed = await handle(
@@ -573,5 +575,88 @@ describe('ATProto OAuth Worker routes and full login lifecycle', () => {
 
     const expiredRow = await db.prepare('SELECT state FROM oauth_state WHERE state = ?').bind('expired-state').first();
     expect(expiredRow).toBeNull();
+  });
+
+  it('given a user cancels on the provider or enters an unknown handle, then they are redirected back to returnTo with authError', async () => {
+    const env = makeAuthEnv();
+    const failingOutbound = vi.fn(async () => new Response('Not Found', { status: 404 }));
+
+    const badHandleRes = await handle(
+      new Request('https://awesomeunreal.scottkirvan.com/oauth/login?handle=nobody.invalid&returnTo=%2Fmembers%2F'),
+      env,
+      makeCtx(),
+      {} as Cache,
+      failingOutbound,
+    );
+    expect(badHandleRes.status).toBe(302);
+    const badLoc = new URL(badHandleRes.headers.get('location')!, 'https://awesomeunreal.scottkirvan.com');
+    expect(badLoc.pathname).toBe('/members/');
+    expect(badLoc.searchParams.get('authError')).toBeTruthy();
+
+    await db
+      .prepare(
+        `INSERT INTO oauth_state (state, pkce_verifier, did, issuer, dpop_jwk_json, return_to, expires_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind('cancel-state', 'v', ALICE_DID, AUTH_ISSUER, '{}', '/news/', '2099-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')
+      .run();
+
+    const cancelRes = await handle(
+      new Request('https://awesomeunreal.scottkirvan.com/oauth/callback?error=access_denied&state=cancel-state'),
+      env,
+      makeCtx(),
+      {} as Cache,
+    );
+    expect(cancelRes.status).toBe(302);
+    const cancelLoc = new URL(cancelRes.headers.get('location')!, 'https://awesomeunreal.scottkirvan.com');
+    expect(cancelLoc.pathname).toBe('/news/');
+    expect(cancelLoc.searchParams.get('authError')).toBe('Sign-in was cancelled.');
+    expect(await db.prepare('SELECT state FROM oauth_state WHERE state = ?').bind('cancel-state').first()).toBeNull();
+  });
+
+  it('given login/logout/stale hint cookie, then au_signed_in=1 is set non-HttpOnly and cleared on logout or stale /api/me', async () => {
+    const env = makeAuthEnv();
+    const { fetchFn } = createMockAtprotoFetch();
+
+    const loginRes = await handle(
+      new Request(`https://awesomeunreal.scottkirvan.com/oauth/login?handle=${ALICE_HANDLE}`),
+      env,
+      makeCtx(),
+      {} as Cache,
+      fetchFn,
+    );
+    expect(loginRes.status).toBe(302);
+    const stateRow = await db.prepare('SELECT state FROM oauth_state').first<{ state: string }>();
+
+    const cbRes = await handle(
+      new Request(`https://awesomeunreal.scottkirvan.com/oauth/callback?code=c1&state=${stateRow!.state}&iss=${encodeURIComponent(AUTH_ISSUER)}`),
+      env,
+      makeCtx(),
+      {} as Cache,
+      fetchFn,
+    );
+    expect(cbRes.status).toBe(302);
+    const setCookies = cbRes.headers.getSetCookie();
+    expect(setCookies.some((c) => c.startsWith('__Host-au_session=') && c.includes('HttpOnly'))).toBe(true);
+    expect(setCookies.some((c) => c.startsWith('au_signed_in=1;') && !c.includes('HttpOnly'))).toBe(true);
+
+    const logoutRes = await handle(
+      new Request('https://awesomeunreal.scottkirvan.com/oauth/logout', { method: 'POST' }),
+      env,
+      makeCtx(),
+      {} as Cache,
+    );
+    const logoutCookies = logoutRes.headers.getSetCookie();
+    expect(logoutCookies.some((c) => c.startsWith('__Host-au_session=;') && c.includes('Max-Age=0'))).toBe(true);
+    expect(logoutCookies.some((c) => c.startsWith('au_signed_in=;') && c.includes('Max-Age=0'))).toBe(true);
+
+    const staleMeRes = await handle(
+      new Request('https://awesomeunreal.scottkirvan.com/api/me', { headers: { cookie: 'au_signed_in=1' } }),
+      env,
+      makeCtx(),
+      {} as Cache,
+    );
+    expect(staleMeRes.status).toBe(200);
+    expect(staleMeRes.headers.getSetCookie().some((c) => c.startsWith('au_signed_in=;') && c.includes('Max-Age=0'))).toBe(true);
   });
 });
