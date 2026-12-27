@@ -25,6 +25,7 @@ import {
   createOAuthSession,
   deleteOAuthSession,
   getOAuthSession,
+  pruneExpiredAuthRows,
   readSessionCookie,
   saveOAuthState,
   signSessionToken,
@@ -102,6 +103,15 @@ async function handleJwks(request: Request, env: AuthEnv): Promise<Response> {
 
 async function handleLogin(request: Request, env: AuthEnv, fetchFn: FetchLike): Promise<Response> {
   if (!isReadMethod(request)) return methodNotAllowed();
+  if (!env.SESSION_SECRET) {
+    return apiError(503, 'not_configured', { message: 'Sign-in is not configured on this site yet.' });
+  }
+  const ip = request.headers.get('cf-connecting-ip');
+  if (!(await env.OAUTH_RATE_LIMITER.limit({ key: `oauth:${ip ?? 'unknown'}` })).success) {
+    const response = apiError(429, 'rate_limited', { message: 'Too many sign-in attempts. Try again in a minute.' });
+    response.headers.set('retry-after', '60');
+    return response;
+  }
   const url = new URL(request.url);
   const handle = url.searchParams.get('handle')?.trim() ?? '';
   if (!handle) {
@@ -143,6 +153,8 @@ async function handleLogin(request: Request, env: AuthEnv, fetchFn: FetchLike): 
   });
 
   const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  await pruneExpiredAuthRows(env.DB, nowIso);
   await saveOAuthState(env.DB, {
     state,
     pkceVerifier: pkce.verifier,
@@ -151,7 +163,7 @@ async function handleLogin(request: Request, env: AuthEnv, fetchFn: FetchLike): 
     dpopJwkJson: dpop.privateJwkJson,
     returnTo,
     expiresAt: new Date(nowMs + STATE_TTL_MS).toISOString(),
-    createdAt: new Date(nowMs).toISOString(),
+    createdAt: nowIso,
   });
 
   const authUrl = new URL(authServer.authorization_endpoint);
@@ -162,6 +174,9 @@ async function handleLogin(request: Request, env: AuthEnv, fetchFn: FetchLike): 
 
 async function handleCallback(request: Request, env: AuthEnv, fetchFn: FetchLike): Promise<Response> {
   if (!isReadMethod(request)) return methodNotAllowed();
+  if (!env.SESSION_SECRET) {
+    return apiError(503, 'not_configured', { message: 'Sign-in is not configured on this site yet.' });
+  }
   const url = new URL(request.url);
   const oauthError = url.searchParams.get('error');
   if (oauthError) {
@@ -220,10 +235,7 @@ async function handleCallback(request: Request, env: AuthEnv, fetchFn: FetchLike
     return apiError(403, 'account_suspended', { message: 'Account is suspended' });
   }
 
-  const sessionSecret = env.SESSION_SECRET;
-  if (!sessionSecret) {
-    throw new Error('SESSION_SECRET is not configured');
-  }
+  const sessionSecret = env.SESSION_SECRET!;
 
   const nowMs = Date.now();
   const sessionId = crypto.randomUUID();

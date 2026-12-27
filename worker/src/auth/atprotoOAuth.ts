@@ -60,7 +60,9 @@ export interface TokenExchangeResult {
   dpopNonce?: string;
 }
 
-export type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+import type { Outbound } from '../submissions.js';
+
+export type FetchLike = Outbound;
 
 export class OAuthFlowError extends Error {
   readonly status: number;
@@ -321,7 +323,7 @@ async function resolveHandleToDid(handle: string, fetchFn: FetchLike): Promise<s
   }
 
   try {
-    const wellKnown = await fetchFn(`https://${normalized}/.well-known/atproto-did`);
+    const wellKnown = await fetchFn(`https://${normalized}/.well-known/atproto-did`, {});
     if (wellKnown.ok) {
       const text = (await wellKnown.text()).trim();
       if (text.startsWith('did:')) return text;
