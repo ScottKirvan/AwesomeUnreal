@@ -1,5 +1,6 @@
 const HOST_COOKIE_NAME = '__Host-au_session';
 const LOCAL_COOKIE_NAME = 'au_session';
+export const SIGNED_IN_COOKIE_NAME = 'au_signed_in';
 const DEFAULT_SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
 
 const encoder = new TextEncoder();
@@ -169,6 +170,34 @@ export function buildClearSessionCookie(originOrUrl: string): string {
     `${name}=`,
     'Path=/',
     'HttpOnly',
+    'SameSite=Lax',
+    'Max-Age=0',
+    'Expires=Thu, 01 Jan 1970 00:00:00 GMT',
+  ];
+  if (url.protocol === 'https:') parts.push('Secure');
+  return parts.join('; ');
+}
+
+export function buildSignedInHintCookie(
+  originOrUrl: string,
+  maxAgeSeconds = DEFAULT_SESSION_TTL_SECONDS,
+): string {
+  const url = new URL(originOrUrl);
+  const parts = [
+    `${SIGNED_IN_COOKIE_NAME}=1`,
+    'Path=/',
+    'SameSite=Lax',
+    `Max-Age=${Math.max(0, Math.floor(maxAgeSeconds))}`,
+  ];
+  if (url.protocol === 'https:') parts.push('Secure');
+  return parts.join('; ');
+}
+
+export function buildClearSignedInHintCookie(originOrUrl: string): string {
+  const url = new URL(originOrUrl);
+  const parts = [
+    `${SIGNED_IN_COOKIE_NAME}=`,
+    'Path=/',
     'SameSite=Lax',
     'Max-Age=0',
     'Expires=Thu, 01 Jan 1970 00:00:00 GMT',
