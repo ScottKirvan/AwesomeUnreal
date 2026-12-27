@@ -3,8 +3,11 @@ import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
   buildOAuthLoginUrl,
+  clearLegacyAuthState,
+  consumeAuthErrorFromUrl,
   fetchCurrentUser,
   formatAuthTitle,
+  hasSignedInHint,
   isModifiedClick,
   performLogout,
 } from '../src/lib/authLoginUi.js';
@@ -164,5 +167,57 @@ describe('performLogout (/oauth/logout button)', () => {
       credentials: 'same-origin',
     });
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears legacy admin PAT, awesomeue_session, and awesomeue_avatar_url on logout', async () => {
+    const store = new Map<string, string>([
+      ['awesomeue_gh_pat', 'ghp_test123'],
+      ['awesomeue_session', '1'],
+      ['awesomeue_avatar_url', 'https://example.com/a.png'],
+    ]);
+    const storage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+    };
+    const mockFetch = vi.fn(async () => ({ ok: true })) as unknown as typeof fetch;
+    const reload = vi.fn();
+
+    await performLogout('', mockFetch, reload, storage);
+
+    expect(store.has('awesomeue_gh_pat')).toBe(false);
+    expect(store.has('awesomeue_session')).toBe(false);
+    expect(store.has('awesomeue_avatar_url')).toBe(false);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('hasSignedInHint and consumeAuthErrorFromUrl', () => {
+  it('detects au_signed_in=1 only when present as a cookie', () => {
+    expect(hasSignedInHint('')).toBe(false);
+    expect(hasSignedInHint('theme=dark; other=1')).toBe(false);
+    expect(hasSignedInHint('au_signed_in=0')).toBe(false);
+    expect(hasSignedInHint('theme=dark; au_signed_in=1; foo=bar')).toBe(true);
+  });
+
+  it('extracts and strips authError from query string', () => {
+    expect(consumeAuthErrorFromUrl('')).toBeNull();
+    expect(consumeAuthErrorFromUrl('?q=ue5')).toBeNull();
+    expect(consumeAuthErrorFromUrl('?q=ue5&authError=Sign-in+was+cancelled.')).toEqual({
+      message: 'Sign-in was cancelled.',
+      cleanedSearch: '?q=ue5',
+    });
+    expect(consumeAuthErrorFromUrl('?authError=Handle+not+found')).toEqual({
+      message: 'Handle not found',
+      cleanedSearch: '',
+    });
+  });
+
+  it('clearLegacyAuthState safely handles null storage', () => {
+    expect(() => clearLegacyAuthState(null)).not.toThrow();
   });
 });

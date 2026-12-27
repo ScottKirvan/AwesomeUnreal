@@ -317,6 +317,7 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
           Browsing Awesome Unreal stays 100% login-free. Sign in with your Bluesky or ATProto
           handle to manage your profile and community actions.
         </p>
+        <p id="login-error" class="login-error" role="alert" hidden></p>
         <form id="login-form" class="login-form" data-base={base}>
           <label for="login-handle-input" class="login-label">Handle or DID</label>
           <input
@@ -384,8 +385,10 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
       import { readAdminToken } from '../lib/adminToken.js';
       import {
         buildOAuthLoginUrl,
+        consumeAuthErrorFromUrl,
         fetchCurrentUser,
         formatAuthTitle,
+        hasSignedInHint,
         isModifiedClick,
         normalizeBase,
         performLogout,
@@ -396,6 +399,7 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
       const loginDialog = document.getElementById('login-dialog');
       const loginForm = document.getElementById('login-form') as HTMLFormElement | null;
       const handleInput = document.getElementById('login-handle-input') as HTMLInputElement | null;
+      const loginErrorEl = document.getElementById('login-error');
       const cancelBtn = document.getElementById('login-cancel-btn');
       const headerMenu = document.getElementById('header-menu');
       const hamburgerBtn = document.getElementById('hamburger-btn');
@@ -491,7 +495,13 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
 
       logoutBtn?.addEventListener('click', () => {
         logoutBtn.disabled = true;
-        void performLogout(base);
+        let storage: Storage | null = null;
+        try {
+          storage = localStorage;
+        } catch {
+          storage = null;
+        }
+        void performLogout(base, fetch, () => window.location.reload(), storage);
       });
 
       function hasLegacySession(): boolean {
@@ -502,16 +512,31 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
         }
       }
 
-      void fetchCurrentUser(base).then((me) => {
-        if (me.authenticated) {
-          const avatarUrl = me.avatarUrl || me.avatar || readStoredAvatarUrl();
-          renderLoggedIn(formatAuthTitle(me), avatarUrl);
-        } else if (hasLegacySession()) {
-          renderLoggedIn('Profile', readStoredAvatarUrl());
-        } else {
-          renderLoggedOut();
-        }
-      });
+      const authError = consumeAuthErrorFromUrl(window.location.search);
+      if (authError && loginErrorEl && loginDialog instanceof HTMLDialogElement) {
+        loginErrorEl.textContent = authError.message;
+        loginErrorEl.hidden = false;
+        const cleanUrl = `${window.location.pathname}${authError.cleanedSearch}${window.location.hash}`;
+        window.history.replaceState(null, '', cleanUrl);
+        loginDialog.showModal();
+      }
+
+      if (hasSignedInHint(document.cookie)) {
+        void fetchCurrentUser(base).then((me) => {
+          if (me.authenticated) {
+            const avatarUrl = me.avatarUrl || me.avatar || readStoredAvatarUrl();
+            renderLoggedIn(formatAuthTitle(me), avatarUrl);
+          } else if (hasLegacySession()) {
+            renderLoggedIn('Profile', readStoredAvatarUrl());
+          } else {
+            renderLoggedOut();
+          }
+        });
+      } else if (hasLegacySession()) {
+        renderLoggedIn('Profile', readStoredAvatarUrl());
+      } else {
+        renderLoggedOut();
+      }
     </script>
 
     <script is:inline>
@@ -641,6 +666,16 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
         margin: 0;
         font-size: 0.88rem;
         color: var(--text-muted);
+      }
+
+      .login-error {
+        margin: 0;
+        padding: 0.55rem 0.75rem;
+        border-radius: 8px;
+        border: 1px solid rgba(239, 68, 68, 0.45);
+        background: rgba(239, 68, 68, 0.12);
+        color: #fca5a5;
+        font-size: 0.85rem;
       }
 
       .login-form {

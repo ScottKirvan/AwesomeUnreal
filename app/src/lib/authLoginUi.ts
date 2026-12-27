@@ -1,3 +1,7 @@
+import { clearAdminToken, type TokenStorage } from './adminToken.js';
+
+export const SIGNED_IN_COOKIE_NAME = 'au_signed_in';
+
 export interface MeResponse {
   authenticated: boolean;
   did?: string;
@@ -84,11 +88,44 @@ export async function fetchCurrentUser(
   }
 }
 
-/** POST to `/oauth/logout` with same-origin credentials and reload the page. */
+/** Return true when the non-secret `au_signed_in=1` indicator cookie is present. */
+export function hasSignedInHint(cookieHeader: string): boolean {
+  if (!cookieHeader) return false;
+  return cookieHeader
+    .split(';')
+    .some((part) => part.trim() === `${SIGNED_IN_COOKIE_NAME}=1`);
+}
+
+/** Clear legacy Stage 1/2 localStorage auth keys so logout leaves the browser signed out. */
+export function clearLegacyAuthState(storage?: TokenStorage | null): void {
+  if (!storage) return;
+  try {
+    clearAdminToken(storage);
+    storage.removeItem('awesomeue_session');
+    storage.removeItem('awesomeue_avatar_url');
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
+/** Extract and strip `?authError=` from a query string if present. */
+export function consumeAuthErrorFromUrl(
+  search: string,
+): { message: string; cleanedSearch: string } | null {
+  const params = new URLSearchParams(search);
+  const message = params.get('authError')?.trim();
+  if (!message) return null;
+  params.delete('authError');
+  const rest = params.toString();
+  return { message, cleanedSearch: rest ? `?${rest}` : '' };
+}
+
+/** POST to `/oauth/logout` with same-origin credentials, clear legacy local state, and reload. */
 export async function performLogout(
   base: string,
   fetchFn: typeof fetch = fetch,
   reloadFn: () => void = () => window.location.reload(),
+  storage?: TokenStorage | null,
 ): Promise<void> {
   try {
     await fetchFn(`${normalizeBase(base)}/oauth/logout`, {
@@ -96,6 +133,7 @@ export async function performLogout(
       credentials: 'same-origin',
     });
   } finally {
+    clearLegacyAuthState(storage);
     reloadFn();
   }
 }
