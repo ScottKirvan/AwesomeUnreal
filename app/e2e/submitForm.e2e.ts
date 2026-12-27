@@ -119,6 +119,38 @@ test('given a visitor who fills in the form and passes Turnstile, when they subm
   });
 });
 
+test('given a description of 300 characters that include emoji, when it is submitted, then all of it reaches the API', async ({ page }) => {
+  const api = await stubApi(page);
+  const description = `${'😀'.repeat(150)}${'d'.repeat(150)}`;
+  await page.goto(`${site.origin}${base}submit/`);
+  await fillForm(page);
+  await page.fill('#submission-description', description);
+  await expect(page.locator('#submission-description-count')).toHaveText('300 / 300');
+  await expect(page.locator('#submission-submit')).toBeEnabled();
+
+  await page.click('#submission-submit');
+
+  await expect(page.locator('#submission-form')).toBeHidden();
+  expect((api.posted[0] as { description: string }).description).toBe(description);
+});
+
+test('given a description over 300 characters, when it is submitted, then the form says how long it is and nothing is posted', async ({ page }) => {
+  const api = await stubApi(page);
+  await page.goto(`${site.origin}${base}submit/`);
+  await fillForm(page);
+  await page.fill('#submission-description', 'd'.repeat(301));
+  await expect(page.locator('#submission-description-count')).toHaveText('301 / 300');
+  await expect(page.locator('#submission-submit')).toBeEnabled();
+
+  await page.click('#submission-submit');
+
+  expect(await page.locator('#submission-description').evaluate((input: HTMLInputElement) => input.validationMessage)).toBe(
+    'Description must be at most 300 characters (now 301).',
+  );
+  await expect(page.locator('#submission-form')).toBeVisible();
+  expect(api.posted).toEqual([]);
+});
+
 test('given the API refuses a submission, when it answers, then its message is shown and Turnstile is reset for a retry', async ({
   page,
 }) => {

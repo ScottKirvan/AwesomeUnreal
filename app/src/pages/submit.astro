@@ -2,6 +2,7 @@
 import Layout from '../layouts/Layout.astro';
 import { loadCatalog } from '../lib/catalog.js';
 import { groupCategories } from '../lib/categories.js';
+import { SUBMISSION_LIMITS } from '../lib/submissionForm.js';
 
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 const categoryGroups = groupCategories(loadCatalog().categories);
@@ -17,10 +18,11 @@ const categoryGroups = groupCategories(loadCatalog().categories);
 
     <form id="submission-form" class="submission-form" novalidate>
       <label for="submission-name">Name</label>
-      <input id="submission-name" name="name" type="text" maxlength="100" required autocomplete="off" />
+      <input id="submission-name" name="name" type="text" required autocomplete="off" aria-describedby="submission-name-count" />
+      <span id="submission-name-count" class="char-count">0 / {SUBMISSION_LIMITS.name}</span>
 
       <label for="submission-url">Repository or resource URL</label>
-      <input id="submission-url" name="url" type="url" maxlength="2048" required placeholder="https://github.com/owner/repo" />
+      <input id="submission-url" name="url" type="url" maxlength={SUBMISSION_LIMITS.url} required placeholder="https://github.com/owner/repo" />
 
       <label for="submission-category">Category</label>
       <select id="submission-category" name="category" required>
@@ -35,7 +37,8 @@ const categoryGroups = groupCategories(loadCatalog().categories);
       </select>
 
       <label for="submission-description">Short description</label>
-      <input id="submission-description" name="description" type="text" maxlength="300" required autocomplete="off" />
+      <input id="submission-description" name="description" type="text" required autocomplete="off" aria-describedby="submission-description-count" />
+      <span id="submission-description-count" class="char-count">0 / {SUBMISSION_LIMITS.description}</span>
 
       <div id="turnstile-widget" class="turnstile-widget"></div>
 
@@ -50,7 +53,10 @@ const categoryGroups = groupCategories(loadCatalog().categories);
 
 <script>
   import {
+    characterCount,
     isSubmissionConfig,
+    lengthProblem,
+    SUBMISSION_LIMITS,
     submissionOutcome,
     submissionPayload,
     SUBMISSION_CONFIG_ENDPOINT,
@@ -68,6 +74,19 @@ const categoryGroups = groupCategories(loadCatalog().categories);
   const submitBtn = document.getElementById('submission-submit') as HTMLButtonElement;
   const statusEl = document.getElementById('submission-status') as HTMLParagraphElement;
   const widget = document.getElementById('turnstile-widget') as HTMLDivElement;
+
+  for (const field of ['name', 'description'] as const) {
+    const input = document.getElementById(`submission-${field}`) as HTMLInputElement;
+    const count = document.getElementById(`submission-${field}-count`) as HTMLSpanElement;
+    const check = () => {
+      count.textContent = `${characterCount(input.value)} / ${SUBMISSION_LIMITS[field]}`;
+      const problem = lengthProblem(field, input.value);
+      input.setCustomValidity(problem);
+      count.dataset.over = problem ? 'true' : 'false';
+    };
+    input.addEventListener('input', check);
+    check();
+  }
 
   let token = '';
   let widgetId: string | null = null;
@@ -203,6 +222,15 @@ const categoryGroups = groupCategories(loadCatalog().categories);
     background: var(--bg);
     color: var(--text);
     font-size: 0.9rem;
+  }
+  .char-count {
+    align-self: flex-end;
+    margin-top: -0.4rem;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
+  .char-count[data-over='true'] {
+    color: var(--red);
   }
   .turnstile-widget {
     min-height: 65px;
