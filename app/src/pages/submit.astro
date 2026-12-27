@@ -27,6 +27,7 @@ const categoryGroups = groupCategories(loadCatalog().categories);
         type="text"
         required
         readonly
+        disabled
         autocomplete="off"
         placeholder="Enter the URL first"
         aria-describedby="submission-name-note submission-name-count"
@@ -35,7 +36,7 @@ const categoryGroups = groupCategories(loadCatalog().categories);
       <span id="submission-name-count" class="char-count">0 / {SUBMISSION_LIMITS.name}</span>
 
       <label for="submission-category">Category</label>
-      <select id="submission-category" name="category" required>
+      <select id="submission-category" name="category" required disabled>
         <option value="">Choose a category</option>
         {categoryGroups.map((group) => (
           <optgroup label={group.label}>
@@ -47,10 +48,10 @@ const categoryGroups = groupCategories(loadCatalog().categories);
       </select>
 
       <label for="submission-description">Short description</label>
-      <textarea id="submission-description" name="description" rows="4" required autocomplete="off" aria-describedby="submission-description-count"></textarea>
+      <textarea id="submission-description" name="description" rows="4" required disabled autocomplete="off" aria-describedby="submission-description-count"></textarea>
       <span id="submission-description-count" class="char-count">0 / {SUBMISSION_LIMITS.description}</span>
 
-      <div id="turnstile-widget" class="turnstile-widget"></div>
+      <div id="turnstile-widget" class="turnstile-widget" hidden></div>
 
       <div class="actions">
         <button id="submission-submit" type="submit" class="btn btn-primary" disabled>Submit</button>
@@ -128,6 +129,7 @@ const categoryGroups = groupCategories(loadCatalog().categories);
   let widgetId: string | null = null;
   let turnstile: Turnstile | null = null;
   let previewing = false;
+  let urlReady = false;
   let nameLocked = false;
   let prefilledDescription = '';
   let previewTimer: ReturnType<typeof setTimeout> | undefined;
@@ -140,7 +142,16 @@ const categoryGroups = groupCategories(loadCatalog().categories);
 
   function updateButton() {
     const filled = [urlInput, nameInput, descriptionInput].every((input) => input.value.trim() !== '') && categorySelect.value !== '';
-    submitBtn.disabled = !(token && filled && !previewing);
+    submitBtn.disabled = !(urlReady && token && filled && !previewing);
+  }
+
+  // Everything but the URL waits until a usable URL has been looked up; what was entered is kept.
+  function setUrlReady(ready: boolean) {
+    urlReady = ready;
+    for (const field of [nameInput, categorySelect, descriptionInput]) field.disabled = !ready;
+    widget.hidden = !ready;
+    if (ready) renderChallenge();
+    updateButton();
   }
 
   // A locked name came from the repository; a read-only one that isn't locked waits for the URL.
@@ -191,7 +202,7 @@ const categoryGroups = groupCategories(loadCatalog().categories);
     previewRequest = null;
     previewing = false;
     applyPreview(preview);
-    updateButton();
+    setUrlReady(true);
   }
 
   function urlChanged() {
@@ -201,7 +212,7 @@ const categoryGroups = groupCategories(loadCatalog().categories);
     if (nameLocked) setName('', false, true);
     const url = urlInput.value.trim();
     previewing = usableUrl(url);
-    updateButton();
+    setUrlReady(false);
     if (previewing) previewTimer = setTimeout(() => prefill(url), PREVIEW_DELAY_MS);
   }
 
@@ -215,27 +226,36 @@ const categoryGroups = groupCategories(loadCatalog().categories);
     if (turnstile && widgetId !== null) turnstile.reset(widgetId);
   }
 
-  function loadTurnstile(siteKey: string) {
+  let siteKey = '';
+
+  // The script loads with the page, but the widget is drawn only once the URL is ready.
+  function renderChallenge() {
+    if (!turnstile || !urlReady || widgetId !== null) return;
+    widgetId = turnstile.render(widget, {
+      sitekey: siteKey,
+      action: TURNSTILE_ACTION,
+      callback: (value: string) => {
+        token = value;
+        updateButton();
+      },
+      'expired-callback': () => resetChallenge(),
+      'error-callback': () => {
+        token = '';
+        updateButton();
+        showStatus('The anti-spam check failed. Reload the page to try again.', 'error');
+      },
+    });
+  }
+
+  function loadTurnstile(key: string) {
+    siteKey = key;
     const script = document.createElement('script');
     script.src = TURNSTILE_SCRIPT;
     script.async = true;
     script.addEventListener('load', () => {
       turnstile = (window as unknown as { turnstile?: Turnstile }).turnstile ?? null;
       if (!turnstile) return showStatus('The anti-spam check could not load. Reload the page to try again.', 'error');
-      widgetId = turnstile.render(widget, {
-        sitekey: siteKey,
-        action: TURNSTILE_ACTION,
-        callback: (value: string) => {
-          token = value;
-          updateButton();
-        },
-        'expired-callback': () => resetChallenge(),
-        'error-callback': () => {
-          token = '';
-          updateButton();
-          showStatus('The anti-spam check failed. Reload the page to try again.', 'error');
-        },
-      });
+      renderChallenge();
     });
     script.addEventListener('error', () => showStatus('The anti-spam check could not load. Reload the page to try again.', 'error'));
     document.head.append(script);
