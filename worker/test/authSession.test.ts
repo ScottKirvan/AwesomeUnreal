@@ -31,6 +31,7 @@ function makeEnv(siteEnv: 'production' | 'staging' = 'production'): Env {
     BUCKET: {} as R2Bucket,
     MCP_RATE_LIMITER: {} as RateLimit,
     SUBMISSION_RATE_LIMITER: {} as RateLimit,
+    OAUTH_RATE_LIMITER: {} as RateLimit,
     SITE_ENV: siteEnv,
     TURNSTILE_SITE_KEY: '1x00000000000000000000AA',
   };

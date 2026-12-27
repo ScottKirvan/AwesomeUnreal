@@ -258,7 +258,10 @@ describe('ATProto OAuth Worker routes and full login lifecycle', () => {
       DB: db,
       BUCKET: {} as R2Bucket,
       MCP_RATE_LIMITER: {} as RateLimit,
+      SUBMISSION_RATE_LIMITER: {} as RateLimit,
+      OAUTH_RATE_LIMITER: { limit: vi.fn(async () => ({ success: true })) } as unknown as RateLimit,
       SITE_ENV: 'production',
+      TURNSTILE_SITE_KEY: '1x00000000000000000000AA',
       ATPROTO_OAUTH_JWK: clientJwkJson,
       SESSION_SECRET,
       ...overrides,
@@ -484,5 +487,90 @@ describe('ATProto OAuth Worker routes and full login lifecycle', () => {
 
     const sessionCount = await db.prepare('SELECT COUNT(*) AS n FROM oauth_sessions').first<{ n: number }>();
     expect(sessionCount?.n).toBe(0);
+  });
+
+  it('given missing SESSION_SECRET, then /oauth/login and /oauth/callback fail fast with 503 before outbound or D1 writes', async () => {
+    const env = makeAuthEnv({ SESSION_SECRET: undefined });
+    const outbound = vi.fn(async () => new Response('unexpected', { status: 500 }));
+
+    const loginRes = await handle(
+      new Request(`https://awesomeunreal.scottkirvan.com/oauth/login?handle=${ALICE_HANDLE}`),
+      env,
+      makeCtx(),
+      {} as Cache,
+      outbound,
+    );
+    expect(loginRes.status).toBe(503);
+    expect(await loginRes.json()).toMatchObject({ error: 'not_configured' });
+    expect(outbound).not.toHaveBeenCalled();
+
+    await db
+      .prepare(
+        `INSERT INTO oauth_state (state, pkce_verifier, did, issuer, dpop_jwk_json, return_to, expires_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind('state-1', 'verifier-1', ALICE_DID, AUTH_ISSUER, '{}', '/', '2099-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')
+      .run();
+
+    const callbackRes = await handle(
+      new Request(`https://awesomeunreal.scottkirvan.com/oauth/callback?code=c&state=state-1&iss=${encodeURIComponent(AUTH_ISSUER)}`),
+      env,
+      makeCtx(),
+      {} as Cache,
+      outbound,
+    );
+    expect(callbackRes.status).toBe(503);
+    expect(await callbackRes.json()).toMatchObject({ error: 'not_configured' });
+    expect(outbound).not.toHaveBeenCalled();
+
+    const accountCount = await db.prepare('SELECT COUNT(*) AS n FROM accounts').first<{ n: number }>();
+    expect(accountCount?.n).toBe(0);
+  });
+
+  it('given OAUTH_RATE_LIMITER denies, then /oauth/login returns 429 with Retry-After: 60 before outbound or D1 writes', async () => {
+    const limitMock = vi.fn(async () => ({ success: false }));
+    const env = makeAuthEnv({
+      OAUTH_RATE_LIMITER: { limit: limitMock } as unknown as RateLimit,
+    });
+    const outbound = vi.fn(async () => new Response('unexpected', { status: 500 }));
+
+    const loginRes = await handle(
+      new Request(`https://awesomeunreal.scottkirvan.com/oauth/login?handle=${ALICE_HANDLE}`, {
+        headers: { 'cf-connecting-ip': '203.0.113.42' },
+      }),
+      env,
+      makeCtx(),
+      {} as Cache,
+      outbound,
+    );
+    expect(loginRes.status).toBe(429);
+    expect(loginRes.headers.get('retry-after')).toBe('60');
+    expect(await loginRes.json()).toMatchObject({ error: 'rate_limited' });
+    expect(limitMock).toHaveBeenCalledWith({ key: 'oauth:203.0.113.42' });
+    expect(outbound).not.toHaveBeenCalled();
+  });
+
+  it('given abandoned expired oauth_state rows, then a new /oauth/login prunes them', async () => {
+    await db
+      .prepare(
+        `INSERT INTO oauth_state (state, pkce_verifier, did, issuer, dpop_jwk_json, return_to, expires_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind('expired-state', 'v', ALICE_DID, AUTH_ISSUER, '{}', '/', '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z')
+      .run();
+
+    const env = makeAuthEnv();
+    const { fetchFn } = createMockAtprotoFetch();
+    const loginRes = await handle(
+      new Request(`https://awesomeunreal.scottkirvan.com/oauth/login?handle=${ALICE_HANDLE}`),
+      env,
+      makeCtx(),
+      {} as Cache,
+      fetchFn,
+    );
+    expect(loginRes.status).toBe(302);
+
+    const expiredRow = await db.prepare('SELECT state FROM oauth_state WHERE state = ?').bind('expired-state').first();
+    expect(expiredRow).toBeNull();
   });
 });
