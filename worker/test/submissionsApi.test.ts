@@ -1,4 +1,6 @@
 import { rmSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { D1Database } from '@cloudflare/workers-types';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestHarness, type TestHarness } from 'wrangler';
@@ -11,6 +13,14 @@ import { copyWorkerProject } from './workerProject.js';
 // Cloudflare's documented Turnstile test keys and dummy token
 // (https://developers.cloudflare.com/turnstile/troubleshooting/testing/).
 const TEST_SITE_KEY = '1x00000000000000000000AA';
+
+const workerDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+// The site key production's wrangler.jsonc configures, which the harness serves.
+async function configuredSiteKey(): Promise<string> {
+  const { unstable_readConfig } = await import('wrangler');
+  return String(unstable_readConfig({ config: path.join(workerDir, 'wrangler.jsonc') }).vars.TURNSTILE_SITE_KEY);
+}
 const PASSING_SECRET = '1x0000000000000000000000000000000AA';
 const FAILING_SECRET = '2x0000000000000000000000000000000AA';
 const SPENT_SECRET = '3x0000000000000000000000000000000AA';
@@ -503,7 +513,7 @@ describe('given the Worker in its runtime, with no Turnstile secret, as a fresh 
 
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('no-store');
-    expect(await response.json()).toEqual({ turnstileSiteKey: TEST_SITE_KEY, accepting: false });
+    expect(await response.json()).toEqual({ turnstileSiteKey: await configuredSiteKey(), accepting: false });
   });
 
   it('when /api/submissions is read with GET, then it is a 405 allowing only POST', async () => {
@@ -535,7 +545,7 @@ describe('given the Worker in its runtime with the Turnstile secret set', () => 
   });
 
   it('when the form asks for its configuration, then it is told submissions are accepted', async () => {
-    expect(await (await server.fetch('/api/submissions/config')).json()).toEqual({ turnstileSiteKey: TEST_SITE_KEY, accepting: true });
+    expect(await (await server.fetch('/api/submissions/config')).json()).toEqual({ turnstileSiteKey: await configuredSiteKey(), accepting: true });
   });
 
   it('when a submission without a Turnstile token is posted, then it is refused with 400', async () => {
