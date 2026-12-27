@@ -49,6 +49,18 @@ describe("the Worker's wrangler.jsonc", () => {
       expect(limiter?.simple).toEqual({ limit: expect.any(Number), period: 60 });
     });
 
+    it('then submission previews have a per-address rate limit binding of their own', async () => {
+      const limiter = (await read()).ratelimits?.find((binding) => binding.name === 'PREVIEW_RATE_LIMITER');
+      expect(limiter?.simple).toEqual({ limit: 30, period: 60 });
+    });
+
+    it('then the GitHub App secrets are not in the config: they are optional Worker secrets', async () => {
+      expect(readFileSync(wranglerConfig, 'utf8')).not.toMatch(/GITHUB_APP_(CLIENT_ID|PRIVATE_KEY)"\s*:/);
+      const vars = Object.keys((await read()).vars);
+      expect(vars).not.toContain('GITHUB_APP_CLIENT_ID');
+      expect(vars).not.toContain('GITHUB_APP_PRIVATE_KEY');
+    });
+
     it('then it has no workers.dev or preview URLs, so the custom domain is the one public address', async () => {
       const config = await read();
       expect(config.workers_dev).toBe(false);

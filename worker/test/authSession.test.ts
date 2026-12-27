@@ -32,6 +32,7 @@ function makeEnv(siteEnv: 'production' | 'staging' = 'production'): Env {
     MCP_RATE_LIMITER: {} as RateLimit,
     SUBMISSION_RATE_LIMITER: {} as RateLimit,
     OAUTH_RATE_LIMITER: {} as RateLimit,
+    PREVIEW_RATE_LIMITER: {} as RateLimit,
     SITE_ENV: siteEnv,
     TURNSTILE_SITE_KEY: '1x00000000000000000000AA' as Env['TURNSTILE_SITE_KEY'],
   };

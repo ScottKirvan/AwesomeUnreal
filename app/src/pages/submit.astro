@@ -17,12 +17,22 @@ const categoryGroups = groupCategories(loadCatalog().categories);
     <h1>Submit a Resource</h1>
 
     <form id="submission-form" class="submission-form" novalidate>
-      <label for="submission-name">Name</label>
-      <input id="submission-name" name="name" type="text" required autocomplete="off" aria-describedby="submission-name-count" />
-      <span id="submission-name-count" class="char-count">0 / {SUBMISSION_LIMITS.name}</span>
-
       <label for="submission-url">Repository or resource URL</label>
       <input id="submission-url" name="url" type="url" maxlength={SUBMISSION_LIMITS.url} required placeholder="https://github.com/owner/repo" />
+
+      <label for="submission-name">Name</label>
+      <input
+        id="submission-name"
+        name="name"
+        type="text"
+        required
+        readonly
+        autocomplete="off"
+        placeholder="Enter the URL first"
+        aria-describedby="submission-name-note submission-name-count"
+      />
+      <span id="submission-name-note" class="field-note" hidden>The repository's name on GitHub. A maintainer or editor can change it later.</span>
+      <span id="submission-name-count" class="char-count">0 / {SUBMISSION_LIMITS.name}</span>
 
       <label for="submission-category">Category</label>
       <select id="submission-category" name="category" required>
@@ -37,7 +47,7 @@ const categoryGroups = groupCategories(loadCatalog().categories);
       </select>
 
       <label for="submission-description">Short description</label>
-      <input id="submission-description" name="description" type="text" required autocomplete="off" aria-describedby="submission-description-count" />
+      <textarea id="submission-description" name="description" rows="4" required autocomplete="off" aria-describedby="submission-description-count"></textarea>
       <span id="submission-description-count" class="char-count">0 / {SUBMISSION_LIMITS.description}</span>
 
       <div id="turnstile-widget" class="turnstile-widget"></div>
@@ -54,13 +64,18 @@ const categoryGroups = groupCategories(loadCatalog().categories);
 <script>
   import {
     characterCount,
+    fallbackPreview,
     isSubmissionConfig,
+    isSubmissionPreview,
+    joinLines,
     lengthProblem,
+    previewRequestUrl,
     SUBMISSION_LIMITS,
     submissionOutcome,
     submissionPayload,
     SUBMISSION_CONFIG_ENDPOINT,
     SUBMISSIONS_ENDPOINT,
+    type SubmissionPreview,
     TURNSTILE_ACTION,
     TURNSTILE_SCRIPT,
   } from '../lib/submissionForm.js';
@@ -70,27 +85,53 @@ const categoryGroups = groupCategories(loadCatalog().categories);
     reset(widgetId: string): void;
   }
 
+  const PREVIEW_DELAY_MS = 400;
+
   const form = document.getElementById('submission-form') as HTMLFormElement;
   const submitBtn = document.getElementById('submission-submit') as HTMLButtonElement;
   const statusEl = document.getElementById('submission-status') as HTMLParagraphElement;
   const widget = document.getElementById('turnstile-widget') as HTMLDivElement;
+  const urlInput = document.getElementById('submission-url') as HTMLInputElement;
+  const nameInput = document.getElementById('submission-name') as HTMLInputElement;
+  const nameNote = document.getElementById('submission-name-note') as HTMLSpanElement;
+  const categorySelect = document.getElementById('submission-category') as HTMLSelectElement;
+  const descriptionInput = document.getElementById('submission-description') as HTMLTextAreaElement;
+
+  const inputs = { name: nameInput, description: descriptionInput };
+
+  function refreshCount(field: keyof typeof inputs) {
+    const input = inputs[field];
+    const count = document.getElementById(`submission-${field}-count`) as HTMLSpanElement;
+    count.textContent = `${characterCount(input.value)} / ${SUBMISSION_LIMITS[field]}`;
+    const problem = lengthProblem(field, input.value);
+    input.setCustomValidity(problem);
+    count.dataset.over = problem ? 'true' : 'false';
+  }
 
   for (const field of ['name', 'description'] as const) {
-    const input = document.getElementById(`submission-${field}`) as HTMLInputElement;
-    const count = document.getElementById(`submission-${field}-count`) as HTMLSpanElement;
-    const check = () => {
-      count.textContent = `${characterCount(input.value)} / ${SUBMISSION_LIMITS[field]}`;
-      const problem = lengthProblem(field, input.value);
-      input.setCustomValidity(problem);
-      count.dataset.over = problem ? 'true' : 'false';
-    };
-    input.addEventListener('input', check);
-    check();
+    inputs[field].addEventListener('input', () => refreshCount(field));
+    refreshCount(field);
   }
+
+  // Line breaks typed or pasted become spaces at once, keeping the caret where it was.
+  descriptionInput.addEventListener('input', () => {
+    const { value, selectionEnd } = descriptionInput;
+    const joined = joinLines(value);
+    if (joined === value) return;
+    const caret = Math.min(joinLines(value.slice(0, selectionEnd)).length, joined.length);
+    descriptionInput.value = joined;
+    descriptionInput.setSelectionRange(caret, caret);
+    refreshCount('description');
+  });
 
   let token = '';
   let widgetId: string | null = null;
   let turnstile: Turnstile | null = null;
+  let previewing = false;
+  let nameLocked = false;
+  let prefilledDescription = '';
+  let previewTimer: ReturnType<typeof setTimeout> | undefined;
+  let previewRequest: AbortController | null = null;
 
   function showStatus(text: string, kind: 'info' | 'error' | 'success') {
     statusEl.textContent = text;
@@ -98,8 +139,75 @@ const categoryGroups = groupCategories(loadCatalog().categories);
   }
 
   function updateButton() {
-    submitBtn.disabled = !token;
+    const filled = [urlInput, nameInput, descriptionInput].every((input) => input.value.trim() !== '') && categorySelect.value !== '';
+    submitBtn.disabled = !(token && filled && !previewing);
   }
+
+  // A locked name came from the repository; a read-only one that isn't locked waits for the URL.
+  function setName(value: string, locked: boolean, readOnly = locked) {
+    nameInput.value = value;
+    nameInput.readOnly = readOnly;
+    nameLocked = locked;
+    nameNote.hidden = !locked;
+    refreshCount('name');
+  }
+
+  function applyPreview(preview: SubmissionPreview) {
+    if (preview.nameSource === 'submitter') {
+      setName(nameInput.value, false);
+    } else {
+      setName(preview.name ?? '', true);
+    }
+    if (descriptionInput.value.trim() === '' || descriptionInput.value === prefilledDescription) {
+      descriptionInput.value = preview.description;
+      prefilledDescription = preview.description;
+      refreshCount('description');
+    }
+  }
+
+  function usableUrl(text: string): boolean {
+    try {
+      const url = new URL(text);
+      return (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname.includes('.');
+    } catch {
+      return false;
+    }
+  }
+
+  async function prefill(url: string) {
+    previewRequest?.abort();
+    const request = new AbortController();
+    previewRequest = request;
+    let preview: SubmissionPreview;
+    try {
+      const response = await fetch(previewRequestUrl(url), { headers: { accept: 'application/json' }, signal: request.signal });
+      const body: unknown = response.ok ? await response.json() : null;
+      preview = isSubmissionPreview(body) ? body : fallbackPreview(url);
+    } catch {
+      if (request.signal.aborted) return;
+      preview = fallbackPreview(url);
+    }
+    if (previewRequest !== request) return;
+    previewRequest = null;
+    previewing = false;
+    applyPreview(preview);
+    updateButton();
+  }
+
+  function urlChanged() {
+    clearTimeout(previewTimer);
+    previewRequest?.abort();
+    previewRequest = null;
+    if (nameLocked) setName('', false, true);
+    const url = urlInput.value.trim();
+    previewing = usableUrl(url);
+    updateButton();
+    if (previewing) previewTimer = setTimeout(() => prefill(url), PREVIEW_DELAY_MS);
+  }
+
+  urlInput.addEventListener('input', urlChanged);
+  form.addEventListener('input', updateButton);
+  form.addEventListener('change', updateButton);
 
   function resetChallenge() {
     token = '';
@@ -214,7 +322,8 @@ const categoryGroups = groupCategories(loadCatalog().categories);
     font-weight: 600;
   }
   input,
-  select {
+  select,
+  textarea {
     width: 100%;
     padding: 0.6rem 0.75rem;
     border-radius: 8px;
@@ -222,6 +331,20 @@ const categoryGroups = groupCategories(loadCatalog().categories);
     background: var(--bg);
     color: var(--text);
     font-size: 0.9rem;
+  }
+  textarea {
+    font-family: inherit;
+    line-height: 1.4;
+    resize: vertical;
+  }
+  input[readonly] {
+    color: var(--text-muted);
+    cursor: default;
+  }
+  .field-note {
+    margin-top: -0.4rem;
+    font-size: 0.75rem;
+    color: var(--text-muted);
   }
   .char-count {
     align-self: flex-end;

@@ -5,9 +5,11 @@ import type { D1Database } from '@cloudflare/workers-types';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestHarness, type TestHarness } from 'wrangler';
 import { normalizeSubjectUrl } from '../../app/src/lib/subjectUrl.js';
+import { forgetInstallationToken, GITHUB_API } from '../src/github.js';
 import { handle } from '../src/index.js';
 import { LIMITS, MAX_REDIRECTS, type Outbound, REACHABILITY_TIMEOUT_MS, SITEVERIFY_URL, type SubmissionEnv } from '../src/submissions.js';
 import { catalogRecords } from './catalogRecords.js';
+import { appKey, CLIENT_ID, githubStub, INSTALLATION_TOKEN, type RepositoryAnswer } from './githubStub.js';
 import { copyWorkerProject } from './workerProject.js';
 
 // Cloudflare's documented Turnstile test keys and dummy token
@@ -39,12 +41,21 @@ interface Call {
   init: RequestInit;
 }
 
+const APP_KEY = appKey();
+// GitHub's answer for the repository most tests submit.
+const ROPE_ON_GITHUB: Record<string, RepositoryAnswer> = {
+  'someone/rope-physics': { name: 'Rope-Physics', description: 'Verlet rope simulation, as GitHub describes it.' },
+};
+
 // Stands in for the network: siteverify answers as Cloudflare does for each test secret,
-// and every other URL answers from `pages` (200 when absent).
+// api.github.com answers from `repositories` (githubStub), and every other URL answers
+// from `pages` (200 when absent).
 function network(
   pages: Record<string, () => Response | Promise<Response>> = {},
   live: { hostname?: string; action?: string } = { hostname: PRODUCTION_HOST, action: 'submit-resource' },
+  repositories: Parameters<typeof githubStub>[0]['repositories'] = ROPE_ON_GITHUB,
 ) {
+  const github = githubStub({ publicKey: APP_KEY.publicKey, repositories });
   const calls: Call[] = [];
   const siteverify = vi.fn((form: URLSearchParams): Response | Promise<Response> => {
     const secret = form.get('secret');
@@ -59,11 +70,14 @@ function network(
   const outbound: Outbound = async (url, init) => {
     calls.push({ url, init });
     if (url === SITEVERIFY_URL) return siteverify(init.body as URLSearchParams);
+    if (url.startsWith(`${GITHUB_API}/`)) return github.outbound(url, init);
     const page = pages[url];
     return page ? page() : new Response('<html>a plugin</html>', { status: 200 });
   };
-  return { outbound, calls, siteverify };
+  return { outbound, calls, siteverify, github: github.requests };
 }
+
+const WITH_APP = { GITHUB_APP_CLIENT_ID: CLIENT_ID, GITHUB_APP_PRIVATE_KEY: APP_KEY.privateKey };
 
 function context(): ExecutionContext {
   return { waitUntil: () => {}, passThroughOnException: () => {}, props: {} } as unknown as ExecutionContext;
@@ -92,13 +106,32 @@ describe('given POST /api/submissions on local D1, with the network stubbed', ()
   let env: SubmissionEnv;
   let db: D1Database;
 
-  async function submit(body: unknown, options: { secret?: string | null; net?: ReturnType<typeof network>; headers?: Record<string, string> } = {}) {
+  async function submit(
+    body: unknown,
+    options: { secret?: string | null; net?: ReturnType<typeof network>; headers?: Record<string, string>; app?: boolean } = {},
+  ) {
     const net = options.net ?? network();
     const secret = options.secret === undefined ? PASSING_SECRET : options.secret;
-    const testEnv = { ...env, ...(secret === null ? { TURNSTILE_SECRET_KEY: undefined } : { TURNSTILE_SECRET_KEY: secret }) };
+    const testEnv = {
+      ...env,
+      ...(secret === null ? { TURNSTILE_SECRET_KEY: undefined } : { TURNSTILE_SECRET_KEY: secret }),
+      ...(options.app && WITH_APP),
+    };
     const response = await handle(post(body, options.headers), testEnv, context(), {} as Cache, net.outbound);
     return { response, body: (await response.json()) as Record<string, unknown>, net };
   }
+
+  async function lookUp(query: string, options: { net?: ReturnType<typeof network>; app?: boolean; ip?: string; method?: string } = {}) {
+    const net = options.net ?? network();
+    const request = new Request(`${ORIGIN}/api/submissions/preview${query}`, {
+      method: options.method ?? 'GET',
+      headers: { 'cf-connecting-ip': options.ip ?? CLIENT_IP },
+    });
+    const response = await handle(request, { ...env, ...(options.app && WITH_APP) }, context(), {} as Cache, net.outbound);
+    return { response, body: (await response.json()) as Record<string, unknown>, net };
+  }
+
+  const previewOf = (url: string, options: Parameters<typeof lookUp>[1] = {}) => lookUp(`?${new URLSearchParams({ url })}`, options);
 
   async function rows(): Promise<Record<string, unknown>[]> {
     return (await db.prepare('SELECT * FROM submissions ORDER BY created_at').all<Record<string, unknown>>()).results;
@@ -112,6 +145,7 @@ describe('given POST /api/submissions on local D1, with the network stubbed', ()
   });
 
   beforeEach(async () => {
+    forgetInstallationToken();
     await server.reset();
     const worker = server.getWorker<SubmissionEnv>();
     await worker.applyD1Migrations('DB');
@@ -139,7 +173,7 @@ describe('given POST /api/submissions on local D1, with the network stubbed', ()
       expect(body).toEqual({ id: expect.stringMatching(/^[0-9a-f-]{36}$/), status: 'received' });
       expect(await rows()).toEqual([
         {
-          id: body.id, submitter_did: null, name: 'Rope Physics', description: 'Verlet rope simulation for UE5.',
+          id: body.id, submitter_did: null, name: 'Rope-Physics', name_source: 'github', description: 'Verlet rope simulation for UE5.',
           submitted_url: 'https://github.com/someone/rope-physics', subject_url: 'https://github.com/someone/rope-physics',
           subject_key: 'https://github.com/someone/rope-physics',
           category: 'AI', status: 'received', status_detail: null, autoqa_run_id: null, resource_id: null,
@@ -168,10 +202,21 @@ describe('given POST /api/submissions on local D1, with the network stubbed', ()
       expect(net.calls[0].init.method).toBe('POST');
     });
 
-    it('then the only requests made are siteverify and the submitted URL: nothing goes to GitHub\'s API', async () => {
+    it('then the only requests made are siteverify, the submitted URL and, for a GitHub repository, its metadata without a token', async () => {
       const { net } = await submit(valid());
 
-      expect(net.calls.map((c) => c.url)).toEqual([SITEVERIFY_URL, 'https://github.com/someone/rope-physics']);
+      expect(net.calls.map((c) => c.url)).toEqual([
+        SITEVERIFY_URL,
+        'https://github.com/someone/rope-physics',
+        `${GITHUB_API}/repos/someone/rope-physics`,
+      ]);
+      expect(net.github.map((r) => r.authorization)).toEqual([null]);
+    });
+
+    it('then a resource that is not on GitHub makes no request to GitHub', async () => {
+      const { net } = await submit(valid({ url: 'https://example.com/rope' }));
+
+      expect(net.calls.map((c) => c.url)).toEqual([SITEVERIFY_URL, 'https://example.com/rope']);
     });
 
     it('then the client IP is neither stored nor logged', async () => {
@@ -184,6 +229,216 @@ describe('given POST /api/submissions on local D1, with the network stubbed', ()
       } finally {
         for (const log of logs) log.mockRestore();
       }
+    });
+  });
+
+  describe('when the description runs over several lines', () => {
+    it('then each line break is stored as a single space, as a README entry is one line', async () => {
+      await submit(valid({ description: '  Verlet rope\r\nsimulation\n\nfor UE5.\n' }));
+
+      expect((await rows())[0].description).toBe('Verlet rope simulation for UE5.');
+    });
+
+    it('then the 300-character cap counts the joined text', async () => {
+      const { response } = await submit(valid({ description: `${'d'.repeat(150)}\r\n\r\n${'d'.repeat(149)}` }));
+
+      expect(response.status).toBe(201);
+      expect((await rows())[0].description).toHaveLength(LIMITS.description);
+    });
+  });
+
+  describe('when the URL is a GitHub repository', () => {
+    it('then the stored name is the one GitHub gives, never the name the client sent', async () => {
+      const { response } = await submit(valid({ name: 'A Crafted Name', url: 'https://github.com/SOMEONE/rope-physics' }));
+
+      expect(response.status).toBe(201);
+      const [row] = await rows();
+      expect(row).toMatchObject({ name: 'Rope-Physics', name_source: 'github', submitted_url: 'https://github.com/SOMEONE/rope-physics' });
+    });
+
+    it('then a submission with no name at all is accepted', async () => {
+      const { response } = await submit(valid({ name: undefined }));
+
+      expect(response.status).toBe(201);
+      expect((await rows())[0]).toMatchObject({ name: 'Rope-Physics', name_source: 'github' });
+    });
+
+    it('then the description stored is the one the visitor sent, not GitHub\'s', async () => {
+      await submit(valid({ description: 'My own words.' }));
+
+      expect((await rows())[0].description).toBe('My own words.');
+    });
+
+    it.each([
+      ['a rate limit', () => Response.json({ message: 'API rate limit exceeded' }, { status: 403, headers: { 'x-ratelimit-remaining': '0' } })],
+      ['a server error', () => new Response('oops', { status: 500 })],
+      ['a failed request', () => Promise.reject(new TypeError('fetch failed'))],
+      ['an answer that is not JSON', () => new Response('<html>', { status: 200 })],
+    ])('then, when GitHub answers with %s, it is still accepted, named from the URL path as typed', async (_label, answer) => {
+      const net = network({}, undefined, { 'Someone/Rope-Physics': () => Promise.resolve().then(answer) });
+
+      const { response } = await submit(valid({ name: 'A Crafted Name', url: 'https://github.com/Someone/Rope-Physics.git' }), { net });
+
+      expect(response.status).toBe(201);
+      expect((await rows())[0]).toMatchObject({ name: 'Rope-Physics', name_source: 'url_path' });
+    });
+
+    it('then, when GitHub never answers, it is accepted once the deadline passes, named from the URL path', async () => {
+      const net = network({}, undefined, { 'someone/rope-physics': () => new Promise<Response>(() => {}) });
+      const hanging: Outbound = (url, init) =>
+        url.startsWith(GITHUB_API)
+          ? new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(init.signal?.reason)))
+          : net.outbound(url, init);
+
+      const response = await handle(post(valid()), { ...env, TURNSTILE_SECRET_KEY: PASSING_SECRET } as SubmissionEnv, context(), {} as Cache, hanging);
+
+      expect(response.status).toBe(201);
+      expect((await rows())[0]).toMatchObject({ name: 'rope-physics', name_source: 'url_path' });
+    });
+
+    it('then, with the GitHub App configured, the name is read with an installation token from the App\'s key', async () => {
+      const { response, net } = await submit(valid({ name: 'A Crafted Name' }), { app: true });
+
+      expect(response.status).toBe(201);
+      expect((await rows())[0]).toMatchObject({ name: 'Rope-Physics', name_source: 'github' });
+      expect(net.github.map((r) => `${r.method} ${r.path}`)).toEqual([
+        'GET /repos/ScottKirvan/awesome-unreal/installation',
+        'POST /app/installations/4242/access_tokens',
+        'GET /repos/someone/rope-physics',
+      ]);
+      expect(net.github[2].authorization).toBe(`Bearer ${INSTALLATION_TOKEN}`);
+    });
+
+    it('then, with the GitHub App configured but its key refused by GitHub, it is still accepted, named from the URL path', async () => {
+      const wrongKey = { GITHUB_APP_CLIENT_ID: CLIENT_ID, GITHUB_APP_PRIVATE_KEY: appKey().privateKey };
+      const testEnv = { ...env, TURNSTILE_SECRET_KEY: PASSING_SECRET, ...wrongKey } as SubmissionEnv;
+
+      const response = await handle(post(valid()), testEnv, context(), {} as Cache, network().outbound);
+
+      expect(response.status).toBe(201);
+      expect((await rows())[0]).toMatchObject({ name: 'rope-physics', name_source: 'url_path' });
+    });
+  });
+
+  describe('when the form previews a URL with GET /api/submissions/preview', () => {
+    it('then a GitHub repository gets its name and description from GitHub, read without a token, and nothing is cached', async () => {
+      const { response, body, net } = await previewOf('https://github.com/someone/rope-physics');
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(body).toEqual({ nameSource: 'github', name: 'Rope-Physics', description: 'Verlet rope simulation, as GitHub describes it.' });
+      expect(net.calls.map((c) => c.url)).toEqual([`${GITHUB_API}/repos/someone/rope-physics`]);
+      expect(net.github[0].authorization).toBeNull();
+    });
+
+    it('then a description over several lines on GitHub comes back as one line', async () => {
+      const net = network({}, undefined, { 'someone/rope-physics': { name: 'Rope-Physics', description: 'Verlet rope\r\nsimulation.\n' } });
+
+      const { body } = await previewOf('https://github.com/someone/rope-physics', { net });
+
+      expect(body.description).toBe('Verlet rope simulation.');
+    });
+
+    it('then, with the GitHub App configured, it is read with an installation token from the App\'s key', async () => {
+      const { body, net } = await previewOf('https://github.com/someone/rope-physics', { app: true });
+
+      expect(body).toMatchObject({ nameSource: 'github', name: 'Rope-Physics' });
+      expect(net.github.map((r) => `${r.method} ${r.path}`)).toEqual([
+        'GET /repos/ScottKirvan/awesome-unreal/installation',
+        'POST /app/installations/4242/access_tokens',
+        'GET /repos/someone/rope-physics',
+      ]);
+      expect(net.github[2].authorization).toBe(`Bearer ${INSTALLATION_TOKEN}`);
+    });
+
+    it.each([
+      ['a rate limit', { status: 403 }],
+      ['a server error', { status: 503 }],
+      ['no such repository', { status: 404 }],
+    ])('then, when GitHub answers with %s, the name is the URL path as typed and the description is empty', async (_label, answer) => {
+      const net = network({}, undefined, { 'Someone/Rope-Physics': answer });
+
+      const { response, body } = await previewOf('https://github.com/Someone/Rope-Physics/', { net });
+
+      expect(response.status).toBe(200);
+      expect(body).toEqual({ nameSource: 'url_path', name: 'Rope-Physics', description: '' });
+    });
+
+    it('then any other URL is for the submitter to name, and nothing is fetched', async () => {
+      const { body, net } = await previewOf('https://example.com/rope');
+
+      expect(body).toEqual({ nameSource: 'submitter', name: null, description: '' });
+      expect(net.calls).toEqual([]);
+    });
+
+    it.each([
+      ['no url', '', 'url is required'],
+      ['an empty url', '?url=', 'url is required'],
+      ['a url given twice', '?url=https://example.com/a&url=https://example.com/b', 'url must be given once'],
+      ['a url that is not http(s)', `?url=${encodeURIComponent('javascript:alert(1)')}`, 'url must be an http or https URL'],
+      ['a url without a public host', `?url=${encodeURIComponent('http://localhost/x')}`, 'url must name a public host'],
+    ])('then %s is refused with 400 naming the parameter, and nothing is fetched', async (_label, query, message) => {
+      const { response, body, net } = await lookUp(query);
+
+      expect(response.status).toBe(400);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(body).toEqual({ error: 'invalid_parameter', parameter: 'url', message });
+      expect(net.calls).toEqual([]);
+    });
+
+    it('then a POST is a 405 allowing GET and HEAD', async () => {
+      const { response } = await lookUp('?url=https://example.com/a', { method: 'POST' });
+
+      expect(response.status).toBe(405);
+      expect(response.headers.get('allow')).toBe('GET, HEAD');
+    });
+
+    it('then nothing is stored and the client IP is not logged', async () => {
+      const logs = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) => vi.spyOn(console, level));
+      try {
+        const before = await db.prepare('SELECT (SELECT COUNT(*) FROM submissions) + (SELECT COUNT(*) FROM admin_actions) AS n').first<{ n: number }>();
+        await previewOf('https://github.com/someone/rope-physics');
+        await previewOf('https://example.com/rope');
+        const after = await db.prepare('SELECT (SELECT COUNT(*) FROM submissions) + (SELECT COUNT(*) FROM admin_actions) AS n').first<{ n: number }>();
+
+        expect(after).toEqual(before);
+        for (const log of logs) expect(JSON.stringify(log.mock.calls)).not.toContain(CLIENT_IP);
+      } finally {
+        for (const log of logs) log.mockRestore();
+      }
+    });
+
+    it('then one address previewing more than 30 times a minute gets 429 with Retry-After, and another address is still served', async () => {
+      const statuses: number[] = [];
+      for (let i = 0; i < 31; i++) statuses.push((await previewOf(`https://example.com/plugin-${i}`, { ip: '192.0.2.10' })).response.status);
+      const limited = await previewOf('https://example.com/again', { ip: '192.0.2.10' });
+      const other = await previewOf('https://example.com/again', { ip: '192.0.2.11' });
+
+      expect(statuses.slice(0, 30).every((s) => s === 200)).toBe(true);
+      expect(statuses[30]).toBe(429);
+      expect(limited.response.headers.get('retry-after')).toBe('60');
+      expect(limited.body).toMatchObject({ error: 'rate_limited' });
+      expect(other.response.status).toBe(200);
+    });
+
+    it('then previews and submissions are counted apart: previewing does not use up the submission allowance', async () => {
+      for (let i = 0; i < 10; i++) await previewOf(`https://example.com/p-${i}`, { ip: '192.0.2.20' });
+
+      const { response } = await submit(valid({ url: 'https://example.com/after-previews' }), { headers: { 'cf-connecting-ip': '192.0.2.20' } });
+
+      expect(response.status).toBe(201);
+    });
+  });
+
+  describe('when the URL is not a GitHub repository', () => {
+    it.each([
+      ['another host', 'https://example.com/rope'],
+      ['a folder inside a GitHub repository', 'https://github.com/someone/rope-physics/tree/main/Plugins/Rope'],
+    ])('then on %s the name the submitter typed is stored, flagged as typed', async (_label, url) => {
+      const { response } = await submit(valid({ name: '  Rope Physics  ', url }));
+
+      expect(response.status).toBe(201);
+      expect((await rows())[0]).toMatchObject({ name: 'Rope Physics', name_source: 'submitter' });
     });
   });
 
@@ -315,13 +570,15 @@ describe('given POST /api/submissions on local D1, with the network stubbed', ()
 
   describe('when a field is invalid', () => {
     it.each([
-      ['name', { name: undefined }, /name is required/],
-      ['name', { name: '   ' }, /name is required/],
-      ['name', { name: 'n'.repeat(LIMITS.name + 1) }, /at most 100 characters/],
-      ['name', { name: 'Two\nlines' }, /single line/],
+      ['name', { name: undefined, url: 'https://example.com/rope' }, /name is required/],
+      ['name', { name: '   ', url: 'https://example.com/rope' }, /name is required/],
+      ['name', { name: 'n'.repeat(LIMITS.name + 1), url: 'https://example.com/rope' }, /at most 100 characters/],
+      ['name', { name: 'Two\nlines', url: 'https://example.com/rope' }, /single line/],
       ['description', { description: undefined }, /description is required/],
+      ['description', { description: ' \n\n ' }, /description is required/],
       ['description', { description: 'd'.repeat(LIMITS.description + 1) }, /at most 300 characters/],
-      ['description', { description: 'Two\r\nlines' }, /single line/],
+      ['description', { description: `${'d'.repeat(150)}\n${'d'.repeat(150)}` }, /at most 300 characters/],
+      ['description', { description: 'A\ttab' }, /single line/],
       ['category', { category: undefined }, /category is required/],
       ['category', { category: 'Not A Category' }, /one of the catalog categories/],
       ['url', { url: undefined }, /url is required/],
@@ -341,7 +598,9 @@ describe('given POST /api/submissions on local D1, with the network stubbed', ()
     });
 
     it('then a name and description at their length limits are accepted, measured in characters', async () => {
-      const { response } = await submit(valid({ name: 'ü'.repeat(LIMITS.name), description: '😀'.repeat(LIMITS.description) }));
+      const { response } = await submit(
+        valid({ url: 'https://example.com/rope', name: 'ü'.repeat(LIMITS.name), description: '😀'.repeat(LIMITS.description) }),
+      );
 
       expect(response.status).toBe(201);
     });
@@ -514,6 +773,13 @@ describe('given the Worker in its runtime, with no Turnstile secret, as a fresh 
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(await response.json()).toEqual({ turnstileSiteKey: await configuredSiteKey(), accepting: false });
+  });
+
+  it('when the form previews a URL that is not on GitHub, then the Worker answers it, with its own rate limit binding, for the submitter to name', async () => {
+    const response = await server.fetch(`/api/submissions/preview?url=${encodeURIComponent('https://example.com/rope')}`);
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ nameSource: 'submitter', name: null, description: '' });
   });
 
   it('when /api/submissions is read with GET, then it is a 405 allowing only POST', async () => {

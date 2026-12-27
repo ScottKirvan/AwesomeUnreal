@@ -1,10 +1,22 @@
-import { characterCount, SUBMISSION_LIMITS } from '../../app/src/lib/submissionForm.js';
+import {
+  characterCount,
+  fallbackPreview,
+  githubRepository,
+  joinLines,
+  type NameSource,
+  SUBMISSION_LIMITS,
+  type SubmissionPreview,
+} from '../../app/src/lib/submissionForm.js';
 import { normalizeSubjectUrl } from '../../app/src/lib/subjectUrl.js';
 import { siteAddress } from '../../site-address.mjs';
-import { apiError, json, readBody } from './http.js';
+import { configuredApp, type Outbound, readRepository } from './github.js';
+import { apiError, isReadMethod, json, methodNotAllowed, readBody } from './http.js';
+
+export type { Outbound } from './github.js';
 
 export const SUBMISSIONS_ROUTE = '/api/submissions';
 export const SUBMISSION_CONFIG_ROUTE = '/api/submissions/config';
+export const SUBMISSION_PREVIEW_ROUTE = '/api/submissions/preview';
 export const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 
 export const LIMITS = { ...SUBMISSION_LIMITS, token: 2048, bodyBytes: 16 * 1024 } as const;
@@ -27,12 +39,13 @@ export const TURNSTILE_TEST_SECRETS: ReadonlySet<string> = new Set([
 // case-insensitive, so GitHub URLs compare lowercased.
 const subjectKey = (sql: string) => `CASE WHEN ${sql} LIKE 'https://github.com/%' THEN lower(${sql}) ELSE ${sql} END`;
 
-// The secret is optional so a deploy without it still succeeds; it then refuses submissions.
-export type SubmissionEnv = Env & { TURNSTILE_SECRET_KEY?: string };
-export type Outbound = (url: string, init: RequestInit) => Promise<Response>;
+// The secrets are optional so a deploy without them still succeeds. Without the Turnstile
+// secret it refuses submissions; without the GitHub App's, it reads GitHub without a token.
+export type SubmissionEnv = Env & { TURNSTILE_SECRET_KEY?: string; GITHUB_APP_CLIENT_ID?: string; GITHUB_APP_PRIVATE_KEY?: string };
 
 interface Submission {
-  name: string;
+  // Null for a GitHub repository, whose name the Worker takes from GitHub.
+  name: string | null;
   url: string;
   subjectUrl: string;
   category: string;
@@ -56,29 +69,35 @@ function singleLine(value: unknown, field: string, max: number): string | Refusa
   return text;
 }
 
-function submittedUrl(value: unknown): string | Refusal {
-  if (typeof value !== 'string' || value.trim() === '') return invalidField('url', 'url is required');
+function urlProblem(value: unknown): string | null {
+  if (typeof value !== 'string' || value.trim() === '') return 'url is required';
   const text = value.trim();
-  if (text.length > LIMITS.url) return invalidField('url', `url must be at most ${LIMITS.url} characters`);
+  if (text.length > LIMITS.url) return `url must be at most ${LIMITS.url} characters`;
   let parsed: URL;
   try {
     parsed = new URL(text);
   } catch {
-    return invalidField('url', 'url must be a full http(s) URL');
+    return 'url must be a full http(s) URL';
   }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return invalidField('url', 'url must be an http or https URL');
-  if (parsed.username || parsed.password) return invalidField('url', 'url must not contain a user name or password');
-  if (!parsed.hostname.includes('.')) return invalidField('url', 'url must name a public host');
-  return text;
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return 'url must be an http or https URL';
+  if (parsed.username || parsed.password) return 'url must not contain a user name or password';
+  if (!parsed.hostname.includes('.')) return 'url must name a public host';
+  return null;
 }
 
 function parseSubmission(body: Record<string, unknown>): Submission | Refusal {
-  const name = singleLine(body.name, 'name', LIMITS.name);
-  if (typeof name !== 'string') return name;
-  const url = submittedUrl(body.url);
-  if (typeof url !== 'string') return url;
+  const problem = urlProblem(body.url);
+  if (problem !== null) return invalidField('url', problem);
+  const url = (body.url as string).trim();
+  let name: string | null = null;
+  if (!githubRepository(url)) {
+    const typed = singleLine(body.name, 'name', LIMITS.name);
+    if (typeof typed !== 'string') return typed;
+    name = typed;
+  }
   if (typeof body.category !== 'string' || body.category.trim() === '') return invalidField('category', 'category is required');
-  const description = singleLine(body.description, 'description', LIMITS.description);
+  const text = typeof body.description === 'string' ? joinLines(body.description) : body.description;
+  const description = singleLine(text, 'description', LIMITS.description);
   if (typeof description !== 'string') return description;
   const token = body.turnstileToken;
   if (typeof token !== 'string' || token === '') {
@@ -163,6 +182,30 @@ async function checkReachable(url: string, outbound: Outbound): Promise<Refusal 
 
 const UNIQUE_PENDING = /UNIQUE constraint failed: submissions\.subject_key/;
 
+// A GitHub repository is named as GitHub spells it, or from its URL when GitHub can't be
+// read; any other resource is named by its submitter.
+async function previewFor(url: string, env: SubmissionEnv, outbound: Outbound): Promise<SubmissionPreview> {
+  const repository = githubRepository(url);
+  if (!repository) return fallbackPreview(url);
+  const found = await readRepository(repository.owner, repository.repo, configuredApp(env), outbound);
+  return found ? { nameSource: 'github', name: found.name, description: found.description } : fallbackPreview(url);
+}
+
+// GET /api/submissions/preview?url=. Stores nothing; the IP address is the rate limit key only.
+export async function preview(request: Request, env: SubmissionEnv, outbound: Outbound): Promise<Response> {
+  if (!isReadMethod(request)) return methodNotAllowed();
+  const ip = request.headers.get('cf-connecting-ip');
+  if (!(await env.PREVIEW_RATE_LIMITER.limit({ key: `preview:${ip ?? 'unknown'}` })).success) {
+    const response = apiError(429, 'rate_limited', { message: 'Too many lookups from this address. Try again in a minute.' });
+    response.headers.set('retry-after', '60');
+    return response;
+  }
+  const values = new URL(request.url).searchParams.getAll('url');
+  const problem = values.length > 1 ? 'url must be given once' : urlProblem(values[0]);
+  if (problem !== null) return apiError(400, 'invalid_parameter', { parameter: 'url', message: problem });
+  return json(await previewFor(values[0].trim(), env, outbound), { headers: { 'cache-control': 'no-store' } });
+}
+
 export function submissionConfig(env: SubmissionEnv): Response {
   return json(
     { turnstileSiteKey: env.TURNSTILE_SITE_KEY, accepting: Boolean(env.TURNSTILE_SECRET_KEY) },
@@ -219,15 +262,17 @@ export async function submit(request: Request, env: SubmissionEnv, outbound: Out
   if (turnstile) return turnstile;
   const reachability = await checkReachable(submission.url, outbound);
   if (reachability) return reachability;
+  const named: { nameSource: NameSource; name: string | null } =
+    submission.name !== null ? { nameSource: 'submitter', name: submission.name } : await previewFor(submission.url, env, outbound);
 
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
   try {
     await env.DB.prepare(
-      `INSERT INTO submissions (id, name, description, submitted_url, subject_url, category, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, 'received', ?, ?)`,
+      `INSERT INTO submissions (id, name, name_source, description, submitted_url, subject_url, category, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'received', ?, ?)`,
     )
-      .bind(id, submission.name, submission.description, submission.url, submission.subjectUrl, submission.category, now, now)
+      .bind(id, named.name, named.nameSource, submission.description, submission.url, submission.subjectUrl, submission.category, now, now)
       .run();
   } catch (error) {
     if (error instanceof Error && UNIQUE_PENDING.test(error.message)) {
