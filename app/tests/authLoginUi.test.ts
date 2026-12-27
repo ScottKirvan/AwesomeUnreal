@@ -1,0 +1,168 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  buildOAuthLoginUrl,
+  fetchCurrentUser,
+  formatAuthTitle,
+  isModifiedClick,
+  performLogout,
+} from '../src/lib/authLoginUi.js';
+
+function readLayout(): string {
+  return readFileSync(path.resolve(process.cwd(), 'src/layouts/Layout.astro'), 'utf8');
+}
+
+describe('login dialog and auth UI markup in Layout.astro', () => {
+  it('renders #login-dialog matching about-dialog styling with title, note, form, and buttons', () => {
+    const layout = readLayout();
+    expect(layout).toContain(
+      '<dialog id="login-dialog" class="about-dialog" aria-labelledby="login-title">',
+    );
+    expect(layout).toContain('id="login-title"');
+    expect(layout).toContain('Sign in with ATProto');
+    expect(layout).toContain('100% login-free');
+    expect(layout).toContain('<form id="login-form"');
+    expect(layout).toContain('id="login-handle-input"');
+    expect(layout).toContain('placeholder="you.bsky.social"');
+    expect(layout).toContain('>Continue</button>');
+    expect(layout).toContain('>Cancel</button>');
+  });
+
+  it('includes hidden #auth-logout-btn inside #header-menu', () => {
+    const layout = readLayout();
+    const menuStart = layout.indexOf('<div id="header-menu"');
+    const menuEnd = layout.indexOf('</nav>', menuStart);
+    expect(menuStart).toBeGreaterThan(-1);
+    const menu = layout.slice(menuStart, menuEnd);
+    expect(menu).toContain('id="auth-logout-btn"');
+    expect(menu).toContain('hidden');
+    expect(menu).toContain('Sign out');
+  });
+
+  it('wires /api/me hydration, returnTo capture, and modified-click guard in Layout.astro', () => {
+    const layout = readLayout();
+    expect(layout).toContain('fetchCurrentUser');
+    expect(layout).toContain('buildOAuthLoginUrl');
+    expect(layout).toContain('performLogout');
+    expect(layout).toContain('isModifiedClick');
+    expect(layout).toContain('window.location.pathname + window.location.search');
+  });
+});
+
+describe('buildOAuthLoginUrl', () => {
+  it('builds /oauth/login URL with encoded handle and returnTo', () => {
+    expect(buildOAuthLoginUrl('', 'alice.bsky.social', '/plugins/?q=ue5&tag=ai')).toBe(
+      '/oauth/login?handle=alice.bsky.social&returnTo=%2Fplugins%2F%3Fq%3Due5%26tag%3Dai',
+    );
+  });
+
+  it('trims whitespace around handle and handles base subpaths', () => {
+    expect(buildOAuthLoginUrl('/app/', '  did:plc:abc123  ', '/')).toBe(
+      '/app/oauth/login?handle=did%3Aplc%3Aabc123&returnTo=%2F',
+    );
+  });
+});
+
+describe('fetchCurrentUser (/api/me hydration)', () => {
+  it('fetches /api/me with credentials: same-origin and returns authenticated user details from data.user', async () => {
+    const mockFetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        authenticated: true,
+        user: {
+          did: 'did:plc:12345',
+          handle: 'scott.bsky.social',
+          pdsUrl: 'https://bsky.social',
+        },
+      }),
+    })) as unknown as typeof fetch;
+
+    const me = await fetchCurrentUser('/sub', mockFetch);
+    expect(mockFetch).toHaveBeenCalledWith('/sub/api/me', {
+      credentials: 'same-origin',
+    });
+    expect(me).toEqual({
+      authenticated: true,
+      did: 'did:plc:12345',
+      handle: 'scott.bsky.social',
+      displayName: undefined,
+      avatar: undefined,
+      avatarUrl: undefined,
+    });
+  });
+
+  it('returns { authenticated: false } when /api/me responds with authenticated: false', async () => {
+    const mockFetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ authenticated: false }),
+    })) as unknown as typeof fetch;
+
+    expect(await fetchCurrentUser('', mockFetch)).toEqual({ authenticated: false });
+  });
+
+  it('returns { authenticated: false } when /api/me returns 404 or fails', async () => {
+    const notFoundFetch = vi.fn(async () => ({
+      ok: false,
+      status: 404,
+    })) as unknown as typeof fetch;
+    expect(await fetchCurrentUser('', notFoundFetch)).toEqual({ authenticated: false });
+
+    const errorFetch = vi.fn(async () => {
+      throw new Error('network error');
+    }) as unknown as typeof fetch;
+    expect(await fetchCurrentUser('', errorFetch)).toEqual({ authenticated: false });
+  });
+});
+
+describe('formatAuthTitle and isModifiedClick', () => {
+  it('formats @handle, falls back to did, then Profile', () => {
+    expect(formatAuthTitle({ handle: 'alice.bsky.social', did: 'did:plc:1' })).toBe(
+      '@alice.bsky.social',
+    );
+    expect(formatAuthTitle({ handle: '@alice.bsky.social', did: 'did:plc:1' })).toBe(
+      '@alice.bsky.social',
+    );
+    expect(formatAuthTitle({ did: 'did:plc:1' })).toBe('did:plc:1');
+    expect(formatAuthTitle({})).toBe('Profile');
+  });
+
+  it('detects Ctrl/Cmd/Shift/Alt/non-primary clicks', () => {
+    expect(isModifiedClick({ ctrlKey: true })).toBe(true);
+    expect(isModifiedClick({ metaKey: true })).toBe(true);
+    expect(isModifiedClick({ shiftKey: true })).toBe(true);
+    expect(isModifiedClick({ altKey: true })).toBe(true);
+    expect(isModifiedClick({ button: 1 })).toBe(true);
+    expect(isModifiedClick({ button: 0 })).toBe(false);
+    expect(isModifiedClick({})).toBe(false);
+  });
+});
+
+describe('performLogout (/oauth/logout button)', () => {
+  it('POSTs to /oauth/logout with same-origin credentials and reloads', async () => {
+    const mockFetch = vi.fn(async () => ({ ok: true })) as unknown as typeof fetch;
+    const reload = vi.fn();
+
+    await performLogout('', mockFetch, reload);
+
+    expect(mockFetch).toHaveBeenCalledWith('/oauth/logout', {
+      method: 'POST',
+      credentials: 'same-origin',
+    });
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('reloads even if the logout POST rejects', async () => {
+    const mockFetch = vi.fn(async () => {
+      throw new Error('offline');
+    }) as unknown as typeof fetch;
+    const reload = vi.fn();
+
+    await expect(performLogout('/app', mockFetch, reload)).rejects.toThrow('offline');
+    expect(mockFetch).toHaveBeenCalledWith('/app/oauth/logout', {
+      method: 'POST',
+      credentials: 'same-origin',
+    });
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+});

@@ -52,7 +52,7 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
           <span>Awesome Unreal</span>
         </a>
         <nav class="nav-actions" aria-label="Primary">
-          <a id="auth-nav-link" href={`${base}/preview/profile/`} class="nav-item">
+          <a id="auth-nav-link" href={`${base}/preview/profile/`} class="nav-item" data-base={base}>
             Login
           </a>
           <button
@@ -104,6 +104,9 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
               <a href={`${base}/review/`} class="dropdown-item">Review Queue</a>
               <a href={submitUrl} class="dropdown-item">Suggest New</a>
               <a href={`${base}/settings/`} class="dropdown-item">Settings</a>
+              <button id="auth-logout-btn" type="button" class="dropdown-item dropdown-item-btn" hidden>
+                Sign out
+              </button>
             </div>
           </div>
         </nav>
@@ -307,6 +310,34 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
       </div>
     </dialog>
 
+    <dialog id="login-dialog" class="about-dialog" aria-labelledby="login-title">
+      <div class="about-dialog-body login-dialog-body">
+        <h2 id="login-title" class="login-title">Sign in with ATProto</h2>
+        <p class="login-note">
+          Browsing Awesome Unreal stays 100% login-free. Sign in with your Bluesky or ATProto
+          handle to manage your profile and community actions.
+        </p>
+        <form id="login-form" class="login-form" data-base={base}>
+          <label for="login-handle-input" class="login-label">Handle or DID</label>
+          <input
+            id="login-handle-input"
+            name="handle"
+            type="text"
+            class="login-input"
+            placeholder="you.bsky.social"
+            autocomplete="username"
+            autocapitalize="none"
+            spellcheck="false"
+            required
+          />
+          <div class="login-actions">
+            <button id="login-cancel-btn" type="button" class="about-close">Cancel</button>
+            <button id="login-submit-btn" type="submit" class="btn btn-primary">Continue</button>
+          </div>
+        </form>
+      </div>
+    </dialog>
+
     <footer class="site-footer">
       <div class="container">
         <div class="footer-brand">
@@ -350,32 +381,126 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
     </footer>
 
     <script>
-      import { readAdminToken } from '../lib/adminToken.js';
+      import {
+        buildOAuthLoginUrl,
+        fetchCurrentUser,
+        formatAuthTitle,
+        isModifiedClick,
+        normalizeBase,
+        performLogout,
+      } from '../lib/authLoginUi.js';
 
       const authLink = document.getElementById('auth-nav-link');
-      const isLoggedIn = Boolean(
-        readAdminToken(localStorage) || localStorage.getItem('awesomeue_session'),
+      const logoutBtn = document.getElementById('auth-logout-btn') as HTMLButtonElement | null;
+      const loginDialog = document.getElementById('login-dialog');
+      const loginForm = document.getElementById('login-form') as HTMLFormElement | null;
+      const handleInput = document.getElementById('login-handle-input') as HTMLInputElement | null;
+      const cancelBtn = document.getElementById('login-cancel-btn');
+      const headerMenu = document.getElementById('header-menu');
+      const hamburgerBtn = document.getElementById('hamburger-btn');
+
+      const base = normalizeBase(
+        authLink?.getAttribute('data-base') ??
+          loginForm?.getAttribute('data-base') ??
+          import.meta.env.BASE_URL ??
+          '',
       );
-      if (authLink && isLoggedIn) {
-        const avatarUrl = localStorage.getItem('awesomeue_avatar_url');
-        authLink.setAttribute('aria-label', 'Profile');
-        authLink.setAttribute('title', 'Profile');
-        authLink.classList.add('nav-avatar-link');
-        if (avatarUrl) {
-          const img = document.createElement('img');
-          img.src = avatarUrl;
-          img.alt = 'Profile';
-          img.className = 'nav-avatar';
-          authLink.replaceChildren(img);
-        } else {
-          authLink.innerHTML =
-            '<span class="nav-avatar nav-avatar-fallback" aria-hidden="true">' +
-            '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
-            '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>' +
-            '<circle cx="12" cy="7" r="4"></circle>' +
-            '</svg></span>';
+
+      let isAuthenticated = false;
+
+      function readStoredAvatarUrl(): string | null {
+        try {
+          return localStorage.getItem('awesomeue_avatar_url');
+        } catch {
+          return null;
         }
       }
+
+      function renderLoggedOut() {
+        isAuthenticated = false;
+        if (authLink) {
+          authLink.classList.remove('nav-avatar-link');
+          authLink.setAttribute('href', `${base}/preview/profile/`);
+          authLink.setAttribute('aria-label', 'Login');
+          authLink.setAttribute('title', 'Sign in with ATProto');
+          authLink.textContent = 'Login';
+        }
+        if (logoutBtn) {
+          logoutBtn.hidden = true;
+        }
+      }
+
+      function renderLoggedIn(title: string, avatarUrl: string | null) {
+        isAuthenticated = true;
+        if (authLink) {
+          authLink.setAttribute('href', `${base}/preview/profile/`);
+          authLink.setAttribute('aria-label', title);
+          authLink.setAttribute('title', title);
+          authLink.classList.add('nav-avatar-link');
+          if (avatarUrl) {
+            const img = document.createElement('img');
+            img.src = avatarUrl;
+            img.alt = title;
+            img.className = 'nav-avatar';
+            authLink.replaceChildren(img);
+          } else {
+            authLink.innerHTML =
+              '<span class="nav-avatar nav-avatar-fallback" aria-hidden="true">' +
+              '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+              '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>' +
+              '<circle cx="12" cy="7" r="4"></circle>' +
+              '</svg></span>';
+          }
+        }
+        if (logoutBtn) {
+          logoutBtn.hidden = false;
+        }
+      }
+
+      authLink?.addEventListener('click', (e) => {
+        if (isAuthenticated || isModifiedClick(e)) return;
+        if (loginDialog instanceof HTMLDialogElement) {
+          e.preventDefault();
+          if (headerMenu && hamburgerBtn) {
+            headerMenu.hidden = true;
+            hamburgerBtn.setAttribute('aria-expanded', 'false');
+          }
+          loginDialog.showModal();
+          handleInput?.focus();
+        }
+      });
+
+      if (loginDialog instanceof HTMLDialogElement) {
+        cancelBtn?.addEventListener('click', () => loginDialog.close());
+        loginDialog.addEventListener('click', (e) => {
+          if (e.target === loginDialog) loginDialog.close();
+        });
+      }
+
+      loginForm?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const handle = handleInput?.value.trim() ?? '';
+        if (!handle) {
+          handleInput?.focus();
+          return;
+        }
+        const returnTo = window.location.pathname + window.location.search;
+        window.location.assign(buildOAuthLoginUrl(base, handle, returnTo));
+      });
+
+      logoutBtn?.addEventListener('click', () => {
+        logoutBtn.disabled = true;
+        void performLogout(base);
+      });
+
+      void fetchCurrentUser(base).then((me) => {
+        if (me.authenticated) {
+          const avatarUrl = me.avatarUrl || me.avatar || readStoredAvatarUrl();
+          renderLoggedIn(formatAuthTitle(me), avatarUrl);
+        } else {
+          renderLoggedOut();
+        }
+      });
     </script>
 
     <script is:inline>
@@ -479,5 +604,70 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
         });
       }
     </script>
+    <style>
+      .dropdown-item-btn {
+        width: 100%;
+        border: none;
+        background: transparent;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+
+      .login-dialog-body {
+        display: flex;
+        flex-direction: column;
+        gap: 0.85rem;
+      }
+
+      .login-title {
+        margin: 0;
+        font-size: 1.15rem;
+        color: var(--text);
+      }
+
+      .login-note {
+        margin: 0;
+        font-size: 0.88rem;
+        color: var(--text-muted);
+      }
+
+      .login-form {
+        display: flex;
+        flex-direction: column;
+        gap: 0.65rem;
+      }
+
+      .login-label {
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: var(--text);
+      }
+
+      .login-input {
+        width: 100%;
+        padding: 0.55rem 0.75rem;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--bg);
+        color: var(--text);
+        font: inherit;
+        font-size: 0.95rem;
+      }
+
+      .login-input:focus {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+        border-color: var(--accent);
+      }
+
+      .login-actions {
+        display: flex;
+        justify-content: flex-end;
+        align-items: center;
+        gap: 0.75rem;
+        margin-top: 0.35rem;
+      }
+    </style>
   </body>
 </html>
