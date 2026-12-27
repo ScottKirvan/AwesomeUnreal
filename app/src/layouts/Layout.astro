@@ -381,6 +381,7 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
     </footer>
 
     <script>
+      import { readAdminToken } from '../lib/adminToken.js';
       import {
         buildOAuthLoginUrl,
         fetchCurrentUser,
@@ -493,10 +494,20 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
         void performLogout(base);
       });
 
+      function hasLegacySession(): boolean {
+        try {
+          return Boolean(readAdminToken(localStorage) || localStorage.getItem('awesomeue_session'));
+        } catch {
+          return false;
+        }
+      }
+
       void fetchCurrentUser(base).then((me) => {
         if (me.authenticated) {
           const avatarUrl = me.avatarUrl || me.avatar || readStoredAvatarUrl();
           renderLoggedIn(formatAuthTitle(me), avatarUrl);
+        } else if (hasLegacySession()) {
+          renderLoggedIn('Profile', readStoredAvatarUrl());
         } else {
           renderLoggedOut();
         }
