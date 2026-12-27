@@ -1,7 +1,45 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { isSubmissionConfig, submissionOutcome, submissionPayload } from '../src/lib/submissionForm.js';
+import {
+  characterCount,
+  isSubmissionConfig,
+  lengthProblem,
+  SUBMISSION_LIMITS,
+  submissionOutcome,
+  submissionPayload,
+} from '../src/lib/submissionForm.js';
+
+describe('SUBMISSION_LIMITS', () => {
+  it('then a name is at most 100 characters, a description at most 300 and a URL at most 2048', () => {
+    expect(SUBMISSION_LIMITS).toEqual({ name: 100, description: 300, url: 2048 });
+  });
+});
+
+describe('characterCount', () => {
+  it('given text with surrounding spaces, then they are not counted, as the API trims them', () => {
+    expect(characterCount('  Ropes.  ')).toBe(6);
+  });
+
+  it('given emoji and other characters outside the Basic Multilingual Plane, then each counts once', () => {
+    expect(characterCount('😀😀')).toBe(2);
+    expect('😀😀'.length).toBe(4);
+  });
+});
+
+describe('lengthProblem', () => {
+  it('given a description of exactly 300 characters, emoji included, then there is no problem', () => {
+    expect(lengthProblem('description', '😀'.repeat(300))).toBe('');
+  });
+
+  it('given a description of 301 characters, then the problem names the field, the limit and the length', () => {
+    expect(lengthProblem('description', 'd'.repeat(301))).toBe('Description must be at most 300 characters (now 301).');
+  });
+
+  it('given a name over 100 characters, then the problem names the name', () => {
+    expect(lengthProblem('name', 'n'.repeat(101))).toBe('Name must be at most 100 characters (now 101).');
+  });
+});
 
 describe('submissionPayload', () => {
   it('given filled fields and a token, then it is the API body with text trimmed', () => {

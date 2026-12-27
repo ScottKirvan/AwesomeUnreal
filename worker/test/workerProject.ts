@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const workerDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // The app modules the Worker source imports, kept at the same relative path.
 const APP_MODULES = [
-  'app/src/lib/sort.ts', 'app/src/lib/catalogSearch.ts', 'app/src/lib/types.ts', 'app/src/lib/generators.ts', 'app/src/lib/subjectUrl.ts',
+  'app/src/lib/sort.ts', 'app/src/lib/catalogSearch.ts', 'app/src/lib/types.ts', 'app/src/lib/generators.ts', 'app/src/lib/subjectUrl.ts', 'app/src/lib/submissionForm.ts',
   'site-address.mjs',
 ];
 

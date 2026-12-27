@@ -1,3 +1,4 @@
+import { characterCount, SUBMISSION_LIMITS } from '../../app/src/lib/submissionForm.js';
 import { normalizeSubjectUrl } from '../../app/src/lib/subjectUrl.js';
 import { siteAddress } from '../../site-address.mjs';
 import { apiError, json, readBody } from './http.js';
@@ -6,7 +7,7 @@ export const SUBMISSIONS_ROUTE = '/api/submissions';
 export const SUBMISSION_CONFIG_ROUTE = '/api/submissions/config';
 export const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 
-export const LIMITS = { name: 100, description: 300, url: 2048, token: 2048, bodyBytes: 16 * 1024 } as const;
+export const LIMITS = { ...SUBMISSION_LIMITS, token: 2048, bodyBytes: 16 * 1024 } as const;
 export const MAX_REDIRECTS = 5;
 export const REACHABILITY_TIMEOUT_MS = 8000;
 export const SITEVERIFY_TIMEOUT_MS = 5000;
@@ -50,7 +51,7 @@ function singleLine(value: unknown, field: string, max: number): string | Refusa
   if (typeof value !== 'string') return invalidField(field, `${field} is required`);
   const text = value.trim();
   if (text.length === 0) return invalidField(field, `${field} is required`);
-  if ([...text].length > max) return invalidField(field, `${field} must be at most ${max} characters`);
+  if (characterCount(text) > max) return invalidField(field, `${field} must be at most ${max} characters`);
   if (/\p{Cc}/u.test(text)) return invalidField(field, `${field} must be a single line of text`);
   return text;
 }
