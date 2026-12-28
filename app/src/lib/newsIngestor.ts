@@ -21,6 +21,8 @@ export interface NewsJournalData {
   spotlight: NewsItem[];
   moreFeatured?: NewsItem[];
   sections: NewsSectionGroup[];
+  /** Every ranked item, not just the ones laid out on the news page. */
+  items?: NewsItem[];
 }
 
 export const CANDIDATE_NEWS_FEEDS: NewsFeedSource[] = [
@@ -545,5 +547,6 @@ export function buildJournalLayout(
     spotlight,
     moreFeatured,
     sections,
+    items: ranked,
   };
 }

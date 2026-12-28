@@ -35,6 +35,11 @@ describe('header navigation and site footer', () => {
     expect(menu).not.toContain('Privacy');
   });
 
+  it('given the hamburger menu, then it links to the Underground page', () => {
+    const menu = section(layoutSource(), '<div id="header-menu"', '</nav>');
+    expect(menu).toContain('<a href={`${base}/underground/`} class="dropdown-item">Underground</a>');
+  });
+
   it('given the site footer, then it has the brand, tagline, link row and attribution', () => {
     const footer = section(layoutSource(), '<footer class="site-footer">', '</footer>');
     expect(footer).toContain('class="footer-brand"');

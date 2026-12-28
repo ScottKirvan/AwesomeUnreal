@@ -179,6 +179,7 @@ describe('newsIngestor', () => {
     expect(journal.lead.id).toBe('new');
     expect(journal.featured).toHaveLength(3);
     expect(journal.spotlight).toHaveLength(2);
+    expect(journal.items).toEqual(ranked);
   });
 });
 
