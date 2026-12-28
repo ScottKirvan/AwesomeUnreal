@@ -71,7 +71,10 @@ export type Action =
   | 'mod:appview'
   | 'review:delete'
   | 'stack:delete'
+  | 'feed:delete'
   | 'watch:delete'
+  | 'webhook:manage'
+  | 'webhook:delete'
   | 'editor:curate'
   | 'ops:petitions'
   | 'ops:backend'
@@ -164,7 +167,16 @@ const ACTION_POLICIES: Record<Action, ActionPolicy> = {
   'stack:delete': {
     authority: { roles: ['mod'], opsScope: 'mod', allowAuthorOwner: true, adminBypass: true },
   },
+  'feed:delete': {
+    authority: { roles: ['mod'], opsScope: 'mod', allowAuthorOwner: true, adminBypass: true },
+  },
   'watch:delete': {
+    authority: { allowAuthorOwner: true, adminBypass: false },
+  },
+  'webhook:manage': {
+    authority: { allowAuthorOwner: true, adminBypass: false },
+  },
+  'webhook:delete': {
     authority: { allowAuthorOwner: true, adminBypass: false },
   },
   'editor:curate': {
