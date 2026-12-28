@@ -206,7 +206,16 @@ describe('incremental handling of failed enrichments', () => {
         name: 'One',
         publishedAt: '2025-01-03T00:00:00Z',
         url: 'https://github.com/Foo/A/releases/tag/v1.0',
+        notes: '- First release',
       },
+      recentCommits: [
+        {
+          sha: 'abc1234',
+          headline: 'Initial commit',
+          committedAt: '2025-01-02T00:00:00Z',
+          url: 'https://github.com/Foo/A/commit/abc1234',
+        },
+      ],
       memberProfile: {
         login: 'Foo',
         name: 'Foo Person',
@@ -232,6 +241,7 @@ describe('incremental handling of failed enrichments', () => {
       fundingLinks: [],
       defaultBranchCommittedAt: null,
       latestRelease: null,
+      recentCommits: [],
       memberProfile: null,
       imageUrl: null,
       upluginMeta,
@@ -250,6 +260,7 @@ describe('incremental handling of failed enrichments', () => {
           fundingLinks: previousWithGraphQL.fundingLinks,
           defaultBranchCommittedAt: previousWithGraphQL.defaultBranchCommittedAt,
           latestRelease: previousWithGraphQL.latestRelease,
+          recentCommits: previousWithGraphQL.recentCommits,
           memberProfile: previousWithGraphQL.memberProfile,
           imageUrl: previousWithGraphQL.imageUrl,
           upluginMeta: { ...upluginMeta, hasPrebuiltBinaries: true },

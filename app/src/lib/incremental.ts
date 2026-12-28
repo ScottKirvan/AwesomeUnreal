@@ -118,6 +118,7 @@ function withPreviousGraphQLData(fresh: CatalogResource, previous: CatalogResour
     fundingLinks: fresh.fundingLinks.length > 0 ? fresh.fundingLinks : previous.fundingLinks,
     defaultBranchCommittedAt: previous.defaultBranchCommittedAt,
     latestRelease: previous.latestRelease,
+    recentCommits: previous.recentCommits,
     memberProfile: previous.memberProfile,
     imageUrl: previous.imageUrl ?? fresh.imageUrl,
     upluginMeta,
