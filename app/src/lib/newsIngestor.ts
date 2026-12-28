@@ -31,14 +31,21 @@ export const CANDIDATE_NEWS_FEEDS: NewsFeedSource[] = [
     sectionLabel: 'Official & Engine',
     sourceWeight: 1.8,
   },
-  {
-    id: 'epic-dev-forums',
-    name: 'Epic Dev Forums',
-    url: 'https://forums.unrealengine.com/latest.rss',
-    section: 'official',
-    sectionLabel: 'Official & Engine',
-    sourceWeight: 0.45,
-  },
+  ...[
+    ['announcements', 'general/announcements/49'],
+    ['roadmap', 'general/roadmap/238'],
+    ['pipeline-plugins', 'development-discussion/pipeline-plugins/147'],
+    ['showcase', 'community/showcase/154'],
+  ].map(
+    ([key, path]): NewsFeedSource => ({
+      id: `epic-dev-forums-${key}`,
+      name: 'Epic Dev Forums',
+      url: `https://forums.unrealengine.com/c/${path}.rss`,
+      section: 'official',
+      sectionLabel: 'Official & Engine',
+      sourceWeight: 0.45,
+    }),
+  ),
   {
     id: 'tom-looman',
     name: 'Tom Looman',

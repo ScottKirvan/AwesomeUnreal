@@ -8,6 +8,7 @@ import {
 } from '../src/lib/news.js';
 import {
   buildJournalLayout,
+  CANDIDATE_NEWS_FEEDS,
   parseFeedXml,
   rankNewsItems,
   type NewsFeedSource,
@@ -175,5 +176,32 @@ describe('newsIngestor', () => {
     expect(journal.lead.id).toBe('new');
     expect(journal.featured).toHaveLength(3);
     expect(journal.spotlight).toHaveLength(2);
+  });
+});
+
+describe('Unreal forum news sources', () => {
+  const forumFeeds = CANDIDATE_NEWS_FEEDS.filter(
+    (f) => new URL(f.url).hostname === 'forums.unrealengine.com',
+  );
+
+  it('given the news sources, then the whole-forum latest feed is not read', () => {
+    expect(forumFeeds.map((f) => f.url)).not.toContain('https://forums.unrealengine.com/latest.rss');
+  });
+
+  it('given the news sources, then the forum is read only from the relevant categories', () => {
+    expect(forumFeeds.map((f) => f.url).sort()).toEqual(
+      [
+        'https://forums.unrealengine.com/c/general/announcements/49.rss',
+        'https://forums.unrealengine.com/c/general/roadmap/238.rss',
+        'https://forums.unrealengine.com/c/development-discussion/pipeline-plugins/147.rss',
+        'https://forums.unrealengine.com/c/community/showcase/154.rss',
+      ].sort(),
+    );
+  });
+
+  it('given several forum category feeds, then they count as one source and have distinct ids', () => {
+    expect(new Set(forumFeeds.map((f) => f.name))).toEqual(new Set(['Epic Dev Forums']));
+    const ids = CANDIDATE_NEWS_FEEDS.map((f) => f.id);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 });
