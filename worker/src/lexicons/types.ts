@@ -66,6 +66,7 @@ export interface ProfileRecord {
   displayName?: string;
   bio?: string;
   avatarUrl?: string;
+  bannerUrl?: string;
   websiteUrl?: string;
   links?: ProfileLink[];
   ueVersion?: string;

@@ -96,6 +96,56 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
         ></textarea>
       </div>
 
+      <div class="form-grid-2">
+        <div class="form-field media-field">
+          <label for="edit-avatar-url">Avatar Image</label>
+          <div class="media-preview-box media-preview-avatar">
+            <img id="edit-avatar-preview" class="media-preview-img" src="" alt="Avatar preview" hidden />
+            <span id="edit-avatar-placeholder" class="media-preview-empty">No avatar</span>
+          </div>
+          <div class="media-upload-row">
+            <input
+              id="edit-avatar-file"
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              aria-label="Upload avatar image"
+            />
+            <button id="edit-avatar-clear-btn" type="button" class="btn-media-clear">Clear</button>
+          </div>
+          <input
+            id="edit-avatar-url"
+            name="avatarUrl"
+            type="url"
+            maxlength="512"
+            placeholder="https://example.com/avatar.webp"
+          />
+        </div>
+
+        <div class="form-field media-field">
+          <label for="edit-banner-url">Background Banner</label>
+          <div class="media-preview-box media-preview-banner">
+            <img id="edit-banner-preview" class="media-preview-img" src="" alt="Banner preview" hidden />
+            <span id="edit-banner-placeholder" class="media-preview-empty">No banner</span>
+          </div>
+          <div class="media-upload-row">
+            <input
+              id="edit-banner-file"
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              aria-label="Upload background banner"
+            />
+            <button id="edit-banner-clear-btn" type="button" class="btn-media-clear">Clear</button>
+          </div>
+          <input
+            id="edit-banner-url"
+            name="bannerUrl"
+            type="url"
+            maxlength="512"
+            placeholder="https://example.com/banner.webp"
+          />
+        </div>
+      </div>
+
       <fieldset class="form-field form-fieldset">
         <legend>Default UE Versions</legend>
         <div class="checkbox-group" id="edit-ue-versions-group">
@@ -144,6 +194,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   import { fetchCurrentUser, normalizeBase } from '../../lib/authLoginUi.js';
   import {
     buildEditProfileInitialValues,
+    compressImageFile,
     fetchPublicBskyProfile,
     fetchSavedProfile,
     PROFILE_LINK_PLATFORMS,
@@ -152,6 +203,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     type SavedProfileData,
     saveProfile,
     type UePlatform,
+    uploadProfileMedia,
   } from '../../lib/profilePage.js';
 
   const topBar = document.querySelector('.edit-top-bar');
@@ -171,7 +223,107 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   const editAddLinkBtn = document.getElementById('edit-add-link-btn') as HTMLButtonElement | null;
 
   const MAX_PROFILE_LINKS = 8;
-  let currentSaved: SavedProfileData | null = null;
+
+  const avatarFileInput = document.getElementById('edit-avatar-file') as HTMLInputElement | null;
+  const avatarUrlInput = document.getElementById('edit-avatar-url') as HTMLInputElement | null;
+  const avatarPreviewImg = document.getElementById('edit-avatar-preview') as HTMLImageElement | null;
+  const avatarPlaceholder = document.getElementById('edit-avatar-placeholder');
+  const avatarClearBtn = document.getElementById('edit-avatar-clear-btn');
+
+  const bannerFileInput = document.getElementById('edit-banner-file') as HTMLInputElement | null;
+  const bannerUrlInput = document.getElementById('edit-banner-url') as HTMLInputElement | null;
+  const bannerPreviewImg = document.getElementById('edit-banner-preview') as HTMLImageElement | null;
+  const bannerPlaceholder = document.getElementById('edit-banner-placeholder');
+  const bannerClearBtn = document.getElementById('edit-banner-clear-btn');
+
+  function updateMediaPreview(
+    url: string,
+    previewImg: HTMLImageElement | null,
+    placeholder: HTMLElement | null,
+  ) {
+    const trimmed = url.trim();
+    const valid = /^https?:\/\//i.test(trimmed);
+    if (previewImg) {
+      if (valid) {
+        previewImg.src = trimmed;
+        previewImg.hidden = false;
+      } else {
+        previewImg.removeAttribute('src');
+        previewImg.hidden = true;
+      }
+    }
+    if (placeholder) {
+      placeholder.hidden = valid;
+    }
+  }
+
+  function wireMediaControls(options: {
+    kind: 'avatar' | 'banner';
+    maxDim: number;
+    fileInput: HTMLInputElement | null;
+    urlInput: HTMLInputElement | null;
+    previewImg: HTMLImageElement | null;
+    placeholder: HTMLElement | null;
+    clearBtn: HTMLElement | null;
+  }) {
+    const { kind, maxDim, fileInput, urlInput, previewImg, placeholder, clearBtn } = options;
+
+    urlInput?.addEventListener('input', () => {
+      updateMediaPreview(urlInput.value, previewImg, placeholder);
+    });
+
+    clearBtn?.addEventListener('click', () => {
+      if (urlInput) urlInput.value = '';
+      if (fileInput) fileInput.value = '';
+      updateMediaPreview('', previewImg, placeholder);
+    });
+
+    fileInput?.addEventListener('change', async () => {
+      const file = fileInput.files?.[0];
+      if (!file) return;
+
+      const label = kind === 'avatar' ? 'avatar' : 'banner';
+      if (editSaveBtn) editSaveBtn.disabled = true;
+      setEditStatus(`Uploading ${label}…`, 'info');
+
+      try {
+        const compressed = await compressImageFile(file, maxDim);
+        const result = await uploadProfileMedia(base, kind, compressed);
+        if (!result.ok) {
+          setEditStatus(result.error, 'error');
+          return;
+        }
+        if (urlInput) urlInput.value = result.url;
+        updateMediaPreview(result.url, previewImg, placeholder);
+        setEditStatus(
+          `${kind === 'avatar' ? 'Avatar' : 'Banner'} uploaded. Save profile to apply.`,
+          'info',
+        );
+      } finally {
+        if (editSaveBtn) editSaveBtn.disabled = false;
+      }
+    });
+  }
+
+  wireMediaControls({
+    kind: 'avatar',
+    maxDim: 512,
+    fileInput: avatarFileInput,
+    urlInput: avatarUrlInput,
+    previewImg: avatarPreviewImg,
+    placeholder: avatarPlaceholder,
+    clearBtn: avatarClearBtn,
+  });
+
+  wireMediaControls({
+    kind: 'banner',
+    maxDim: 1600,
+    fileInput: bannerFileInput,
+    urlInput: bannerUrlInput,
+    previewImg: bannerPreviewImg,
+    placeholder: bannerPlaceholder,
+    clearBtn: bannerClearBtn,
+  });
 
   signInBtn?.addEventListener('click', () => {
     const loginDialog = document.getElementById('login-dialog');
@@ -274,7 +426,6 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
       fetchSavedProfile(base),
       me.did ? fetchPublicBskyProfile(me.did) : Promise.resolve(null),
     ]);
-    currentSaved = saved;
 
     const initial = buildEditProfileInitialValues(me, saved, bsky);
 
@@ -287,6 +438,10 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     if (nameInput) nameInput.value = initial.displayName;
     if (bioInput) bioInput.value = initial.bio;
     if (websiteInput) websiteInput.value = initial.websiteUrl;
+    if (avatarUrlInput) avatarUrlInput.value = initial.avatarUrl;
+    if (bannerUrlInput) bannerUrlInput.value = initial.bannerUrl;
+    updateMediaPreview(initial.avatarUrl, avatarPreviewImg, avatarPlaceholder);
+    updateMediaPreview(initial.bannerUrl, bannerPreviewImg, bannerPlaceholder);
 
     const ueCheckboxes = document.querySelectorAll<HTMLInputElement>(
       '#edit-ue-versions-group input[name="ueVersions"]',
@@ -325,6 +480,8 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     const displayName = nameInput?.value.trim() ?? '';
     const bio = bioInput?.value.trim() ?? '';
     const websiteUrl = websiteInput?.value.trim() ?? '';
+    const avatarUrl = avatarUrlInput?.value.trim() ?? '';
+    const bannerUrl = bannerUrlInput?.value.trim() ?? '';
 
     const ueVersions = Array.from(
       document.querySelectorAll<HTMLInputElement>(
@@ -365,7 +522,8 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
       ...(ueVersions.length > 0 ? { ueVersions, ueVersion: ueVersions[0] } : {}),
       ...(platforms.length > 0 ? { platforms } : {}),
       ...(links.length > 0 ? { links } : {}),
-      ...(currentSaved?.avatarUrl ? { avatarUrl: currentSaved.avatarUrl } : {}),
+      ...(avatarUrl ? { avatarUrl } : {}),
+      ...(bannerUrl ? { bannerUrl } : {}),
     };
 
     if (editSaveBtn) editSaveBtn.disabled = true;
@@ -628,6 +786,68 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   }
 
   .btn-cancel:hover {
+    color: var(--text);
+    border-color: var(--text-muted);
+  }
+
+  .media-preview-box {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px dashed var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+    overflow: hidden;
+  }
+
+  .media-preview-avatar {
+    width: 84px;
+    height: 84px;
+    border-radius: 50%;
+  }
+
+  .media-preview-banner {
+    width: 100%;
+    height: 84px;
+  }
+
+  .media-preview-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .media-preview-empty {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+  }
+
+  .media-upload-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .media-upload-row input[type='file'] {
+    flex: 1;
+    min-width: 0;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+  }
+
+  .btn-media-clear {
+    padding: 0.32rem 0.6rem;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+    cursor: pointer;
+  }
+
+  .btn-media-clear:hover {
     color: var(--text);
     border-color: var(--text-muted);
   }

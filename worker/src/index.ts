@@ -5,6 +5,12 @@ import { canonicalCatalogSearch, parseCatalogQuery } from './catalogQuery.js';
 import { FEED_CONTENT_TYPE, FEED_ROUTE, feedBody } from './feed.js';
 import { apiError, conditional, forMethod, isReadMethod, json, jsonText, methodNotAllowed, strongEtag } from './http.js';
 import { MCP_ROUTE, mcp } from './mcp.js';
+import {
+  API_PROFILE_MEDIA_ROUTE,
+  handleProfileMediaServe,
+  handleProfileMediaUpload,
+  PROFILE_MEDIA_SERVE_PREFIX,
+} from './profile/media.js';
 import { API_PROFILE_ROUTE, handleProfileRoute } from './profile/routes.js';
 import { IMAGE_ROUTE, imageFile, MAX_ID_LENGTH, resourceBody, resourceImagesBody } from './resources.js';
 import {
@@ -146,6 +152,8 @@ export async function handle(
     : pathname === MCP_ROUTE ? mcp
     : pathname.startsWith('/oauth/') ? (r: Request, e: AuthEnv) => handleOAuthRoute(r, e, outbound)
     : pathname === API_PROFILE_ROUTE ? (r: Request, e: AuthEnv) => handleProfileRoute(r, e, outbound)
+    : pathname === API_PROFILE_MEDIA_ROUTE ? (r: Request, e: AuthEnv) => handleProfileMediaUpload(r, e)
+    : pathname.startsWith(PROFILE_MEDIA_SERVE_PREFIX) ? (r: Request, e: AuthEnv) => handleProfileMediaServe(r, e)
     : pathname === SUBMISSIONS_ROUTE ? (r: Request, e: Env) => submit(r, e, outbound)
     : pathname === SUBMISSION_PREVIEW_ROUTE ? (r: Request, e: Env) => preview(r, e, outbound)
     : pathname.startsWith('/api/') ? api

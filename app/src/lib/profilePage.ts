@@ -41,6 +41,7 @@ export interface SavedProfileData {
   displayName?: string;
   bio?: string;
   avatarUrl?: string;
+  bannerUrl?: string;
   websiteUrl?: string;
   links?: ProfileLink[];
   ueVersion?: string;
@@ -51,6 +52,10 @@ export interface SavedProfileData {
 
 export type SaveProfileResult =
   | { ok: true; profile: SavedProfileData; atUri: string }
+  | { ok: false; error: string };
+
+export type UploadProfileMediaResult =
+  | { ok: true; url: string }
   | { ok: false; error: string };
 
 export interface BskyPublicProfile {
@@ -81,6 +86,8 @@ export interface EditProfileInitialValues {
   profileSource: 'custom' | 'bsky';
   displayName: string;
   bio: string;
+  avatarUrl: string;
+  bannerUrl: string;
   websiteUrl: string;
   ueVersions: string[];
   platforms: UePlatform[];
@@ -311,7 +318,7 @@ export function resolveProfileViewModel(
     safeHttpUrl(me.avatarUrl) ??
     safeHttpUrl(me.avatar) ??
     null;
-  const bannerUrl = bsky?.banner ?? null;
+  const bannerUrl = safeHttpUrl(savedProfile?.bannerUrl) ?? bsky?.banner ?? null;
   const initials = getInitials(
     savedDisplayName || bskyDisplayName || meDisplayName,
     me.handle,
@@ -347,7 +354,7 @@ export function resolveProfileViewModel(
   };
 }
 
-/** Build initial form values for `/profile/edit/`, pre-filling Bluesky displayName and bio when not overridden. */
+/** Build initial form values for `/profile/edit/`, pre-filling Bluesky fields when not overridden. */
 export function buildEditProfileInitialValues(
   me: MeResponse,
   savedProfile: SavedProfileData | null = null,
@@ -361,9 +368,120 @@ export function buildEditProfileInitialValues(
       me.displayName?.trim() ||
       '',
     bio: savedProfile?.bio?.trim() || bsky?.description?.trim() || '',
+    avatarUrl: safeHttpUrl(savedProfile?.avatarUrl) ?? bsky?.avatar ?? '',
+    bannerUrl: safeHttpUrl(savedProfile?.bannerUrl) ?? bsky?.banner ?? '',
     websiteUrl: safeHttpUrl(savedProfile?.websiteUrl) ?? '',
     ueVersions: resolveUeVersions(savedProfile),
     platforms: sanitizePlatforms(savedProfile?.platforms),
     links: sanitizeLinks(savedProfile?.links),
   };
+}
+
+/**
+ * Upload an avatar or banner image to `POST /api/profile/media?kind=...`.
+ */
+export async function uploadProfileMedia(
+  base: string,
+  kind: 'avatar' | 'banner',
+  file: Blob,
+  fetchFn: typeof fetch = fetch,
+): Promise<UploadProfileMediaResult> {
+  try {
+    const res = await fetchFn(
+      `${normalizeBase(base)}/api/profile/media?kind=${encodeURIComponent(kind)}`,
+      {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': file.type || 'application/octet-stream' },
+        body: file,
+      },
+    );
+    let data: Record<string, unknown> | null = null;
+    try {
+      data = (await res.json()) as Record<string, unknown> | null;
+    } catch {
+      data = null;
+    }
+
+    if (!res.ok) {
+      if (data && typeof data === 'object') {
+        if (typeof data.message === 'string' && data.message.trim()) {
+          return { ok: false, error: data.message };
+        }
+        if (typeof data.error === 'string' && data.error.trim()) {
+          return { ok: false, error: data.error };
+        }
+      }
+      return { ok: false, error: `Upload failed (${res.status})` };
+    }
+
+    if (!data || typeof data.url !== 'string' || !data.url) {
+      return { ok: false, error: 'Invalid upload response from server' };
+    }
+
+    return { ok: true, url: data.url };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error && error.message ? error.message : 'Failed to upload image',
+    };
+  }
+}
+
+/**
+ * Safely downscale and encode an image File to WebP via browser canvas when supported.
+ * Falls back to returning the original file if canvas/URL APIs are unavailable or encoding fails.
+ */
+export async function compressImageFile(file: File, maxDim: number): Promise<File> {
+  if (
+    typeof document === 'undefined' ||
+    typeof URL === 'undefined' ||
+    typeof URL.createObjectURL !== 'function' ||
+    typeof Image === 'undefined'
+  ) {
+    return file;
+  }
+
+  let objectUrl = '';
+  try {
+    objectUrl = URL.createObjectURL(file);
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Failed to load image'));
+      el.src = objectUrl;
+    });
+
+    const srcW = img.naturalWidth || img.width;
+    const srcH = img.naturalHeight || img.height;
+    if (!srcW || !srcH) return file;
+
+    const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+    const width = Math.max(1, Math.round(srcW * scale));
+    const height = Math.max(1, Math.round(srcH * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return file;
+    ctx.drawImage(img, 0, 0, width, height);
+
+    const blob = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob((result) => resolve(result), 'image/webp', 0.85);
+    });
+    if (!blob || blob.size === 0) return file;
+    if (file.type === 'image/webp' && blob.size >= file.size && scale === 1) {
+      return file;
+    }
+
+    const baseName = file.name.replace(/\.[^.]+$/, '') || 'image';
+    return new File([blob], `${baseName}.webp`, { type: 'image/webp' });
+  } catch {
+    return file;
+  } finally {
+    if (objectUrl) {
+      URL.revokeObjectURL(objectUrl);
+    }
+  }
 }
