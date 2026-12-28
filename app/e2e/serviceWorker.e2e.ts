@@ -134,6 +134,28 @@ test.describe('given the service worker is active and the device is offline', ()
 });
 
 test.describe('given the service worker is active and the browser is online', () => {
+  test('when a page loads, then it asks the browser to check for a newer service worker', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const counter = window as unknown as { swUpdateChecks: number };
+      counter.swUpdateChecks = 0;
+      const update = ServiceWorkerRegistration.prototype.update;
+      ServiceWorkerRegistration.prototype.update = function (this: ServiceWorkerRegistration) {
+        counter.swUpdateChecks += 1;
+        return update.call(this);
+      };
+    });
+    await page.goto(site.origin + base);
+    await waitForActiveServiceWorker(page);
+
+    await page.goto(site.origin + base);
+
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { swUpdateChecks: number }).swUpdateChecks))
+      .toBeGreaterThan(0);
+  });
+
   test('when the home page has changed on the server, then the new version is shown, not an older copy', async ({
     page,
   }) => {

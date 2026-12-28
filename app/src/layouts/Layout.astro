@@ -680,6 +680,9 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
         window.addEventListener('load', () => {
           navigator.serviceWorker
             .register(swUrl, { scope: swScope })
+            // Browsers don't reliably check for a new service worker on every load, so a deploy
+            // could stay unseen. A failed check (offline, say) is retried on the next load.
+            .then((registration) => registration.update().catch(() => {}))
             .catch((error) => console.error('Service worker registration failed:', error));
         });
       }
