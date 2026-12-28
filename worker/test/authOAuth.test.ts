@@ -464,34 +464,6 @@ describe('ATProto OAuth Worker routes and full login lifecycle', () => {
     expect(await meAfterLogout.json()).toEqual({ authenticated: false, user: null });
   });
 
-  it('given ALLOWED_DIDS is set, then unlisted DIDs are rejected with 403 at callback', async () => {
-    const env = makeAuthEnv({ ALLOWED_DIDS: 'did:plc:someoneelse, did:plc:admin' });
-    const { fetchFn } = createMockAtprotoFetch();
-
-    const loginRes = await handle(
-      new Request(`https://awesomeunreal.scottkirvan.com/oauth/login?handle=${ALICE_HANDLE}`),
-      env,
-      makeCtx(),
-      {} as Cache,
-      fetchFn,
-    );
-    expect(loginRes.status).toBe(302);
-
-    const stateRow = await db.prepare('SELECT state FROM oauth_state').first<{ state: string }>();
-    const callbackUrl = new URL('https://awesomeunreal.scottkirvan.com/oauth/callback');
-    callbackUrl.searchParams.set('code', 'auth-code-2');
-    callbackUrl.searchParams.set('state', stateRow!.state);
-    callbackUrl.searchParams.set('iss', AUTH_ISSUER);
-
-    const callbackRes = await handle(new Request(callbackUrl.toString()), env, makeCtx(), {} as Cache, fetchFn);
-    expect(callbackRes.status).toBe(403);
-    expect(callbackRes.headers.get('set-cookie')).toBeNull();
-    expect(await callbackRes.json()).toMatchObject({ error: 'forbidden' });
-
-    const sessionCount = await db.prepare('SELECT COUNT(*) AS n FROM oauth_sessions').first<{ n: number }>();
-    expect(sessionCount?.n).toBe(0);
-  });
-
   it('given missing SESSION_SECRET, then /oauth/login and /oauth/callback fail fast with 503 before outbound or D1 writes', async () => {
     const env = makeAuthEnv({ SESSION_SECRET: undefined });
     const outbound = vi.fn(async () => new Response('unexpected', { status: 500 }));

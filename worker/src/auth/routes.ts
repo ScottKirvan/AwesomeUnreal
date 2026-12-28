@@ -46,7 +46,6 @@ const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
 export interface AuthEnv extends Env {
   ATPROTO_OAUTH_JWK?: string;
   SESSION_SECRET?: string;
-  ALLOWED_DIDS?: string;
 }
 
 function randomStateToken(): string {
@@ -68,15 +67,6 @@ function validateReturnTo(raw: string | null): string | null {
   } catch {
     return null;
   }
-}
-
-function parseAllowedDids(raw?: string): Set<string> | null {
-  if (!raw || !raw.trim()) return null;
-  const dids = raw
-    .split(',')
-    .map((entry) => entry.trim())
-    .filter((entry) => entry.length > 0);
-  return dids.length > 0 ? new Set(dids) : null;
 }
 
 function redirectResponse(location: string, headers: HeadersInit = {}): Response {
@@ -248,11 +238,6 @@ async function handleCallback(request: Request, env: AuthEnv, fetchFn: FetchLike
 
   if (oauthState.did && tokenResult.sub !== oauthState.did) {
     return apiError(400, 'invalid_subject', { message: 'Token subject does not match expected DID' });
-  }
-
-  const allowedDids = parseAllowedDids(env.ALLOWED_DIDS);
-  if (allowedDids && !allowedDids.has(tokenResult.sub)) {
-    return apiError(403, 'forbidden', { message: 'Account is not permitted to sign in' });
   }
 
   const identity = await resolveIdentity(tokenResult.sub, fetchFn);
