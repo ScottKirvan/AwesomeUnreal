@@ -162,7 +162,7 @@ jobs:
     if: needs.pass1.outputs.scan_url != ''
     permissions:
       contents: read
-    uses: ScottKirvan/AwesomeUnreal-CodeReview/.github/workflows/vet.yml@v1.0.0
+    uses: ScottKirvan/AwesomeUnreal-CodeReview/.github/workflows/vet.yml@v1.1.0
     with:
       repo_url: ${{ needs.pass1.outputs.scan_url }}
 

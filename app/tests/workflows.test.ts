@@ -827,7 +827,7 @@ describe('autoqa.yml', () => {
   });
 
   it('given the scanner, then it is the pinned reusable workflow, given the repository and no secrets', () => {
-    expect(scan.uses).toBe('ScottKirvan/AwesomeUnreal-CodeReview/.github/workflows/vet.yml@v1.0.0');
+    expect(scan.uses).toBe('ScottKirvan/AwesomeUnreal-CodeReview/.github/workflows/vet.yml@v1.1.0');
     expect(scan.with).toEqual({ repo_url: '${{ needs.pass1.outputs.scan_url }}' });
     expect(scan.secrets).toBeUndefined();
     expect(scan.permissions).toEqual({ contents: 'read' });
