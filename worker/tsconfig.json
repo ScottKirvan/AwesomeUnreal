@@ -26,6 +26,7 @@
     "test/profileApi.test.ts",
     "test/profileMedia.test.ts",
     "test/githubOAuth.test.ts",
-    "test/membersApi.test.ts"
+    "test/membersApi.test.ts",
+    "test/reviewsApi.test.ts"
   ]
 }
