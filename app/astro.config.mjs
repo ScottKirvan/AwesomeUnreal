@@ -60,8 +60,10 @@ export default defineConfig({
         // page. Left unset, @vite-pwa/astro defaults this to the base path.
         navigateFallback: null,
         // App shell only. Offline use is not a goal, so detail pages, READMEs and data
-        // files are cached when opened (runtimeCaching), not downloaded up front.
-        globPatterns: ['index.html', '404.html', '_astro/**/*.{js,css}', '*.{svg,png}'],
+        // files are cached when opened (runtimeCaching), not downloaded up front. No page but
+        // the 404 is precached: a precached page is served before the network, so after a
+        // deploy it showed the old page until the new service worker installed.
+        globPatterns: ['404.html', '_astro/**/*.{js,css}', '*.{svg,png}'],
         runtimeCaching: [
           {
             // Serialized into sw.js, where self is the service worker's global scope, so

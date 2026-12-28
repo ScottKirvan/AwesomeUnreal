@@ -160,19 +160,38 @@ describe('auditBuild', () => {
     });
 
     expect(auditBuild(dist).problems).toEqual([
+      'page precached: index.html',
       'not app shell: resources/foo-1/index.html',
       'not app shell: readmes/foo-1.html',
     ]);
   });
 
+  it('given the home page or another page in the precache list, then it is flagged so pages stay network-first', () => {
+    const sw =
+      'r([{url:`index.html`,revision:`a`},{url:`settings/index.html`,revision:`b`},' +
+      '{url:`404.html`,revision:`c`}]);';
+    const dist = makeDist({
+      'sw.js': sw,
+      'manifest.webmanifest': manifest,
+      'index.html': '<!doctype html>',
+      'settings/index.html': '<!doctype html>',
+      '404.html': '<!doctype html>',
+    });
+
+    expect(auditBuild(dist).problems).toEqual([
+      'page precached: index.html',
+      'page precached: settings/index.html',
+    ]);
+  });
+
   it('counts entries and the bytes of their files when the precache list is sound', () => {
     const sw =
-      'r([{url:`index.html`,revision:`a`},{url:`404.html`,revision:`b`},' +
+      'r([{url:`_astro/app.js`,revision:`a`},{url:`404.html`,revision:`b`},' +
       '{url:`icon.svg`,revision:`c`}]);';
     const dist = makeDist({
       'sw.js': sw,
       'manifest.webmanifest': manifest,
-      'index.html': '12345',
+      '_astro/app.js': '12345',
       '404.html': '123',
       'icon.svg': '12',
     });
