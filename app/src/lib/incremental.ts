@@ -51,9 +51,11 @@ export function planEnrich(
     return { toEnrich: [match], cachedToKeep };
   }
 
+  // A record cached under another id (a submitted listing's id pinned onto its README
+  // entry, or released again) is enriched afresh, so its README file is named for the id.
   const healthy = (entry: ParsedEntry): CatalogResource | null => {
     const existing = existingByUrl.get(entry.subjectUrl);
-    return existing && !enrichmentFailed(existing) ? existing : null;
+    return existing && existing.id === entry.id && !enrichmentFailed(existing) ? existing : null;
   };
 
   let refreshAnyway = new Set<string>();

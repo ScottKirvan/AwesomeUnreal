@@ -4,7 +4,25 @@
 each entry from GitHub (repo metadata, `.uplugin` and the README as sanitized HTML), and
 writes `public/catalog.json` and `public/readmes/*.html`. Options: `--mode
 incremental|full|single|slice`, `--target <id|url>`, `--slices <n>`, `--schedule
-"<cron>"`, `--schedule-file <workflow.yml>`, `--check-args` and `--limit <n>`.
+"<cron>"`, `--schedule-file <workflow.yml>`, `--submissions <file>`, `--check-args` and
+`--limit <n>`.
+
+## Submitted listings `[Proposed — unconfirmed]`
+
+`--submissions <file>` merges the submissions autoQA published, as `npm run autoqa --
+listed` writes them from D1 (`notes/dev/cloudflare.md` §3), into the entries
+(`mergeSubmittedEntries` in `src/lib/submittedListings.ts`): each is appended as a staging
+entry and enriched like any entry, unless the README already has its subject URL, in
+which case the README entry takes the submission's id. After enrichment,
+`applySubmittedListings` puts the submission's marks on its record (`isStaging`,
+`submission`, autoQA's `codeReview`) and takes them off records that are no longer
+submissions. `--check-args` checks the file too. A cached record whose entry now has
+another id is enriched again rather than kept under its old id.
+
+`deploy.yml` reads the file from the deploy target's D1 before enriching, whenever it will
+deploy, and passes it on every enrichment, including the full fallback. A push then
+enriches incrementally instead of using the cache unchanged, because the cache is shared by
+staging and production and each must merge its own submissions.
 
 `npm run build` renders `public/llms.txt` and `public/feeds/*.xml` from
 `public/catalog.json` first (`scripts/render-catalog-feeds.ts`), with absolute URLs on

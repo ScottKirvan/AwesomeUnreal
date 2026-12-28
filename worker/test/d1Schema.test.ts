@@ -230,7 +230,7 @@ describe('given a local D1 database that ran only 0001_stage2.sql and holds subm
     expect(rows.find((r) => r.id === 'sub-merged')).toEqual({
       id: 'sub-merged', submitter_did: null, name: 'Name 2', name_source: 'submitter', description: 'Desc 2', submitted_url: 'https://github.com/a/2/',
       subject_url: 'https://github.com/a/2', subject_key: 'https://github.com/a/2', category: 'Editor', status: 'merged', status_detail: null, autoqa_run_id: null,
-      resource_id: null, fork_pr_number: 3, upstream_pr_number: null, created_at: NOW, updated_at: NOW,
+      autoqa_json: null, resource_id: null, fork_pr_number: 3, upstream_pr_number: null, created_at: NOW, updated_at: NOW,
     });
   });
 });
@@ -270,12 +270,58 @@ describe('given a local D1 database that ran 0001 to 0003 and holds pipeline sub
       {
         id: 'sub-held', submitter_did: null, name: 'Held', name_source: 'submitter', description: 'Desc', submitted_url: 'https://github.com/a/held/',
         subject_url: 'https://github.com/a/held', subject_key: 'https://github.com/a/held', category: 'Editor', status: 'held', status_detail: 'unsafe',
-        autoqa_run_id: 42, resource_id: 'res-held', fork_pr_number: 7, upstream_pr_number: 8, created_at: NOW, updated_at: NOW,
+        autoqa_run_id: 42, autoqa_json: null, resource_id: 'res-held', fork_pr_number: 7, upstream_pr_number: 8, created_at: NOW, updated_at: NOW,
       },
       {
         id: 'sub-new', submitter_did: null, name: 'New', name_source: 'submitter', description: 'Desc', submitted_url: 'https://example.com/new',
         subject_url: 'https://example.com/new', subject_key: 'https://example.com/new', category: 'Editor', status: 'received', status_detail: null,
-        autoqa_run_id: null, resource_id: null, fork_pr_number: null, upstream_pr_number: null, created_at: NOW, updated_at: NOW,
+        autoqa_run_id: null, autoqa_json: null, resource_id: null, fork_pr_number: null, upstream_pr_number: null, created_at: NOW, updated_at: NOW,
+      },
+    ]);
+  });
+});
+
+// 0007 applies on top of 0001–0006, and production already holds a received submission:
+// every row and column is copied, and autoqa_json starts empty.
+describe('given a local D1 database that ran 0001 to 0006 and holds submissions, when wrangler applies 0007', () => {
+  let root: string;
+  let rows: Row[];
+
+  beforeAll(() => {
+    let workerRoot: string;
+    ({ root, workerRoot } = copyWorkerProject('worker-d1-upgrade-0007-'));
+    const later = path.join(root, 'later-migrations');
+    mkdirSync(later);
+    const pending = MIGRATIONS.filter((file) => file >= '0007');
+    for (const file of pending) renameSync(path.join(workerRoot, 'migrations', file), path.join(later, file));
+    const state = ['--local', '--persist-to', path.join(root, 'state')];
+    wrangler(workerRoot, ['d1', 'migrations', 'apply', 'DB', ...state]);
+    wrangler(workerRoot, ['d1', 'execute', 'DB', ...state, '--command',
+      `INSERT INTO submissions (id, name, name_source, description, submitted_url, subject_url, category, status, status_detail, autoqa_run_id, resource_id, fork_pr_number, upstream_pr_number, created_at, updated_at)
+       VALUES ('sub-received', 'Repo', 'github', 'Desc', 'https://github.com/a/Repo/', 'https://github.com/a/Repo', 'Editor', 'received', NULL, NULL, NULL, NULL, NULL, '${NOW}', '${NOW}'),
+              ('sub-merged', 'Tool', 'submitter', 'Desc', 'https://example.com/tool', 'https://example.com/tool', 'Editor', 'merged', 'note', 3, 'res-tool', 4, 5, '${NOW}', '${NOW}')`]);
+    for (const file of pending) renameSync(path.join(later, file), path.join(workerRoot, 'migrations', file));
+    const applied = wrangler(workerRoot, ['d1', 'migrations', 'apply', 'DB', ...state]);
+    expect(applied).toMatch(/0007_submission_autoqa\.sql\s*│\s*✅/);
+    const out = wrangler(workerRoot, ['d1', 'execute', 'DB', ...state, '--json', '--command', 'SELECT * FROM submissions ORDER BY id']);
+    rows = (JSON.parse(out) as { results: Row[] }[])[0].results;
+  });
+
+  afterAll(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('then every row and column is kept, with no autoQA outcome yet', () => {
+    expect(rows).toEqual([
+      {
+        id: 'sub-merged', submitter_did: null, name: 'Tool', name_source: 'submitter', description: 'Desc', submitted_url: 'https://example.com/tool',
+        subject_url: 'https://example.com/tool', subject_key: 'https://example.com/tool', category: 'Editor', status: 'merged', status_detail: 'note',
+        autoqa_run_id: 3, autoqa_json: null, resource_id: 'res-tool', fork_pr_number: 4, upstream_pr_number: 5, created_at: NOW, updated_at: NOW,
+      },
+      {
+        id: 'sub-received', submitter_did: null, name: 'Repo', name_source: 'github', description: 'Desc', submitted_url: 'https://github.com/a/Repo/',
+        subject_url: 'https://github.com/a/Repo', subject_key: 'https://github.com/a/repo', category: 'Editor', status: 'received', status_detail: null,
+        autoqa_run_id: null, autoqa_json: null, resource_id: null, fork_pr_number: null, upstream_pr_number: null, created_at: NOW, updated_at: NOW,
       },
     ]);
   });
@@ -461,6 +507,7 @@ describe('given the Worker test harness with the DB binding', () => {
         ['status', 'TEXT', 1, null, 0],
         ['status_detail', 'TEXT', 0, null, 0],
         ['autoqa_run_id', 'INTEGER', 0, null, 0],
+        ['autoqa_json', 'TEXT', 0, null, 0],
         ['resource_id', 'TEXT', 0, null, 0],
         ['fork_pr_number', 'INTEGER', 0, null, 0],
         ['upstream_pr_number', 'INTEGER', 0, null, 0],
@@ -927,6 +974,15 @@ describe('given the Worker test harness with the DB binding', () => {
 
     it('then a submission whose name_source is not github, url_path or submitter is rejected', async () => {
       await expect(insertSubmission({ name_source: 'client' })).rejects.toThrow(/CHECK constraint failed/);
+    });
+
+    it.each(['not json', '[1]', '"text"'])('then an autoqa_json of %j (not a JSON object) is rejected', async (value) => {
+      await expect(insertSubmission({ autoqa_json: value })).rejects.toThrow(/CHECK constraint failed/);
+    });
+
+    it('then an autoqa_json holding a JSON object is accepted', async () => {
+      await insertSubmission({ autoqa_json: '{"outcome":{},"codeReview":null}' });
+      expect(await all('SELECT autoqa_json FROM submissions')).toEqual([{ autoqa_json: '{"outcome":{},"codeReview":null}' }]);
     });
 
     it('then a submission without a name_source is rejected', async () => {

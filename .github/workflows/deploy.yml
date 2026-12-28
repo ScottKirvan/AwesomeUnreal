@@ -97,6 +97,20 @@ jobs:
         with:
           node-version: '22'
 
+      # The submissions autoQA published, from this target's D1, so the enrichment lists
+      # them (app/src/lib/submittedListings.ts). Without credentials nothing deploys.
+      - name: Read Listed Submissions
+        if: steps.cloudflare-credentials.outputs.deploy == 'true'
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_ENV: ${{ steps.deploy-target.outputs.wrangler_env }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          npm ci
+          npm run autoqa -- listed --remote ${WRANGLER_ENV:+--env "$WRANGLER_ENV"} --out /tmp/listed-submissions.json
+
       - name: Restore Enriched Catalog Cache
         uses: actions/cache@v4
         with:
@@ -118,8 +132,15 @@ jobs:
           ENRICH_SLICES: ${{ inputs.slices }}
           ENRICH_SCHEDULE: ${{ github.event.schedule }}
           NEW_PLUGINS_OUT: /tmp/new-plugin-reviews.json
+          LISTED_SUBMISSIONS: /tmp/listed-submissions.json
         run: |
           npm ci
+          # The cache is shared by both targets, so a deploy always merges its own target's
+          # listed submissions: a push enriches incrementally instead of shipping the cache.
+          submission_args=()
+          if [[ -f "$LISTED_SUBMISSIONS" ]]; then
+            submission_args=(--submissions "$LISTED_SUBMISSIONS")
+          fi
           enrich_args=()
           if [[ "$EVENT_NAME" == "schedule" ]]; then
             enrich_args=(--mode slice --schedule "$ENRICH_SCHEDULE")
@@ -136,16 +157,18 @@ jobs:
             else
               enrich_args=(--mode "$ENRICH_MODE")
             fi
+          elif (( ${#submission_args[@]} > 0 )); then
+            enrich_args=(--mode incremental)
           fi
           if (( ${#enrich_args[@]} > 0 )); then
-            npm run enrich -- "${enrich_args[@]}" --check-args
+            npm run enrich -- "${enrich_args[@]}" "${submission_args[@]}" --check-args
           fi
           npm run typecheck
           npm test
           if [[ ! -f public/catalog.json ]]; then
-            npm run enrich -- --mode full
+            npm run enrich -- --mode full "${submission_args[@]}"
           elif (( ${#enrich_args[@]} > 0 )); then
-            npm run enrich -- "${enrich_args[@]}"
+            npm run enrich -- "${enrich_args[@]}" "${submission_args[@]}"
           else
             echo "Using cached enriched catalog (0 GitHub API calls)."
           fi

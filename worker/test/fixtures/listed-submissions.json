@@ -1,0 +1,35 @@
+{
+  "submissions": [
+    {
+      "id": "6f1c2a9e-4b7d-4e15-9a3c-2d8e5f0b1a77",
+      "name": "PendingToolkit",
+      "description": "Gameplay helpers published by autoQA from a submission and not yet in the README.",
+      "subjectUrl": "https://github.com/example-org/PendingToolkit",
+      "category": "Ability System",
+      "status": "published",
+      "resourceId": "example-org-pendingtoolkit-0b8b0f",
+      "autoqa": {
+        "outcome": {
+          "version": 1,
+          "runId": 1001,
+          "evaluatedAt": "2026-12-27T00:00:00.000Z",
+          "rules": [],
+          "safety": { "verdict": "safe", "failedChecks": [], "overallScore": 88, "commitSha": "0123456789abcdef0123456789abcdef01234567", "branch": "main" },
+          "blacklist": { "checked": false, "reason": "No blacklist store exists yet (au_vetting.md step 6 names one; nothing records it), so nothing was checked." }
+        },
+        "codeReview": {
+          "scope": "full",
+          "evaluatedAt": "2026-12-27T00:00:00.000Z",
+          "branch": "main",
+          "overallScore": 88,
+          "buckets": [
+            { "id": "safety", "label": "Safety", "score": 100, "findings": [] },
+            { "id": "quality", "label": "Code Quality", "score": 80, "findings": [] },
+            { "id": "style", "label": "UE Style", "score": 85, "findings": [] },
+            { "id": "health", "label": "Repo Health", "score": 87, "findings": [] }
+          ]
+        }
+      }
+    }
+  ]
+}

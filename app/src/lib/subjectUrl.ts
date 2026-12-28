@@ -27,3 +27,9 @@ export function normalizeSubjectUrl(rawUrl: string): string {
 
   return parsed.toString();
 }
+
+// What duplicates compare, as submissions.subject_key computes it (worker/migrations):
+// GitHub owner and repo names are case-insensitive, so GitHub URLs compare lowercased.
+export function subjectKey(subjectUrl: string): string {
+  return subjectUrl.startsWith('https://github.com/') ? subjectUrl.toLowerCase() : subjectUrl;
+}

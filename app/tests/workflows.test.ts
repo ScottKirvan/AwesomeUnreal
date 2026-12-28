@@ -11,7 +11,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { slicesPerDayFromCron } from '../src/lib/slice.js';
 
@@ -186,6 +186,42 @@ describe('deploy.yml scheduled enrichment', () => {
       expect(enrichCalls(result.npmCalls)).toEqual([expected]);
     });
 
+    describe('given listed submissions were read from D1', () => {
+      let dir: string;
+      let listed: string;
+      beforeAll(() => {
+        dir = mkdtempSync(path.join(tmpdir(), 'listed-'));
+        listed = path.join(dir, 'listed-submissions.json');
+        writeFileSync(listed, JSON.stringify({ submissions: [] }));
+      });
+      afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+      it.each([
+        [{ EVENT_NAME: 'push' }, 'run enrich -- --mode incremental'],
+        [{ EVENT_NAME: 'schedule', ENRICH_SCHEDULE: '30 */6 * * *' }, 'run enrich -- --mode slice --schedule 30 */6 * * *'],
+        [{ EVENT_NAME: 'repository_dispatch' }, 'run enrich -- --mode incremental'],
+        [{ EVENT_NAME: 'workflow_dispatch', ENRICH_MODE: 'single', ENRICH_TARGET: 'foo-123456' }, 'run enrich -- --mode single --target foo-123456'],
+      ])('given a %j run, then the enrichment merges them, and a push enriches instead of shipping the shared cache', (env, expected) => {
+        const result = run({ ...env, LISTED_SUBMISSIONS: listed });
+        expect(result.status, result.stderr).toBe(0);
+        expect(enrichCalls(result.npmCalls)).toEqual([`${expected} --submissions ${listed}`]);
+        expect(result.stdout).toContain('listed submissions=0');
+      });
+
+      it('given the cached catalog is missing, then the full enrichment merges them too', () => {
+        const result = run({ EVENT_NAME: 'push', LISTED_SUBMISSIONS: listed }, false);
+        expect(enrichCalls(result.npmCalls)).toEqual([`run enrich -- --mode full --submissions ${listed}`]);
+      });
+
+      it('given the file is not a listed-submissions file, then it fails before any work', () => {
+        writeFileSync(path.join(dir, 'bad.json'), '{}');
+        const result = run({ EVENT_NAME: 'push', LISTED_SUBMISSIONS: path.join(dir, 'bad.json') });
+        expect(result.status).not.toBe(0);
+        expect(result.stderr).toContain('no "submissions" array');
+        expect(enrichCalls(result.npmCalls)).toEqual([]);
+      });
+    });
+
     it('checks the arguments before typecheck, tests, enrichment and build', () => {
       const result = run({ EVENT_NAME: 'schedule', ENRICH_SCHEDULE: '30 */6 * * *' });
       const check = result.npmCalls.findIndex((c) => c.includes('--check-args'));
@@ -350,9 +386,28 @@ describe('deploy.yml Cloudflare deploy', () => {
     const secretUsers = Object.entries(workflow.jobs).flatMap(([id, job]) =>
       (job.steps ?? [])
         .filter((s) => /secrets\.CLOUDFLARE_\w+ }}/.test(JSON.stringify(s.env ?? {})))
-        .map(() => id),
+        .map((s) => `${id} › ${s.name}`),
     );
-    expect(new Set(secretUsers)).toEqual(new Set(['cloudflare']));
+    expect(secretUsers.sort()).toEqual(
+      [
+        'enrich › Read Listed Submissions',
+        ...cfSteps.filter((s) => s.env?.CLOUDFLARE_API_TOKEN).map((s) => `cloudflare › ${s.name}`),
+      ].sort(),
+    );
+  });
+
+  it('given the listed submissions, then they are read from the target\'s D1 before enrichment, only when the deploy will run', () => {
+    const steps = enrich.steps ?? [];
+    const read = steps.find((s) => s.name === 'Read Listed Submissions');
+    expect(read?.if).toBe("steps.cloudflare-credentials.outputs.deploy == 'true'");
+    expect(read?.env).toMatchObject({ WRANGLER_ENV: '${{ steps.deploy-target.outputs.wrangler_env }}' });
+    expect(runText(read!)).toContain(
+      'npm run autoqa -- listed --remote ${WRANGLER_ENV:+--env "$WRANGLER_ENV"} --out /tmp/listed-submissions.json',
+    );
+    const enrichStep = steps.find((s) => runText(s).includes('npm run enrich'));
+    expect(enrichStep?.env?.LISTED_SUBMISSIONS).toBe('/tmp/listed-submissions.json');
+    expect(steps.indexOf(read!)).toBeLessThan(steps.indexOf(enrichStep!));
+    expect(steps.indexOf(read!)).toBeGreaterThan(steps.indexOf(credentialsStep!));
   });
 
   const bash = findBash();
@@ -696,6 +751,158 @@ describe('code-review.yml deploy targets', () => {
       expect(calls).toEqual([
         'gh workflow run deploy.yml --repo ScottKirvan/AwesomeUnreal --ref feat/x -f enrich_mode=single -f target=foo-1 -f deploy_target=staging',
       ]);
+    });
+  });
+});
+
+describe('autoqa.yml', () => {
+  const workflow = readWorkflow('autoqa.yml') as FullWorkflow & {
+    jobs: Record<string, FullJob & { uses?: string; with?: Record<string, string>; secrets?: unknown; 'timeout-minutes'?: number }>;
+  };
+  const { claim, pass1, scan, finish } = workflow.jobs;
+  const stepNamed = (job: FullJob, name: string) => (job.steps ?? []).find((s) => s.name === name);
+  const ifOf = (job: FullJob | undefined, context: Record<string, unknown>) =>
+    Boolean(evaluateExpression(String(job?.if ?? 'false').replace(/^always\(\)\s*&&\s*/, ''), context));
+
+  it('given its triggers, then it runs on an hourly schedule off the top of the hour, and by hand', () => {
+    expect(Object.keys(workflow.on).sort()).toEqual(['schedule', 'workflow_dispatch']);
+    const schedule = workflow.on.schedule as Array<{ cron: string }>;
+    expect(schedule).toEqual([{ cron: '17 * * * *' }]);
+    expect(slicesPerDayFromCron(schedule[0].cron)).toBe(24);
+    const inputs = (workflow.on.workflow_dispatch as { inputs: Record<string, unknown> }).inputs;
+    expect(inputs.deploy_target).toMatchObject({ type: 'choice', options: ['staging', 'production'], default: 'staging' });
+    expect(inputs.submission).toMatchObject({ type: 'string', default: '' });
+  });
+
+  it('given the jobs, then a claim feeds pass 1, the scanner and the verdict, in that order', () => {
+    expect(Object.keys(workflow.jobs)).toEqual(['claim', 'pass1', 'scan', 'finish']);
+    expect(needsOf(pass1)).toEqual(['claim']);
+    expect(needsOf(scan)).toEqual(['pass1']);
+    expect(needsOf(finish)).toEqual(['claim', 'pass1', 'scan']);
+    expect(workflow.permissions).toEqual({});
+  });
+
+  describe('the concurrency group', () => {
+    const group = workflow.concurrency?.group ?? '';
+    const groupOf = (context: Record<string, unknown>) =>
+      group.replace(/\$\{\{(.*?)\}\}/gs, (_m, expression: string) => String(evaluateExpression(expression, context)));
+    const dispatch = (deployTarget: string, ref: string) => ({
+      github: { event_name: 'workflow_dispatch', ref, run_id: '42' },
+      inputs: { deploy_target: deployTarget },
+    });
+
+    it('given a scheduled run, then it queues as production', () => {
+      expect(groupOf({ github: { event_name: 'schedule', ref: 'refs/heads/main', run_id: '42' }, inputs: {} })).toBe('autoqa-production');
+    });
+
+    it.each([
+      [dispatch('production', 'refs/heads/main'), 'autoqa-production'],
+      [dispatch('staging', 'refs/heads/feat/x'), 'autoqa-staging'],
+      [dispatch('production', 'refs/heads/feat/x'), 'autoqa-42'],
+    ])('given %j, then it queues in %s, never cancelling a running one', (context, expected) => {
+      expect(groupOf(context)).toBe(expected);
+      expect(workflow.concurrency?.['cancel-in-progress']).toBe(false);
+    });
+  });
+
+  it('given the claim job, then it chooses the target with the shared script right after checkout', () => {
+    const steps = claim.steps ?? [];
+    expect(steps[0]?.uses).toMatch(/^actions\/checkout@/);
+    expect(steps[1]?.run).toBe(DEPLOY_TARGET_RUN);
+    expect(steps[1]?.env).toEqual({ EVENT_NAME: '${{ github.event_name }}', DEPLOY_TARGET: '${{ inputs.deploy_target }}' });
+    expect(claim.outputs).toMatchObject({
+      site_env: '${{ steps.deploy-target.outputs.site_env }}',
+      wrangler_env: '${{ steps.deploy-target.outputs.wrangler_env }}',
+      submission_id: '${{ steps.claim.outputs.submission_id }}',
+    });
+  });
+
+  it('given nothing claimed, then pass 1, the scan and the verdict do not run', () => {
+    const context = { needs: { claim: { outputs: { submission_id: '' } }, pass1: { outputs: { scan_url: '' } } } };
+    expect(ifOf(pass1, context)).toBe(false);
+    expect(ifOf(scan, context)).toBe(false);
+    expect(ifOf(finish, context)).toBe(false);
+    expect(String(finish.if)).toMatch(/^always\(\) && /);
+  });
+
+  it('given the scanner, then it is the pinned reusable workflow, given the repository and no secrets', () => {
+    expect(scan.uses).toBe('ScottKirvan/AwesomeUnreal-CodeReview/.github/workflows/vet.yml@v1.0.0');
+    expect(scan.with).toEqual({ repo_url: '${{ needs.pass1.outputs.scan_url }}' });
+    expect(scan.secrets).toBeUndefined();
+    expect(scan.permissions).toEqual({ contents: 'read' });
+  });
+
+  it('given the Cloudflare secrets, then only the steps that read or write D1 get them', () => {
+    const users = Object.entries(workflow.jobs).flatMap(([id, job]) =>
+      (job.steps ?? []).filter((s) => /secrets\.CLOUDFLARE_\w+ }}/.test(JSON.stringify(s.env ?? {}))).map((s) => `${id} › ${s.name}`),
+    );
+    expect(users).toEqual(['claim › Claim a Submission', 'pass1 › Pass 1 (Enrichment and Fork Rules)', 'finish › Record the Verdict']);
+    for (const job of Object.values(workflow.jobs)) expect(JSON.stringify(job.env ?? {})).not.toContain('secrets.');
+  });
+
+  it('given the jobs that run code, then each has a time limit, and only the verdict job can start workflows', () => {
+    for (const job of [claim, pass1, finish]) expect(job['timeout-minutes']).toBeGreaterThan(0);
+    expect(claim.permissions).toEqual({ contents: 'read' });
+    expect(pass1.permissions).toEqual({ contents: 'read' });
+    expect(finish.permissions).toEqual({ contents: 'read', actions: 'write' });
+  });
+
+  it('given the verdict, then a published one is deployed and more waiting starts another run', () => {
+    expect(stepNamed(finish, 'Deploy the Published Submission')?.if).toBe("steps.verdict.outputs.status == 'published'");
+    expect(stepNamed(finish, 'Vet the Next Submission')?.if).toBe("needs.claim.outputs.waiting != '0' && needs.claim.outputs.waiting != ''");
+  });
+
+  const bash = findBash();
+
+  describe.skipIf(!bash)('running its scripts (npm, npx and gh faked)', { timeout: 60_000 }, () => {
+    const scripts = (target: { WRANGLER_ENV: string }, job: FullJob, extra: Record<string, string> = {}) =>
+      runJobScripts(bash!, job.steps ?? [], { RUN_ID: '42', SUBMISSION: '', PASS1_RESULT: 'success', SCAN_RESULT: 'success', COMMIT_SHA: 'abc', BRANCH: 'main', GITHUB_OUTPUT: path.join(tmpdir(), 'unused-output'), HAS_API_TOKEN: 'true', HAS_ACCOUNT_ID: 'true', EVENT_NAME: 'schedule', DEPLOY_TARGET: '', GITHUB_REF: 'refs/heads/main', ...target, ...extra })
+        .filter((c) => c.startsWith('npm run autoqa'));
+
+    it.each([
+      ['production', '', ''],
+      ['staging', 'staging', ' --env staging'],
+    ])('given %s, then every autoqa command names its target database', (_target, wranglerEnv, flag) => {
+      const claimSteps = (claim.steps ?? []).filter((s) => s.name === 'Claim a Submission');
+      expect(scripts({ WRANGLER_ENV: wranglerEnv }, { steps: claimSteps })).toEqual([
+        `npm run autoqa -- claim --remote${flag} --run-id 42 --out /tmp/autoqa/claim.json --github-output ${path.join(tmpdir(), 'unused-output')}`,
+      ]);
+      expect(scripts({ WRANGLER_ENV: wranglerEnv }, pass1)).toEqual([
+        `npm run autoqa -- pass1 --remote${flag} --claim /tmp/autoqa/claim.json --out /tmp/autoqa/pass1.json --github-output ${path.join(tmpdir(), 'unused-output')}`,
+      ]);
+      const verdict = { steps: [stepNamed(finish, 'Record the Verdict')!] };
+      expect(scripts({ WRANGLER_ENV: wranglerEnv }, verdict)).toEqual([
+        `npm run autoqa -- finish --remote${flag} --run-id 42 --claim /tmp/autoqa/claim.json --pass1 /tmp/autoqa/pass1.json --review /tmp/autoqa/code-review-report.json --scan-result success --commit-sha abc --branch main --out /tmp/autoqa/outcome.json --github-output ${path.join(tmpdir(), 'unused-output')}`,
+      ]);
+      expect(scripts({ WRANGLER_ENV: wranglerEnv }, verdict, { PASS1_RESULT: 'failure', SCAN_RESULT: 'skipped' })[0]).not.toContain('--pass1');
+    });
+
+    it('given a run by hand naming a submission, then the claim names it', () => {
+      const claimSteps = (claim.steps ?? []).filter((s) => s.name === 'Claim a Submission');
+      expect(scripts({ WRANGLER_ENV: '' }, { steps: claimSteps }, { SUBMISSION: 'sub-1' })[0]).toContain('--run-id 42 --submission sub-1 --out');
+    });
+
+    it.each([
+      ['production', 'feat/x', [
+        'gh workflow run deploy.yml --repo ScottKirvan/AwesomeUnreal --ref main -f enrich_mode=incremental -f deploy_target=production',
+        'gh workflow run autoqa.yml --repo ScottKirvan/AwesomeUnreal --ref main -f deploy_target=production',
+      ]],
+      ['staging', 'feat/x', [
+        'gh workflow run deploy.yml --repo ScottKirvan/AwesomeUnreal --ref feat/x -f enrich_mode=incremental -f deploy_target=staging',
+        'gh workflow run autoqa.yml --repo ScottKirvan/AwesomeUnreal --ref feat/x -f deploy_target=staging',
+      ]],
+    ])('given a %s verdict, then it deploys that target and starts the next run there', (siteEnv, ref, expected) => {
+      const env = { SITE_ENV: siteEnv, GITHUB_REF_NAME: ref, GITHUB_REPOSITORY: 'ScottKirvan/AwesomeUnreal' };
+      const calls = ['Deploy the Published Submission', 'Vet the Next Submission'].flatMap((name) =>
+        runLoggedScript(bash!, runText(stepNamed(finish, name)!), ['gh'], env),
+      );
+      expect(calls).toEqual(expected);
+    });
+
+    it('given an unknown site environment, then it starts nothing and fails', () => {
+      expect(() =>
+        runLoggedScript(bash!, runText(stepNamed(finish, 'Deploy the Published Submission')!), ['gh'], { SITE_ENV: '', GITHUB_REF_NAME: 'main', GITHUB_REPOSITORY: 'x/y' }),
+      ).toThrow(/failed/);
     });
   });
 });

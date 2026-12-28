@@ -216,7 +216,7 @@ describe('given a migrated local D1 database', () => {
         expect(stored.get(r.id)).toBe(JSON.stringify(r));
         expect(JSON.parse(stored.get(r.id)!)).toEqual(r);
       }
-      expect(await all('SELECT id FROM resources WHERE is_staging = 1')).toEqual([{ id: 'staged' }]);
+      expect(await all('SELECT id FROM resources WHERE is_staging = 1 ORDER BY id')).toEqual([{ id: 'example-org-pendingtoolkit-0b8b0f' }, { id: 'staged' }]);
       expect(result).toMatchObject({ inserted: records.length, updated: 0, deleted: 0 });
       expect(result.rowsWritten).toBeGreaterThan(0);
       await expectSearchIndexInSync();
