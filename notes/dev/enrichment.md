@@ -4,8 +4,14 @@
 each entry from GitHub (repo metadata, `.uplugin` and the README as sanitized HTML), and
 writes `public/catalog.json` and `public/readmes/*.html`. Options: `--mode
 incremental|full|single|slice`, `--target <id|url>`, `--slices <n>`, `--schedule
-"<cron>"`, `--schedule-file <workflow.yml>`, `--submissions <file>`, `--check-args` and
-`--limit <n>`.
+"<cron>"`, `--schedule-file <workflow.yml>`, `--submissions <file>`, `--readme-file <file>`
+(the Data Fork README from a file instead of GitHub, for offline runs and tests),
+`--check-args` and `--limit <n>`.
+
+After writing `catalog.json`, enrichment deletes every `readmes/*.html` that no record's
+`readmeHtmlPath` names (`unreferencedReadmeFiles` in `src/lib/incremental.ts`): files of
+entries that left the README, and files the other deploy target left in the shared cache.
+So `public/` holds only this run's catalog and its READMEs.
 
 ## Submitted listings `[Proposed — unconfirmed]`
 

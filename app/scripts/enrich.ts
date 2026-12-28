@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { appendFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
   applyCurationOverrides,
@@ -18,6 +18,7 @@ import {
   mergeEnrichedResources,
   planEnrich,
   preserveLastGoodData,
+  unreferencedReadmeFiles,
   type EnrichMode,
 } from '../src/lib/incremental.js';
 import { resolveSlices } from '../src/lib/slice.js';
@@ -42,6 +43,8 @@ interface CliArgs {
   schedule?: string;
   scheduleFile?: string;
   submissions?: string;
+  // The Data Fork README read from a file instead of GitHub, so a run can work offline.
+  readmeFile?: string;
   checkArgs: boolean;
 }
 
@@ -94,6 +97,9 @@ function parseArgs(argv: string[]): CliArgs {
     } else if (flag === '--schedule-file' && next) {
       args.scheduleFile = path.resolve(process.cwd(), next);
       i += 1;
+    } else if (flag === '--readme-file' && next) {
+      args.readmeFile = path.resolve(process.cwd(), next);
+      i += 1;
     } else if (flag === '--submissions' && next) {
       args.submissions = path.resolve(process.cwd(), next);
       i += 1;
@@ -137,6 +143,18 @@ async function loadExistingCatalog(catalogPath: string): Promise<CatalogOutput |
   }
 }
 
+async function fetchReadme(args: CliArgs): Promise<string> {
+  const readmeUrl = `https://raw.githubusercontent.com/${args.source}/${args.branch}/README.md`;
+  console.log(`Fetching ${readmeUrl}...`);
+  const res = await fetch(readmeUrl, {
+    headers: { 'User-Agent': 'AwesomeUnreal-Enricher/0.1' },
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to fetch ${readmeUrl}: ${res.status} ${res.statusText}`);
+  }
+  return res.text();
+}
+
 async function resolveSliceCount(args: CliArgs): Promise<number> {
   const schedule =
     args.schedule ??
@@ -158,17 +176,7 @@ async function main(): Promise<void> {
     return;
   }
   const token = process.env.GITHUB_TOKEN || undefined;
-  const readmeUrl = `https://raw.githubusercontent.com/${args.source}/${args.branch}/README.md`;
-
-  console.log(`Fetching ${readmeUrl}...`);
-  const res = await fetch(readmeUrl, {
-    headers: { 'User-Agent': 'AwesomeUnreal-Enricher/0.1' },
-  });
-  if (!res.ok) {
-    throw new Error(`Failed to fetch ${readmeUrl}: ${res.status} ${res.statusText}`);
-  }
-
-  const markdown = await res.text();
+  const markdown = args.readmeFile ? await readFile(args.readmeFile, 'utf8') : await fetchReadme(args);
   let entries: ParsedEntry[] = parseAwesomeReadme(markdown);
   const curation = loadCurationData();
   const seenIds = new Set(entries.map((e) => e.id));
@@ -242,6 +250,9 @@ async function main(): Promise<void> {
   );
   const catalog = buildCatalogOutput(merged, args.source);
   await writeFile(catalogPath, JSON.stringify(catalog, null, 2), 'utf8');
+  const unreferenced = unreferencedReadmeFiles(await readdir(readmesDir), catalog.resources);
+  await Promise.all(unreferenced.map((name) => unlink(path.join(readmesDir, name))));
+  if (unreferenced.length > 0) console.log(`Removed ${unreferenced.length} README file(s) no catalog record uses.`);
 
   const newPluginsOut = process.env.NEW_PLUGINS_OUT?.trim();
   if (newPluginsOut) {
