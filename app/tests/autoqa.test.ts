@@ -95,6 +95,15 @@ describe('pass 1 fork rules (au_vetting.md step 2)', () => {
     expect(rulesOf(fork, parent, diverges)).toEqual([['fork-of-listed', 'hold', 'editor']]);
   });
 
+  it("rule 4: given a license GitHub can't classify, then it is held, saying the license needs checking rather than that there is none", () => {
+    const signals = [{ code: 'custom-license' as const, label: 'Custom License (NOASSERTION)', evidence: 'GitHub reports NOASSERTION' }];
+    const [rule] = pass1Rules(record({ license: null, reviewSignals: signals }), [], { now: NOW, parentDiverges: null });
+
+    expect([rule.rule, rule.outcome, rule.needs]).toEqual(['questionable-license', 'hold', 'petition']);
+    expect(rule.detail).not.toContain('no open-source license');
+    expect(rule.detail).toContain('Custom License (NOASSERTION)');
+  });
+
   it('rule 4: given no open-source license, then a petition is required', () => {
     expect(rulesOf(record({ license: null }))).toEqual([['questionable-license', 'hold', 'petition']]);
   });

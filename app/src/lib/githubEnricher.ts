@@ -587,7 +587,8 @@ export async function enrichEntry(
     description: repoData.description || entry.description,
     readmeText: rawReadme,
     homepage: repoData.homepage,
-    license: repoMetadata.license,
+    // GitHub's own id: the record's license drops NOASSERTION, which the signal looks for.
+    license: spdx ?? null,
     upluginPlugins: upluginMeta?.plugins ?? [],
     isFork,
     forkParent,

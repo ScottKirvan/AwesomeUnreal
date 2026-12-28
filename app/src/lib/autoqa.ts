@@ -211,9 +211,9 @@ export function pass1Rules(
       outcome: 'hold',
       needs: 'petition',
       detail:
-        record.license === null
-          ? 'GitHub reports no open-source license.'
-          : `Its terms look custom: ${licenseSignals.map((s) => s.label).join(', ')}.`,
+        licenseSignals.length > 0
+          ? `Its terms look custom: ${licenseSignals.map((s) => s.label).join(', ')}. An editor should check its license file.`
+          : 'GitHub reports no open-source license.',
     });
   }
 

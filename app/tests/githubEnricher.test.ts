@@ -396,6 +396,31 @@ describe('enrichEntry failure status', () => {
       status: 200,
     });
 
+  it("given a license GitHub can't classify (NOASSERTION), then the license is unknown and the custom-license signal says so", async () => {
+    const result = await enrichEntry(entry, {
+      fetchFn: fetchWith({
+        [repoUrl]: () =>
+          new Response(JSON.stringify({ stargazers_count: 1, default_branch: 'main', license: { spdx_id: 'NOASSERTION' } }), { status: 200 }),
+        [treeUrl]: () => new Response(JSON.stringify({ sha: 'abc', tree: [] }), { status: 200 }),
+      }),
+    });
+
+    expect(result.resource.license).toBeNull();
+    expect((result.resource.reviewSignals ?? []).map((s) => s.code)).toContain('custom-license');
+  });
+
+  it('given no license at all, then there is no custom-license signal', async () => {
+    const result = await enrichEntry(entry, {
+      fetchFn: fetchWith({
+        [repoUrl]: okRepo,
+        [treeUrl]: () => new Response(JSON.stringify({ sha: 'abc', tree: [] }), { status: 200 }),
+      }),
+    });
+
+    expect(result.resource.license).toBeNull();
+    expect((result.resource.reviewSignals ?? []).map((s) => s.code)).not.toContain('custom-license');
+  });
+
   it('marks a successful enrichment as ok with no failure', async () => {
     const result = await enrichEntry(entry, {
       fetchFn: fetchWith({
