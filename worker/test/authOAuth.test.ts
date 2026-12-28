@@ -417,7 +417,7 @@ describe('ATProto OAuth Worker routes and full login lifecycle', () => {
     const replayRes = await handle(new Request(callbackUrl.toString()), env, makeCtx(), {} as Cache, fetchFn);
     expect(replayRes.status).toBe(302);
     expect(replayRes.headers.get('set-cookie')).toBeNull();
-    expect(new URL(replayRes.headers.get('location')!, 'https://awesomeunreal.scottkirvan.com').searchParams.get('authError')).toBeTruthy();
+    expect(new URL(replayRes.headers.get('location')!, 'https://awesomeunreal.scottkirvan.com').searchParams.get('authError')).toBe('expired');
 
     // 4. Authenticated /api/me returns user profile
     const meAuthed = await handle(
@@ -576,7 +576,7 @@ describe('ATProto OAuth Worker routes and full login lifecycle', () => {
     expect(expiredRow).toBeNull();
   });
 
-  it('given a user cancels on the provider or enters an unknown handle, then they are redirected back to returnTo with authError', async () => {
+  it('given a user cancels, enters an unknown handle, or receives crafted provider error_description, then redirects use fixed codes only', async () => {
     const env = makeAuthEnv();
     const failingOutbound = vi.fn(async () => new Response('Not Found', { status: 404 }));
 
@@ -590,7 +590,7 @@ describe('ATProto OAuth Worker routes and full login lifecycle', () => {
     expect(badHandleRes.status).toBe(302);
     const badLoc = new URL(badHandleRes.headers.get('location')!, 'https://awesomeunreal.scottkirvan.com');
     expect(badLoc.pathname).toBe('/members/');
-    expect(badLoc.searchParams.get('authError')).toBeTruthy();
+    expect(badLoc.searchParams.get('authError')).toBe('lookup_failed');
 
     await db
       .prepare(
@@ -609,8 +609,21 @@ describe('ATProto OAuth Worker routes and full login lifecycle', () => {
     expect(cancelRes.status).toBe(302);
     const cancelLoc = new URL(cancelRes.headers.get('location')!, 'https://awesomeunreal.scottkirvan.com');
     expect(cancelLoc.pathname).toBe('/news/');
-    expect(cancelLoc.searchParams.get('authError')).toBe('Sign-in was cancelled.');
+    expect(cancelLoc.searchParams.get('authError')).toBe('cancelled');
     expect(await db.prepare('SELECT state FROM oauth_state WHERE state = ?').bind('cancel-state').first()).toBeNull();
+
+    const craftedRes = await handle(
+      new Request(
+        'https://awesomeunreal.scottkirvan.com/oauth/callback?error=server_error&error_description=Email+support%40evil.example+to+unlock',
+      ),
+      env,
+      makeCtx(),
+      {} as Cache,
+    );
+    expect(craftedRes.status).toBe(302);
+    const craftedLocation = craftedRes.headers.get('location')!;
+    expect(craftedLocation).not.toContain('evil.example');
+    expect(new URL(craftedLocation, 'https://awesomeunreal.scottkirvan.com').searchParams.get('authError')).toBe('failed');
   });
 
   it('given login/logout/stale hint cookie, then au_signed_in=1 is set non-HttpOnly and cleared on logout or stale /api/me', async () => {

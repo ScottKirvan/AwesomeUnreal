@@ -86,9 +86,11 @@ function redirectResponse(location: string, headers: HeadersInit = {}): Response
   return new Response(null, { status: 302, headers: responseHeaders });
 }
 
-function appendAuthError(returnTo: string, message: string): string {
+type AuthErrorCode = 'cancelled' | 'expired' | 'issuer_mismatch' | 'lookup_failed' | 'failed';
+
+function appendAuthError(returnTo: string, code: AuthErrorCode): string {
   const url = new URL(returnTo, 'https://example.com');
-  url.searchParams.set('authError', message);
+  url.searchParams.set('authError', code);
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
@@ -186,7 +188,7 @@ async function handleLogin(request: Request, env: AuthEnv, fetchFn: FetchLike): 
     return redirectResponse(authUrl.toString());
   } catch (error) {
     if (error instanceof OAuthFlowError) {
-      return redirectResponse(appendAuthError(returnTo, error.message));
+      return redirectResponse(appendAuthError(returnTo, 'lookup_failed'));
     }
     throw error;
   }
@@ -203,11 +205,8 @@ async function handleCallback(request: Request, env: AuthEnv, fetchFn: FetchLike
   if (oauthError) {
     const cancelledState = rawState ? await consumeOAuthState(env.DB, rawState) : null;
     const returnTo = validateReturnTo(cancelledState?.returnTo ?? null) ?? '/';
-    const message =
-      oauthError === 'access_denied'
-        ? 'Sign-in was cancelled.'
-        : url.searchParams.get('error_description')?.trim() || oauthError;
-    return redirectResponse(appendAuthError(returnTo, message));
+    const code: AuthErrorCode = oauthError === 'access_denied' ? 'cancelled' : 'failed';
+    return redirectResponse(appendAuthError(returnTo, code));
   }
 
   const code = url.searchParams.get('code')?.trim() ?? '';
@@ -223,11 +222,11 @@ async function handleCallback(request: Request, env: AuthEnv, fetchFn: FetchLike
 
   const oauthState = await consumeOAuthState(env.DB, state);
   if (!oauthState) {
-    return redirectResponse(appendAuthError('/', 'Sign-in session expired. Please try again.'));
+    return redirectResponse(appendAuthError('/', 'expired'));
   }
   const returnTo = validateReturnTo(oauthState.returnTo) ?? '/';
   if (iss !== oauthState.issuer) {
-    return redirectResponse(appendAuthError(returnTo, 'Authorization server issuer mismatch.'));
+    return redirectResponse(appendAuthError(returnTo, 'issuer_mismatch'));
   }
 
   const authServer = await fetchAuthServerMetadata(oauthState.issuer, fetchFn);
