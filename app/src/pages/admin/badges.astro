@@ -68,6 +68,10 @@ const manifest = loadBadgeManifest();
                 class="sr-only badge-file-input"
               />
             </label>
+            {/* __MISSING_ADMIN_GATE__: hidden until adminActionsEnabled() */}
+            <button type="button" class="btn btn-primary badge-save-btn" disabled hidden>
+              Save to Repo
+            </button>
             <button type="button" class="btn badge-reset-btn">
               Reset Default
             </button>
@@ -82,6 +86,8 @@ const manifest = loadBadgeManifest();
 <script id="badge-manifest-data" type="application/json" set:html={serializeJsonForScript(manifest)} />
 
 <script>
+  import { adminActionsEnabled } from '../../lib/adminGate.js';
+
   const adminStatus = document.getElementById('admin-status') as HTMLParagraphElement;
   const downloadBtn = document.getElementById('download-manifest-btn') as HTMLButtonElement;
   const manifestDataEl = document.getElementById('badge-manifest-data');
@@ -99,6 +105,13 @@ const manifest = loadBadgeManifest();
     URL.revokeObjectURL(url);
     adminStatus.textContent = 'Downloaded updated manifest.json.';
   });
+
+  // __MISSING_ADMIN_GATE__: Save to Repo stays hidden and unwired until the permissions matrix exists.
+  if (adminActionsEnabled()) {
+    document.querySelectorAll<HTMLButtonElement>('.badge-save-btn').forEach((btn) => {
+      btn.hidden = false;
+    });
+  }
 
   document.querySelectorAll('.badge-admin-card').forEach((cardEl) => {
     const badgeId = cardEl.getAttribute('data-badge-id');
