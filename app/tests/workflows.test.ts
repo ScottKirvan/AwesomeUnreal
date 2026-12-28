@@ -238,6 +238,7 @@ interface FullStep extends Step {
   with?: Record<string, string>;
   env?: Record<string, string>;
   'continue-on-error'?: unknown;
+  'working-directory'?: string;
 }
 
 interface FullJob {
@@ -1118,3 +1119,34 @@ function runEnrichStep(
     rmSync(root, { recursive: true, force: true });
   }
 }
+
+// worker/scripts/autoqa.mjs imports the app's library code, so it needs the app's packages
+// (marked and the rest) whatever subcommand it runs.
+describe('given every workflow step that runs the autoQA script', () => {
+  const appInstall = /\bnpm ci --prefix \.\.\/app\b/;
+  const runs = readdirSync(workflowsDir)
+    .filter((file) => file.endsWith('.yml'))
+    .flatMap((file) =>
+      Object.entries(readWorkflow(file).jobs).flatMap(([jobName, job]) => {
+        let installed = false;
+        return (job.steps ?? []).flatMap((step) => {
+          const script = runText(step);
+          if (step['working-directory'] === 'app' && /\bnpm ci\b/.test(script)) installed = true;
+          const found: { where: string; installedFirst: boolean }[] = [];
+          for (const line of script.split('\n')) {
+            if (appInstall.test(line)) installed = true;
+            if (/\bnpm run autoqa\b/.test(line)) found.push({ where: `${file} › ${jobName} › ${step.name ?? '(unnamed)'}`, installedFirst: installed });
+          }
+          return found;
+        });
+      }),
+    );
+
+  it('then the check finds them all', () => {
+    expect(runs.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("then each one's job installs the app's packages before it runs", () => {
+    expect(runs.filter((run) => !run.installedFirst).map((run) => run.where)).toEqual([]);
+  });
+});

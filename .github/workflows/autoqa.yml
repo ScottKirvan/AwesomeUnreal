@@ -89,6 +89,7 @@ jobs:
           RUN_ID: ${{ github.run_id }}
           SUBMISSION: ${{ inputs.submission }}
         run: |
+          npm ci --prefix ../app
           npm ci
           npm run autoqa -- claim --remote ${WRANGLER_ENV:+--env "$WRANGLER_ENV"} --run-id "$RUN_ID" ${SUBMISSION:+--submission "$SUBMISSION"} --out /tmp/autoqa/claim.json --github-output "$GITHUB_OUTPUT"
 
