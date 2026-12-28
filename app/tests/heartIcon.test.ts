@@ -18,12 +18,17 @@ describe('hearts use the pink Lucide heart icon', () => {
     expect(icon).toContain('#ec4899');
   });
 
-  it.each([
-    'pages/members/[owner].astro',
-    'pages/members.astro',
-    'pages/news.astro',
-    'pages/resources/[id].astro',
-  ])('%s uses the heart icon', (page) => {
-    expect(readFileSync(path.join(srcDir, page), 'utf8')).toContain('<HeartIcon');
+  it.each(['pages/members/[owner].astro', 'pages/members.astro', 'pages/resources/[id].astro'])(
+    '%s uses the pink heart for sponsor links',
+    (page) => {
+      const text = readFileSync(path.join(srcDir, page), 'utf8');
+      expect(text).toContain('<HeartIcon');
+      expect(text).not.toContain('tone="plain"');
+    },
+  );
+
+  it('given the news heart counts, then they use the plain, uncoloured heart', () => {
+    const news = readFileSync(path.join(srcDir, 'pages/news.astro'), 'utf8');
+    expect(news).toMatch(/<HeartIcon[^>]*tone="plain"/);
   });
 });
