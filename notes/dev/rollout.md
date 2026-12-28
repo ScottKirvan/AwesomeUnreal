@@ -27,7 +27,7 @@ flowchart LR
   - `community.obsidian.md`-style app grid with instant client-side search and URL-driven filters (35 categories, UE4/UE5, license, runtime/editor, health).
   - Detail pages with sanitized `README.md` previews, `.uplugin` inspector, AI code-review summaries, and 1-click `git submodule add` / `.uproject` JSON snippets.
   - **"Submit a Resource" (No-Backend Flow):** Links to a pre-filled **GitHub Issue Form** on the Data Fork; a GitHub Action validates it and opens the `submit/<slug>` PR automatically.
-  - **[TEMPORARY — Clean up in Stage 2/3] Admin "Refresh Now" (`/settings/`):** Saving a fine-grained PAT in browser `localStorage` on `/settings/` enables the Refresh button on resource pages to trigger `workflow_dispatch`. Replaced in Stage 2 by the Cloudflare Worker's `POST /api/admin/refresh`, controlled by the site's permissions (`editor:curate`) like the rest of the admin routes.
+  - **Admin "Refresh Now" (`/settings/`), removed 2026-12-28:** the PAT saved in browser `localStorage` on `/settings/` is gone, and the Refresh and Run Code Review buttons stay hidden behind `__MISSING_ADMIN_GATE__`. A single plugin is refreshed from GitHub Actions until the Cloudflare Worker's `POST /api/admin/refresh`, controlled by the site's permissions (`editor:curate`) like the rest of the admin routes, is built.
 
 ### Stage 1 "Done Looks Like"
 - Live public PWA on GitHub Pages with installability. Offline use is not a design goal: the service worker precaches only the app shell, and pages opened before are available offline.

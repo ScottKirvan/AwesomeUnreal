@@ -19,7 +19,7 @@ describe('header navigation and site footer', () => {
     expect(layout).toContain('>Home</a>');
     expect(layout).toContain('>Members</a>');
     expect(layout).toContain('Suggest New');
-    expect(layout).toContain('>Settings</a>');
+    expect(layout).not.toContain('>Settings</a>');
   });
 
   const layoutSource = () =>
@@ -54,7 +54,6 @@ describe('header navigation and site footer', () => {
       ["What's New", '"https://github.com/ScottKirvan/AwesomeUnreal/releases"'],
       ['catalog.json', '{`${base}/catalog.json`}'],
       ['llms.txt', '{`${base}/llms.txt`}'],
-      ['Settings', '{`${base}/settings/`}'],
       ['Privacy Policy', "{docsHref('privacy')}"],
       ['Support', '"https://ko-fi.com/ScottKirvan"'],
     ]) {

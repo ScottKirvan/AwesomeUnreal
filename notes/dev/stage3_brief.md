@@ -34,7 +34,7 @@ Layer decentralized, user-owned accounts (`atproto` OAuth + PDS write-through + 
 5. **Maintainer Controls, Petitions & Stage 1 Cleanup:**
    - Implement `POST /api/author/listings/:id` (`org.awesomeunreal.authorMeta` for verified owners/co-maintainers; note `tier_1` repo manifest overrides free `authorMeta` fields when both exist).
    - Implement the `petitions` workflow (`org_claim`, `replacement_repo`, `external_claim`) for `ops` (`petitions` scope).
-   - **Remove temporary Stage 1 admin PAT workaround:** Delete `app/src/pages/settings.astro` (`awesomeue_gh_pat` in `localStorage`) and replace the temporary client-side PAT dispatch in `app/src/pages/resources/[id].astro` with server-side `POST /api/admin/refresh` gated by `admin`/`owner` role or `maintainer` repo ownership.
+   - **Stage 1 admin PAT workaround: removed 2026-12-28.** `app/src/pages/settings.astro` and the client-side PAT dispatch on `app/src/pages/resources/[id].astro` are gone. What remains is the server-side `POST /api/admin/refresh`, gated by `admin`/`owner` role or `maintainer` repo ownership.
 
 6. **Jetstream Durable Object (`JETSTREAM_DO`):**
    - Connect to `atproto` Jetstream filtered to our Lexicon NSIDs (plus Cron keepalive) so off-app PDS edits/deletes immediately update/delete D1 rows (`atproto.md` §5).

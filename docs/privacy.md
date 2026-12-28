@@ -11,7 +11,7 @@ Awesome Unreal is an independent, community-maintained Unreal Engine catalog and
 
 ## What Data We Store Locally (Browser)
 
-- **Settings & Preferences:** Optional tokens (such as a GitHub Personal Access Token entered in Settings) and UI state (such as your last search URL for the Back button) are stored locally in your browser's `localStorage` or `sessionStorage`. They are never sent to our servers.
+- **Preferences:** UI state (such as your last search URL for the Back button) is stored locally in your browser's `localStorage` or `sessionStorage`. It is never sent to our servers.
 - **PWA / Offline Cache:** Our service worker caches public catalog assets locally in your browser for offline browsing and faster loads.
 
 ## Third-Party Services & External Requests
