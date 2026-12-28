@@ -138,7 +138,7 @@ export const CANDIDATE_NEWS_FEEDS: NewsFeedSource[] = [
   {
     id: 'gamedev-net',
     name: 'GameDev.net',
-    url: 'https://www.gamedev.net/feed/',
+    url: 'https://gamedev.net/news/rss/',
     section: 'industry',
     sectionLabel: 'Industry & Press',
     filterUnrealKeyword: true,

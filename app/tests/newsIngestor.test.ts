@@ -337,3 +337,12 @@ describe('Unreal Source news source', () => {
     expect(feed?.url.startsWith('https://unrealsource.com/ghost/api/content/posts/?key=')).toBe(true);
   });
 });
+
+describe('GameDev.net news source', () => {
+  it('given the news sources, then GameDev.net is read from its news-only feed, still filtered to Unreal', () => {
+    expect(CANDIDATE_NEWS_FEEDS.find((f) => f.id === 'gamedev-net')).toMatchObject({
+      url: 'https://gamedev.net/news/rss/',
+      filterUnrealKeyword: true,
+    });
+  });
+});
