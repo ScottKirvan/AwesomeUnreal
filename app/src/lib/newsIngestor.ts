@@ -4,6 +4,7 @@ export interface NewsFeedSource {
   id: string;
   name: string;
   url: string;
+  format?: 'rss' | 'ghost';
   section: NewsSectionId;
   sectionLabel: string;
   filterUnrealKeyword?: boolean;
@@ -46,6 +47,17 @@ export const CANDIDATE_NEWS_FEEDS: NewsFeedSource[] = [
       sourceWeight: 0.45,
     }),
   ),
+  {
+    id: 'unreal-source',
+    name: 'Unreal Source',
+    // The site's advertised RSS feed returns 404, so this reads Ghost's Content API with the
+    // public read-only key the site embeds in every page.
+    url: 'https://unrealsource.com/ghost/api/content/posts/?key=55973ad455ed63f3438e025384&limit=15&include=authors&fields=title,url,published_at,custom_excerpt,excerpt,feature_image',
+    format: 'ghost',
+    section: 'industry',
+    sectionLabel: 'Industry & Press',
+    sourceWeight: 1.2,
+  },
   {
     id: 'tom-looman',
     name: 'Tom Looman',
@@ -263,34 +275,97 @@ export function parseFeedXml(xml: string, feed: NewsFeedSource): NewsItem[] {
       extractTag(block, 'published') ??
       extractTag(block, 'updated') ??
       '';
-    const parsedDate = Date.parse(rawDate);
-    const publishedAt = Number.isNaN(parsedDate)
-      ? new Date().toISOString().slice(0, 10)
-      : new Date(parsedDate).toISOString().slice(0, 10);
 
-    const author =
-      stripHtmlAndTruncate(
-        extractTag(block, 'dc:creator') ?? extractTag(block, 'name') ?? feed.name,
-        48,
-      ) || feed.name;
-
-    const imageUrl = extractImageUrl(block);
-    const baseScore = Math.round(feed.sourceWeight * 18 + (imageUrl ? 10 : 0));
-
-    items.push({
-      id: `${feed.id}-${i}`,
-      title: title.endsWith('.') || title.endsWith('?') || title.endsWith('!') ? title : `${title}.`,
-      summary: summary || `Latest update from ${feed.name}.`,
-      section: feed.section,
-      sectionLabel: feed.sectionLabel,
-      source: feed.name,
-      author,
-      publishedAt,
-      url,
-      ...(imageUrl ? { imageUrl } : {}),
-      hearts: baseScore,
-    });
+    items.push(
+      buildNewsItem(feed, i, {
+        title,
+        url,
+        summary,
+        publishedAt: toIsoDate(rawDate),
+        author: extractTag(block, 'dc:creator') ?? extractTag(block, 'name'),
+        imageUrl: extractImageUrl(block),
+      }),
+    );
   }
+  return items;
+}
+
+function toIsoDate(raw: string | null | undefined): string {
+  const parsed = Date.parse(raw ?? '');
+  return (Number.isNaN(parsed) ? new Date() : new Date(parsed)).toISOString().slice(0, 10);
+}
+
+function buildNewsItem(
+  feed: NewsFeedSource,
+  index: number,
+  fields: {
+    title: string;
+    url: string;
+    summary: string;
+    publishedAt: string;
+    author: string | null | undefined;
+    imageUrl: string | undefined;
+  },
+): NewsItem {
+  const { title, url, summary, publishedAt, imageUrl } = fields;
+  const author = stripHtmlAndTruncate(fields.author ?? feed.name, 48) || feed.name;
+  return {
+    id: `${feed.id}-${index}`,
+    title: /[.?!]$/.test(title) ? title : `${title}.`,
+    summary: summary || `Latest update from ${feed.name}.`,
+    section: feed.section,
+    sectionLabel: feed.sectionLabel,
+    source: feed.name,
+    author,
+    publishedAt,
+    url,
+    ...(imageUrl ? { imageUrl } : {}),
+    hearts: Math.round(feed.sourceWeight * 18 + (imageUrl ? 10 : 0)),
+  };
+}
+
+interface GhostPost {
+  title?: unknown;
+  url?: unknown;
+  published_at?: unknown;
+  custom_excerpt?: unknown;
+  excerpt?: unknown;
+  feature_image?: unknown;
+  authors?: Array<{ name?: unknown }>;
+}
+
+const asString = (value: unknown): string | null => (typeof value === 'string' ? value : null);
+
+export function parseGhostPosts(body: string, feed: NewsFeedSource): NewsItem[] {
+  let posts: unknown;
+  try {
+    posts = (JSON.parse(body) as { posts?: unknown }).posts;
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(posts)) return [];
+
+  const items: NewsItem[] = [];
+  (posts as GhostPost[]).forEach((post, i) => {
+    const title = stripHtmlAndTruncate(asString(post.title) ?? '', 140);
+    const url = httpUrlOrNull(asString(post.url));
+    if (!title || !url) return;
+    const summary = stripHtmlAndTruncate(
+      asString(post.custom_excerpt) ?? asString(post.excerpt) ?? '',
+      195,
+    );
+    if (feed.filterUnrealKeyword && !UNREAL_KEYWORD_RE.test(`${title} ${summary}`)) return;
+    items.push(
+      buildNewsItem(feed, i, {
+        title,
+        url,
+        summary,
+        publishedAt: toIsoDate(asString(post.published_at)),
+        author: asString(post.authors?.[0]?.name),
+        imageUrl: httpUrlOrNull(asString(post.feature_image)) ?? undefined,
+      }),
+    );
+  });
   return items;
 }
 
@@ -302,16 +377,73 @@ export function scoreNewsItem(item: NewsItem, nowMs = Date.now()): number {
   return recency * popularity;
 }
 
-export function rankNewsItems(items: NewsItem[], nowMs = Date.now()): NewsItem[] {
+export interface NewsDuplicate {
+  dropped: NewsItem;
+  keptAs: NewsItem;
+}
+
+const TITLE_STOPWORDS = new Set([
+  'a', 'an', 'and', 'are', 'at', 'by', 'for', 'from', 'in', 'is', 'it', 'its', 'now', 'of',
+  'on', 'the', 'this', 'to', 'with',
+]);
+const SAME_STORY_SIMILARITY = 0.6;
+const SAME_STORY_MAX_DAYS_APART = 3;
+
+function titleTokens(title: string): Set<string> {
+  return new Set(
+    title
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((t) => t && !TITLE_STOPWORDS.has(t)),
+  );
+}
+
+function jaccard(a: Set<string>, b: Set<string>): number {
+  let shared = 0;
+  for (const t of a) if (b.has(t)) shared += 1;
+  const union = a.size + b.size - shared;
+  return union === 0 ? 0 : shared / union;
+}
+
+function isSameStory(a: NewsItem, aTokens: Set<string>, b: NewsItem, bTokens: Set<string>): boolean {
+  if (a.source === b.source) return false;
+  const daysApart = Math.abs(Date.parse(a.publishedAt) - Date.parse(b.publishedAt)) / 86_400_000;
+  if (!(daysApart <= SAME_STORY_MAX_DAYS_APART)) return false;
+  return Math.min(aTokens.size, bTokens.size) >= 3 && jaccard(aTokens, bTokens) >= SAME_STORY_SIMILARITY;
+}
+
+export function rankNewsItemsWithReport(
+  items: NewsItem[],
+  nowMs = Date.now(),
+): { ranked: NewsItem[]; duplicates: NewsDuplicate[] } {
   const seen = new Set<string>();
-  const deduped: NewsItem[] = [];
+  const byUrl: NewsItem[] = [];
   for (const item of items) {
     const key = canonicalNewsUrl(item.url);
     if (seen.has(key)) continue;
     seen.add(key);
-    deduped.push(item);
+    byUrl.push(item);
   }
-  return deduped.sort((a, b) => scoreNewsItem(b, nowMs) - scoreNewsItem(a, nowMs));
+  byUrl.sort((a, b) => scoreNewsItem(b, nowMs) - scoreNewsItem(a, nowMs));
+
+  const ranked: NewsItem[] = [];
+  const rankedTokens: Set<string>[] = [];
+  const duplicates: NewsDuplicate[] = [];
+  for (const item of byUrl) {
+    const tokens = titleTokens(item.title);
+    const match = ranked.findIndex((kept, i) => isSameStory(item, tokens, kept, rankedTokens[i]));
+    if (match === -1) {
+      ranked.push(item);
+      rankedTokens.push(tokens);
+    } else {
+      duplicates.push({ dropped: item, keptAs: ranked[match] });
+    }
+  }
+  return { ranked, duplicates };
+}
+
+export function rankNewsItems(items: NewsItem[], nowMs = Date.now()): NewsItem[] {
+  return rankNewsItemsWithReport(items, nowMs).ranked;
 }
 
 function pickDiverseItems(
