@@ -293,10 +293,16 @@ export async function upsertAccount(
   db: D1Database,
   did: string,
   createdAt = new Date().toISOString(),
+  handle?: string | null,
 ): Promise<AccountRecord> {
+  const normalizedHandle = handle?.trim() || null;
   await db
-    .prepare(`INSERT INTO accounts (did, status, created_at) VALUES (?, 'active', ?) ON CONFLICT(did) DO NOTHING`)
-    .bind(did, createdAt)
+    .prepare(
+      `INSERT INTO accounts (did, handle, status, created_at)
+       VALUES (?, ?, 'active', ?)
+       ON CONFLICT(did) DO UPDATE SET handle = COALESCE(NULLIF(excluded.handle, ''), accounts.handle)`,
+    )
+    .bind(did, normalizedHandle, createdAt)
     .run();
 
   const row = await db

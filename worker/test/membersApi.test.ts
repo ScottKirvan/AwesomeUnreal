@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { createTestHarness, type TestHarness } from 'wrangler';
 import { generateDpopKeyPair } from '../src/auth/atprotoOAuth.js';
 import type { AuthEnv } from '../src/auth/routes.js';
-import { createOAuthSession, upsertAccount } from '../src/auth/session.js';
+import { createOAuthSession, deleteOAuthSession, upsertAccount } from '../src/auth/session.js';
 import { handle } from '../src/index.js';
 import { copyWorkerProject } from './workerProject.js';
 
@@ -213,6 +213,49 @@ describe('Members directory API (GET /api/members)', () => {
       githubLogin: null,
       isMaintainer: false,
       updatedAt: '2026-12-24T10:00:00.000Z',
+    });
+  });
+
+  it('retains member handle in GET /api/members after oauth_sessions row is deleted on logout', async () => {
+    const did = 'did:plc:loggedout';
+    const sessionId = crypto.randomUUID();
+    const dpop = await generateDpopKeyPair();
+
+    await upsertAccount(baseEnv.DB, did, '2026-12-26T00:00:00.000Z', 'loggedout.bsky.social');
+    await createOAuthSession(baseEnv.DB, {
+      sessionId,
+      did,
+      handle: 'loggedout.bsky.social',
+      pdsUrl: 'https://pds.example.com',
+      issuer: 'https://auth.example.com',
+      accessToken: 'access-token',
+      refreshToken: 'refresh-token',
+      dpopJwkJson: dpop.privateJwkJson,
+      expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+    });
+
+    await deleteOAuthSession(baseEnv.DB, sessionId);
+
+    // Calling upsertAccount again without a handle should preserve the existing handle.
+    await upsertAccount(baseEnv.DB, did, '2026-12-26T01:00:00.000Z');
+
+    const res = await handle(
+      new Request(`${ORIGIN}/api/members`),
+      baseEnv,
+      makeCtx(),
+      dummyCache,
+    );
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      ok: boolean;
+      members: Array<{ did: string; handle: string | null }>;
+    };
+    expect(body.ok).toBe(true);
+    expect(body.members).toHaveLength(1);
+    expect(body.members[0]).toMatchObject({
+      did,
+      handle: 'loggedout.bsky.social',
     });
   });
 

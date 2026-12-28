@@ -249,14 +249,15 @@ async function handleCallback(request: Request, env: AuthEnv, fetchFn: FetchLike
   }
 
   const identity = await resolveIdentity(tokenResult.sub, fetchFn);
-  const account = await upsertAccount(env.DB, tokenResult.sub);
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const account = await upsertAccount(env.DB, tokenResult.sub, nowIso, identity.handle);
   if (account.status !== 'active') {
     return apiError(403, 'account_suspended', { message: 'Account is suspended' });
   }
 
   const sessionSecret = env.SESSION_SECRET!;
 
-  const nowMs = Date.now();
   const sessionId = crypto.randomUUID();
   const expiresAt = new Date(nowMs + SESSION_TTL_SECONDS * 1000).toISOString();
   await createOAuthSession(env.DB, {
@@ -269,7 +270,7 @@ async function handleCallback(request: Request, env: AuthEnv, fetchFn: FetchLike
     refreshToken: tokenResult.refreshToken,
     dpopJwkJson: oauthState.dpopJwkJson,
     expiresAt,
-    createdAt: new Date(nowMs).toISOString(),
+    createdAt: nowIso,
   });
 
   const token = await signSessionToken(sessionId, sessionSecret, SESSION_TTL_SECONDS, nowMs);

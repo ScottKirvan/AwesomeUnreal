@@ -125,12 +125,15 @@ export async function handleMembersRoute(request: Request, env: AuthEnv): Promis
        p.updated_at AS updated_at,
        g.github_login AS github_login,
        CASE WHEN rg.did IS NOT NULL THEN 1 ELSE 0 END AS is_maintainer,
-       (
-         SELECT s.handle
-         FROM oauth_sessions s
-         WHERE s.did = a.did
-         ORDER BY s.updated_at DESC
-         LIMIT 1
+       COALESCE(
+         NULLIF(a.handle, ''),
+         (
+           SELECT s.handle
+           FROM oauth_sessions s
+           WHERE s.did = a.did
+           ORDER BY s.updated_at DESC
+           LIMIT 1
+         )
        ) AS handle
      FROM accounts a
      LEFT JOIN profiles p ON p.author_did = a.did
