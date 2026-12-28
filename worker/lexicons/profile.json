@@ -46,6 +46,14 @@
             "type": "string",
             "maxLength": 32
           },
+          "ueVersions": {
+            "type": "array",
+            "maxLength": 20,
+            "items": {
+              "type": "string",
+              "maxLength": 32
+            }
+          },
           "platforms": {
             "type": "array",
             "maxLength": 10,
