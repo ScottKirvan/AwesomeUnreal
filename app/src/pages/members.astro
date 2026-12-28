@@ -279,6 +279,7 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
               data-popular={String(m.popularScore)}
               data-stars={String(m.totalStars)}
               data-plugins={String(m.pluginCount)}
+              data-plugin-thumbs={JSON.stringify(m.topPlugins)}
               data-name={m.displayName.toLowerCase()}
               data-handle={m.handle.toLowerCase()}
               data-bio={`${m.bio} ${m.company}`.toLowerCase()}
@@ -367,6 +368,16 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
       </p>
     </section>
   </div>
+
+  <script is:inline>
+    (() => {
+      const els = document.querySelectorAll('.featured-members-grid, #members-grid');
+      els.forEach((el) => el.classList.add('is-hydrating'));
+      setTimeout(() => {
+        els.forEach((el) => el.classList.remove('is-hydrating'));
+      }, 600);
+    })();
+  </script>
 </Layout>
 
 <script>
@@ -377,7 +388,7 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
     fetchCommunityMembers,
     resolveMemberDisplayName,
   } from '../lib/membersDirectory.js';
-  import { getInitials } from '../lib/profilePage.js';
+  import { fetchPublicBskyProfile, getInitials } from '../lib/profilePage.js';
 
   const pageEl = document.querySelector('.members-page');
   const base = normalizeBase(pageEl?.getAttribute('data-base') ?? import.meta.env.BASE_URL ?? '');
@@ -650,6 +661,69 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
       article.appendChild(bioP);
     }
 
+    let topPlugins: Array<{ id: string; name: string; imageUrl?: string | null }> = [];
+    if (matchedCard?.dataset.pluginThumbs) {
+      try {
+        const parsed = JSON.parse(matchedCard.dataset.pluginThumbs);
+        if (Array.isArray(parsed)) topPlugins = parsed;
+      } catch {
+        // Ignore malformed plugin thumbs JSON
+      }
+    }
+
+    if (topPlugins.length > 0) {
+      const strip = document.createElement('div');
+      strip.className = 'mini-plugin-strip';
+      for (const p of topPlugins) {
+        const thumbLink = document.createElement('a');
+        thumbLink.href = `${base}/resources/${p.id}/`;
+        thumbLink.className = 'mini-plugin-thumb';
+        thumbLink.title = p.name;
+
+        const placeholder = document.createElement('div');
+        placeholder.className = 'mini-plugin-placeholder';
+        const placeholderSpan = document.createElement('span');
+        placeholderSpan.textContent = p.name;
+        placeholder.appendChild(placeholderSpan);
+
+        if (p.imageUrl) {
+          const img = document.createElement('img');
+          img.src = p.imageUrl;
+          img.alt = p.name;
+          img.loading = 'lazy';
+          placeholder.hidden = true;
+          img.addEventListener('error', () => {
+            img.hidden = true;
+            placeholder.hidden = false;
+          });
+          thumbLink.appendChild(img);
+        }
+        thumbLink.appendChild(placeholder);
+        strip.appendChild(thumbLink);
+      }
+      article.appendChild(strip);
+    }
+
+    const foot = document.createElement('div');
+    foot.className = 'featured-card-foot';
+    const pluginCount = Number(matchedCard?.dataset.plugins ?? 0);
+    const totalStars = Number(matchedCard?.dataset.stars ?? 0);
+    const leftSpan = document.createElement('span');
+    const rightSpan = document.createElement('span');
+    if (matchedCard && (pluginCount > 0 || totalStars > 0)) {
+      leftSpan.textContent = `${pluginCount} plugin${pluginCount === 1 ? '' : 's'}`;
+      rightSpan.textContent = `★ ${totalStars.toLocaleString()}`;
+    } else {
+      leftSpan.textContent = 'Community Member';
+      rightSpan.textContent =
+        member.ueVersions.length > 0 ? `UE ${member.ueVersions.join(', ')}` : '';
+    }
+    foot.appendChild(leftSpan);
+    if (rightSpan.textContent) {
+      foot.appendChild(rightSpan);
+    }
+    article.appendChild(foot);
+
     return article;
   }
 
@@ -661,10 +735,14 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
     if (!featuredGrid || communityMembers.length === 0) return;
 
     const existingFeatured = Array.from(featuredGrid.querySelectorAll('.featured-member-card'));
+    const hasResolvedProfile = (m: CommunityMemberEntry) =>
+      Boolean(m.displayName || m.bio || m.avatarUrl || m.githubLogin);
     const rankedClaimed = [...communityMembers].sort((a, b) => {
       const aPop = Number(matchedCards.get(a.did)?.dataset.popular ?? 0);
       const bPop = Number(matchedCards.get(b.did)?.dataset.popular ?? 0);
       if (bPop !== aPop) return bPop - aPop;
+      const profileDiff = Number(hasResolvedProfile(b)) - Number(hasResolvedProfile(a));
+      if (profileDiff !== 0) return profileDiff;
       return Number(Boolean(b.displayName)) - Number(Boolean(a.displayName));
     });
 
@@ -689,6 +767,24 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
   async function hydrateCommunityMembers() {
     const communityMembers = await fetchCommunityMembers(base);
     if (communityMembers.length === 0) return;
+
+    const needsBsky = communityMembers.filter(
+      (m) => !m.handle || !m.displayName || !m.avatarUrl,
+    );
+    if (needsBsky.length > 0) {
+      const results = await Promise.allSettled(
+        needsBsky.map((m) => fetchPublicBskyProfile(m.did)),
+      );
+      results.forEach((res, idx) => {
+        if (res.status !== 'fulfilled' || !res.value) return;
+        const m = needsBsky[idx];
+        const p = res.value;
+        if (!m.handle && p.handle) m.handle = p.handle;
+        if (!m.displayName && p.displayName) m.displayName = p.displayName;
+        if (!m.bio && p.description) m.bio = p.description;
+        if (!m.avatarUrl && p.avatar) m.avatarUrl = p.avatar;
+      });
+    }
 
     const matchedCards = new Map<string, HTMLElement>();
     for (const member of communityMembers) {
@@ -722,7 +818,17 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
   searchEl.addEventListener('input', updateMembers);
   sortEl.addEventListener('change', updateMembers);
 
-  void hydrateCommunityMembers();
+  function clearHydrating() {
+    document
+      .querySelectorAll('.featured-members-grid, #members-grid')
+      .forEach((el) => el.classList.remove('is-hydrating'));
+  }
+
+  const hydrationTimeout = window.setTimeout(clearHydrating, 600);
+  void hydrateCommunityMembers().finally(() => {
+    window.clearTimeout(hydrationTimeout);
+    clearHydrating();
+  });
 </script>
 
 <style is:global>
@@ -807,6 +913,11 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 1rem;
+    transition: opacity 0.15s ease;
+  }
+  .featured-members-grid.is-hydrating,
+  .members-grid.is-hydrating {
+    opacity: 0;
   }
   .featured-member-card {
     background: var(--bg);
@@ -921,13 +1032,18 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
     white-space: nowrap;
     max-width: 100%;
   }
-  .featured-stats {
+  .featured-stats,
+  .featured-card-foot {
     display: flex;
     justify-content: space-between;
     font-size: 0.76rem;
     color: var(--text-muted);
     padding-top: 0.45rem;
     border-top: 1px solid var(--border);
+    margin-top: auto;
+  }
+  .mini-plugin-strip + .featured-card-foot {
+    margin-top: 0;
   }
   .directory-toolbar {
     display: flex;
@@ -955,6 +1071,7 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 275px), 1fr));
     gap: 0.9rem;
+    transition: opacity 0.15s ease;
   }
   .member-card {
     background: var(--surface);
