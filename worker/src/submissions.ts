@@ -9,7 +9,7 @@ import {
 } from '../../app/src/lib/submissionForm.js';
 import { normalizeSubjectUrl } from '../../app/src/lib/subjectUrl.js';
 import { siteAddress } from '../../site-address.mjs';
-import { configuredApp, type Outbound, readRepository } from './github.js';
+import { configuredApp, type GitHubApp, type Outbound, readRepository } from './github.js';
 import { apiError, isReadMethod, json, methodNotAllowed, readBody } from './http.js';
 
 export type { Outbound } from './github.js';
@@ -184,16 +184,20 @@ const UNIQUE_PENDING = /UNIQUE constraint failed: submissions\.subject_key/;
 
 // A GitHub repository is named as GitHub spells it, or from its URL when GitHub can't be
 // read; any other resource is named by its submitter.
-async function previewFor(url: string, env: SubmissionEnv, outbound: Outbound): Promise<SubmissionPreview> {
+async function previewFor(url: string, app: GitHubApp, outbound: Outbound): Promise<SubmissionPreview> {
   const repository = githubRepository(url);
   if (!repository) return fallbackPreview(url);
-  const found = await readRepository(repository.owner, repository.repo, configuredApp(env), outbound);
+  const found = await readRepository(repository.owner, repository.repo, app, outbound);
   return found ? { nameSource: 'github', name: found.name, description: found.description } : fallbackPreview(url);
 }
 
 // GET /api/submissions/preview?url=. Stores nothing; the IP address is the rate limit key only.
+const notConfigured = () => apiError(503, 'not_configured', { message: 'Submissions are not configured on this site yet.' });
+
 export async function preview(request: Request, env: SubmissionEnv, outbound: Outbound): Promise<Response> {
   if (!isReadMethod(request)) return methodNotAllowed();
+  const app = configuredApp(env);
+  if (!app) return notConfigured();
   const ip = request.headers.get('cf-connecting-ip');
   if (!(await env.PREVIEW_RATE_LIMITER.limit({ key: `preview:${ip ?? 'unknown'}` })).success) {
     const response = apiError(429, 'rate_limited', { message: 'Too many lookups from this address. Try again in a minute.' });
@@ -203,12 +207,12 @@ export async function preview(request: Request, env: SubmissionEnv, outbound: Ou
   const values = new URL(request.url).searchParams.getAll('url');
   const problem = values.length > 1 ? 'url must be given once' : urlProblem(values[0]);
   if (problem !== null) return apiError(400, 'invalid_parameter', { parameter: 'url', message: problem });
-  return json(await previewFor(values[0].trim(), env, outbound), { headers: { 'cache-control': 'no-store' } });
+  return json(await previewFor(values[0].trim(), app, outbound), { headers: { 'cache-control': 'no-store' } });
 }
 
 export function submissionConfig(env: SubmissionEnv): Response {
   return json(
-    { turnstileSiteKey: env.TURNSTILE_SITE_KEY, accepting: Boolean(env.TURNSTILE_SECRET_KEY) },
+    { turnstileSiteKey: env.TURNSTILE_SITE_KEY, accepting: Boolean(env.TURNSTILE_SECRET_KEY) && configuredApp(env) !== null },
     { headers: { 'cache-control': 'no-store' } },
   );
 }
@@ -222,9 +226,8 @@ export async function submit(request: Request, env: SubmissionEnv, outbound: Out
     return response;
   }
   const secret = env.TURNSTILE_SECRET_KEY;
-  if (!secret) {
-    return apiError(503, 'not_configured', { message: 'Submissions are not configured on this site yet.' });
-  }
+  const app = configuredApp(env);
+  if (!secret || !app) return notConfigured();
   const ip = request.headers.get('cf-connecting-ip');
   if (!(await env.SUBMISSION_RATE_LIMITER.limit({ key: `submit:${ip ?? 'unknown'}` })).success) {
     const response = apiError(429, 'rate_limited', { message: 'Too many submissions from this address. Try again in a minute.' });
@@ -263,7 +266,7 @@ export async function submit(request: Request, env: SubmissionEnv, outbound: Out
   const reachability = await checkReachable(submission.url, outbound);
   if (reachability) return reachability;
   const named: { nameSource: NameSource; name: string | null } =
-    submission.name !== null ? { nameSource: 'submitter', name: submission.name } : await previewFor(submission.url, env, outbound);
+    submission.name !== null ? { nameSource: 'submitter', name: submission.name } : await previewFor(submission.url, app, outbound);
 
   const id = crypto.randomUUID();
   const now = new Date().toISOString();

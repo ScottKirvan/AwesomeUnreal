@@ -33,10 +33,6 @@ export default {
     const runs = Number(searchParams.get('runs'));
     const cold = searchParams.get('cold') === '1';
     const testEnv = { ...env, PREVIEW_RATE_LIMITER: openLimiter };
-    if (searchParams.get('app') !== '1') {
-      delete testEnv.GITHUB_APP_CLIENT_ID;
-      delete testEnv.GITHUB_APP_PRIVATE_KEY;
-    }
     const target = () => new Request('https://measure.test/api/submissions/preview?url=' + encodeURIComponent('https://github.com/someone/rope-physics'));
     forgetInstallationToken();
     const first = await (await handle(target(), testEnv, ctx, caches.default, github)).json();
@@ -76,11 +72,10 @@ describe('given GET /api/submissions/preview of a GitHub repository, with GitHub
   });
 
   it.each([
-    ['without the GitHub App', '0', '0'],
-    ['with the GitHub App and a cached installation token', '1', '0'],
-    ['with the GitHub App, signing a JWT and exchanging it for a token every time', '1', '1'],
-  ])(`when it is answered %s, then the Worker CPU time stays under ${BUDGET_MS} ms`, async (_label, app, cold) => {
-    const response = await server.fetch(`/measure?runs=${RUNS}&app=${app}&cold=${cold}`);
+    ['with the GitHub App and a cached installation token', '0'],
+    ['with the GitHub App, signing a JWT and exchanging it for a token every time', '1'],
+  ])(`when it is answered %s, then the Worker CPU time stays under ${BUDGET_MS} ms`, async (_label, cold) => {
+    const response = await server.fetch(`/measure?runs=${RUNS}&cold=${cold}`);
     expect(response.status).toBe(200);
     const figures = (await response.json()) as { first: unknown; meanMs: number; maxMs: number };
 

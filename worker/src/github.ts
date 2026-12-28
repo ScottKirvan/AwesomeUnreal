@@ -84,19 +84,18 @@ export async function installationToken(app: GitHubApp, outbound: Outbound, sign
 const acceptableName = (name: unknown): name is string =>
   typeof name === 'string' && name.trim() !== '' && characterCount(name) <= SUBMISSION_LIMITS.name && !/\p{Cc}/u.test(name);
 
-// GET /repos/{owner}/{repo}, with the App's installation token when one is configured and
-// without a token otherwise. Any failure is null, so the caller can fall back: reading
-// GitHub never blocks a submission.
+// GET /repos/{owner}/{repo} with the App's installation token. Any failure is null, so the
+// caller can fall back: GitHub being unavailable never blocks a submission.
 export async function readRepository(
   owner: string,
   repo: string,
-  app: GitHubApp | null,
+  app: GitHubApp,
   outbound: Outbound,
   now: number = Date.now(),
 ): Promise<Repository | null> {
   const signal = AbortSignal.timeout(GITHUB_TIMEOUT_MS);
   try {
-    const token = app ? await installationToken(app, outbound, signal, now) : null;
+    const token = await installationToken(app, outbound, signal, now);
     const found = await call(outbound, 'repository', `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`, token, signal);
     if (!acceptableName(found.name)) return null;
     const description = typeof found.description === 'string' ? joinLines(found.description).trim() : '';

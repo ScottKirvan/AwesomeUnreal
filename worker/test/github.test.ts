@@ -17,17 +17,7 @@ const ROPE = { 'someone/rope-physics': { name: 'Rope-Physics', description: 'Ver
 
 beforeEach(() => forgetInstallationToken());
 
-describe('given no GitHub App configured', () => {
-  it('when a repository is read, then GitHub is asked once without a token, and its name and description come back', async () => {
-    const github = githubStub({ repositories: ROPE });
-
-    expect(await readRepository('someone', 'rope-physics', null, github.outbound)).toEqual({
-      name: 'Rope-Physics',
-      description: 'Verlet rope simulation for UE5.',
-    });
-    expect(github.requests).toEqual([{ method: 'GET', path: '/repos/someone/rope-physics', authorization: null, body: undefined }]);
-  });
-
+describe('given the GitHub App configured, when GitHub cannot give a usable answer', () => {
   it.each([
     ['a rate limit', { status: 403 }],
     ['a secondary rate limit', { status: 429 }],
@@ -36,15 +26,16 @@ describe('given no GitHub App configured', () => {
     ['an answer without a name', { description: 'x' }],
     ['a name over 100 characters', { name: 'n'.repeat(101) }],
   ])('when GitHub answers with %s, then the read is null, not an error', async (_label, answer) => {
-    const github = githubStub({ repositories: { 'someone/rope-physics': answer } });
+    const github = githubStub({ publicKey: key.publicKey, repositories: { 'someone/rope-physics': answer } });
 
-    expect(await readRepository('someone', 'rope-physics', null, github.outbound)).toBeNull();
+    expect(await readRepository('someone', 'rope-physics', app, github.outbound)).toBeNull();
+    expect(github.requests.at(-1)?.path).toBe('/repos/someone/rope-physics');
   });
 
   it('when the request fails, then the read is null', async () => {
     const failing: Outbound = () => Promise.reject(new TypeError('fetch failed'));
 
-    expect(await readRepository('someone', 'rope-physics', null, failing)).toBeNull();
+    expect(await readRepository('someone', 'rope-physics', app, failing)).toBeNull();
   });
 
   it('when GitHub never answers, then the read is null once the deadline passes', async () => {
@@ -52,14 +43,14 @@ describe('given no GitHub App configured', () => {
       new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(init.signal?.reason)));
 
     const started = Date.now();
-    expect(await readRepository('someone', 'rope-physics', null, hanging)).toBeNull();
+    expect(await readRepository('someone', 'rope-physics', app, hanging)).toBeNull();
     expect(Date.now() - started).toBeLessThan(GITHUB_TIMEOUT_MS + 2000);
   });
 
   it('when the repository has no description, then the description is empty', async () => {
-    const github = githubStub({ repositories: { 'someone/rope-physics': { name: 'Rope-Physics', description: null } } });
+    const github = githubStub({ publicKey: key.publicKey, repositories: { 'someone/rope-physics': { name: 'Rope-Physics', description: null } } });
 
-    expect(await readRepository('someone', 'rope-physics', null, github.outbound)).toEqual({ name: 'Rope-Physics', description: '' });
+    expect(await readRepository('someone', 'rope-physics', app, github.outbound)).toEqual({ name: 'Rope-Physics', description: '' });
   });
 });
 

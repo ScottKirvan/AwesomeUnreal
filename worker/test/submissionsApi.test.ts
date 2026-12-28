@@ -115,7 +115,7 @@ describe('given POST /api/submissions on local D1, with the network stubbed', ()
     const testEnv = {
       ...env,
       ...(secret === null ? { TURNSTILE_SECRET_KEY: undefined } : { TURNSTILE_SECRET_KEY: secret }),
-      ...(options.app && WITH_APP),
+      ...(options.app === false ? {} : WITH_APP),
     };
     const response = await handle(post(body, options.headers), testEnv, context(), {} as Cache, net.outbound);
     return { response, body: (await response.json()) as Record<string, unknown>, net };
@@ -127,7 +127,7 @@ describe('given POST /api/submissions on local D1, with the network stubbed', ()
       method: options.method ?? 'GET',
       headers: { 'cf-connecting-ip': options.ip ?? CLIENT_IP },
     });
-    const response = await handle(request, { ...env, ...(options.app && WITH_APP) }, context(), {} as Cache, net.outbound);
+    const response = await handle(request, { ...env, ...(options.app === false ? {} : WITH_APP) }, context(), {} as Cache, net.outbound);
     return { response, body: (await response.json()) as Record<string, unknown>, net };
   }
 
@@ -202,15 +202,17 @@ describe('given POST /api/submissions on local D1, with the network stubbed', ()
       expect(net.calls[0].init.method).toBe('POST');
     });
 
-    it('then the only requests made are siteverify, the submitted URL and, for a GitHub repository, its metadata without a token', async () => {
+    it("then the only requests made are siteverify, the submitted URL and, for a GitHub repository, its metadata read with the App's installation token", async () => {
       const { net } = await submit(valid());
 
       expect(net.calls.map((c) => c.url)).toEqual([
         SITEVERIFY_URL,
         'https://github.com/someone/rope-physics',
+        `${GITHUB_API}/repos/ScottKirvan/awesome-unreal/installation`,
+        `${GITHUB_API}/app/installations/4242/access_tokens`,
         `${GITHUB_API}/repos/someone/rope-physics`,
       ]);
-      expect(net.github.map((r) => r.authorization)).toEqual([null]);
+      expect(net.github[2].authorization).toBe(`Bearer ${INSTALLATION_TOKEN}`);
     });
 
     it('then a resource that is not on GitHub makes no request to GitHub', async () => {
@@ -290,14 +292,14 @@ describe('given POST /api/submissions on local D1, with the network stubbed', ()
           ? new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(init.signal?.reason)))
           : net.outbound(url, init);
 
-      const response = await handle(post(valid()), { ...env, TURNSTILE_SECRET_KEY: PASSING_SECRET } as SubmissionEnv, context(), {} as Cache, hanging);
+      const response = await handle(post(valid()), { ...env, ...WITH_APP, TURNSTILE_SECRET_KEY: PASSING_SECRET } as SubmissionEnv, context(), {} as Cache, hanging);
 
       expect(response.status).toBe(201);
       expect((await rows())[0]).toMatchObject({ name: 'rope-physics', name_source: 'url_path' });
     });
 
     it('then, with the GitHub App configured, the name is read with an installation token from the App\'s key', async () => {
-      const { response, net } = await submit(valid({ name: 'A Crafted Name' }), { app: true });
+      const { response, net } = await submit(valid({ name: 'A Crafted Name' }));
 
       expect(response.status).toBe(201);
       expect((await rows())[0]).toMatchObject({ name: 'Rope-Physics', name_source: 'github' });
@@ -321,16 +323,6 @@ describe('given POST /api/submissions on local D1, with the network stubbed', ()
   });
 
   describe('when the form previews a URL with GET /api/submissions/preview', () => {
-    it('then a GitHub repository gets its name and description from GitHub, read without a token, and nothing is cached', async () => {
-      const { response, body, net } = await previewOf('https://github.com/someone/rope-physics');
-
-      expect(response.status).toBe(200);
-      expect(response.headers.get('cache-control')).toBe('no-store');
-      expect(body).toEqual({ nameSource: 'github', name: 'Rope-Physics', description: 'Verlet rope simulation, as GitHub describes it.' });
-      expect(net.calls.map((c) => c.url)).toEqual([`${GITHUB_API}/repos/someone/rope-physics`]);
-      expect(net.github[0].authorization).toBeNull();
-    });
-
     it('then a description over several lines on GitHub comes back as one line', async () => {
       const net = network({}, undefined, { 'someone/rope-physics': { name: 'Rope-Physics', description: 'Verlet rope\r\nsimulation.\n' } });
 
@@ -339,10 +331,12 @@ describe('given POST /api/submissions on local D1, with the network stubbed', ()
       expect(body.description).toBe('Verlet rope simulation.');
     });
 
-    it('then, with the GitHub App configured, it is read with an installation token from the App\'s key', async () => {
-      const { body, net } = await previewOf('https://github.com/someone/rope-physics', { app: true });
+    it("then a GitHub repository gets its name and description from GitHub, read with an installation token from the App's key, and nothing is cached", async () => {
+      const { response, body, net } = await previewOf('https://github.com/someone/rope-physics');
 
-      expect(body).toMatchObject({ nameSource: 'github', name: 'Rope-Physics' });
+      expect(response.status).toBe(200);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(body).toEqual({ nameSource: 'github', name: 'Rope-Physics', description: 'Verlet rope simulation, as GitHub describes it.' });
       expect(net.github.map((r) => `${r.method} ${r.path}`)).toEqual([
         'GET /repos/ScottKirvan/awesome-unreal/installation',
         'POST /app/installations/4242/access_tokens',
@@ -540,6 +534,48 @@ describe('given POST /api/submissions on local D1, with the network stubbed', ()
     });
   });
 
+  describe('when the GitHub App is not configured', () => {
+    it('then a submission is refused with 503 not_configured before any request is made, and nothing is stored', async () => {
+      const { response, body, net } = await submit(valid(), { app: false });
+
+      expect(response.status).toBe(503);
+      expect(body.error).toBe('not_configured');
+      expect(net.calls).toEqual([]);
+      expect(await rows()).toEqual([]);
+    });
+
+    it('then a preview is refused with 503 not_configured, and GitHub is never asked without a token', async () => {
+      const { response, body, net } = await previewOf('https://github.com/someone/rope-physics', { app: false });
+
+      expect(response.status).toBe(503);
+      expect(body.error).toBe('not_configured');
+      expect(net.calls).toEqual([]);
+    });
+
+    it.each([
+      ['only the client ID', { GITHUB_APP_CLIENT_ID: CLIENT_ID }],
+      ['only the private key', { GITHUB_APP_PRIVATE_KEY: APP_KEY.privateKey }],
+      ['an empty private key', { GITHUB_APP_CLIENT_ID: CLIENT_ID, GITHUB_APP_PRIVATE_KEY: '' }],
+    ])('then with %s set, a preview is refused with 503 not_configured', async (_, partial) => {
+      const net = network();
+      const request = new Request(`${ORIGIN}/api/submissions/preview?${new URLSearchParams({ url: 'https://github.com/someone/rope-physics' })}`, {
+        headers: { 'cf-connecting-ip': CLIENT_IP },
+      });
+      const response = await handle(request, { ...env, ...partial }, context(), {} as Cache, net.outbound);
+
+      expect(response.status).toBe(503);
+      expect(net.calls).toEqual([]);
+    });
+
+    it('then the form is told submissions are not accepted, even with the Turnstile secret set', async () => {
+      const request = new Request(`${ORIGIN}/api/submissions/config`);
+      const turnstileOnly: SubmissionEnv = { ...env, TURNSTILE_SECRET_KEY: PASSING_SECRET };
+      const response = await handle(request, turnstileOnly, context(), {} as Cache, network().outbound);
+
+      expect(((await response.json()) as { accepting: boolean }).accepting).toBe(false);
+    });
+  });
+
   describe('when the Turnstile secret is not configured', () => {
     it('then every submission is refused with 503 not_configured, before any request or write', async () => {
       const { response, body, net } = await submit(valid(), { secret: null });
@@ -644,7 +680,7 @@ describe('given POST /api/submissions on local D1, with the network stubbed', ()
           : net.outbound(target, init);
 
       const started = Date.now();
-      const response = await handle(post(valid({ url })), { ...env, TURNSTILE_SECRET_KEY: PASSING_SECRET } as SubmissionEnv, context(), {} as Cache, hanging);
+      const response = await handle(post(valid({ url })), { ...env, ...WITH_APP, TURNSTILE_SECRET_KEY: PASSING_SECRET } as SubmissionEnv, context(), {} as Cache, hanging);
 
       expect(response.status).toBe(400);
       expect(await response.json()).toMatchObject({ message: `url could not be reached: no answer within ${REACHABILITY_TIMEOUT_MS / 1000} seconds` });
@@ -775,11 +811,11 @@ describe('given the Worker in its runtime, with no Turnstile secret, as a fresh 
     expect(await response.json()).toEqual({ turnstileSiteKey: await configuredSiteKey(), accepting: false });
   });
 
-  it('when the form previews a URL that is not on GitHub, then the Worker answers it, with its own rate limit binding, for the submitter to name', async () => {
+  it('when the form previews a URL, then it is refused with 503 not_configured, since the GitHub App is not configured either', async () => {
     const response = await server.fetch(`/api/submissions/preview?url=${encodeURIComponent('https://example.com/rope')}`);
 
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ nameSource: 'submitter', name: null, description: '' });
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ error: 'not_configured' });
   });
 
   it('when /api/submissions is read with GET, then it is a 405 allowing only POST', async () => {
@@ -790,7 +826,7 @@ describe('given the Worker in its runtime, with no Turnstile secret, as a fresh 
   });
 });
 
-describe('given the Worker in its runtime with the Turnstile secret set', () => {
+describe('given the Worker in its runtime with the Turnstile secret and the GitHub App set', () => {
   let root: string;
   let server: TestHarness;
 
@@ -799,7 +835,7 @@ describe('given the Worker in its runtime with the Turnstile secret set', () => 
     root = copy.root;
     server = createTestHarness({
       root: copy.workerRoot,
-      workers: [{ configPath: './wrangler.jsonc', secrets: { TURNSTILE_SECRET_KEY: PASSING_SECRET } }],
+      workers: [{ configPath: './wrangler.jsonc', secrets: { TURNSTILE_SECRET_KEY: PASSING_SECRET, ...WITH_APP } }],
     });
     await server.listen();
     await server.getWorker().applyD1Migrations('DB');
@@ -808,6 +844,13 @@ describe('given the Worker in its runtime with the Turnstile secret set', () => 
   afterAll(async () => {
     await server?.close();
     rmSync(root, { recursive: true, force: true });
+  });
+
+  it('when the form previews a URL that is not on GitHub, then the Worker answers it, with its own rate limit binding, for the submitter to name', async () => {
+    const response = await server.fetch(`/api/submissions/preview?url=${encodeURIComponent('https://example.com/rope')}`);
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ nameSource: 'submitter', name: null, description: '' });
   });
 
   it('when the form asks for its configuration, then it is told submissions are accepted', async () => {
