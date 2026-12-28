@@ -35,17 +35,17 @@ export const CANDIDATE_NEWS_FEEDS: NewsFeedSource[] = [
     sourceWeight: 1.8,
   },
   ...[
-    ['announcements', 'general/announcements/49'],
-    ['roadmap', 'general/roadmap/238'],
-    ['pipeline-plugins', 'development-discussion/pipeline-plugins/147'],
-    ['showcase', 'community/showcase/154'],
+    ['announcements', 'general/announcements/49', 'Official & Engine'],
+    ['roadmap', 'general/roadmap/238', 'Official & Engine'],
+    ['pipeline-plugins', 'development-discussion/pipeline-plugins/147', 'Official & Engine'],
+    ['showcase', 'community/showcase/154', 'Showcase'],
   ].map(
-    ([key, path]): NewsFeedSource => ({
+    ([key, path, sectionLabel]): NewsFeedSource => ({
       id: `epic-dev-forums-${key}`,
       name: 'Epic Dev Forums',
       url: `https://forums.unrealengine.com/c/${path}.rss`,
       section: 'official',
-      sectionLabel: 'Official & Engine',
+      sectionLabel,
       sourceWeight: 0.45,
     }),
   ),
