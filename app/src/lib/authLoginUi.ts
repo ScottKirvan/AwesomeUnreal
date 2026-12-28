@@ -1,4 +1,9 @@
 import { clearAdminToken, type TokenStorage } from './adminToken.js';
+import {
+  AUTH_ERROR_MESSAGES,
+  type AuthErrorCode,
+  DEFAULT_AUTH_ERROR_MESSAGE,
+} from './authErrorCodes.js';
 
 export const SIGNED_IN_COOKIE_NAME = 'au_signed_in';
 
@@ -108,16 +113,6 @@ export function clearLegacyAuthState(storage?: TokenStorage | null): void {
   }
 }
 
-const AUTH_ERROR_MESSAGES: Record<string, string> = {
-  cancelled: 'Sign-in was cancelled.',
-  expired: 'Sign-in session expired. Please try again.',
-  issuer_mismatch: 'Sign-in could not be verified. Please try again.',
-  lookup_failed: 'Could not find that ATProto handle or PDS. Please check it and try again.',
-  failed: 'Sign-in failed. Please try again.',
-};
-
-const DEFAULT_AUTH_ERROR_MESSAGE = 'Sign-in failed. Please try again.';
-
 /** Map `?authError=<code>` to a fixed site message and strip it from the query string. */
 export function consumeAuthErrorFromUrl(
   search: string,
@@ -128,7 +123,7 @@ export function consumeAuthErrorFromUrl(
   params.delete('authError');
   const rest = params.toString();
   const message = Object.hasOwn(AUTH_ERROR_MESSAGES, code)
-    ? AUTH_ERROR_MESSAGES[code]
+    ? AUTH_ERROR_MESSAGES[code as AuthErrorCode]
     : DEFAULT_AUTH_ERROR_MESSAGE;
   return { message, cleanedSearch: rest ? `?${rest}` : '' };
 }
