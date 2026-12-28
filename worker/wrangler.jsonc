@@ -15,24 +15,15 @@
   // TURNSTILE_SITE_KEY is public: the Turnstile widget for this host. It pairs with that
   // widget's secret, TURNSTILE_SECRET_KEY (wrangler secret put); without the secret,
   // POST /api/submissions refuses every submission.
-  // ACCESS_TEAM_DOMAIN (https://<team>.cloudflareaccess.com) and ACCESS_AUD (the Access
-  // application's audience tag) let the Worker verify Access tokens on /admin/ and
-  // /api/admin/*; while either is empty, those routes answer 503 not_configured.
-  "vars": {
-    "SITE_ENV": "production",
-    "TURNSTILE_SITE_KEY": "0x4AAAAAAHDZrBZiYiyzNU6k",
-    "ACCESS_TEAM_DOMAIN": "",
-    "ACCESS_AUD": ""
-  },
+  "vars": { "SITE_ENV": "production", "TURNSTILE_SITE_KEY": "0x4AAAAAAHDZrBZiYiyzNU6k" },
   "assets": {
     // Filled by `npm run stage` from app/dist, mounted at the app's base path.
     "directory": "./.assets",
     "binding": "ASSETS",
     "not_found_handling": "404-page",
     // /api/*, /oauth/*, /feeds/rss.xml and /mcp: no static file may shadow a Worker route. /*.html:
-    // see cleanHtmlUrl in src/index.ts. /admin/: the queue page is served only to a verified
-    // Access editor (src/admin/routes.ts).
-    "run_worker_first": ["/api/*", "/oauth/*", "/feeds/rss.xml", "/mcp", "/*.html", "/admin/"]
+    // see cleanHtmlUrl in src/index.ts.
+    "run_worker_first": ["/api/*", "/oauth/*", "/feeds/rss.xml", "/mcp", "/*.html"]
   },
   "d1_databases": [
     // Migrations live in ./migrations, wrangler's default. Without database_id, wrangler
@@ -72,12 +63,7 @@
       "workers_dev": false,
       "preview_urls": false,
       "observability": { "enabled": false },
-      "vars": {
-        "SITE_ENV": "staging",
-        "TURNSTILE_SITE_KEY": "0x4AAAAAAHDanek0pYsnrmci",
-        "ACCESS_TEAM_DOMAIN": "",
-        "ACCESS_AUD": ""
-      },
+      "vars": { "SITE_ENV": "staging", "TURNSTILE_SITE_KEY": "0x4AAAAAAHDanek0pYsnrmci" },
       "d1_databases": [
         {
           "binding": "DB",

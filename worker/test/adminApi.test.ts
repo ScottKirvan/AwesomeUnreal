@@ -1,25 +1,26 @@
 import { rmSync } from 'node:fs';
 import type { D1Database } from '@cloudflare/workers-types';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestHarness, type TestHarness } from 'wrangler';
 import type { ActionResult, QueuePage } from '../../app/src/lib/adminQueue.js';
 import { listedSubmissions, LISTED_SQL, REJECTIONS_SQL } from '../scripts/submission-store.mjs';
 import { mergeSubmittedEntries } from '../../app/src/lib/submittedListings.js';
 import { makeResourceId } from '../../app/src/lib/url.js';
-import { forgetAccessKeys } from '../src/admin/access.js';
 import type { AdminEnv } from '../src/admin/routes.js';
+import { generateDpopKeyPair } from '../src/auth/atprotoOAuth.js';
+import { buildSessionCookie, createOAuthSession, signSessionToken, upsertAccount } from '../src/auth/session.js';
 import { forgetInstallationToken, GITHUB_API, type Outbound } from '../src/github.js';
 import { handle } from '../src/index.js';
-import { accessToken, AUDIENCE, CERTS_URL, certsEndpoint, EDITOR_EMAIL, signingKey, TEAM_DOMAIN } from './accessStub.js';
 import { catalogRecords } from './catalogRecords.js';
 import { appKey, githubStub, INSTALLATION_ID } from './githubStub.js';
 import { copyWorkerProject } from './workerProject.js';
 
 const ORIGIN = 'https://awesomeunreal.scottkirvan.com';
+const SESSION_SECRET = 'test-session-secret-for-admin-api';
+const EDITOR_DID = 'did:plc:editor1';
+const EDITOR_HANDLE = 'editor.example.com';
 const REFRESH_CLIENT_ID = 'Iv23liRefreshAppTest';
 const REFRESH_KEY = appKey();
-const ACCESS_KEY = signingKey('access-key-1');
-const WITH_ACCESS = { ACCESS_TEAM_DOMAIN: TEAM_DOMAIN, ACCESS_AUD: AUDIENCE };
 const WITH_REFRESH_APP = { GITHUB_REFRESH_APP_CLIENT_ID: REFRESH_CLIENT_ID, GITHUB_REFRESH_APP_PRIVATE_KEY: REFRESH_KEY.privateKey };
 const LISTED_URL = 'https://github.com/Listed/Plugin';
 
@@ -27,10 +28,8 @@ function context(): ExecutionContext {
   return { waitUntil: () => {}, passThroughOnException: () => {}, props: {} } as unknown as ExecutionContext;
 }
 
-// The network: the team's Access certs and api.github.com, with the refresh App installed
-// on this repository.
+// api.github.com, with the refresh App installed on this repository.
 function network(options: { dispatch?: () => Response } = {}) {
-  const certs = certsEndpoint(() => [ACCESS_KEY]);
   const github = githubStub({
     publicKey: REFRESH_KEY.publicKey,
     clientId: REFRESH_CLIENT_ID,
@@ -39,9 +38,17 @@ function network(options: { dispatch?: () => Response } = {}) {
   });
   const outbound: Outbound = async (url, init) => {
     if (url.startsWith(`${GITHUB_API}/`)) return github.outbound(url, init);
-    return certs.outbound(url, init);
+    throw new Error(`unexpected request to ${url}`);
   };
-  return { outbound, certs, github: github.requests };
+  return { outbound, github: github.requests };
+}
+
+interface Account {
+  did: string;
+  handle?: string;
+  roles?: string[];
+  scopes?: string[];
+  suspended?: boolean;
 }
 
 interface Seed {
@@ -77,11 +84,40 @@ const HELD_OUTCOME = {
   },
 };
 
-describe('given the admin API on local D1, with Access tokens verified against stubbed team keys', () => {
+describe('given the admin API on local D1, with real sessions and site permissions', () => {
   let root: string;
   let server: TestHarness;
   let env: AdminEnv;
   let db: D1Database;
+
+  let editorCookie: string;
+
+  // A signed-in account as the OAuth callback leaves it: its accounts row, its grants and an
+  // oauth_sessions row, with the signed session cookie the browser sends.
+  async function signIn(account: Account): Promise<string> {
+    const handleName = account.handle ?? null;
+    await upsertAccount(env.DB, account.did, new Date().toISOString(), handleName);
+    if (account.suspended) await db.prepare("UPDATE accounts SET status = 'suspended' WHERE did = ?").bind(account.did).run();
+    for (const role of account.roles ?? []) {
+      await db.prepare('INSERT INTO role_grants (did, role, granted_by_did, granted_at) VALUES (?, ?, ?, ?)').bind(account.did, role, 'did:plc:owner', '2026-12-01T00:00:00.000Z').run();
+    }
+    for (const scope of account.scopes ?? []) {
+      await db.prepare('INSERT INTO ops_scopes (did, scope, granted_by_did, granted_at) VALUES (?, ?, ?, ?)').bind(account.did, scope, 'did:plc:owner', '2026-12-01T00:00:00.000Z').run();
+    }
+    const sessionId = crypto.randomUUID();
+    await createOAuthSession(env.DB, {
+      sessionId,
+      did: account.did,
+      handle: handleName,
+      pdsUrl: 'https://pds.example.com',
+      issuer: 'https://auth.example.com',
+      accessToken: 'access-token',
+      refreshToken: 'refresh-token',
+      dpopJwkJson: (await generateDpopKeyPair()).privateJwkJson,
+      expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+    });
+    return buildSessionCookie(await signSessionToken(sessionId, SESSION_SECRET), ORIGIN).split(';')[0];
+  }
 
   async function seed(row: Seed) {
     const url = row.subject_url ?? `https://github.com/someone/${row.id}`;
@@ -119,12 +155,12 @@ describe('given the admin API on local D1, with Access tokens verified against s
   async function call(
     method: string,
     path: string,
-    options: { body?: unknown; token?: string | null; env?: Partial<AdminEnv>; net?: ReturnType<typeof network>; origin?: string | null } = {},
+    options: { body?: unknown; cookie?: string | null; env?: Partial<AdminEnv>; net?: ReturnType<typeof network>; origin?: string | null } = {},
   ) {
     const net = options.net ?? network();
     const headers = new Headers();
-    const token = options.token === undefined ? accessToken(ACCESS_KEY) : options.token;
-    if (token !== null) headers.set('cf-access-jwt-assertion', token);
+    const cookie = options.cookie === undefined ? editorCookie : options.cookie;
+    if (cookie !== null) headers.set('cookie', cookie);
     if (options.body !== undefined) headers.set('content-type', 'application/json');
     const origin = options.origin === undefined ? ORIGIN : options.origin;
     if (origin !== null && method !== 'GET') headers.set('origin', origin);
@@ -133,7 +169,7 @@ describe('given the admin API on local D1, with Access tokens verified against s
       headers,
       ...(options.body !== undefined && { body: typeof options.body === 'string' ? options.body : JSON.stringify(options.body) }),
     });
-    const testEnv = { ...env, ...WITH_ACCESS, ...options.env } as AdminEnv;
+    const testEnv = { ...env, SESSION_SECRET, ...options.env } as AdminEnv;
     const response = await handle(request, testEnv as unknown as Env, context(), {} as Cache, net.outbound);
     const text = await response.text();
     return { response, body: (text ? JSON.parse(text) : null) as Record<string, unknown>, net };
@@ -152,7 +188,6 @@ describe('given the admin API on local D1, with Access tokens verified against s
   });
 
   beforeEach(async () => {
-    forgetAccessKeys();
     forgetInstallationToken();
     await server.reset();
     const worker = server.getWorker<AdminEnv>();
@@ -166,6 +201,7 @@ describe('given the admin API on local D1, with Access tokens verified against s
     ]) {
       await db.prepare('INSERT INTO resources (id, record_json) VALUES (?, ?)').bind(record.id, JSON.stringify(record)).run();
     }
+    editorCookie = await signIn({ did: EDITOR_DID, handle: EDITOR_HANDLE, roles: ['editor'] });
   });
 
   afterAll(async () => {
@@ -173,108 +209,98 @@ describe('given the admin API on local D1, with Access tokens verified against s
     rmSync(root, { recursive: true, force: true });
   });
 
+  const accept = (id: string, options: Parameters<typeof call>[2] = {}) => call('POST', `/api/admin/submissions/${id}/accept`, { body: {}, ...options });
+  const reject = (id: string, reason: unknown, options: Parameters<typeof call>[2] = {}) =>
+    call('POST', `/api/admin/submissions/${id}/reject`, { body: reason === undefined ? {} : { reason }, ...options });
+  const edit = (id: string, body: unknown, options: Parameters<typeof call>[2] = {}) => call('PATCH', `/api/admin/submissions/${id}`, { body, ...options });
+
   const ROUTES: [string, string, unknown?][] = [
     ['GET', '/api/admin/queue'],
     ['PATCH', '/api/admin/submissions/s1', { name: 'X' }],
     ['POST', '/api/admin/submissions/s1/accept', {}],
     ['POST', '/api/admin/submissions/s1/reject', { reason: 'Spam' }],
     ['GET', '/api/admin/anything-else'],
-    ['GET', '/admin/'],
-    ['GET', '/admin/index.html'],
   ];
 
-  describe('when the Access team domain and audience tag are not configured', () => {
-    it.each(ROUTES)('then %s %s refuses with 503 not_configured, even with a valid token', async (method, path, body) => {
+  describe('when a visitor is signed out', () => {
+    it.each(ROUTES)('then %s %s answers 401 unauthenticated and nothing changes', async (method, path, body) => {
       await seed({ id: 's1', status: 'held' });
-      const { response, body: answer } = await call(method, path, { body, env: { ACCESS_TEAM_DOMAIN: '', ACCESS_AUD: '' } });
-      expect(response.status).toBe(503);
-      expect(answer.error).toBe('not_configured');
+      const { response, body: answer } = await call(method, path, { body, cookie: null });
+      expect(response.status).toBe(401);
+      expect(answer.error).toBe('unauthenticated');
       expect(response.headers.get('cache-control')).toBe('no-store');
       expect((await submission('s1'))?.status).toBe('held');
+      expect(await actions()).toEqual([]);
     });
 
-    it("then the deployed config's empty vars are what it reads, so main deploys before Access is set up", async () => {
-      expect(env.ACCESS_TEAM_DOMAIN).toBe('');
-      expect(env.ACCESS_AUD).toBe('');
-      const request = new Request(`${ORIGIN}/api/admin/queue`, { headers: { 'cf-access-jwt-assertion': accessToken(ACCESS_KEY) } });
-      const response = await handle(request, env as unknown as Env, context(), {} as Cache, network().outbound);
-      expect(response.status).toBe(503);
+    it('then a forged or tampered session cookie counts as signed out', async () => {
+      const tampered = editorCookie.replace(/.$/, (c) => (c === 'A' ? 'B' : 'A'));
+      expect((await call('GET', '/api/admin/queue', { cookie: tampered })).response.status).toBe(401);
+      expect((await call('GET', '/api/admin/queue', { env: { SESSION_SECRET: 'another-secret' } })).response.status).toBe(401);
     });
   });
 
-  describe('when a request reaches the Worker without a valid Access token (as if it bypassed Access)', () => {
-    const now = Date.now();
-    const refusals: [string, string | null, number, string][] = [
-      ['no token', null, 401, 'access_required'],
-      ['an expired token', accessToken(ACCESS_KEY, { claims: { exp: Math.floor(now / 1000) - 5 } }), 403, 'access_denied'],
-      ['a token for another application', accessToken(ACCESS_KEY, { claims: { aud: ['other-app'] } }), 403, 'access_denied'],
-      ['a token from another team', accessToken(ACCESS_KEY, { claims: { iss: 'https://evil.cloudflareaccess.com' } }), 403, 'access_denied'],
-      ['a forged token', accessToken(ACCESS_KEY, { signWith: signingKey('access-key-1').privateKey }), 403, 'access_denied'],
-      ['a token with no email', accessToken(ACCESS_KEY, { claims: { email: undefined } }), 403, 'access_denied'],
-      ['a token that is not a JWT', 'not-a-jwt', 403, 'access_denied'],
-    ];
+  const refused: [string, Account, string][] = [
+    ['a member with no role', { did: 'did:plc:member1' }, 'forbidden'],
+    ['a moderator', { did: 'did:plc:mod1', roles: ['mod'] }, 'forbidden'],
+    ['an ops account without the edit scope', { did: 'did:plc:ops1', roles: ['ops'], scopes: ['backend', 'mod'] }, 'forbidden'],
+    ['an edit scope without the ops role', { did: 'did:plc:scope1', scopes: ['edit'] }, 'forbidden'],
+    ['a suspended editor', { did: 'did:plc:suspended1', roles: ['editor'], suspended: true }, 'account_suspended'],
+    ['a suspended owner', { did: 'did:plc:suspended2', roles: ['owner'], suspended: true }, 'account_suspended'],
+  ];
 
-    for (const [label, token, status, error] of refusals) {
-      it.each(ROUTES)(`then with ${label}, %s %s is refused and nothing changes`, async (method, path, body) => {
+  for (const [label, account, error] of refused) {
+    describe(`when ${label} is signed in`, () => {
+      it.each(ROUTES)('then %s %s answers 403 and nothing changes', async (method, path, body) => {
         await seed({ id: 's1', status: 'held' });
-        const assets = vi.fn(async () => new Response('dashboard'));
-        const { response, body: answer } = await call(method, path, { body, token, env: { ASSETS: { fetch: assets } as unknown as Fetcher } });
-        expect(response.status).toBe(status);
+        const cookie = await signIn(account);
+        const { response, body: answer } = await call(method, path, { body, cookie });
+        expect(response.status).toBe(403);
         expect(answer.error).toBe(error);
-        expect(assets).not.toHaveBeenCalled();
         expect((await submission('s1'))?.status).toBe('held');
         expect(await actions()).toEqual([]);
       });
-    }
-
-    it("then a valid token's email is not taken from a plain header instead", async () => {
-      const { response } = await call('GET', '/api/admin/queue', { token: null, env: {} });
-      expect(response.status).toBe(401);
     });
-  });
+  }
 
-  describe('when Access keys cannot be read and none are cached', () => {
-    it('then admin requests answer 503 access_unavailable', async () => {
-      const net = network();
-      net.certs.fail(true);
-      const { response, body } = await call('GET', '/api/admin/queue', { net });
-      expect(response.status).toBe(503);
-      expect(body.error).toBe('access_unavailable');
-    });
-  });
+  const allowed: [string, Account][] = [
+    ['an editor', { did: 'did:plc:editor2', roles: ['editor'] }],
+    ['an ops account with the edit scope', { did: 'did:plc:ops2', roles: ['ops'], scopes: ['edit'] }],
+    ['an admin', { did: 'did:plc:admin1', roles: ['admin'] }],
+    ['an owner', { did: 'did:plc:owner1', handle: 'owner.example.com', roles: ['owner'] }],
+  ];
 
-  describe('when a verified editor uses the admin routes', () => {
-    it('then the queue page is served from the static assets', async () => {
-      const assets = vi.fn(async () => new Response('dashboard'));
-      const testEnv = { ...env, ...WITH_ACCESS, ASSETS: { fetch: assets } as unknown as Fetcher };
-      for (const path of ['/admin/', '/admin/index.html']) {
-        const request = new Request(`${ORIGIN}${path}`, { headers: { 'cf-access-jwt-assertion': accessToken(ACCESS_KEY) } });
-        const response = await handle(request, testEnv as unknown as Env, context(), {} as Cache, network().outbound);
+  for (const [label, account] of allowed) {
+    describe(`when ${label} is signed in`, () => {
+      it('then the queue opens, naming them, and their change is recorded under their DID and handle', async () => {
+        await seed({ id: 's1', status: 'held' });
+        const cookie = await signIn(account);
+        const { response, page } = await queue('', { cookie });
         expect(response.status).toBe(200);
-        expect(await response.text()).toBe('dashboard');
-      }
-      expect(assets).toHaveBeenCalledTimes(2);
-      expect(new URL((assets.mock.calls[1] as unknown as [Request])[0].url).pathname).toBe('/admin/');
+        expect(page.editor).toEqual({ did: account.did, handle: account.handle ?? null });
+        expect((await accept('s1', { cookie })).response.status).toBe(200);
+        expect(await actions()).toMatchObject([{ actor_did: account.did, actor_handle: account.handle ?? null, action: 'submission_accept' }]);
+      });
     });
+  }
 
-    it('then the Stage 1 badge page is not gated by the Worker (Access still covers /admin/* at the edge)', async () => {
-      const assets = vi.fn(async () => new Response('badges'));
-      const request = new Request(`${ORIGIN}/admin/badges/`);
-      const response = await handle(request, { ...env, ASSETS: { fetch: assets } } as unknown as Env, context(), {} as Cache, network().outbound);
+  describe('when an editor uses the admin routes', () => {
+    it('then the queue page itself is a static asset the Worker does not gate, so a signed-out visitor can be offered sign-in', async () => {
+      const request = new Request(`${ORIGIN}/admin/`);
+      const served: string[] = [];
+      const assets = { fetch: async (r: Request) => (served.push(new URL(r.url).pathname), new Response('dashboard')) } as unknown as Fetcher;
+      const response = await handle(request, { ...env, SESSION_SECRET, ASSETS: assets } as unknown as Env, context(), {} as Cache, network().outbound);
       expect(response.status).toBe(200);
+      expect(served).toEqual(['/admin/']);
     });
 
-    it("then the team's keys are fetched once for many requests, not on every request", async () => {
-      const net = network();
-      for (let i = 0; i < 4; i++) expect((await call('GET', '/api/admin/queue', { net })).response.status).toBe(200);
-      expect(net.certs.fetched).toEqual([CERTS_URL]);
-    });
-
-    it('then a change sent from another site is refused', async () => {
+    it('then a change sent from another site is refused, even with the session cookie', async () => {
       await seed({ id: 's1', status: 'held' });
-      const { response, body } = await call('POST', '/api/admin/submissions/s1/accept', { body: {}, origin: 'https://evil.example' });
-      expect(response.status).toBe(403);
-      expect(body.error).toBe('cross_origin');
+      for (const origin of ['https://evil.example', null]) {
+        const { response, body } = await call('POST', '/api/admin/submissions/s1/accept', { body: {}, origin });
+        expect(response.status).toBe(403);
+        expect(body.error).toBe('cross_origin');
+      }
       expect((await submission('s1'))?.status).toBe('held');
     });
 
@@ -307,7 +333,7 @@ describe('given the admin API on local D1, with Access tokens verified against s
       const { response, page } = await queue();
       expect(response.status).toBe(200);
       expect(response.headers.get('cache-control')).toBe('no-store');
-      expect(page.editor).toBe(EDITOR_EMAIL);
+      expect(page.editor).toEqual({ did: EDITOR_DID, handle: EDITOR_HANDLE });
       expect(page.total).toBe(4);
       expect(page.submissions.map((s) => [s.id, s.reasons])).toEqual([
         ['typed', ['typed_name']],
@@ -376,10 +402,6 @@ describe('given the admin API on local D1, with Access tokens verified against s
     });
   });
 
-  const accept = (id: string, options: Parameters<typeof call>[2] = {}) => call('POST', `/api/admin/submissions/${id}/accept`, { body: {}, ...options });
-  const reject = (id: string, reason: unknown, options: Parameters<typeof call>[2] = {}) =>
-    call('POST', `/api/admin/submissions/${id}/reject`, { body: reason === undefined ? {} : { reason }, ...options });
-  const edit = (id: string, body: unknown, options: Parameters<typeof call>[2] = {}) => call('PATCH', `/api/admin/submissions/${id}`, { body, ...options });
 
   describe('when an editor accepts a held submission', () => {
     beforeEach(() => seed({ id: 'held', status: 'held', status_detail: 'It has no license.', autoqa_json: JSON.stringify(HELD_OUTCOME) }));
@@ -399,17 +421,17 @@ describe('given the admin API on local D1, with Access tokens verified against s
       expect(mergeSubmittedEntries([], listed)).toMatchObject([{ id, isStaging: true, submission: { id: 'held', autoqa: HELD_OUTCOME.outcome } }]);
     });
 
-    it("then it is recorded in admin_actions with the editor's email from the token, what changed and when", async () => {
+    it("then it is recorded in admin_actions with the editor's DID and handle from the session, what changed and when", async () => {
       await accept('held');
       const [action] = await actions();
-      expect(action).toMatchObject({ actor_email: EDITOR_EMAIL, action: 'submission_accept', target_id: 'held', created_at: expect.stringMatching(/^2\d{3}-/) });
+      expect(action).toMatchObject({ actor_did: EDITOR_DID, actor_handle: EDITOR_HANDLE, action: 'submission_accept', target_id: 'held', created_at: expect.stringMatching(/^2\d{3}-/) });
       expect(JSON.parse(String(action.detail_json))).toEqual({
         from: { status: 'held', statusDetail: 'It has no license.' },
         to: { status: 'published', resourceId: makeResourceId('https://github.com/someone/held', 'Name held') },
       });
       const { page } = await queue();
       expect(page.submissions.find((s) => s.id === 'held')?.history).toEqual([
-        { action: 'submission_accept', actorEmail: EDITOR_EMAIL, createdAt: action.created_at, detail: JSON.parse(String(action.detail_json)) },
+        { action: 'submission_accept', actorDid: EDITOR_DID, actorHandle: EDITOR_HANDLE, createdAt: action.created_at, detail: JSON.parse(String(action.detail_json)) },
       ]);
     });
 
@@ -523,7 +545,7 @@ describe('given the admin API on local D1, with Access tokens verified against s
       const rejections = (await db.prepare(REJECTIONS_SQL).all<Record<string, unknown>>()).results;
       expect(rejections).toMatchObject([{ id: 'held', subject_url: 'https://github.com/someone/held', status_detail: 'Bundles a crypto miner.' }]);
       const [action] = await actions();
-      expect(action).toMatchObject({ actor_email: EDITOR_EMAIL, action: 'submission_reject', target_id: 'held' });
+      expect(action).toMatchObject({ actor_did: EDITOR_DID, actor_handle: EDITOR_HANDLE, action: 'submission_reject', target_id: 'held' });
       expect(JSON.parse(String(action.detail_json))).toEqual({
         from: { status: 'held', statusDetail: 'It has no license.' },
         to: { status: 'unpublished' },
@@ -552,7 +574,7 @@ describe('given the admin API on local D1, with Access tokens verified against s
       expect(body).toMatchObject({ deploy: { status: 'not_needed' }, submission: { name: 'Rope Physics', nameSource: 'github' } });
       expect(await submission('held')).toMatchObject({ name: 'Rope Physics', description: 'Verlet rope simulation.', category: 'Editor Utilities', status: 'held' });
       const [action] = await actions();
-      expect(action).toMatchObject({ action: 'submission_edit', actor_email: EDITOR_EMAIL });
+      expect(action).toMatchObject({ action: 'submission_edit', actor_did: EDITOR_DID, actor_handle: EDITOR_HANDLE });
       expect(JSON.parse(String(action.detail_json))).toEqual({
         status: 'held',
         changes: {

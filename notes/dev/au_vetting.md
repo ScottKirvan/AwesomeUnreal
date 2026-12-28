@@ -1,6 +1,6 @@
 # Au Vetting Pipeline
 
-Three-tier vetting workflow for Stage 2 (`worker/` + Cloudflare D1/Access) and manual admin code reviews.
+Three-tier vetting workflow for Stage 2 (`worker/` + Cloudflare D1) and manual admin code reviews.
 
 ## Roles
 - **Submitter:** Anyone, logged in or not. Anonymous submissions are protected by Turnstile and per-IP rate limits. Account linking (step 3) applies only to logged-in submitters, from Stage 3.
@@ -8,7 +8,7 @@ Three-tier vetting workflow for Stage 2 (`worker/` + Cloudflare D1/Access) and m
 - **Editor:** Sub-admin permissions-based role with full edit, accept/reject, and blacklist authority.
 
 ## What is built
-- Step 1 (intake) and the autoQA passes of steps 2 and 4, with the publish or held outcome, are built (`cloudflare.md` §3, "autoQA" and "Submitted listings"). Step 3 isn't, so pass 2 follows pass 1 directly. Step 5 (the handoff) isn't built. Step 6's editor queue is built at `/admin/`, behind Cloudflare Access (`cloudflare.md` §3, "Editor queue"); its items are the `submissions` rows that are `held` or `autoqa_failed`, listed but not yet in the README, or named by their submitter. Re-running the code review from the queue isn't built. `[Proposed — unconfirmed]`
+- Step 1 (intake) and the autoQA passes of steps 2 and 4, with the publish or held outcome, are built (`cloudflare.md` §3, "autoQA" and "Submitted listings"). Step 3 isn't, so pass 2 follows pass 1 directly. Step 5 (the handoff) isn't built. Step 6's editor queue is built at `/admin/`, open to accounts whose site permissions allow `editor:curate` (`cloudflare.md` §3, "Editor queue"); its items are the `submissions` rows that are `held` or `autoqa_failed`, listed but not yet in the README, or named by their submitter. Re-running the code review from the queue isn't built. `[Proposed — unconfirmed]`
 - Pass 1's automatic rules: rule 1 allows; rules 2 and 3 allow the submission but leave replacing the other listing to an editor (Au can't remove a README listing); rule 4 holds the submission until a petition, which needs people (Stage 3 `petitions`). A fork of a listed repository that rule 3 doesn't cover is held for an editor. Rule 4's questionable license is no license, or a `royalty-eula` or `custom-license` review signal; abandonment is an archived repository or no push for 3 years. `[Proposed — unconfirmed]`
 - Pass 2's Safety bucket is the code review's; unsafe means any Safety check fails. The four bucket scores are kept with the outcome and shown with the listing. `[Proposed — unconfirmed]`
 - **Blacklist** (the author's decision): the `submissions` table itself. A submission an editor rejected has `status = 'unpublished'`, with the reason in `status_detail`; there is no separate table. Pass 2 holds a submission when a rejection is for the same resource (compared by subject key, as duplicates are: GitHub owner and repo case-insensitive), for the repository it forks, or for a fork of it, and names the rejection and its reason. How those relations are worked out and recorded is `[Proposed — unconfirmed]` (`cloudflare.md` §3, "Blacklist").
@@ -47,7 +47,7 @@ Three-tier vetting workflow for Stage 2 (`worker/` + Cloudflare D1/Access) and m
    - **Reject:** Unpublishes the item and records it in the **blacklist** with a reason: the submission's `status` becomes `unpublished` and the reason goes in `status_detail`.
    - Admins can also trigger a manual code review run on demand.
    - **As built** (`cloudflare.md` §3, "Editor queue") `[Proposed — unconfirmed]`:
-     - Everyone on the Access allow-list is an editor with the same powers; each change is recorded in `admin_actions` with the editor's email from the verified Access token.
+     - Site permissions decide who is an editor (the author's decision): a signed-in account whose roles allow `editor:curate` (`editor`, `ops` with the `edit` scope, `admin` or `owner`), all with the same powers in the queue. Each change is recorded in `admin_actions` with the editor's DID and handle.
      - The queue shows, newest first, each submission's name, URL, category, description, whether the submitter typed the name, autoQA's outcome (fork rules, Safety, blacklist, bucket scores), its history and its timestamps.
      - **Accept** publishes a `held` or `autoqa_failed` submission under the id autoQA would give it, so the next deploy lists it and a README entry takes it over as for any published submission. An `autoqa_failed` one keeps the partial record autoQA left, or none, so its listing shows it wasn't fully vetted. Accepting one that is already published records that an editor confirmed it.
      - **Reject** needs a reason; it works on any status but `unpublished`, and a published one leaves the site at the next deploy.

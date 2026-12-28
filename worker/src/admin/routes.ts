@@ -16,47 +16,41 @@ import {
 import { resourceIdFor } from '../../../app/src/lib/resourceId.js';
 import type { NameSource } from '../../../app/src/lib/submissionForm.js';
 import { LISTED_STATUSES } from '../../../app/src/lib/submittedListings.js';
+import type { AuthEnv } from '../auth/routes.js';
+import { resolveSessionFromRequest } from '../auth/session.js';
+import { loadSubject } from '../auth/subject.js';
 import type { Outbound } from '../github.js';
 import { apiError, json, readBody } from '../http.js';
+import { can } from '../permissions.js';
 import { subjectKey } from '../submissions.js';
-import { ACCESS_JWT_HEADER, accessConfig, verifyAccessJwt } from './access.js';
 import { canStartDeploy, type DeployEnv, startDeploy } from './deploy.js';
 
-// The editor queue (cloudflare.md §3, "Admin Endpoints"; au_vetting.md step 6). Cloudflare
-// Access guards /admin/ and /api/admin/* at the edge; this Worker verifies the Access token
-// again on every admin request and acts as the editor it names (cloudflare.md §7).
+// The editor queue (cloudflare.md §3, "Admin Endpoints"; au_vetting.md step 6). Every admin
+// request is made by a signed-in account whose permissions allow editor:curate
+// (worker/src/permissions.ts). `[Proposed — unconfirmed]`
 
 export const ADMIN_API_PREFIX = '/api/admin/';
-// The queue page. /admin/badges/ is the Stage 1 page and is left as it is.
-export const ADMIN_PAGE_PATHS: ReadonlySet<string> = new Set(['/admin/', '/admin/index.html']);
 export const ADMIN_BODY_BYTES = 8 * 1024;
 const MAX_SUBMISSION_ID_LENGTH = 200;
 
-export type AdminEnv = Omit<Env, 'ACCESS_TEAM_DOMAIN' | 'ACCESS_AUD'> &
-  DeployEnv & { ACCESS_TEAM_DOMAIN?: string; ACCESS_AUD?: string };
+export type AdminEnv = AuthEnv & DeployEnv;
+
+interface Editor {
+  did: string;
+  handle: string | null;
+}
 
 const noStore = { 'cache-control': 'no-store' };
 
-// The editor's email from a verified Access token, or the refusal.
-async function editorOf(request: Request, env: AdminEnv, outbound: Outbound, now: number): Promise<string | Response> {
-  const config = accessConfig(env);
-  if (!config) {
-    return apiError(503, 'not_configured', { message: 'The admin dashboard is not configured on this site: Cloudflare Access is not set up.' });
-  }
-  const token = request.headers.get(ACCESS_JWT_HEADER);
-  if (!token) return apiError(401, 'access_required', { message: 'Sign in through Cloudflare Access.' });
-  const result = await verifyAccessJwt(token, config, outbound, now);
-  if (result.ok) return result.email;
-  if (result.reason === 'keys_unavailable') {
-    return apiError(503, 'access_unavailable', { message: "Cloudflare Access's signing keys could not be read. Try again shortly." });
-  }
-  return apiError(403, 'access_denied', { reason: result.reason, message: 'The Cloudflare Access token is not valid for this site.' });
-}
-
-// The page is a static asset; it is served only to a verified editor, like the API.
-export async function adminPageRefusal(request: Request, env: AdminEnv, outbound: Outbound, now: number = Date.now()): Promise<Response | null> {
-  const editor = await editorOf(request, env, outbound, now);
-  return editor instanceof Response ? editor : null;
+// The signed-in editor, or the refusal. A suspended account's session is read too, so it
+// is told it is suspended rather than that it is signed out.
+async function editorOf(request: Request, env: AdminEnv): Promise<Editor | Response> {
+  const session = await resolveSessionFromRequest(request, env.DB, env.SESSION_SECRET, { allowSuspended: true });
+  if (!session) return apiError(401, 'unauthenticated', { message: 'Sign in to use the editor queue.' });
+  const subject = await loadSubject(env.DB, session.did);
+  if (can(subject, 'editor:curate')) return { did: session.did, handle: session.handle };
+  if (subject?.status === 'suspended') return apiError(403, 'account_suspended', { message: 'This account is suspended.' });
+  return apiError(403, 'forbidden', { message: "This account isn't allowed to use the editor queue." });
 }
 
 const LISTED_SQL = LISTED_STATUSES.map((status) => `'${status}'`).join(', ');
@@ -84,10 +78,10 @@ const PAGE_IDS =
 const PAGE_SQL = `SELECT ${COLUMNS} FROM submissions s WHERE ${needsEditor(IN_README)} ORDER BY s.created_at DESC, s.id DESC LIMIT ?1 OFFSET ?2`;
 const COUNT_SQL = `SELECT count(*) AS total FROM submissions s WHERE ${needsEditor(IN_README)}`;
 const PAGE_HISTORY_SQL =
-  `SELECT target_id, actor_email, action, detail_json, created_at FROM admin_actions WHERE target_id IN (${PAGE_IDS}) ORDER BY created_at, id`;
+  `SELECT target_id, actor_did, actor_handle, action, detail_json, created_at FROM admin_actions WHERE target_id IN (${PAGE_IDS}) ORDER BY created_at, id`;
 const CATEGORIES_SQL = 'SELECT DISTINCT category FROM resources ORDER BY category';
 const ONE_SQL = `SELECT ${COLUMNS}, ${needsEditor(IN_README)} AS in_queue FROM submissions s WHERE s.id = ?1`;
-const ONE_HISTORY_SQL = 'SELECT target_id, actor_email, action, detail_json, created_at FROM admin_actions WHERE target_id = ?1 ORDER BY created_at, id';
+const ONE_HISTORY_SQL = 'SELECT target_id, actor_did, actor_handle, action, detail_json, created_at FROM admin_actions WHERE target_id = ?1 ORDER BY created_at, id';
 
 type Row = Record<string, unknown>;
 
@@ -96,7 +90,8 @@ const parseJson = (value: unknown): unknown => (typeof value === 'string' ? JSON
 function historyEntry(row: Row): AdminActionEntry {
   return {
     action: String(row.action) as AdminAction,
-    actorEmail: String(row.actor_email),
+    actorDid: String(row.actor_did),
+    actorHandle: row.actor_handle === null ? null : String(row.actor_handle),
     createdAt: String(row.created_at),
     detail: parseJson(row.detail_json),
   };
@@ -151,7 +146,7 @@ function pageParameter(params: URLSearchParams, name: string, fallback: number, 
   return value;
 }
 
-async function queue(request: Request, env: AdminEnv, editor: string): Promise<Response> {
+async function queue(request: Request, env: AdminEnv, editor: Editor): Promise<Response> {
   const params = new URL(request.url).searchParams;
   const limit = pageParameter(params, 'limit', QUEUE_LIMITS.defaultPage, 1, QUEUE_LIMITS.maxPage);
   if (limit instanceof Response) return limit;
@@ -196,11 +191,11 @@ const UNIQUE_PENDING = /UNIQUE constraint failed: submissions\.subject_key/;
 
 // The audit row is written in the same batch (one transaction) as the change, and only if
 // the change landed: its guard is the row's new state, including the updated_at just set.
-function audit(env: AdminEnv, editor: string, action: AdminAction, id: string, detail: unknown, now: string, guard: string, binds: unknown[]) {
+function audit(env: AdminEnv, editor: Editor, action: AdminAction, id: string, detail: unknown, now: string, guard: string, binds: unknown[]) {
   return env.DB.prepare(
-    'INSERT INTO admin_actions (id, actor_email, action, target_id, detail_json, created_at) ' +
-      `SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE EXISTS (SELECT 1 FROM submissions WHERE id = ?4 AND ${guard})`,
-  ).bind(crypto.randomUUID(), editor, action, id, JSON.stringify(detail), now, ...binds);
+    'INSERT INTO admin_actions (id, actor_did, actor_handle, action, target_id, detail_json, created_at) ' +
+      `SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE EXISTS (SELECT 1 FROM submissions WHERE id = ?5 AND ${guard})`,
+  ).bind(crypto.randomUUID(), editor.did, editor.handle, action, id, JSON.stringify(detail), now, ...binds);
 }
 
 interface StoredSubmission {
@@ -224,14 +219,14 @@ const stored = (env: AdminEnv, id: string) =>
 // catalog's listing of the same subject, else makeResourceId's rule), so the next deploy
 // lists it and a README entry takes it over, as for one autoQA published. A listed one
 // stays as it is; accepting it records that an editor confirmed it. `[Proposed — unconfirmed]`
-async function accept(env: AdminEnv, editor: string, id: string, now: string, outbound: Outbound): Promise<Response> {
+async function accept(env: AdminEnv, editor: Editor, id: string, now: string, outbound: Outbound): Promise<Response> {
   const row = await stored(env, id);
   if (!row) return notFound();
   if (!canAccept(row.status)) {
     return apiError(409, 'invalid_status', { message: `A submission that is ${row.status} can't be accepted.` });
   }
   if (isListed(row.status)) {
-    const confirmed = await audit(env, editor, 'submission_accept', id, { confirmed: row.status }, now, 'status = ?7', [row.status]).run();
+    const confirmed = await audit(env, editor, 'submission_accept', id, { confirmed: row.status }, now, 'status = ?8', [row.status]).run();
     if (confirmed.meta.changes === 0) return conflict();
     return result(env, id, { status: 'not_needed' });
   }
@@ -248,7 +243,7 @@ async function accept(env: AdminEnv, editor: string, id: string, now: string, ou
       env.DB.prepare(
         "UPDATE submissions SET status = 'published', status_detail = NULL, resource_id = ?1, updated_at = ?2 WHERE id = ?3 AND status = ?4",
       ).bind(resourceId, now, id, row.status),
-      audit(env, editor, 'submission_accept', id, detail, now, "status = 'published' AND updated_at = ?7 AND resource_id = ?8", [now, resourceId]),
+      audit(env, editor, 'submission_accept', id, detail, now, "status = 'published' AND updated_at = ?8 AND resource_id = ?9", [now, resourceId]),
     ]);
   } catch (error) {
     if (error instanceof Error && UNIQUE_PENDING.test(error.message)) {
@@ -262,7 +257,7 @@ async function accept(env: AdminEnv, editor: string, id: string, now: string, ou
 
 // Reject: the blacklist is the submissions table itself (the author's decision): status
 // 'unpublished' with the editor's reason in status_detail, which autoQA's pass 2 checks.
-async function reject(request: Request, env: AdminEnv, editor: string, id: string, now: string, outbound: Outbound): Promise<Response> {
+async function reject(request: Request, env: AdminEnv, editor: Editor, id: string, now: string, outbound: Outbound): Promise<Response> {
   const body = await jsonBody(request);
   if (body instanceof Response) return body;
   const reason = parseRejectReason((body as Record<string, unknown>).reason);
@@ -278,13 +273,13 @@ async function reject(request: Request, env: AdminEnv, editor: string, id: strin
       id,
       row.status,
     ),
-    audit(env, editor, 'submission_reject', id, detail, now, "status = 'unpublished' AND updated_at = ?7", [now]),
+    audit(env, editor, 'submission_reject', id, detail, now, "status = 'unpublished' AND updated_at = ?8", [now]),
   ]);
   if (changed.meta.changes === 0) return conflict();
   return result(env, id, isListed(row.status) ? await startDeploy(env, outbound) : { status: 'not_needed' });
 }
 
-async function edit(request: Request, env: AdminEnv, editor: string, id: string, now: string, outbound: Outbound): Promise<Response> {
+async function edit(request: Request, env: AdminEnv, editor: Editor, id: string, now: string, outbound: Outbound): Promise<Response> {
   const body = await jsonBody(request);
   if (body instanceof Response) return body;
   const parsed = parseSubmissionEdit(body);
@@ -311,7 +306,7 @@ async function edit(request: Request, env: AdminEnv, editor: string, id: string,
       id,
       row.updated_at,
     ),
-    audit(env, editor, 'submission_edit', id, { status: row.status, changes }, now, 'updated_at = ?7', [now]),
+    audit(env, editor, 'submission_edit', id, { status: row.status, changes }, now, 'updated_at = ?8', [now]),
   ]);
   if (changed.meta.changes === 0) return conflict();
   return result(env, id, isListed(row.status) ? await startDeploy(env, outbound) : { status: 'not_needed' });
@@ -353,10 +348,10 @@ function matchAdminRoute(pathname: string): AdminRoute | null {
   return { kind: 'submission', id, action: (match[2] as 'accept' | 'reject' | undefined) ?? null };
 }
 
-// Every /api/admin/* request: configuration, then the Access token, then the route, so
-// nothing about the API answers anyone but a verified editor.
+// Every /api/admin/* request: the session and its permission, then the route, so nothing
+// about the API answers anyone but an editor.
 export async function handleAdminApi(request: Request, env: AdminEnv, outbound: Outbound, nowMs: number = Date.now()): Promise<Response> {
-  const editor = await editorOf(request, env, outbound, nowMs);
+  const editor = await editorOf(request, env);
   if (editor instanceof Response) return editor;
   const url = new URL(request.url);
   const route = matchAdminRoute(url.pathname);
