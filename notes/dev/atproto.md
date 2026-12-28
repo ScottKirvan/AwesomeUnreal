@@ -16,7 +16,7 @@ In AT Protocol, users don't store their data in your database—they store it in
 4. **Sync Flow (Jetstream):** Because users can edit or delete records outside your app, a lightweight **Jetstream** consumer listens to the `atproto` firehose filtered to `org.awesomeunreal.*` collections and updates/deletes rows in D1 accordingly.
 
 > [!IMPORTANT]
-> **Everything in an `atproto` PDS is public.** Never store private emails, API keys, or private drafts in Lexicon records. Everything below (reviews, code reviews, public Stacks, engine profiles, watchlists) is designed to be public community data.
+> **Everything in an `atproto` PDS is public.** Never store private emails, API keys, or private drafts in Lexicon records. Everything below (reviews, public Stacks, engine profiles, watchlists) is designed to be public community data.
 
 ---
 
@@ -25,10 +25,9 @@ In AT Protocol, users don't store their data in your database—they store it in
 | NSID | Record Key (`key`) | Purpose |
 | :--- | :--- | :--- |
 | `org.awesomeunreal.review` | `tid` (timestamp ID) | Star rating, text review, and structured UE compatibility report |
-| `org.awesomeunreal.codeReview` | `tid` | Code-review attestation tied to a specific commit SHA or release tag |
 | `org.awesomeunreal.stack` | `tid` | Shareable "Project Stack" (curated bundle of plugins/tools) |
 | `org.awesomeunreal.profile` | `literal:self` (singleton) | User's saved "My Engine Profile" (default UE version, platforms, licenses) |
-| `org.awesomeunreal.watch` | `tid` | Follows a specific listing for fork/compatibility/code-review alerts |
+| `org.awesomeunreal.watch` | `tid` | Follows a specific listing for fork/compatibility alerts |
 | `org.awesomeunreal.feed` | `tid` | Saved, shareable custom search-filter feed (powers dashboard & RSS) |
 | `org.awesomeunreal.authorMeta` | `tid` | Verified author card overrides (tagline, repo/media images, docs link, UE tags) |
 
@@ -131,74 +130,7 @@ Stores a user's star rating, optional text review, and optional structured UE co
 
 ---
 
-### 4.2 `org.awesomeunreal.codeReview`
-Separated from general reviews so code-review attestations can be pinned to a specific **commit SHA** or **release tag** and carry structured safety/architecture findings.
-
-```json
-{
-  "lexicon": 1,
-  "id": "org.awesomeunreal.codeReview",
-  "defs": {
-    "main": {
-      "type": "record",
-      "description": "A code-review attestation for a specific commit or release of an Unreal Engine repository.",
-      "key": "tid",
-      "record": {
-        "type": "object",
-        "required": ["subjectUrl", "verdict", "summary", "createdAt"],
-        "properties": {
-          "subjectUrl": {
-            "type": "string",
-            "format": "uri",
-            "maxLength": 512
-          },
-          "commitSha": {
-            "type": "string",
-            "maxLength": 64,
-            "description": "Git commit SHA reviewed (recommended for drift tracking)."
-          },
-          "releaseTag": {
-            "type": "string",
-            "maxLength": 64
-          },
-          "verdict": {
-            "type": "string",
-            "knownValues": ["clean", "caution", "flagged"]
-          },
-          "flags": {
-            "type": "array",
-            "maxLength": 16,
-            "items": {
-              "type": "string",
-              "knownValues": [
-                "prebuilt-binaries",
-                "network-calls",
-                "file-system-access",
-                "missing-license",
-                "editor-only",
-                "runtime-module"
-              ]
-            }
-          },
-          "summary": {
-            "type": "string",
-            "maxLength": 10000,
-            "maxGraphemes": 3000
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "datetime"
-          }
-        }
-      }
-    }
-  }
-}
-```
-
----
-
-### 4.3 `org.awesomeunreal.stack`
+### 4.2 `org.awesomeunreal.stack`
 A shareable **Project Stack**—curated lists of plugins/tools that can be shared by URL or 1-click installed into a `.uproject` via the Companion Unreal Editor Plugin or CLI.
 
 ```json
@@ -266,7 +198,7 @@ A shareable **Project Stack**—curated lists of plugins/tools that can be share
 
 ---
 
-### 4.4 `org.awesomeunreal.profile`
+### 4.3 `org.awesomeunreal.profile`
 Singleton (`literal:self`) storing the user's **"My Engine Profile"** default filters and optional public profile fields (with optional sync from `app.bsky.actor.profile` or a linked GitHub profile, plus local overrides).
 
 - **Profile Resolution & Sync:**
@@ -392,8 +324,8 @@ Singleton (`literal:self`) storing the user's **"My Engine Profile"** default fi
 
 ---
 
-### 4.5 `org.awesomeunreal.watch`
-Tracks which listings a user is watching for alerts (new active UE5 forks, compatibility updates, or code-review flags).
+### 4.4 `org.awesomeunreal.watch`
+Tracks which listings a user is watching for alerts (new active UE5 forks or compatibility updates).
 
 ```json
 {
@@ -426,7 +358,7 @@ Tracks which listings a user is watching for alerts (new active UE5 forks, compa
 
 ---
 
-### 4.6 `org.awesomeunreal.feed`
+### 4.5 `org.awesomeunreal.feed`
 A saved, shareable custom search-filter feed for the user's dashboard and RSS subscriptions.
 
 ```json
@@ -502,7 +434,7 @@ A saved, shareable custom search-filter feed for the user's dashboard and RSS su
 
 ---
 
-### 4.7 `org.awesomeunreal.authorMeta`
+### 4.6 `org.awesomeunreal.authorMeta`
 Allows a **verified repository author** (verified server-side via GitHub OAuth in D1) to customize their listing card—pinning existing repo/README images, adding a tagline/docs link, or correcting UE version tags.
 
 ```json
@@ -580,11 +512,10 @@ Allows a **verified repository author** (verified server-side via GitHub OAuth i
 
 Because `atproto` is an open network, anyone can write records to their own PDS. Your Cloudflare AppView enforces the rules on **what gets indexed and displayed**:
 
-1. **Catalog Allowlist:** Only index `review`, `codeReview`, and `watch` records whose `subjectUrl` matches a known listing in your catalog (prevents random spam URLs from polluting D1).
+1. **Catalog Allowlist:** Only index `review` and `watch` records whose `subjectUrl` matches a known listing in your catalog (prevents random spam URLs from polluting D1).
 2. **One Active Rating per `(did, subjectUrl)`:** A user can post multiple `review` records over time (e.g., testing UE 5.6 then UE 5.8), *but* for the aggregate **star rating** on a card, the AppView counts only each DID's **most recent** `rating` for that `subjectUrl`.
-3. **Commit-Drift Detection on Code Reviews:** When indexing a `codeReview`, compare its `commitSha` against the listing's current `headSha` in D1. If they differ, display a *"Reviewed at earlier commit"* indicator.
-4. **Trust / Label Tiers:**
-   - Maintain a small config list of **trusted/maintainer DIDs** (for highlighted maintainer code reviews) and a **blocked DIDs list** (to drop spam/abusive accounts from D1 queries).
+3. **Trust / Label Tiers:**
+   - Maintain a small config list of **trusted/maintainer DIDs** and a **blocked DIDs list** (to drop spam/abusive accounts from D1 queries).
    - If a user deletes a record from their PDS (observed via Jetstream `delete` event), delete the corresponding row from D1 immediately.
-5. **Private App Data Stays in D1 (Not `atproto`):** Resource submission PR tracking, **Discord Webhook URLs**, and **GitHub OAuth verification tokens/links** belong in your D1 database keyed by the user's DID—never trust unverified identity claims in a public PDS record.
-6. **Verified Author Gate for `authorMeta`:** Only index/apply an `org.awesomeunreal.authorMeta` record if the `author_did` has a server-verified `github_links` entry in D1 whose `github_login` matches the listing's `githubOwner` (in `resources.record_json`).
+4. **Private App Data Stays in D1 (Not `atproto`):** Resource submission PR tracking, **Discord Webhook URLs**, and **GitHub OAuth verification tokens/links** belong in your D1 database keyed by the user's DID—never trust unverified identity claims in a public PDS record.
+5. **Verified Author Gate for `authorMeta`:** Only index/apply an `org.awesomeunreal.authorMeta` record if the `author_did` has a server-verified `github_links` entry in D1 whose `github_login` matches the listing's `githubOwner` (in `resources.record_json`).

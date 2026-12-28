@@ -1,5 +1,4 @@
 import authorMetaSchema from '../../lexicons/authorMeta.json';
-import codeReviewSchema from '../../lexicons/codeReview.json';
 import feedSchema from '../../lexicons/feed.json';
 import profileSchema from '../../lexicons/profile.json';
 import reviewSchema from '../../lexicons/review.json';
@@ -15,7 +14,6 @@ import type {
 
 const BASE_SCHEMAS: Record<LexiconName, LexiconDocument> = {
   review: reviewSchema as unknown as LexiconDocument,
-  codeReview: codeReviewSchema as unknown as LexiconDocument,
   stack: stackSchema as unknown as LexiconDocument,
   profile: profileSchema as unknown as LexiconDocument,
   watch: watchSchema as unknown as LexiconDocument,
@@ -39,7 +37,6 @@ export function getAllLexiconSchemas(
 ): Record<LexiconName, LexiconDocument> {
   return {
     review: getLexiconSchema('review', namespace),
-    codeReview: getLexiconSchema('codeReview', namespace),
     stack: getLexiconSchema('stack', namespace),
     profile: getLexiconSchema('profile', namespace),
     watch: getLexiconSchema('watch', namespace),

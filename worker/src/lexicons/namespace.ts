@@ -10,7 +10,6 @@ export const LEXICON_NAMESPACE: string = DEFAULT_LEXICON_NAMESPACE;
 
 export const LEXICON_NAMES = [
   'review',
-  'codeReview',
   'stack',
   'profile',
   'watch',
@@ -34,7 +33,6 @@ export function getLexiconNsids(
 ): Record<LexiconName, string> {
   return {
     review: buildNsid('review', namespace),
-    codeReview: buildNsid('codeReview', namespace),
     stack: buildNsid('stack', namespace),
     profile: buildNsid('profile', namespace),
     watch: buildNsid('watch', namespace),

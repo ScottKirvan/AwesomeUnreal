@@ -18,9 +18,9 @@ function member(overrides: Partial<Subject> = {}): Subject {
   };
 }
 
-function producer(overrides: Partial<Subject> = {}): Subject {
+function maintainer(overrides: Partial<Subject> = {}): Subject {
   return member({
-    roles: ['producer'],
+    roles: ['maintainer'],
     githubLink: { githubUserId: '1001', githubLogin: 'ue-dev' },
     ...overrides,
   });
@@ -64,7 +64,7 @@ describe('Permissions engine — 6-step evaluation order', () => {
       status: 'suspended',
       cohorts: ['alpha', 'beta', 'staff'],
       githubLink: { githubUserId: '1001' },
-      roles: ['owner', 'admin', 'producer'],
+      roles: ['owner', 'admin', 'maintainer'],
       entitlement: { tierId: 'tier_2', status: 'active' },
     });
 
@@ -78,7 +78,7 @@ describe('Permissions engine — 6-step evaluation order', () => {
       step: 2,
       reason: 'account_suspended',
     });
-    expect(evaluatePermission(suspendedFullPower, 'producer:create_item')).toEqual({
+    expect(evaluatePermission(suspendedFullPower, 'maintainer:create_item')).toEqual({
       allowed: false,
       step: 2,
       reason: 'account_suspended',
@@ -108,22 +108,22 @@ describe('Permissions engine — 6-step evaluation order', () => {
     });
   });
 
-  it('Step 4: denies missing or empty githubLink before checking producer role or tier', () => {
-    const unlinkedProducer = member({
-      roles: ['producer'],
+  it('Step 4: denies missing or empty githubLink before checking maintainer role or tier', () => {
+    const unlinkedMaintainer = member({
+      roles: ['maintainer'],
       entitlement: { tierId: 'tier_2', status: 'active' },
     });
-    expect(evaluatePermission(unlinkedProducer, 'producer:tier_1_tooling')).toEqual({
+    expect(evaluatePermission(unlinkedMaintainer, 'maintainer:tier_1_tooling')).toEqual({
       allowed: false,
       step: 4,
       reason: 'missing_github_link',
     });
 
-    const blankLinkProducer = member({
-      roles: ['producer'],
+    const blankLinkMaintainer = member({
+      roles: ['maintainer'],
       githubLink: { githubUserId: '   ' },
     });
-    expect(evaluatePermission(blankLinkProducer, 'producer:create_item')).toEqual({
+    expect(evaluatePermission(blankLinkMaintainer, 'maintainer:create_item')).toEqual({
       allowed: false,
       step: 4,
       reason: 'missing_github_link',
@@ -131,11 +131,11 @@ describe('Permissions engine — 6-step evaluation order', () => {
   });
 
   it('Step 5: denies missing role/scope/ownership before checking tier', () => {
-    const linkedMemberNoProducerRole = member({
+    const linkedMemberNoMaintainerRole = member({
       githubLink: { githubUserId: '1001' },
       entitlement: { tierId: 'free', status: 'active' },
     });
-    expect(evaluatePermission(linkedMemberNoProducerRole, 'producer:tier_1_tooling')).toEqual({
+    expect(evaluatePermission(linkedMemberNoMaintainerRole, 'maintainer:tier_1_tooling')).toEqual({
       allowed: false,
       step: 5,
       reason: 'insufficient_authority',
@@ -143,7 +143,7 @@ describe('Permissions engine — 6-step evaluation order', () => {
   });
 
   it('Step 6: denies missing or inactive tier entitlement when steps 1-5 pass', () => {
-    expect(evaluatePermission(producer(), 'producer:tier_1_tooling')).toEqual({
+    expect(evaluatePermission(maintainer(), 'maintainer:tier_1_tooling')).toEqual({
       allowed: false,
       step: 6,
       reason: 'missing_tier:tier_1',
@@ -225,7 +225,7 @@ describe('Permissions engine — Roles, ops_scopes, and item_maintainers', () =>
   });
 
   it('enforces item_maintainers owner vs co_maintainer and acceptedAt', () => {
-    const itemOwner = producer();
+    const itemOwner = maintainer();
     const resource = {
       itemId: 'item-1',
       maintainers: [
@@ -235,18 +235,18 @@ describe('Permissions engine — Roles, ops_scopes, and item_maintainers', () =>
       ],
     };
 
-    expect(can(itemOwner, 'producer:edit_item', resource)).toBe(true);
-    expect(can(itemOwner, 'producer:invite_co_maintainer', resource)).toBe(true);
+    expect(can(itemOwner, 'maintainer:edit_item', resource)).toBe(true);
+    expect(can(itemOwner, 'maintainer:invite_co_maintainer', resource)).toBe(true);
 
-    const coMaintainer = producer({ did: OTHER_DID });
-    expect(can(coMaintainer, 'producer:edit_item', resource)).toBe(true);
-    expect(can(coMaintainer, 'producer:invite_co_maintainer', resource)).toBe(false);
+    const coMaintainer = maintainer({ did: OTHER_DID });
+    expect(can(coMaintainer, 'maintainer:edit_item', resource)).toBe(true);
+    expect(can(coMaintainer, 'maintainer:invite_co_maintainer', resource)).toBe(false);
 
-    const pendingCoMaintainer = producer({ did: 'did:plc:pending' });
-    expect(can(pendingCoMaintainer, 'producer:edit_item', resource)).toBe(false);
+    const pendingCoMaintainer = maintainer({ did: 'did:plc:pending' });
+    expect(can(pendingCoMaintainer, 'maintainer:edit_item', resource)).toBe(false);
 
-    const outsider = producer({ did: 'did:plc:outsider' });
-    expect(can(outsider, 'producer:edit_item', resource)).toBe(false);
+    const outsider = maintainer({ did: 'did:plc:outsider' });
+    expect(can(outsider, 'maintainer:edit_item', resource)).toBe(false);
   });
 });
 
@@ -260,7 +260,7 @@ describe('Permissions engine — Acceptance (given/when/then)', () => {
     expect(can(staffOnly, 'member:atproto_write')).toBe(true);
     expect(can(staffOnly, 'cohort:alpha')).toBe(false);
     expect(can(staffOnly, 'cohort:beta')).toBe(false);
-    expect(can(staffOnly, 'producer:create_item')).toBe(false);
+    expect(can(staffOnly, 'maintainer:create_item')).toBe(false);
     expect(can(staffOnly, 'mod:appview')).toBe(false);
     expect(can(staffOnly, 'editor:curate')).toBe(false);
     expect(can(staffOnly, 'ops:petitions')).toBe(false);
@@ -269,24 +269,24 @@ describe('Permissions engine — Acceptance (given/when/then)', () => {
     expect(can(staffOnly, 'member:tier_1_conveniences')).toBe(false);
   });
 
-  it('given a producer who unlinks GitHub, when attempting producer actions, then producer capabilities are denied while member atproto writes remain allowed', () => {
-    const unlinked = producer({ githubLink: null });
+  it('given a maintainer who unlinks GitHub, when attempting maintainer actions, then maintainer capabilities are denied while member atproto writes remain allowed', () => {
+    const unlinked = maintainer({ githubLink: null });
 
     expect(can(unlinked, 'member:atproto_write')).toBe(true);
-    expect(can(unlinked, 'producer:create_item')).toBe(false);
-    expect(can(unlinked, 'producer:edit_item', {
+    expect(can(unlinked, 'maintainer:create_item')).toBe(false);
+    expect(can(unlinked, 'maintainer:edit_item', {
       itemId: 'item-1',
       maintainers: [{ did: MEMBER_DID, role: 'owner' }],
     })).toBe(false);
-    expect(can(unlinked, 'producer:claim_org_item', { isGitHubOrgAdmin: true })).toBe(false);
+    expect(can(unlinked, 'maintainer:claim_org_item', { isGitHubOrgAdmin: true })).toBe(false);
   });
 
-  it('given a producer claiming a GitHub Org item, when they are an org admin vs non-admin, then automated claim is allowed only for org admins', () => {
-    const p = producer();
+  it('given a maintainer claiming a GitHub Org item, when they are an org admin vs non-admin, then automated claim is allowed only for org admins', () => {
+    const m = maintainer();
 
-    expect(can(p, 'producer:claim_org_item', { isGitHubOrgAdmin: true })).toBe(true);
-    expect(can(p, 'producer:claim_org_item', { isGitHubOrgAdmin: false })).toBe(false);
-    expect(can(p, 'producer:claim_org_item')).toBe(false);
+    expect(can(m, 'maintainer:claim_org_item', { isGitHubOrgAdmin: true })).toBe(true);
+    expect(can(m, 'maintainer:claim_org_item', { isGitHubOrgAdmin: false })).toBe(false);
+    expect(can(m, 'maintainer:claim_org_item')).toBe(false);
   });
 
   it('given a member with active tier_2 entitlement, when checking tier_1 and tier_2 features, then tier_2 inherits all tier_1 capabilities', () => {
@@ -310,9 +310,9 @@ describe('Permissions engine — Acceptance (given/when/then)', () => {
     expect(can(canceledTier2, 'member:tier_2_cosmetics')).toBe(false);
   });
 
-  it('given a user with stacked editor and producer roles plus tier_1, when curating or managing their own listing, then both orthogonal capabilities succeed', () => {
-    const stacked = producer({
-      roles: ['editor', 'producer'],
+  it('given a user with stacked editor and maintainer roles plus tier_1, when curating or managing their own listing, then both orthogonal capabilities succeed', () => {
+    const stacked = maintainer({
+      roles: ['editor', 'maintainer'],
       entitlement: { tierId: 'tier_1', status: 'active' },
     });
     const ownedItem = {
@@ -321,8 +321,8 @@ describe('Permissions engine — Acceptance (given/when/then)', () => {
     };
 
     expect(can(stacked, 'editor:curate')).toBe(true);
-    expect(can(stacked, 'producer:edit_item', ownedItem)).toBe(true);
-    expect(can(stacked, 'producer:tier_1_tooling', ownedItem)).toBe(true);
+    expect(can(stacked, 'maintainer:edit_item', ownedItem)).toBe(true);
+    expect(can(stacked, 'maintainer:tier_1_tooling', ownedItem)).toBe(true);
     expect(can(stacked, 'mod:appview')).toBe(false);
   });
 

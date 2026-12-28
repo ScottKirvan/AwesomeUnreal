@@ -19,27 +19,6 @@ export interface ReviewRecord {
   createdAt: string;
 }
 
-export type CodeReviewVerdict = 'clean' | 'caution' | 'flagged';
-
-export type CodeReviewFlag =
-  | 'prebuilt-binaries'
-  | 'network-calls'
-  | 'file-system-access'
-  | 'missing-license'
-  | 'editor-only'
-  | 'runtime-module';
-
-export interface CodeReviewRecord {
-  $type?: string;
-  subjectUrl: string;
-  commitSha?: string;
-  releaseTag?: string;
-  verdict: CodeReviewVerdict;
-  flags?: CodeReviewFlag[];
-  summary: string;
-  createdAt: string;
-}
-
 export interface StackItem {
   subjectUrl: string;
   note?: string;
@@ -137,7 +116,6 @@ export interface AuthorMetaRecord {
 
 export interface LexiconRecordMap {
   review: ReviewRecord;
-  codeReview: CodeReviewRecord;
   stack: StackRecord;
   profile: ProfileRecord;
   watch: WatchRecord;
