@@ -111,7 +111,7 @@ jobs:
     if: needs.resolve.outputs.repo_url != ''
     permissions:
       contents: read
-    uses: ScottKirvan/AwesomeUnreal-CodeReview/.github/workflows/vet.yml@v1.1.0
+    uses: ScottKirvan/AwesomeUnreal-CodeReview/.github/workflows/vet.yml@v1.1.1
     with:
       repo_url: ${{ needs.resolve.outputs.repo_url }}
       ref: ${{ needs.resolve.outputs.ref }}
