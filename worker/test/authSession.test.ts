@@ -35,6 +35,8 @@ function makeEnv(siteEnv: 'production' | 'staging' = 'production'): Env {
     PREVIEW_RATE_LIMITER: {} as RateLimit,
     SITE_ENV: siteEnv,
     TURNSTILE_SITE_KEY: '1x00000000000000000000AA' as Env['TURNSTILE_SITE_KEY'],
+    ACCESS_TEAM_DOMAIN: '' as Env['ACCESS_TEAM_DOMAIN'],
+    ACCESS_AUD: '' as Env['ACCESS_AUD'],
   };
 }
 

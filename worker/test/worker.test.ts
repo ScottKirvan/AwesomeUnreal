@@ -47,6 +47,8 @@ function envWithAssets(response = new Response('from assets', { status: 200 })) 
     OAUTH_RATE_LIMITER: {} as RateLimit,
     PREVIEW_RATE_LIMITER: {} as RateLimit,
     TURNSTILE_SITE_KEY: '1x00000000000000000000AA' as Env['TURNSTILE_SITE_KEY'],
+    ACCESS_TEAM_DOMAIN: '' as Env['ACCESS_TEAM_DOMAIN'],
+    ACCESS_AUD: '' as Env['ACCESS_AUD'],
     SITE_ENV: 'production',
   } satisfies Env;
   return { env, fetch };

@@ -234,9 +234,11 @@ jobs:
           npm ci
           npm run stage
 
+      # DEPLOY_REF is the branch this deploy came from: the editor queue starts staging's
+      # deploys from it (worker/src/admin/deploy.ts). It joins the config's vars.
       - name: Check Deploy Bundle (Dry Run)
         working-directory: worker
-        run: npx wrangler deploy --dry-run ${WRANGLER_ENV:+--env "$WRANGLER_ENV"}
+        run: npx wrangler deploy --dry-run ${WRANGLER_ENV:+--env "$WRANGLER_ENV"} --var "DEPLOY_REF:$GITHUB_REF_NAME"
 
       # Also refuses a build and wrangler environment that disagree, and production from
       # any ref but main.
@@ -263,7 +265,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx wrangler deploy ${WRANGLER_ENV:+--env "$WRANGLER_ENV"}
+        run: npx wrangler deploy ${WRANGLER_ENV:+--env "$WRANGLER_ENV"} --var "DEPLOY_REF:$GITHUB_REF_NAME"
 
   auto_code_review:
     needs: [enrich, cloudflare]

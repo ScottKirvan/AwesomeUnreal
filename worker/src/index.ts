@@ -1,3 +1,4 @@
+import { ADMIN_API_PREFIX, ADMIN_PAGE_PATHS, adminPageRefusal, type AdminEnv, handleAdminApi } from './admin/routes.js';
 import { API_GITHUB_LINK_ROUTE, handleGitHubLinkRoute } from './auth/githubOAuth.js';
 import { API_ME_ROUTE, type AuthEnv, handleApiMe, handleOAuthRoute } from './auth/routes.js';
 import { cachedForGeneration } from './cache.js';
@@ -168,6 +169,7 @@ export async function handle(
     : pathname.startsWith(PROFILE_MEDIA_SERVE_PREFIX) ? (r: Request, e: AuthEnv) => handleProfileMediaServe(r, e)
     : pathname === SUBMISSIONS_ROUTE ? (r: Request, e: Env) => submit(r, e, outbound)
     : pathname === SUBMISSION_PREVIEW_ROUTE ? (r: Request, e: Env) => preview(r, e, outbound)
+    : pathname.startsWith(ADMIN_API_PREFIX) ? (r: Request, e: AdminEnv) => handleAdminApi(r, e, outbound)
     : pathname.startsWith('/api/') ? api
     : null;
   if (route) {
@@ -177,6 +179,10 @@ export async function handle(
       console.error(error);
       return apiError(500, 'internal_error');
     }
+  }
+  if (ADMIN_PAGE_PATHS.has(pathname)) {
+    const refused = await adminPageRefusal(request, env, outbound);
+    if (refused) return forMethod(request, refused);
   }
   if (pathname.endsWith('.html')) return env.ASSETS.fetch(cleanHtmlUrl(request));
   return env.ASSETS.fetch(request);

@@ -157,6 +157,14 @@ found. A commit or PR isn't finished until that check has run.
   finish | listed` (`worker/scripts/autoqa.mjs`); the logic is `app/src/lib/autoqa.ts`,
   and `app/src/lib/submittedListings.ts` merges published submissions into enrichment
   (`enrich.ts --submissions`). Spec: `cloudflare.md` §3, `au_vetting.md`.
+- **Editor queue:** the page is `app/src/pages/admin/index.astro` (`/admin/`); `GET
+  /api/admin/queue` and the accept, reject and edit routes are `worker/src/admin/`,
+  sharing `app/src/lib/adminQueue.ts` with the page. Only Cloudflare Access protects it:
+  the Worker verifies the Access token itself (`worker/src/admin/access.ts`) against the
+  per-environment vars `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`, and answers 503
+  `not_configured` while they are empty. It starts deploys only with the refresh GitHub
+  App's optional secrets `GITHUB_REFRESH_APP_CLIENT_ID` and `GITHUB_REFRESH_APP_PRIVATE_KEY`
+  (`cloudflare.md` §3, §5).
 - **Deploy:** `.github/workflows/deploy.yml` enriches once (`enrich` job), then the
   `cloudflare` job builds `app/` and `docs/` into one Workers Static Assets directory,
   applies D1 migrations, loads the catalog and runs `wrangler deploy`. Push to `main`, the

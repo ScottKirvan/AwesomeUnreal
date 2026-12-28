@@ -1,0 +1,515 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { REJECT_REASON_LIMIT } from '../../lib/adminQueue.js';
+
+const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
+---
+
+<Layout title="Editor Queue — Awesome Unreal" description="Submissions waiting for an editor.">
+  <nav class="breadcrumb">
+    <a href={`${base}/`}>← Back</a>
+  </nav>
+
+  <section class="queue-head">
+    <h1>Editor Queue</h1>
+    <p id="queue-summary" class="muted"></p>
+    <p id="queue-status" class="status-msg" role="status" aria-live="polite"></p>
+  </section>
+
+  <ol id="queue-list" class="queue-list" aria-label="Submissions waiting for an editor"></ol>
+  <div class="actions">
+    <button id="queue-more" type="button" class="btn" hidden>Load more</button>
+  </div>
+
+  <template id="queue-item-template">
+    <li class="queue-item">
+      <header class="item-head">
+        <h2 class="item-name"><a class="item-link" target="_blank" rel="noopener"></a></h2>
+        <div class="item-badges"></div>
+      </header>
+      <p class="item-description"></p>
+      <dl class="item-facts">
+        <dt>URL</dt><dd class="fact-url"></dd>
+        <dt>Category</dt><dd class="fact-category"></dd>
+        <dt>Name from</dt><dd class="fact-name-source"></dd>
+        <dt>Status</dt><dd class="fact-status"></dd>
+        <dt>Listing id</dt><dd class="fact-resource"></dd>
+        <dt>Submitted</dt><dd class="fact-created"></dd>
+        <dt>Updated</dt><dd class="fact-updated"></dd>
+      </dl>
+      <section class="item-autoqa">
+        <h3>autoQA</h3>
+        <p class="autoqa-detail"></p>
+        <ul class="autoqa-rules"></ul>
+        <p class="autoqa-safety"></p>
+        <p class="autoqa-blacklist"></p>
+        <p class="autoqa-scores"></p>
+      </section>
+      <section class="item-history" hidden>
+        <h3>History</h3>
+        <ul class="history-list"></ul>
+      </section>
+      <details class="item-edit">
+        <summary>Edit</summary>
+        <form class="edit-form submission-form" novalidate>
+          <label>Name <input name="name" type="text" required autocomplete="off" /></label>
+          <span class="char-count" data-for="name"></span>
+          <label>Category <select name="category" required></select></label>
+          <label>Short description <textarea name="description" rows="3" required autocomplete="off"></textarea></label>
+          <span class="char-count" data-for="description"></span>
+          <div class="actions"><button type="submit" class="btn">Save</button></div>
+        </form>
+      </details>
+      <div class="item-actions">
+        <button type="button" class="btn btn-primary accept-btn">Accept</button>
+        <form class="reject-form" novalidate>
+          <label>Reason for rejecting <input name="reason" type="text" maxlength={REJECT_REASON_LIMIT} required autocomplete="off" /></label>
+          <button type="submit" class="btn reject-btn">Reject</button>
+        </form>
+      </div>
+      <p class="item-status status-msg" role="status" aria-live="polite"></p>
+    </li>
+  </template>
+</Layout>
+
+<script>
+  import {
+    ADMIN_QUEUE_ENDPOINT,
+    type ActionResult,
+    adminSubmissionUrl,
+    canAccept,
+    canReject,
+    deployMessage,
+    QUEUE_LIMITS,
+    QUEUE_REASON_LABELS,
+    type QueuePage,
+    type QueueReason,
+    type QueueSubmission,
+  } from '../../lib/adminQueue.js';
+  import { joinLines, lengthProblem, SUBMISSION_LIMITS, characterCount } from '../../lib/submissionForm.js';
+
+  const list = document.getElementById('queue-list') as HTMLOListElement;
+  const summary = document.getElementById('queue-summary') as HTMLParagraphElement;
+  const statusEl = document.getElementById('queue-status') as HTMLParagraphElement;
+  const more = document.getElementById('queue-more') as HTMLButtonElement;
+  const template = document.getElementById('queue-item-template') as HTMLTemplateElement;
+
+  const REASON_BADGES: Record<QueueReason, string> = {
+    held: 'badge-amber',
+    autoqa_failed: 'badge-red',
+    pending: 'badge-accent',
+    typed_name: 'badge-amber',
+  };
+  const NAME_SOURCES: Record<string, string> = {
+    github: 'GitHub',
+    url_path: 'The URL (GitHub could not be read)',
+    submitter: 'Typed by the submitter',
+  };
+  const ACTION_LABELS: Record<string, string> = {
+    submission_accept: 'Accepted',
+    submission_reject: 'Rejected',
+    submission_edit: 'Edited',
+  };
+
+  let categories: string[] = [];
+  let loaded = 0;
+  let total = 0;
+
+  function showStatus(element: HTMLElement, text: string, kind: 'info' | 'error' | 'success') {
+    element.textContent = text;
+    element.dataset.kind = kind;
+  }
+
+  // Access answers an expired session with a redirect to its login page on another
+  // origin, which fetch can't follow, so a network error usually means signing in again.
+  function refusalMessage(status: number, answer: unknown): string {
+    const body = answer as { error?: string; message?: string } | null;
+    if (status === 0) return 'The admin API could not be reached. Reload the page to sign in again.';
+    if (body?.error === 'not_configured') return 'The editor queue is not configured on this site: Cloudflare Access is not set up.';
+    if (status === 401 || status === 403) return 'Your Cloudflare Access session is not valid here. Reload the page to sign in again.';
+    return body?.message ?? `The admin API answered ${status}.`;
+  }
+
+  async function request(url: string, init: RequestInit = {}): Promise<{ status: number; body: unknown }> {
+    try {
+      const response = await fetch(url, {
+        ...init,
+        credentials: 'same-origin',
+        headers: { accept: 'application/json', ...(init.body ? { 'content-type': 'application/json' } : {}) },
+      });
+      return { status: response.status, body: await response.json().catch(() => null) };
+    } catch {
+      return { status: 0, body: null };
+    }
+  }
+
+  const when = (iso: string) => new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+
+  function text(root: Element, selector: string, value: string) {
+    (root.querySelector(selector) as HTMLElement).textContent = value;
+  }
+
+  function autoqaLines(item: QueueSubmission) {
+    const outcome = item.autoqa;
+    const safety = !outcome
+      ? 'Safety: not recorded (autoQA left no outcome).'
+      : outcome.safety.verdict === 'not_scanned'
+        ? 'Safety: not scanned.'
+        : `Safety: ${outcome.safety.verdict}${outcome.safety.failedChecks.length ? ` (failed: ${outcome.safety.failedChecks.join(', ')})` : ''}${
+            typeof outcome.safety.overallScore === 'number' ? `, overall score ${outcome.safety.overallScore}` : ''
+          }.`;
+    const blacklist = !outcome
+      ? 'Blacklist: not checked.'
+      : outcome.blacklist.checked
+        ? outcome.blacklist.matches.length
+          ? `Blacklist: matches ${outcome.blacklist.matches
+              .map((m) => `${m.subjectUrl} (${m.relation}${m.reason ? `: ${m.reason}` : ''})`)
+              .join('; ')}.`
+          : `Blacklist: no match among ${outcome.blacklist.rejectionsChecked} rejections.`
+        : `Blacklist: not checked. ${outcome.blacklist.reason}`;
+    const scores = item.scores.length ? `Scores: ${item.scores.map((s) => `${s.label} ${s.score}`).join(', ')}.` : '';
+    return { safety, blacklist, scores };
+  }
+
+  function historyLine(entry: QueueSubmission['history'][number]): string {
+    const detail = entry.detail as { reason?: string; changes?: Record<string, unknown>; confirmed?: string } | null;
+    const extra = detail?.reason
+      ? `: ${detail.reason}`
+      : detail?.changes
+        ? ` ${Object.keys(detail.changes).join(', ')}`
+        : detail?.confirmed
+          ? ' (kept as it was)'
+          : '';
+    return `${ACTION_LABELS[entry.action] ?? entry.action}${extra}, by ${entry.actorEmail} on ${when(entry.createdAt)}`;
+  }
+
+  function fill(node: HTMLElement, item: QueueSubmission, inQueue = true) {
+    node.dataset.id = item.id;
+    const link = node.querySelector('.item-link') as HTMLAnchorElement;
+    link.textContent = item.name;
+    link.href = item.url;
+    const badges = node.querySelector('.item-badges') as HTMLDivElement;
+    badges.replaceChildren(
+      ...item.reasons.map((reason) => {
+        const badge = document.createElement('span');
+        badge.className = `badge ${REASON_BADGES[reason]}`;
+        badge.dataset.reason = reason;
+        badge.textContent = QUEUE_REASON_LABELS[reason];
+        return badge;
+      }),
+    );
+    text(node, '.item-description', item.description);
+    text(node, '.fact-url', item.url);
+    text(node, '.fact-category', item.category);
+    text(node, '.fact-name-source', NAME_SOURCES[item.nameSource] ?? item.nameSource);
+    text(node, '.fact-status', item.status);
+    text(node, '.fact-resource', item.resourceId ?? '—');
+    text(node, '.fact-created', when(item.createdAt));
+    text(node, '.fact-updated', when(item.updatedAt));
+
+    text(node, '.autoqa-detail', item.statusDetail ?? '');
+    const rules = node.querySelector('.autoqa-rules') as HTMLUListElement;
+    rules.replaceChildren(
+      ...(item.autoqa?.rules ?? []).map((rule) => {
+        const li = document.createElement('li');
+        li.textContent = `${rule.outcome === 'hold' ? 'Holds' : 'Allows'} (${rule.rule}${rule.needs ? `, needs ${rule.needs}` : ''}): ${rule.detail}`;
+        return li;
+      }),
+    );
+    const lines = autoqaLines(item);
+    text(node, '.autoqa-safety', lines.safety);
+    text(node, '.autoqa-blacklist', lines.blacklist);
+    text(node, '.autoqa-scores', lines.scores);
+
+    const history = node.querySelector('.item-history') as HTMLElement;
+    history.hidden = item.history.length === 0;
+    (node.querySelector('.history-list') as HTMLUListElement).replaceChildren(
+      ...item.history.map((entry) => {
+        const li = document.createElement('li');
+        li.textContent = historyLine(entry);
+        return li;
+      }),
+    );
+
+    const form = node.querySelector('.edit-form') as HTMLFormElement;
+    (form.elements.namedItem('name') as HTMLInputElement).value = item.name;
+    (form.elements.namedItem('description') as HTMLTextAreaElement).value = item.description;
+    const select = form.elements.namedItem('category') as HTMLSelectElement;
+    const options = categories.includes(item.category) ? categories : [item.category, ...categories];
+    select.replaceChildren(
+      ...options.map((name) => {
+        const option = document.createElement('option');
+        option.value = name;
+        option.textContent = name;
+        return option;
+      }),
+    );
+    select.value = item.category;
+    refreshCounts(form);
+
+    (node.querySelector('.accept-btn') as HTMLButtonElement).hidden = !inQueue || !canAccept(item.status);
+    (node.querySelector('.reject-form') as HTMLFormElement).hidden = !canReject(item.status);
+    node.dataset.inQueue = String(inQueue);
+  }
+
+  function refreshCounts(form: HTMLFormElement) {
+    for (const field of ['name', 'description'] as const) {
+      const input = form.elements.namedItem(field) as HTMLInputElement | HTMLTextAreaElement;
+      const count = form.querySelector(`.char-count[data-for="${field}"]`) as HTMLSpanElement;
+      const problem = lengthProblem(field, input.value);
+      count.textContent = `${characterCount(input.value)} / ${SUBMISSION_LIMITS[field]}`;
+      count.dataset.over = problem ? 'true' : 'false';
+      input.setCustomValidity(problem);
+    }
+  }
+
+  function setBusy(node: HTMLElement, busy: boolean) {
+    for (const control of node.querySelectorAll('button, input, select, textarea')) (control as HTMLButtonElement).disabled = busy;
+  }
+
+  async function act(node: HTMLElement, url: string, init: RequestInit) {
+    const status = node.querySelector('.item-status') as HTMLParagraphElement;
+    setBusy(node, true);
+    showStatus(status, 'Saving…', 'info');
+    const answer = await request(url, init);
+    setBusy(node, false);
+    if (answer.status !== 200) {
+      showStatus(status, refusalMessage(answer.status, answer.body), 'error');
+      return;
+    }
+    const result = answer.body as ActionResult;
+    fill(node, result.submission, result.inQueue);
+    const left = result.inQueue ? '' : ' It has left the queue.';
+    showStatus(status, `${deployMessage(result.deploy)}${left}`, 'success');
+  }
+
+  function render(item: QueueSubmission): HTMLElement {
+    const node = (template.content.firstElementChild as HTMLElement).cloneNode(true) as HTMLElement;
+    fill(node, item);
+    const id = () => node.dataset.id as string;
+    node.querySelector('.accept-btn')!.addEventListener('click', () => act(node, adminSubmissionUrl(id(), 'accept'), { method: 'POST', body: '{}' }));
+
+    const rejectForm = node.querySelector('.reject-form') as HTMLFormElement;
+    rejectForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const reason = rejectForm.elements.namedItem('reason') as HTMLInputElement;
+      if (reason.value.trim() === '') {
+        showStatus(node.querySelector('.item-status') as HTMLElement, 'Give a reason for rejecting it.', 'error');
+        reason.focus();
+        return;
+      }
+      act(node, adminSubmissionUrl(id(), 'reject'), { method: 'POST', body: JSON.stringify({ reason: reason.value }) });
+    });
+
+    const editForm = node.querySelector('.edit-form') as HTMLFormElement;
+    const description = editForm.elements.namedItem('description') as HTMLTextAreaElement;
+    editForm.addEventListener('input', () => {
+      if (description.value !== joinLines(description.value)) description.value = joinLines(description.value);
+      refreshCounts(editForm);
+    });
+    editForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (!editForm.reportValidity()) return;
+      const field = (name: string) => (editForm.elements.namedItem(name) as HTMLInputElement).value;
+      act(node, adminSubmissionUrl(id()), {
+        method: 'PATCH',
+        body: JSON.stringify({ name: field('name'), description: field('description'), category: field('category') }),
+      });
+    });
+    return node;
+  }
+
+  async function load() {
+    more.disabled = true;
+    const answer = await request(`${ADMIN_QUEUE_ENDPOINT}?${new URLSearchParams({ offset: String(loaded), limit: String(QUEUE_LIMITS.defaultPage) })}`);
+    more.disabled = false;
+    if (answer.status !== 200) {
+      showStatus(statusEl, refusalMessage(answer.status, answer.body), 'error');
+      more.hidden = true;
+      return;
+    }
+    const page = answer.body as QueuePage;
+    categories = page.categories;
+    total = page.total;
+    list.append(...page.submissions.map(render));
+    loaded += page.submissions.length;
+    summary.textContent = `${total} waiting · signed in as ${page.editor}`;
+    const notes = [
+      total === 0 ? 'Nothing is waiting for an editor.' : '',
+      page.deploys ? '' : 'This site cannot start a deploy itself: changes are saved at once and show on the site at the next deploy.',
+    ];
+    showStatus(statusEl, notes.filter(Boolean).join(' '), 'info');
+    more.hidden = loaded >= total;
+  }
+
+  more.addEventListener('click', load);
+  load();
+</script>
+
+<style>
+  .breadcrumb {
+    padding: 1.25rem 0 0.5rem;
+    font-size: 0.875rem;
+  }
+  h1 {
+    margin: 0.5rem 0 0.25rem;
+    font-size: 1.5rem;
+  }
+  .queue-list {
+    list-style: none;
+    margin: 1rem 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+  .queue-item {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.25rem 1.5rem;
+    min-width: 0;
+  }
+  .item-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+  }
+  .item-name {
+    margin: 0;
+    font-size: 1.1rem;
+    overflow-wrap: anywhere;
+  }
+  .item-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+  .item-description {
+    margin: 0.6rem 0;
+  }
+  .item-facts {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 0.2rem 1rem;
+    margin: 0.75rem 0;
+    font-size: 0.875rem;
+  }
+  .item-facts dt {
+    color: var(--text-muted);
+  }
+  .item-facts dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  h3 {
+    margin: 0.75rem 0 0.35rem;
+    font-size: 0.95rem;
+  }
+  .item-autoqa p,
+  .item-autoqa ul,
+  .history-list {
+    margin: 0.25rem 0;
+    font-size: 0.875rem;
+  }
+  .autoqa-detail:empty,
+  .autoqa-scores:empty,
+  .item-status:empty {
+    display: none;
+  }
+  .item-edit {
+    margin-top: 0.75rem;
+  }
+  .item-edit summary {
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 0.875rem;
+  }
+  .submission-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    margin-top: 0.65rem;
+    max-width: 640px;
+  }
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+  input,
+  select,
+  textarea {
+    width: 100%;
+    padding: 0.6rem 0.75rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 0.9rem;
+    font-weight: 400;
+  }
+  textarea {
+    font-family: inherit;
+    line-height: 1.4;
+    resize: vertical;
+  }
+  .char-count {
+    align-self: flex-end;
+    margin-top: -0.4rem;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
+  .char-count[data-over='true'] {
+    color: var(--red);
+  }
+  .item-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.75rem;
+    margin-top: 1rem;
+  }
+  .reject-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.6rem;
+    flex: 1 1 18rem;
+  }
+  .reject-form label {
+    flex: 1 1 14rem;
+  }
+  .reject-form[hidden],
+  .accept-btn[hidden] {
+    display: none;
+  }
+  .actions {
+    display: flex;
+    gap: 0.6rem;
+  }
+  .btn:disabled,
+  input:disabled,
+  select:disabled,
+  textarea:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .status-msg {
+    margin-top: 0.75rem;
+    font-size: 0.9rem;
+  }
+  .status-msg[data-kind='error'] {
+    color: var(--red);
+  }
+  .status-msg[data-kind='success'] {
+    color: var(--green);
+  }
+  .muted {
+    color: var(--text-muted);
+    margin: 0;
+  }
+</style>

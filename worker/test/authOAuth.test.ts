@@ -263,6 +263,8 @@ describe('ATProto OAuth Worker routes and full login lifecycle', () => {
       PREVIEW_RATE_LIMITER: {} as RateLimit,
       SITE_ENV: 'production',
       TURNSTILE_SITE_KEY: '1x00000000000000000000AA' as Env['TURNSTILE_SITE_KEY'],
+      ACCESS_TEAM_DOMAIN: '' as Env['ACCESS_TEAM_DOMAIN'],
+      ACCESS_AUD: '' as Env['ACCESS_AUD'],
       ATPROTO_OAUTH_JWK: clientJwkJson,
       SESSION_SECRET,
       ...overrides,
