@@ -387,14 +387,16 @@ export async function getOAuthSession(
   db: D1Database,
   sessionId: string,
   nowIso = new Date().toISOString(),
+  options: { allowSuspended?: boolean } = {},
 ): Promise<OAuthSessionRecord | null> {
+  const statusClause = options.allowSuspended ? '' : ` AND a.status = 'active'`;
   const row = await db
     .prepare(
       `SELECT s.session_id, s.did, s.handle, s.pds_url, s.issuer, s.access_token, s.refresh_token,
               s.dpop_jwk_json, s.expires_at, s.created_at, s.updated_at
        FROM oauth_sessions s
        JOIN accounts a ON a.did = s.did
-       WHERE s.session_id = ? AND a.status = 'active' AND s.expires_at > ?`,
+       WHERE s.session_id = ?${statusClause} AND s.expires_at > ?`,
     )
     .bind(sessionId, nowIso)
     .first<RawOAuthSessionRow>();
@@ -404,6 +406,39 @@ export async function getOAuthSession(
 
 export async function deleteOAuthSession(db: D1Database, sessionId: string): Promise<void> {
   await db.prepare(`DELETE FROM oauth_sessions WHERE session_id = ?`).bind(sessionId).run();
+}
+
+export async function updateOAuthSessionTokens(
+  db: D1Database,
+  input: {
+    sessionId: string;
+    accessToken: string;
+    refreshToken: string | null;
+    updatedAt?: string;
+  },
+): Promise<void> {
+  const updatedAt = input.updatedAt ?? new Date().toISOString();
+  await db
+    .prepare(
+      `UPDATE oauth_sessions
+       SET access_token = ?, refresh_token = ?, updated_at = ?
+       WHERE session_id = ?`,
+    )
+    .bind(input.accessToken, input.refreshToken, updatedAt, input.sessionId)
+    .run();
+}
+
+export async function resolveSessionFromRequest(
+  request: Request,
+  db: D1Database,
+  sessionSecret?: string,
+  options: { allowSuspended?: boolean } = {},
+): Promise<OAuthSessionRecord | null> {
+  const rawCookie = readSessionCookie(request);
+  if (!rawCookie || !sessionSecret) return null;
+  const sessionId = await verifySessionToken(rawCookie, sessionSecret);
+  if (!sessionId) return null;
+  return getOAuthSession(db, sessionId, undefined, options);
 }
 
 export async function pruneExpiredAuthRows(
