@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
   buildEditProfileInitialValues,
+  compressImageFile,
   fetchPublicBskyProfile,
   fetchSavedProfile,
   formatHandle,
@@ -12,6 +13,7 @@ import {
   saveProfile,
   UE_PLATFORMS,
   UE_VERSIONS,
+  uploadProfileMedia,
 } from '../src/lib/profilePage.js';
 
 function readProfilePage(): string {
@@ -88,6 +90,16 @@ describe('profile/edit.astro markup and hydration', () => {
     expect(edit).toContain('id="edit-profile-save-btn"');
     expect(edit).toContain('ueVersions');
     expect(edit).toContain('ueVersion: ueVersions[0]');
+    expect(edit).toContain('id="edit-avatar-file"');
+    expect(edit).toContain('id="edit-avatar-url"');
+    expect(edit).toContain('id="edit-avatar-preview"');
+    expect(edit).toContain('id="edit-avatar-clear-btn"');
+    expect(edit).toContain('id="edit-banner-file"');
+    expect(edit).toContain('id="edit-banner-url"');
+    expect(edit).toContain('id="edit-banner-preview"');
+    expect(edit).toContain('id="edit-banner-clear-btn"');
+    expect(edit).toContain('uploadProfileMedia');
+    expect(edit).toContain('compressImageFile');
     expect(edit).not.toContain('allowedLicenses');
     expect(UE_VERSIONS).toEqual(['5.9', '5.8', '5.7', '5.6', '5.5', '5.4', '5.3', '4.27']);
     expect(UE_PLATFORMS).toEqual(['Win64', 'Linux', 'Mac', 'Android', 'IOS']);
@@ -218,7 +230,29 @@ describe('profilePage helpers', () => {
     expect(model.profileSource).toBe('custom');
   });
 
-  it('buildEditProfileInitialValues pre-fills displayName and bio from bsky when savedProfile has not set them', () => {
+  it('prefers savedProfile.avatarUrl and savedProfile.bannerUrl over bsky avatar and banner', () => {
+    const model = resolveProfileViewModel(
+      {
+        authenticated: true,
+        did: 'did:plc:123',
+        handle: 'alice.bsky.social',
+        pdsUrl: 'https://bsky.social',
+      },
+      {
+        avatarUrl: 'https://awesomeunreal.scottkirvan.com/api/profile-media/abc/avatar',
+        bannerUrl: 'https://awesomeunreal.scottkirvan.com/api/profile-media/abc/banner',
+      },
+      {
+        avatar: 'https://cdn.bsky.app/avatar.jpg',
+        banner: 'https://cdn.bsky.app/banner.jpg',
+      },
+    );
+
+    expect(model.avatarUrl).toBe('https://awesomeunreal.scottkirvan.com/api/profile-media/abc/avatar');
+    expect(model.bannerUrl).toBe('https://awesomeunreal.scottkirvan.com/api/profile-media/abc/banner');
+  });
+
+  it('buildEditProfileInitialValues pre-fills displayName, bio, avatarUrl, and bannerUrl from bsky when savedProfile has not set them', () => {
     const me = {
       authenticated: true,
       did: 'did:plc:123',
@@ -228,6 +262,8 @@ describe('profilePage helpers', () => {
     const bsky = {
       displayName: 'Bsky Alice',
       description: 'Bsky Unreal Engine dev',
+      avatar: 'https://cdn.bsky.app/avatar.jpg',
+      banner: 'https://cdn.bsky.app/banner.jpg',
     };
 
     const prefilled = buildEditProfileInitialValues(me, null, bsky);
@@ -235,6 +271,8 @@ describe('profilePage helpers', () => {
       profileSource: 'custom',
       displayName: 'Bsky Alice',
       bio: 'Bsky Unreal Engine dev',
+      avatarUrl: 'https://cdn.bsky.app/avatar.jpg',
+      bannerUrl: 'https://cdn.bsky.app/banner.jpg',
       websiteUrl: '',
       ueVersions: [],
       platforms: [],
@@ -246,6 +284,8 @@ describe('profilePage helpers', () => {
       {
         profileSource: 'bsky',
         displayName: 'Custom Alice',
+        avatarUrl: 'https://example.com/custom-avatar.webp',
+        bannerUrl: 'https://example.com/custom-banner.webp',
         ueVersions: ['5.7', '5.5'],
         platforms: ['Win64', 'Mac'],
         websiteUrl: 'https://alice.dev',
@@ -257,6 +297,8 @@ describe('profilePage helpers', () => {
       profileSource: 'bsky',
       displayName: 'Custom Alice',
       bio: 'Bsky Unreal Engine dev',
+      avatarUrl: 'https://example.com/custom-avatar.webp',
+      bannerUrl: 'https://example.com/custom-banner.webp',
       websiteUrl: 'https://alice.dev',
       ueVersions: ['5.7', '5.5'],
       platforms: ['Win64', 'Mac'],
@@ -364,5 +406,58 @@ describe('fetchSavedProfile and saveProfile', () => {
       ok: false,
       error: 'Upstream PDS rejected write',
     });
+  });
+});
+
+describe('uploadProfileMedia and compressImageFile', () => {
+  it('uploads media with same-origin credentials and returns url on 200 OK', async () => {
+    const blob = new Blob([new Uint8Array([1, 2, 3])], { type: 'image/webp' });
+    const okFetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        ok: true,
+        url: 'https://awesomeunreal.scottkirvan.com/api/profile-media/abc/avatar',
+      }),
+    })) as unknown as typeof fetch;
+
+    const result = await uploadProfileMedia('/app', 'avatar', blob, okFetch);
+    expect(okFetch).toHaveBeenCalledWith('/app/api/profile/media?kind=avatar', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'image/webp' },
+      body: blob,
+    });
+    expect(result).toEqual({
+      ok: true,
+      url: 'https://awesomeunreal.scottkirvan.com/api/profile-media/abc/avatar',
+    });
+  });
+
+  it('returns ok: false with error message when upload fails or network errors', async () => {
+    const blob = new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' });
+    const tooLargeFetch = vi.fn(async () => ({
+      ok: false,
+      status: 413,
+      json: async () => ({ error: 'too_large', message: 'avatar image exceeds 1 MB limit' }),
+    })) as unknown as typeof fetch;
+
+    expect(await uploadProfileMedia('', 'avatar', blob, tooLargeFetch)).toEqual({
+      ok: false,
+      error: 'avatar image exceeds 1 MB limit',
+    });
+
+    const throwingFetch = vi.fn(async () => {
+      throw new Error('network error');
+    }) as unknown as typeof fetch;
+    expect(await uploadProfileMedia('', 'banner', blob, throwingFetch)).toEqual({
+      ok: false,
+      error: 'network error',
+    });
+  });
+
+  it('compressImageFile safely falls back to the original file in non-DOM environments', async () => {
+    const file = new File([new Uint8Array([1, 2, 3, 4])], 'avatar.png', { type: 'image/png' });
+    const result = await compressImageFile(file, 512);
+    expect(result).toBe(file);
   });
 });

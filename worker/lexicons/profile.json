@@ -29,6 +29,11 @@
             "format": "uri",
             "maxLength": 512
           },
+          "bannerUrl": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 512
+          },
           "websiteUrl": {
             "type": "string",
             "format": "uri",
