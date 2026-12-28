@@ -483,11 +483,109 @@ const deployTarget = siteEnvironment();
     )
   }
 
-  <section class="panel reviews-panel" id="community-reviews" data-resource-id={resource.id}>
+  <section
+    class="panel reviews-panel"
+    id="community-reviews"
+    data-resource-id={resource.id}
+    data-subject-url={resource.subjectUrl}
+    data-base={base}
+  >
     <div class="reviews-head">
-      <h2>Community Reviews</h2>
+      <div class="reviews-head-title">
+        <h2>Community Reviews</h2>
+        <span id="reviews-summary-badge" class="badge" hidden></span>
+      </div>
       <span id="reviews-example-badge" class="badge badge-amber">Example Reviews (Not Real)</span>
     </div>
+
+    <div id="reviews-write-area" class="reviews-write-area">
+      <div id="reviews-signin-prompt" class="reviews-signin-prompt">
+        <button type="button" id="reviews-signin-btn" class="btn btn-primary">
+          Sign in with Bluesky to write a review
+        </button>
+      </div>
+
+      <form id="reviews-form" class="review-form" hidden>
+        <div class="review-form-row">
+          <label class="review-field">
+            <span>Rating <span class="muted">(optional)</span></span>
+            <select id="review-rating-input" name="rating">
+              <option value="">No rating (optional)</option>
+              <option value="5">★★★★★ (5)</option>
+              <option value="4">★★★★☆ (4)</option>
+              <option value="3">★★★☆☆ (3)</option>
+              <option value="2">★★☆☆☆ (2)</option>
+              <option value="1">★☆☆☆☆ (1)</option>
+            </select>
+          </label>
+          <label class="review-field review-field-grow">
+            <span>Title <span class="muted">(optional)</span></span>
+            <input
+              id="review-title-input"
+              name="title"
+              type="text"
+              maxlength="100"
+              placeholder="Short summary (optional)"
+            />
+          </label>
+        </div>
+
+        <label class="review-field">
+          <span>Review</span>
+          <textarea
+            id="review-body-input"
+            name="body"
+            rows="3"
+            maxlength="3000"
+            placeholder="Share your experience, setup notes, or gotchas…"
+          ></textarea>
+        </label>
+
+        <details class="review-compat-details">
+          <summary>UE Compatibility Report (optional)</summary>
+          <div class="review-compat-grid">
+            <label class="review-field">
+              <span>UE Version <span class="muted">(optional)</span></span>
+              <input
+                id="review-ue-version-input"
+                name="ueVersion"
+                type="text"
+                maxlength="32"
+                placeholder="e.g. 5.5"
+              />
+            </label>
+            <label class="review-field">
+              <span>Compatibility <span class="muted">(optional)</span></span>
+              <select id="review-compat-status-input" name="compatStatus">
+                <option value="">None (optional)</option>
+                <option value="works">works</option>
+                <option value="needs-patch">needs-patch</option>
+                <option value="broken">broken</option>
+              </select>
+            </label>
+            <label class="review-field">
+              <span>Platform <span class="muted">(optional)</span></span>
+              <select id="review-platform-input" name="platform">
+                <option value="">None (optional)</option>
+                <option value="Win64">Win64</option>
+                <option value="Linux">Linux</option>
+                <option value="Mac">Mac</option>
+                <option value="Android">Android</option>
+                <option value="IOS">IOS</option>
+              </select>
+            </label>
+          </div>
+        </details>
+
+        <div class="review-form-actions">
+          <button type="submit" id="review-submit-btn" class="btn btn-primary">
+            Post Review
+          </button>
+          <span id="review-form-status" class="review-form-status muted" aria-live="polite"></span>
+        </div>
+      </form>
+    </div>
+
     <p id="reviews-example-note" class="reviews-example-note">
       Placeholder examples showing where community reviews and UE compatibility reports will appear.
       They are replaced automatically when the first real review is submitted.
@@ -562,6 +660,18 @@ const deployTarget = siteEnvironment();
 <script>
   import { codeReviewDispatch, refreshDispatch } from '../../lib/adminRefresh.js';
   import { readAdminToken } from '../../lib/adminToken.js';
+  import { fetchCurrentUser, normalizeBase, type MeResponse } from '../../lib/authLoginUi.js';
+  import {
+    deleteReview,
+    fetchRatingsSummary,
+    fetchResourceReviews,
+    submitReview,
+    type CommunityReviewItem,
+    type RatingSummaryItem,
+    type ReviewCompatStatus,
+    type SubmitReviewPayload,
+    type UePlatform,
+  } from '../../lib/reviews.js';
 
   const backLink = document.getElementById('back-to-catalog') as HTMLAnchorElement | null;
   if (backLink) {
@@ -615,94 +725,282 @@ const deployTarget = siteEnvironment();
     }
   }
 
-  // Stage 2 hydration: replace example reviews when Cloudflare Worker `/api/resources/:id` returns real reviews.
+  // Stage 3 hydration: load community reviews, ratings summary, and auth state.
   const reviewsSection = document.getElementById('community-reviews');
   const reviewsList = document.getElementById('reviews-list');
   const reviewsExampleBadge = document.getElementById('reviews-example-badge');
   const reviewsExampleNote = document.getElementById('reviews-example-note');
-  const resourceIdForReviews = reviewsSection?.getAttribute('data-resource-id');
+  const reviewsSummaryBadge = document.getElementById('reviews-summary-badge');
+  const reviewsSigninPrompt = document.getElementById('reviews-signin-prompt');
+  const reviewsSigninBtn = document.getElementById('reviews-signin-btn');
+  const reviewsForm = document.getElementById('reviews-form') as HTMLFormElement | null;
+  const reviewRatingInput = document.getElementById('review-rating-input') as HTMLSelectElement | null;
+  const reviewTitleInput = document.getElementById('review-title-input') as HTMLInputElement | null;
+  const reviewBodyInput = document.getElementById('review-body-input') as HTMLTextAreaElement | null;
+  const reviewUeVersionInput = document.getElementById('review-ue-version-input') as HTMLInputElement | null;
+  const reviewCompatStatusInput = document.getElementById('review-compat-status-input') as HTMLSelectElement | null;
+  const reviewPlatformInput = document.getElementById('review-platform-input') as HTMLSelectElement | null;
+  const reviewSubmitBtn = document.getElementById('review-submit-btn') as HTMLButtonElement | null;
+  const reviewFormStatus = document.getElementById('review-form-status');
 
-  if (reviewsSection && reviewsList && resourceIdForReviews) {
-    fetch(`/api/resources/${encodeURIComponent(resourceIdForReviews)}`, {
-      headers: { Accept: 'application/json' },
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        const realReviews = Array.isArray(data?.reviews) ? data.reviews : [];
-        if (realReviews.length === 0) return;
+  const reviewsSubjectUrl = reviewsSection?.getAttribute('data-subject-url') ?? '';
+  const reviewsBase = normalizeBase(reviewsSection?.getAttribute('data-base') ?? '');
+  const initialExampleReviewsHtml = reviewsList?.innerHTML ?? '';
 
-        if (reviewsExampleBadge) reviewsExampleBadge.hidden = true;
-        if (reviewsExampleNote) reviewsExampleNote.hidden = true;
-        reviewsList.textContent = '';
+  reviewsSigninBtn?.addEventListener('click', () => {
+    const loginDialog = document.getElementById('login-dialog');
+    if (loginDialog instanceof HTMLDialogElement) {
+      loginDialog.showModal();
+      const handleInput = document.getElementById('login-handle-input');
+      if (handleInput instanceof HTMLInputElement) {
+        handleInput.focus();
+      }
+    }
+  });
 
-        for (const rev of realReviews) {
-          const card = document.createElement('article');
-          card.className = 'review-card';
+  function renderSummaryBadge(summary: RatingSummaryItem | null) {
+    if (!reviewsSummaryBadge) return;
+    if (summary && summary.ratingCount > 0 && summary.averageRating !== null) {
+      reviewsSummaryBadge.textContent = `★ ${summary.averageRating.toFixed(1)} (${summary.ratingCount})`;
+      reviewsSummaryBadge.hidden = false;
+    } else {
+      reviewsSummaryBadge.textContent = '';
+      reviewsSummaryBadge.hidden = true;
+    }
+  }
 
-          const top = document.createElement('div');
-          top.className = 'review-top';
-          const ratingRow = document.createElement('div');
-          ratingRow.className = 'review-rating-row';
+  function renderReviewsList(
+    realReviews: CommunityReviewItem[],
+    me: MeResponse,
+    onRefresh: () => Promise<void>,
+  ) {
+    if (!reviewsList) return;
+    if (realReviews.length === 0) {
+      if (reviewsExampleBadge) reviewsExampleBadge.hidden = false;
+      if (reviewsExampleNote) reviewsExampleNote.hidden = false;
+      reviewsList.innerHTML = initialExampleReviewsHtml;
+      return;
+    }
 
-          const ratingNum = Math.max(1, Math.min(5, Number(rev.rating) || 5));
-          const stars = document.createElement('span');
-          stars.className = 'review-stars';
-          stars.setAttribute('aria-label', `${ratingNum} out of 5 stars`);
-          stars.textContent = '★'.repeat(ratingNum) + '☆'.repeat(5 - ratingNum);
+    if (reviewsExampleBadge) reviewsExampleBadge.hidden = true;
+    if (reviewsExampleNote) reviewsExampleNote.hidden = true;
+    reviewsList.textContent = '';
 
-          const title = document.createElement('strong');
-          title.className = 'review-title';
-          title.textContent = String(rev.title || 'Community Review');
+    for (const rev of realReviews) {
+      const card = document.createElement('article');
+      card.className = 'review-card';
 
-          ratingRow.append(stars, title);
-          top.appendChild(ratingRow);
+      const top = document.createElement('div');
+      top.className = 'review-top';
+      const ratingRow = document.createElement('div');
+      ratingRow.className = 'review-rating-row';
 
-          const body = document.createElement('p');
-          body.className = 'review-body';
-          body.textContent = String(rev.body || '');
+      if (typeof rev.rating === 'number' && rev.rating >= 1 && rev.rating <= 5) {
+        const ratingNum = Math.round(rev.rating);
+        const stars = document.createElement('span');
+        stars.className = 'review-stars';
+        stars.setAttribute('aria-label', `${ratingNum} out of 5 stars`);
+        stars.textContent = '★'.repeat(ratingNum) + '☆'.repeat(5 - ratingNum);
+        ratingRow.appendChild(stars);
+      }
 
-          const meta = document.createElement('div');
-          meta.className = 'review-meta';
+      if (rev.title) {
+        const title = document.createElement('strong');
+        title.className = 'review-title';
+        title.textContent = rev.title;
+        ratingRow.appendChild(title);
+      } else if (typeof rev.rating !== 'number') {
+        const title = document.createElement('strong');
+        title.className = 'review-title';
+        title.textContent = 'Community Review';
+        ratingRow.appendChild(title);
+      }
 
-          if (rev.ue_version || rev.ueVersion) {
-            const ueBadge = document.createElement('span');
-            ueBadge.className = 'badge badge-green';
-            ueBadge.textContent = `UE ${rev.ue_version ?? rev.ueVersion}`;
-            meta.appendChild(ueBadge);
+      top.appendChild(ratingRow);
+
+      if (me.authenticated && me.did && rev.authorDid === me.did) {
+        const deleteBtn = document.createElement('button');
+        deleteBtn.type = 'button';
+        deleteBtn.className = 'review-delete-btn';
+        deleteBtn.textContent = 'Delete';
+        deleteBtn.addEventListener('click', async () => {
+          deleteBtn.disabled = true;
+          deleteBtn.textContent = 'Deleting…';
+          const result = await deleteReview(reviewsBase, rev.atUri);
+          if (result.ok) {
+            await onRefresh();
+          } else {
+            deleteBtn.disabled = false;
+            deleteBtn.textContent = 'Delete';
+            if (reviewFormStatus) {
+              reviewFormStatus.textContent = result.message || result.error || 'Failed to delete review.';
+            }
           }
+        });
+        top.appendChild(deleteBtn);
+      }
 
-          const compat = String(rev.compat_status ?? rev.compatStatus ?? 'works');
-          const compatBadge = document.createElement('span');
-          compatBadge.className = `badge ${
-            compat === 'works' ? 'badge-green' : compat === 'needs-patch' ? 'badge-amber' : 'badge-red'
-          }`;
-          compatBadge.textContent = compat;
-          meta.appendChild(compatBadge);
+      card.appendChild(top);
 
-          if (rev.platform) {
-            const platBadge = document.createElement('span');
-            platBadge.className = 'badge';
-            platBadge.textContent = String(rev.platform);
-            meta.appendChild(platBadge);
-          }
+      if (rev.body) {
+        const body = document.createElement('p');
+        body.className = 'review-body';
+        body.textContent = rev.body;
+        card.appendChild(body);
+      }
 
-          const author = document.createElement('span');
-          author.className = 'muted';
-          const handle = rev.authorHandle || rev.author_did || rev.authorDid || 'member';
-          const dateStr = rev.created_at || rev.createdAt;
-          const formattedDate = dateStr
-            ? new Date(dateStr).toLocaleDateString('en-US', { dateStyle: 'medium' })
-            : '';
-          author.textContent = formattedDate ? `@${handle} · ${formattedDate}` : `@${handle}`;
-          meta.appendChild(author);
+      const meta = document.createElement('div');
+      meta.className = 'review-meta';
 
-          card.append(top, body, meta);
-          reviewsList.appendChild(card);
-        }
-      })
-      .catch(() => {
-        // Static Stage 1 hosting has no `/api/*` endpoint; keep example reviews visible.
-      });
+      if (rev.ueVersion) {
+        const ueBadge = document.createElement('span');
+        ueBadge.className = 'badge badge-green';
+        ueBadge.textContent = `UE ${rev.ueVersion}`;
+        meta.appendChild(ueBadge);
+      }
+
+      if (rev.compatStatus) {
+        const compatBadge = document.createElement('span');
+        compatBadge.className = `badge ${
+          rev.compatStatus === 'works'
+            ? 'badge-green'
+            : rev.compatStatus === 'needs-patch'
+              ? 'badge-amber'
+              : 'badge-red'
+        }`;
+        compatBadge.textContent = rev.compatStatus;
+        meta.appendChild(compatBadge);
+      }
+
+      if (rev.platform) {
+        const platBadge = document.createElement('span');
+        platBadge.className = 'badge';
+        platBadge.textContent = rev.platform;
+        meta.appendChild(platBadge);
+      }
+
+      const authorLink = document.createElement('a');
+      authorLink.className = 'review-author-link muted';
+      authorLink.href = `${reviewsBase}/profile/?did=${encodeURIComponent(rev.authorDid)}`;
+
+      if (rev.authorAvatarUrl) {
+        const avatar = document.createElement('img');
+        avatar.className = 'review-author-avatar';
+        avatar.src = rev.authorAvatarUrl;
+        avatar.alt = '';
+        avatar.width = 18;
+        avatar.height = 18;
+        avatar.loading = 'lazy';
+        avatar.addEventListener('error', () => avatar.remove());
+        authorLink.appendChild(avatar);
+      }
+
+      const authorLabel = document.createElement('span');
+      const displayLabel = rev.authorDisplayName
+        ? rev.authorDisplayName
+        : rev.authorHandle
+          ? `@${rev.authorHandle}`
+          : rev.authorDid;
+      authorLabel.textContent = displayLabel;
+      authorLink.appendChild(authorLabel);
+      meta.appendChild(authorLink);
+
+      if (rev.createdAt) {
+        const dateSpan = document.createElement('span');
+        dateSpan.className = 'muted';
+        const formattedDate = new Date(rev.createdAt).toLocaleDateString('en-US', {
+          dateStyle: 'medium',
+        });
+        dateSpan.textContent = `· ${formattedDate}`;
+        meta.appendChild(dateSpan);
+      }
+
+      card.appendChild(meta);
+      reviewsList.appendChild(card);
+    }
+  }
+
+  if (reviewsSection && reviewsList && reviewsSubjectUrl) {
+    let currentMe: MeResponse = { authenticated: false };
+
+    const refreshReviewsAndSummary = async () => {
+      const [realReviews, summary] = await Promise.all([
+        fetchResourceReviews(reviewsBase, reviewsSubjectUrl),
+        fetchRatingsSummary(reviewsBase, reviewsSubjectUrl),
+      ]);
+      renderSummaryBadge(summary);
+      renderReviewsList(realReviews, currentMe, refreshReviewsAndSummary);
+    };
+
+    void (async () => {
+      const [me, realReviews, summary] = await Promise.all([
+        fetchCurrentUser(reviewsBase),
+        fetchResourceReviews(reviewsBase, reviewsSubjectUrl),
+        fetchRatingsSummary(reviewsBase, reviewsSubjectUrl),
+      ]);
+      currentMe = me;
+      if (reviewsSigninPrompt) reviewsSigninPrompt.hidden = Boolean(me.authenticated);
+      if (reviewsForm) reviewsForm.hidden = !me.authenticated;
+      renderSummaryBadge(summary);
+      renderReviewsList(realReviews, currentMe, refreshReviewsAndSummary);
+    })();
+
+    reviewsForm?.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!reviewFormStatus || !reviewSubmitBtn) return;
+
+      const ratingRaw = reviewRatingInput?.value.trim() ?? '';
+      const rating = ratingRaw ? Number(ratingRaw) : undefined;
+      const title = reviewTitleInput?.value.trim() ?? '';
+      const body = reviewBodyInput?.value.trim() ?? '';
+      const ueVersion = reviewUeVersionInput?.value.trim() ?? '';
+      const compatStatus = (reviewCompatStatusInput?.value.trim() ?? '') as ReviewCompatStatus | '';
+      const platform = (reviewPlatformInput?.value.trim() ?? '') as UePlatform | '';
+
+      if ((ueVersion || compatStatus || platform) && (!ueVersion || !compatStatus)) {
+        reviewFormStatus.textContent =
+          'Please provide both UE Version and Compatibility when adding a compatibility report.';
+        return;
+      }
+
+      if (!rating && !title && !body && !ueVersion) {
+        reviewFormStatus.textContent =
+          'Please add a rating, review text, or compatibility report before submitting.';
+        return;
+      }
+
+      const payload: SubmitReviewPayload = {
+        subjectUrl: reviewsSubjectUrl,
+        ...(rating !== undefined ? { rating } : {}),
+        ...(title ? { title } : {}),
+        ...(body ? { body } : {}),
+        ...(ueVersion && compatStatus
+          ? {
+              compatibility: {
+                ueVersion,
+                status: compatStatus,
+                ...(platform ? { platform } : {}),
+              },
+            }
+          : {}),
+      };
+
+      reviewSubmitBtn.disabled = true;
+      reviewFormStatus.textContent = 'Submitting…';
+
+      const result = await submitReview(reviewsBase, payload);
+      reviewSubmitBtn.disabled = false;
+
+      if (!result.ok) {
+        reviewFormStatus.textContent =
+          result.message || result.error || 'Failed to submit review.';
+        return;
+      }
+
+      reviewsForm.reset();
+      reviewFormStatus.textContent = 'Review posted!';
+      await refreshReviewsAndSummary();
+    });
   }
 
   // TEMPORARY (Stage 1): Presence of PAT in browser localStorage indicates admin mode.
@@ -1234,10 +1532,110 @@ const deployTarget = siteEnvironment();
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
-    margin-bottom: 0.5rem;
+    margin-bottom: 0.75rem;
+  }
+  .reviews-head-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
   }
   .reviews-head h2 {
     margin: 0;
+  }
+  .reviews-write-area {
+    margin-bottom: 1rem;
+  }
+  .reviews-signin-prompt[hidden],
+  .review-form[hidden] {
+    display: none;
+  }
+  .review-form {
+    display: grid;
+    gap: 0.75rem;
+    padding: 0.9rem 1rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+  }
+  .review-form-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+  .review-field {
+    display: grid;
+    gap: 0.3rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+  .review-field-grow {
+    flex: 1 1 220px;
+  }
+  .review-field input,
+  .review-field select,
+  .review-field textarea {
+    width: 100%;
+    padding: 0.45rem 0.65rem;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-weight: 400;
+  }
+  .review-compat-details {
+    border: 1px dashed var(--border);
+    border-radius: 6px;
+    padding: 0.5rem 0.75rem;
+  }
+  .review-compat-details summary {
+    cursor: pointer;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+  .review-compat-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 0.65rem;
+    margin-top: 0.65rem;
+  }
+  .review-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .review-form-status {
+    font-size: 0.85rem;
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    padding: 0.45rem 0.9rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.86rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn-primary {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: #fff;
+  }
+  .btn-primary:hover:not(:disabled) {
+    filter: brightness(1.08);
+  }
+  .btn-primary:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
   }
   .reviews-example-note {
     margin: 0 0 1rem;
@@ -1252,16 +1650,16 @@ const deployTarget = siteEnvironment();
     display: grid;
     gap: 0.85rem;
   }
-  .review-card {
+  .reviews-list :global(.review-card) {
     padding: 0.9rem 1rem;
     border-radius: 8px;
     border: 1px solid var(--border);
     background: var(--bg);
   }
-  .review-card.is-example {
+  .reviews-list :global(.review-card.is-example) {
     border-style: dashed;
   }
-  .review-top {
+  .reviews-list :global(.review-top) {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -1269,31 +1667,67 @@ const deployTarget = siteEnvironment();
     gap: 0.5rem;
     margin-bottom: 0.45rem;
   }
-  .review-rating-row {
+  .reviews-list :global(.review-rating-row) {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
   }
-  .review-stars {
+  .reviews-list :global(.review-stars) {
     color: var(--amber, #f59e0b);
     letter-spacing: 0.05em;
     font-size: 0.95rem;
   }
-  .review-title {
+  .reviews-list :global(.review-title) {
     font-size: 0.95rem;
   }
-  .review-body {
+  .reviews-list :global(.review-body) {
     margin: 0 0 0.65rem;
     font-size: 0.9rem;
     line-height: 1.45;
   }
-  .review-meta {
+  .reviews-list :global(.review-meta) {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.4rem;
     font-size: 0.8rem;
+  }
+  .reviews-list :global(.review-author-link) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    color: inherit;
+    text-decoration: none;
+  }
+  .reviews-list :global(.review-author-link:hover) {
+    text-decoration: underline;
+  }
+  .reviews-list :global(.review-author-avatar) {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+  }
+  .reviews-list :global(.review-delete-btn) {
+    padding: 0.2rem 0.55rem;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .reviews-list :global(.review-delete-btn:hover:not(:disabled)) {
+    border-color: #ef4444;
+    color: #ef4444;
+  }
+  .reviews-list :global(.review-delete-btn:disabled) {
+    opacity: 0.6;
+    cursor: not-allowed;
   }
   .readme-body.is-collapsed {
     max-height: 28rem;
