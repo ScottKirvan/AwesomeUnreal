@@ -59,7 +59,7 @@ const isExternal = (href: string) => /^https?:\/\//i.test(href);
               <span class="ug-sep" aria-hidden="true">|</span>{' '}
               <a
                 href={e.href}
-                {...(isExternal(e.href) ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+                {...(isExternal(e.href) ? { target: '_blank', rel: 'noopener' } : {})}
               >
                 {e.title}
               </a>

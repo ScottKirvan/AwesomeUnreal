@@ -12,9 +12,11 @@ hero:
     - theme: alt
       text: View on GitHub
       link: https://github.com/ScottKirvan/AwesomeUnreal
+      rel: noopener
     - theme: alt
       text: Discord
       link: https://discord.gg/TN6XJSNK5Y
+      rel: noopener
 
 features:
   - icon: 🚀
