@@ -1,4 +1,4 @@
-import { ADMIN_API_PREFIX, ADMIN_PAGE_PATHS, adminPageRefusal, type AdminEnv, handleAdminApi } from './admin/routes.js';
+import { ADMIN_API_PREFIX, type AdminEnv, handleAdminApi } from './admin/routes.js';
 import { API_GITHUB_LINK_ROUTE, handleGitHubLinkRoute } from './auth/githubOAuth.js';
 import { API_ME_ROUTE, type AuthEnv, handleApiMe, handleOAuthRoute } from './auth/routes.js';
 import { cachedForGeneration } from './cache.js';
@@ -183,10 +183,6 @@ export async function handle(
       console.error(error);
       return apiError(500, 'internal_error');
     }
-  }
-  if (ADMIN_PAGE_PATHS.has(pathname)) {
-    const refused = await adminPageRefusal(request, env, outbound);
-    if (refused) return forMethod(request, refused);
   }
   if (pathname.endsWith('.html')) return env.ASSETS.fetch(cleanHtmlUrl(request));
   return env.ASSETS.fetch(request);

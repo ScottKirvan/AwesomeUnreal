@@ -3,7 +3,8 @@ import path from 'node:path';
 import type { D1Database } from '@cloudflare/workers-types';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestHarness, type TestHarness } from 'wrangler';
-import { accessToken, AUDIENCE, signingKey, TEAM_DOMAIN } from './accessStub.js';
+import { generateDpopKeyPair } from '../src/auth/atprotoOAuth.js';
+import { buildSessionCookie, createOAuthSession, signSessionToken, upsertAccount } from '../src/auth/session.js';
 import { catalogRecords } from './catalogRecords.js';
 import { appKey } from './githubStub.js';
 import { copyWorkerProject } from './workerProject.js';
@@ -15,12 +16,11 @@ const BUDGET_MS = 5;
 
 // Runs inside workerd. Each request is answered once against the real local D1, recording
 // each statement's result by its SQL (the ids and times bound differ from run to run), then
-// replayed with a D1 stand-in that only parses that text, as the binding does. The Access
-// certs and GitHub answer from memory, so with no I/O left the time each replay takes is
-// the Worker's CPU time, including verifying the Access token with the cached keys.
+// replayed with a D1 stand-in that only parses that text, as the binding does. GitHub
+// answers from memory, so with no I/O left the time each replay takes is the Worker's CPU
+// time, including checking the session cookie and the editor's permission.
 const MEASURE_WORKER = `
 import { handle } from './index';
-import { forgetAccessKeys } from './admin/access';
 import { forgetInstallationToken } from './github';
 
 function recording(db, results) {
@@ -50,7 +50,6 @@ export default {
   async fetch(request, env, ctx) {
     const input = await request.json();
     const network = async (url) => {
-      if (url.endsWith('/cdn-cgi/access/certs')) return Response.json({ keys: [input.jwk] });
       if (url.endsWith('/installation')) return Response.json({ id: 4242 });
       if (url.endsWith('/access_tokens')) return Response.json({ token: 'ghs_x', expires_at: new Date(Date.now() + 3600000).toISOString() }, { status: 201 });
       if (url.endsWith('/dispatches')) return new Response(null, { status: 204 });
@@ -58,11 +57,10 @@ export default {
     };
     const target = () => new Request('https://measure.test' + input.path, {
       method: input.method,
-      headers: { 'cf-access-jwt-assertion': input.token, origin: 'https://measure.test', 'content-type': 'application/json' },
+      headers: { cookie: input.cookie, origin: 'https://measure.test', 'content-type': 'application/json' },
       ...(input.body === undefined ? {} : { body: JSON.stringify(input.body) }),
     });
-    const vars = { ACCESS_TEAM_DOMAIN: input.teamDomain, ACCESS_AUD: input.audience, ...input.env };
-    forgetAccessKeys();
+    const vars = { SESSION_SECRET: input.sessionSecret, ...input.env };
     forgetInstallationToken();
     const results = new Map();
     const recorded = await handle(target(), { ...env, ...vars, DB: recording(env.DB, results) }, ctx, caches.default, network);
@@ -113,7 +111,8 @@ function bigAutoqa(i: number): string {
 describe(`given ${QUEUED} queued submissions in local D1, each with a full code review`, () => {
   let root: string;
   let server: TestHarness;
-  const key = signingKey('cpu-key');
+  const sessionSecret = 'test-session-secret-for-admin-cpu';
+  let cookie: string;
   const refresh = appKey();
 
   beforeAll(async () => {
@@ -139,6 +138,16 @@ describe(`given ${QUEUED} queued submissions in local D1, each with a full code 
         .bind(`s${i}`, `Plugin ${i}`, `https://github.com/o/p${i}`, `https://github.com/o/p${i}`, bigAutoqa(i), new Date(Date.UTC(2026, 11, 1) + i * 60_000).toISOString(), '2026-12-27T00:00:00.000Z'),
     );
     await db.batch(statements);
+
+    const did = 'did:plc:cpu-editor';
+    await upsertAccount(db as unknown as D1Database, did, new Date().toISOString(), 'editor.example.com');
+    await db.prepare("INSERT INTO role_grants (did, role, granted_by_did, granted_at) VALUES (?, 'editor', 'did:plc:owner', '2026-12-01T00:00:00.000Z')").bind(did).run();
+    const sessionId = crypto.randomUUID();
+    await createOAuthSession(db as unknown as D1Database, {
+      sessionId, did, handle: 'editor.example.com', pdsUrl: 'https://pds.example.com', issuer: 'https://auth.example.com',
+      accessToken: 'a', refreshToken: 'r', dpopJwkJson: (await generateDpopKeyPair()).privateJwkJson, expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+    });
+    cookie = buildSessionCookie(await signSessionToken(sessionId, sessionSecret), 'https://measure.test').split(';')[0];
   });
 
   afterAll(async () => {
@@ -149,13 +158,13 @@ describe(`given ${QUEUED} queued submissions in local D1, each with a full code 
   async function measure(path: string, method = 'GET', body?: unknown, env: Record<string, string> = {}) {
     const response = await server.fetch('/measure', {
       method: 'POST',
-      body: JSON.stringify({ runs: RUNS, path, method, body, env, token: accessToken(key), jwk: key.jwk, teamDomain: TEAM_DOMAIN, audience: AUDIENCE }),
+      body: JSON.stringify({ runs: RUNS, path, method, body, env, cookie, sessionSecret }),
     });
     expect(response.status).toBe(200);
     return (await response.json()) as { status: number; bytes: number; body: Record<string, unknown>; meanMs: number; maxMs: number };
   }
 
-  it(`when an editor loads a full page of the queue (100), then the Worker CPU time, Access verification included, stays under ${BUDGET_MS} ms`, async () => {
+  it(`when an editor loads a full page of the queue (100), then the Worker CPU time, the session and permission check included, stays under ${BUDGET_MS} ms`, async () => {
     const figures = await measure('/api/admin/queue?limit=100');
     console.log('admin CPU queue', JSON.stringify({ ...figures, body: undefined }));
     expect(figures.status).toBe(200);

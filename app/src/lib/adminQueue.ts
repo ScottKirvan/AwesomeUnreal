@@ -28,7 +28,8 @@ export type AdminAction = 'submission_accept' | 'submission_reject' | 'submissio
 
 export interface AdminActionEntry {
   action: AdminAction;
-  actorEmail: string;
+  actorDid: string;
+  actorHandle: string | null;
   createdAt: string;
   detail: unknown;
 }
@@ -60,7 +61,7 @@ export interface QueueSubmission {
 }
 
 export interface QueuePage {
-  editor: string;
+  editor: { did: string; handle: string | null };
   total: number;
   offset: number;
   limit: number;

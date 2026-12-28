@@ -14,6 +14,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     <h1>Editor Queue</h1>
     <p id="queue-summary" class="muted"></p>
     <p id="queue-status" class="status-msg" role="status" aria-live="polite"></p>
+    <button id="queue-sign-in" type="button" class="btn btn-primary" hidden>Sign in</button>
   </section>
 
   <ol id="queue-list" class="queue-list" aria-label="Submissions waiting for an editor"></ol>
@@ -91,6 +92,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   const list = document.getElementById('queue-list') as HTMLOListElement;
   const summary = document.getElementById('queue-summary') as HTMLParagraphElement;
   const statusEl = document.getElementById('queue-status') as HTMLParagraphElement;
+  const signIn = document.getElementById('queue-sign-in') as HTMLButtonElement;
   const more = document.getElementById('queue-more') as HTMLButtonElement;
   const template = document.getElementById('queue-item-template') as HTMLTemplateElement;
 
@@ -120,14 +122,18 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     element.dataset.kind = kind;
   }
 
-  // Access answers an expired session with a redirect to its login page on another
-  // origin, which fetch can't follow, so a network error usually means signing in again.
   function refusalMessage(status: number, answer: unknown): string {
     const body = answer as { error?: string; message?: string } | null;
-    if (status === 0) return 'The admin API could not be reached. Reload the page to sign in again.';
-    if (body?.error === 'not_configured') return 'The editor queue is not configured on this site: Cloudflare Access is not set up.';
-    if (status === 401 || status === 403) return 'Your Cloudflare Access session is not valid here. Reload the page to sign in again.';
+    if (status === 0) return 'The admin API could not be reached. Check your connection and reload the page.';
+    if (status === 401) return 'Your session has ended. Sign in again to use the editor queue.';
+    if (body?.error === 'account_suspended') return 'This account is suspended.';
+    if (status === 403 && body?.error === 'forbidden') return "This account isn't allowed to use the editor queue.";
     return body?.message ?? `The admin API answered ${status}.`;
+  }
+
+  // The site's own sign-in dialog (Layout.astro), which returns to this page.
+  function offerSignIn() {
+    signIn.hidden = false;
   }
 
   async function request(url: string, init: RequestInit = {}): Promise<{ status: number; body: unknown }> {
@@ -180,7 +186,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
         : detail?.confirmed
           ? ' (kept as it was)'
           : '';
-    return `${ACTION_LABELS[entry.action] ?? entry.action}${extra}, by ${entry.actorEmail} on ${when(entry.createdAt)}`;
+    return `${ACTION_LABELS[entry.action] ?? entry.action}${extra}, by ${entry.actorHandle ?? entry.actorDid} on ${when(entry.createdAt)}`;
   }
 
   function fill(node: HTMLElement, item: QueueSubmission, inQueue = true) {
@@ -324,7 +330,9 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     const answer = await request(`${ADMIN_QUEUE_ENDPOINT}?${new URLSearchParams({ offset: String(loaded), limit: String(QUEUE_LIMITS.defaultPage) })}`);
     more.disabled = false;
     if (answer.status !== 200) {
-      showStatus(statusEl, refusalMessage(answer.status, answer.body), 'error');
+      const signedOut = answer.status === 401;
+      showStatus(statusEl, signedOut ? 'Sign in to use the editor queue.' : refusalMessage(answer.status, answer.body), signedOut ? 'info' : 'error');
+      if (signedOut) offerSignIn();
       more.hidden = true;
       return;
     }
@@ -333,7 +341,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     total = page.total;
     list.append(...page.submissions.map(render));
     loaded += page.submissions.length;
-    summary.textContent = `${total} waiting · signed in as ${page.editor}`;
+    summary.textContent = `${total} waiting · signed in as ${page.editor.handle ?? page.editor.did}`;
     const notes = [
       total === 0 ? 'Nothing is waiting for an editor.' : '',
       page.deploys ? '' : 'This site cannot start a deploy itself: changes are saved at once and show on the site at the next deploy.',
@@ -342,6 +350,13 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     more.hidden = loaded >= total;
   }
 
+  signIn.addEventListener('click', () => {
+    const dialog = document.getElementById('login-dialog');
+    if (dialog instanceof HTMLDialogElement) {
+      dialog.showModal();
+      (document.getElementById('login-handle-input') as HTMLInputElement | null)?.focus();
+    }
+  });
   more.addEventListener('click', load);
   load();
 </script>
@@ -484,7 +499,9 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     flex: 1 1 14rem;
   }
   .reject-form[hidden],
-  .accept-btn[hidden] {
+  .accept-btn[hidden],
+  #queue-sign-in[hidden],
+  #queue-more[hidden] {
     display: none;
   }
   .actions {

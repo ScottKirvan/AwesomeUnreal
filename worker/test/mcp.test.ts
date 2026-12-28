@@ -56,7 +56,7 @@ function limiter(success = true) {
 
 function envWith({ db = untouchedDb, rateLimiter = limiter() }: { db?: D1Database; rateLimiter?: RateLimit } = {}) {
   const assets = vi.fn(async () => new Response('from assets'));
-  const env = { ASSETS: { fetch: assets } as unknown as Fetcher, DB: db, BUCKET: {} as R2Bucket, MCP_RATE_LIMITER: rateLimiter, SUBMISSION_RATE_LIMITER: {} as RateLimit, OAUTH_RATE_LIMITER: {} as RateLimit, PREVIEW_RATE_LIMITER: {} as RateLimit, TURNSTILE_SITE_KEY: '1x00000000000000000000AA' as Env['TURNSTILE_SITE_KEY'], ACCESS_TEAM_DOMAIN: '' as Env['ACCESS_TEAM_DOMAIN'], ACCESS_AUD: '' as Env['ACCESS_AUD'], SITE_ENV: 'production' } satisfies Env;
+  const env = { ASSETS: { fetch: assets } as unknown as Fetcher, DB: db, BUCKET: {} as R2Bucket, MCP_RATE_LIMITER: rateLimiter, SUBMISSION_RATE_LIMITER: {} as RateLimit, OAUTH_RATE_LIMITER: {} as RateLimit, PREVIEW_RATE_LIMITER: {} as RateLimit, TURNSTILE_SITE_KEY: '1x00000000000000000000AA' as Env['TURNSTILE_SITE_KEY'], SITE_ENV: 'production' } satisfies Env;
   return { env, assets };
 }
 

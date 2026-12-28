@@ -78,7 +78,7 @@ const FAILED: QueueSubmission = {
 };
 
 const page1 = (overrides: Partial<QueuePage> = {}): QueuePage => ({
-  editor: 'editor@example.com',
+  editor: { did: 'did:plc:editor1', handle: 'editor.example.com' },
   total: 3,
   offset: 0,
   limit: 50,
@@ -125,7 +125,7 @@ test.describe('given an editor on /admin/', () => {
 
     await expect(page.locator('.queue-item')).toHaveCount(3);
     await expect(page.locator('.item-link')).toHaveText(['Fab Tools', 'Rope-Physics', 'Broken']);
-    await expect(page.locator('#queue-summary')).toHaveText('3 waiting · signed in as editor@example.com');
+    await expect(page.locator('#queue-summary')).toHaveText('3 waiting · signed in as editor.example.com');
     await expect(item(page, 'typed-1').locator('.badge')).toHaveText(['Held by autoQA', 'Name typed by the submitter']);
     await expect(item(page, 'failed-1').locator('.badge')).toHaveText(['autoQA could not finish']);
   });
@@ -254,16 +254,49 @@ test.describe('given an editor on /admin/', () => {
 });
 
 test.describe('given the admin API refuses', () => {
-  test('when Access is not configured on the site, then the page says so', async ({ page }) => {
-    await stubApi(page, { queue: () => ({ status: 503, json: { error: 'not_configured' } }) });
+  test('when the visitor is signed out, then the page offers the site sign-in, which returns to /admin/', async ({ page }) => {
+    await stubApi(page, { queue: () => ({ status: 401, json: { error: 'unauthenticated' } }) });
+    const logins: string[] = [];
+    await page.route(
+      (url) => url.origin === site.origin && url.pathname === '/oauth/login',
+      async (route) => {
+        logins.push(route.request().url());
+        await route.fulfill({ status: 200, contentType: 'text/html', body: 'signing in' });
+      },
+    );
     await page.goto(`${site.origin}${base}admin/`);
-    await expect(page.locator('#queue-status')).toHaveText('The editor queue is not configured on this site: Cloudflare Access is not set up.');
+
+    await expect(page.locator('#queue-status')).toHaveText('Sign in to use the editor queue.');
+    await expect(page.locator('.queue-item')).toHaveCount(0);
+    await page.locator('#queue-sign-in').click();
+    await expect(page.locator('#login-dialog')).toBeVisible();
+    await page.locator('#login-handle-input').fill('editor.example.com');
+    await page.locator('#login-submit-btn').click();
+    await expect.poll(() => logins.length).toBe(1);
+    const login = new URL(logins[0]);
+    expect(login.searchParams.get('handle')).toBe('editor.example.com');
+    expect(login.searchParams.get('returnTo')).toBe(`${base}admin/`);
+  });
+
+  test("when the signed-in account lacks the permission, then the page says it isn't allowed and offers no sign-in", async ({ page }) => {
+    await stubApi(page, { queue: () => ({ status: 403, json: { error: 'forbidden' } }) });
+    await page.goto(`${site.origin}${base}admin/`);
+    await expect(page.locator('#queue-status')).toHaveText("This account isn't allowed to use the editor queue.");
+    await expect(page.locator('#queue-sign-in')).toBeHidden();
     await expect(page.locator('.queue-item')).toHaveCount(0);
   });
 
-  test('when the Access session is not valid, then the page says to reload and sign in', async ({ page }) => {
-    await stubApi(page, { queue: () => ({ status: 403, json: { error: 'access_denied' } }) });
+  test('when the signed-in account is suspended, then the page says so', async ({ page }) => {
+    await stubApi(page, { queue: () => ({ status: 403, json: { error: 'account_suspended' } }) });
     await page.goto(`${site.origin}${base}admin/`);
-    await expect(page.locator('#queue-status')).toContainText('Reload the page to sign in again.');
+    await expect(page.locator('#queue-status')).toHaveText('This account is suspended.');
+    await expect(page.locator('#queue-sign-in')).toBeHidden();
+  });
+
+  test('when the session ends while editing, then the change says to sign in again', async ({ page }) => {
+    await stubApi(page, { act: () => ({ status: 401, json: { error: 'unauthenticated' } }) });
+    await page.goto(`${site.origin}${base}admin/`);
+    await item(page, 'held-1').locator('.accept-btn').click();
+    await expect(item(page, 'held-1').locator('.item-status')).toHaveText('Your session has ended. Sign in again to use the editor queue.');
   });
 });
