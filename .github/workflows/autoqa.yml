@@ -1,0 +1,261 @@
+name: autoQA
+run-name: "autoQA (${{ github.event_name == 'schedule' && 'production' || inputs.deploy_target }})"
+
+# Vets one received submission per run (notes/dev/au_vetting.md steps 2 and 4): pass 1
+# enriches it and applies the fork rules, pass 2 runs the code review, and the verdict is
+# recorded in D1. A published one is deployed at once; more waiting starts another run.
+on:
+  schedule:
+    # Hourly, off the top of the hour, when GitHub delays scheduled runs most. A run with
+    # nothing waiting stops after the claim job.
+    - cron: '17 * * * *'
+  workflow_dispatch:
+    inputs:
+      deploy_target:
+        description: Which site's submissions to vet (production only from main)
+        type: choice
+        options:
+          - staging
+          - production
+        default: staging
+      submission:
+        description: Optional submission id to vet, also one that is autoqa_failed (default the oldest received)
+        type: string
+        default: ''
+
+permissions: {}
+
+# One run at a time per target, as deploy.yml groups its runs; a claim also holds only for
+# its own run, so even overlapping runs vet a submission once.
+concurrency:
+  group: autoqa-${{ github.event_name != 'workflow_dispatch' && 'production' || inputs.deploy_target == 'staging' && 'staging' || inputs.deploy_target == 'production' && github.ref == 'refs/heads/main' && 'production' || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  claim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      site_env: ${{ steps.deploy-target.outputs.site_env }}
+      wrangler_env: ${{ steps.deploy-target.outputs.wrangler_env }}
+      submission_id: ${{ steps.claim.outputs.submission_id }}
+      waiting: ${{ steps.claim.outputs.waiting }}
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Choose Deploy Target
+        id: deploy-target
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DEPLOY_TARGET: ${{ inputs.deploy_target }}
+        run: bash .github/scripts/deploy-target.sh
+
+      - name: Check Cloudflare Credentials
+        id: cloudflare-credentials
+        env:
+          HAS_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+          HAS_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+        run: |
+          if [[ "$HAS_API_TOKEN" == "true" && "$HAS_ACCOUNT_ID" == "true" ]]; then
+            echo "d1=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=autoQA skipped::CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID must both be set to read the submissions."
+            echo "d1=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Node.js
+        if: steps.cloudflare-credentials.outputs.d1 == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: worker/package-lock.json
+
+      - name: Claim a Submission
+        id: claim
+        if: steps.cloudflare-credentials.outputs.d1 == 'true'
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_ENV: ${{ steps.deploy-target.outputs.wrangler_env }}
+          RUN_ID: ${{ github.run_id }}
+          SUBMISSION: ${{ inputs.submission }}
+        run: |
+          npm ci
+          npm run autoqa -- claim --remote ${WRANGLER_ENV:+--env "$WRANGLER_ENV"} --run-id "$RUN_ID" ${SUBMISSION:+--submission "$SUBMISSION"} --out /tmp/autoqa/claim.json --github-output "$GITHUB_OUTPUT"
+
+      - name: Share the Claim
+        if: steps.claim.outputs.submission_id != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: autoqa-claim
+          path: /tmp/autoqa/claim.json
+          if-no-files-found: error
+          retention-days: 14
+
+  pass1:
+    needs: claim
+    if: needs.claim.outputs.submission_id != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      scan_url: ${{ steps.pass1.outputs.scan_url }}
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: |
+            app/package-lock.json
+            worker/package-lock.json
+
+      - name: Download the Claim
+        uses: actions/download-artifact@v4
+        with:
+          name: autoqa-claim
+          path: /tmp/autoqa
+
+      - name: Pass 1 (Enrichment and Fork Rules)
+        id: pass1
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WRANGLER_ENV: ${{ needs.claim.outputs.wrangler_env }}
+        run: |
+          npm ci --prefix ../app
+          npm ci
+          npm run autoqa -- pass1 --remote ${WRANGLER_ENV:+--env "$WRANGLER_ENV"} --claim /tmp/autoqa/claim.json --out /tmp/autoqa/pass1.json --github-output "$GITHUB_OUTPUT"
+
+      - name: Share Pass 1
+        uses: actions/upload-artifact@v4
+        with:
+          name: autoqa-pass1
+          path: /tmp/autoqa/pass1.json
+          if-no-files-found: error
+          retention-days: 14
+
+  # The scanner runs untrusted code checkouts, so it gets no Cloudflare secret: a called
+  # workflow only gets GITHUB_TOKEN unless the caller passes secrets.
+  scan:
+    needs: pass1
+    if: needs.pass1.outputs.scan_url != ''
+    permissions:
+      contents: read
+    uses: ScottKirvan/AwesomeUnreal-CodeReview/.github/workflows/vet.yml@v1.0.0
+    with:
+      repo_url: ${{ needs.pass1.outputs.scan_url }}
+
+  # Records the verdict whatever happened before, so a submission that can't be finished
+  # is autoqa_failed with the reason instead of staying claimed.
+  finish:
+    needs: [claim, pass1, scan]
+    if: always() && needs.claim.outputs.submission_id != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: write
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: |
+            app/package-lock.json
+            worker/package-lock.json
+
+      - name: Download the Claim
+        uses: actions/download-artifact@v4
+        with:
+          name: autoqa-claim
+          path: /tmp/autoqa
+
+      # Missing when pass 1 failed: the verdict then says so.
+      - name: Download Pass 1
+        if: needs.pass1.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: autoqa-pass1
+          path: /tmp/autoqa
+
+      - name: Download the Code Review
+        if: needs.scan.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: code-review-report
+          path: /tmp/autoqa
+
+      - name: Record the Verdict
+        id: verdict
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_ENV: ${{ needs.claim.outputs.wrangler_env }}
+          RUN_ID: ${{ github.run_id }}
+          PASS1_RESULT: ${{ needs.pass1.result }}
+          SCAN_RESULT: ${{ needs.scan.result }}
+          COMMIT_SHA: ${{ needs.scan.outputs.commit_sha }}
+          BRANCH: ${{ needs.scan.outputs.branch }}
+        run: |
+          npm ci --prefix ../app
+          npm ci
+          pass1_args=()
+          if [[ "$PASS1_RESULT" == "success" ]]; then
+            pass1_args=(--pass1 /tmp/autoqa/pass1.json)
+          fi
+          npm run autoqa -- finish --remote ${WRANGLER_ENV:+--env "$WRANGLER_ENV"} --run-id "$RUN_ID" --claim /tmp/autoqa/claim.json "${pass1_args[@]}" --review /tmp/autoqa/code-review-report.json --scan-result "$SCAN_RESULT" --commit-sha "$COMMIT_SHA" --branch "$BRANCH" --out /tmp/autoqa/outcome.json --github-output "$GITHUB_OUTPUT"
+
+      # A published submission reaches the static site only through a deploy, whose
+      # enrichment reads the listed submissions. Production deploys only from main.
+      - name: Deploy the Published Submission
+        if: steps.verdict.outputs.status == 'published'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SITE_ENV: ${{ needs.claim.outputs.site_env }}
+        run: |
+          case "$SITE_ENV" in
+            production) gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main -f enrich_mode=incremental -f deploy_target=production ;;
+            staging) gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f enrich_mode=incremental -f deploy_target=staging ;;
+            *) echo "::error title=autoQA::No deploy for site environment \"$SITE_ENV\"."; exit 1 ;;
+          esac
+
+      - name: Vet the Next Submission
+        if: needs.claim.outputs.waiting != '0' && needs.claim.outputs.waiting != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SITE_ENV: ${{ needs.claim.outputs.site_env }}
+        run: |
+          case "$SITE_ENV" in
+            production) gh workflow run autoqa.yml --repo "$GITHUB_REPOSITORY" --ref main -f deploy_target=production ;;
+            staging) gh workflow run autoqa.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f deploy_target=staging ;;
+            *) echo "::error title=autoQA::No run for site environment \"$SITE_ENV\"."; exit 1 ;;
+          esac

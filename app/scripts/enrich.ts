@@ -23,6 +23,11 @@ import {
 import { resolveSlices } from '../src/lib/slice.js';
 import { cronFromWorkflow } from '../src/lib/workflowSchedule.js';
 import { parseAwesomeReadme } from '../src/lib/readmeParser.js';
+import {
+  applySubmittedListings,
+  mergeSubmittedEntries,
+  parseListedSubmissions,
+} from '../src/lib/submittedListings.js';
 import type { CatalogOutput, ParsedEntry } from '../src/lib/types.js';
 
 interface CliArgs {
@@ -36,6 +41,7 @@ interface CliArgs {
   slices?: string;
   schedule?: string;
   scheduleFile?: string;
+  submissions?: string;
   checkArgs: boolean;
 }
 
@@ -88,6 +94,9 @@ function parseArgs(argv: string[]): CliArgs {
     } else if (flag === '--schedule-file' && next) {
       args.scheduleFile = path.resolve(process.cwd(), next);
       i += 1;
+    } else if (flag === '--submissions' && next) {
+      args.submissions = path.resolve(process.cwd(), next);
+      i += 1;
     } else if (flag === '--check-args') {
       args.checkArgs = true;
     }
@@ -138,9 +147,13 @@ async function resolveSliceCount(args: CliArgs): Promise<number> {
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
   const slices = args.mode === 'slice' ? await resolveSliceCount(args) : undefined;
+  const listed = args.submissions
+    ? parseListedSubmissions(JSON.parse(await readFile(args.submissions, 'utf8')))
+    : [];
   if (args.checkArgs) {
     console.log(
-      `Enrichment arguments OK: mode=${args.mode}${slices === undefined ? '' : `, slices=${slices}`}`,
+      `Enrichment arguments OK: mode=${args.mode}${slices === undefined ? '' : `, slices=${slices}`}` +
+        (args.submissions ? `, listed submissions=${listed.length}` : ''),
     );
     return;
   }
@@ -165,6 +178,7 @@ async function main(): Promise<void> {
       entries.push(staging);
     }
   }
+  entries = mergeSubmittedEntries(entries, listed);
   if (args.limit !== null) {
     entries = entries.slice(0, args.limit);
   }
@@ -221,7 +235,11 @@ async function main(): Promise<void> {
     await appendFile(stepSummaryPath, formatEnrichStepSummary(failures), 'utf8');
   }
 
-  const merged = mergeEnrichedResources(entries, cachedToKeep, newlyEnriched);
+  const merged = applySubmittedListings(
+    mergeEnrichedResources(entries, cachedToKeep, newlyEnriched),
+    entries,
+    listed,
+  );
   const catalog = buildCatalogOutput(merged, args.source);
   await writeFile(catalogPath, JSON.stringify(catalog, null, 2), 'utf8');
 
@@ -234,7 +252,12 @@ async function main(): Promise<void> {
         if (file.endsWith('.json')) existingReviewIds.add(file.slice(0, -5));
       }
     }
-    const newPlugins = findNewPluginsForCodeReview(newlyEnriched, existingCatalog, existingReviewIds).slice(0, 5);
+    // A submitted listing carries autoQA's review, so it isn't reviewed again.
+    const newPlugins = findNewPluginsForCodeReview(
+      applySubmittedListings(newlyEnriched, entries, listed),
+      existingCatalog,
+      existingReviewIds,
+    ).slice(0, 5);
     await writeFile(newPluginsOut, JSON.stringify(newPlugins.map((r) => r.id)), 'utf8');
     if (newPlugins.length > 0) {
       console.log(`Queued ${newPlugins.length} new plugin(s) for automatic code review: ${newPlugins.map((r) => r.id).join(', ')}`);

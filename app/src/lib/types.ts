@@ -60,6 +60,50 @@ export interface ParsedEntry {
   githubOwner?: string;
   githubRepo?: string;
   isStaging?: boolean;
+  submission?: SubmittedListing;
+}
+
+// A listing published by autoQA from a submission (notes/dev/au_vetting.md) and not yet in
+// the Data Fork's README. Such listings are also isStaging.
+export interface SubmittedListing {
+  id: string;
+  autoqa: AutoqaOutcome | null;
+}
+
+export type AutoqaRuleId =
+  | 'enrichment'
+  | 'fork-parent-not-listed'
+  | 'upstream-of-listed-fork'
+  | 'fork-of-archived-listed'
+  | 'fork-of-listed'
+  | 'questionable-license'
+  | 'abandoned'
+  | 'not-github'
+  | 'already-listed';
+
+export interface AutoqaRuleResult {
+  rule: AutoqaRuleId;
+  outcome: 'allow' | 'hold';
+  detail: string;
+  // Who has to act before the rule's outcome is final, when autoQA can't.
+  needs?: 'petition' | 'editor';
+}
+
+export interface AutoqaSafety {
+  verdict: 'safe' | 'unsafe' | 'not_scanned';
+  failedChecks: string[];
+  overallScore?: number;
+  commitSha?: string;
+  branch?: string;
+}
+
+export interface AutoqaOutcome {
+  version: 1;
+  runId: number;
+  evaluatedAt: string;
+  rules: AutoqaRuleResult[];
+  safety: AutoqaSafety;
+  blacklist: { checked: false; reason: string };
 }
 
 export interface UpluginModule {

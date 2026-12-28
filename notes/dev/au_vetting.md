@@ -7,6 +7,14 @@ Three-tier vetting workflow for Stage 2 (`worker/` + Cloudflare D1/Access) and m
 - **autoQA:** Automated two-pass static vetting & code-review pipeline.
 - **Editor:** Sub-admin permissions-based role with full edit, accept/reject, and blacklist authority.
 
+## What is built `[Proposed — unconfirmed]`
+- Step 1 (intake) and the autoQA passes of steps 2 and 4, with the publish or held outcome, are built (`cloudflare.md` §3, "autoQA" and "Submitted listings"). Step 3 isn't, so pass 2 follows pass 1 directly. Steps 5 and 6 (the handoff and the editor queue) aren't built; the queue's items are the `submissions` rows that are `held`, `published` or `autoqa_failed`.
+- Pass 1's automatic rules: rule 1 allows; rules 2 and 3 allow the submission but leave replacing the other listing to an editor (Au can't remove a README listing); rule 4 holds the submission until a petition, which needs people (Stage 3 `petitions`). A fork of a listed repository that rule 3 doesn't cover is held for an editor. Rule 4's questionable license is no license, or a `royalty-eula` or `custom-license` review signal; abandonment is an archived repository or no push for 3 years.
+- Pass 2's Safety bucket is the code review's; unsafe means any Safety check fails. The four bucket scores are kept with the outcome and shown with the listing.
+- **Blacklist:** step 6 says an editor's rejection records the item in a blacklist with a reason, but nothing stores a blacklist yet, so pass 2 checks none and records that it didn't.
+- A URL that isn't a GitHub repository has no code for pass 2 to scan, so it is held for an editor rather than published.
+- A published submission is shown as Staging until the README lists its URL; then the README listing takes its place under the same id.
+
 ## Process
 1. **Submitter intake:** Submitter enters the repository URL (minimal step). The form fills in the name and short description from it (`cloudflare.md` §3, `GET /api/submissions/preview`):
    - **GitHub repository:** the name is the repository's own, as GitHub spells it, and the submitter can't change it (a maintainer or editor can, later). The description is GitHub's, and the submitter can edit it.

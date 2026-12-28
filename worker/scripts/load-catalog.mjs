@@ -1,17 +1,15 @@
-import { execFile } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseArgs, promisify } from 'node:util';
+import { parseArgs } from 'node:util';
 import { siteResources } from '../../app/src/lib/catalog.js';
 import { loadCurationData } from '../../app/src/lib/curation.js';
-import { READ_STATE_SQL, catalogRecords, loadCatalog, storedRecords } from './catalog-load.mjs';
+import { PROTECTED_IDS_SQL, READ_STATE_SQL, catalogRecords, loadCatalog, storedRecords } from './catalog-load.mjs';
+import { d1Query, parseWranglerJson, whereFlags, wrangler } from './wrangler-d1.mjs';
 
-const execFileAsync = promisify(execFile);
-const require = createRequire(import.meta.url);
-const wranglerBin = path.join(path.dirname(require.resolve('wrangler/package.json')), 'bin/wrangler.js');
+export { parseWranglerJson };
+
 const workerDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const appDir = path.resolve(workerDir, '../app');
 
@@ -92,66 +90,27 @@ export function bucketName(config) {
 }
 
 /**
- * Remote `d1 execute --file` prints D1 import progress on stdout before the JSON, so
- * parse from the first line that opens a JSON array or object.
- * @param {string} out
- * @returns {unknown}
- */
-export function parseWranglerJson(out) {
-  const start = out.search(/^[[{]/m);
-  if (start < 0) throw new Error(`wrangler printed no JSON:\n${out}`);
-  return JSON.parse(out.slice(start));
-}
-
-/**
- * @param {string[]} args
- * @returns {Promise<string>}
- */
-async function wrangler(args) {
-  try {
-    const { stdout } = await execFileAsync(process.execPath, [wranglerBin, ...args], {
-      encoding: 'utf8',
-      maxBuffer: 512 * 1024 * 1024,
-    });
-    return stdout;
-  } catch (error) {
-    const { stdout = '', stderr = '' } = /** @type {{ stdout?: string, stderr?: string }} */ (error);
-    throw new Error(`wrangler ${args.slice(0, 3).join(' ')} failed:\n${stderr}${stdout}`, { cause: error });
-  }
-}
-
-/**
  * The same commands for both targets; only the --local/--remote flag differs. --env
  * picks the wrangler environment whose DB and BUCKET bindings every command uses.
  * @param {LoadOptions & { bucket: string }} options
  * @returns {import('./catalog-load.mjs').CatalogTarget}
  */
 export function wranglerTarget({ remote, persistTo, env, database, bucket }) {
-  const where = [
-    ...(remote ? ['--remote'] : ['--local', ...(persistTo ? ['--persist-to', persistTo] : [])]),
-    ...(env ? ['--env', env] : []),
-  ];
-
-  /**
-   * @param {string} sql
-   * @returns {Promise<Record<string, unknown>[][]>} each statement's rows
-   */
-  async function query(sql) {
-    const out = await wrangler(['d1', 'execute', database, ...where, '--json', '--command', sql]);
-    return /** @type {{ results: Record<string, unknown>[] }[]} */ (parseWranglerJson(out)).map((r) => r.results);
-  }
+  const where = whereFlags({ remote, persistTo, env });
+  const query = d1Query({ remote, persistTo, env, database });
 
   /** @param {Record<string, unknown>[]} rows */
   const keysOf = (rows) => rows.map((r) => String(r.r2_key));
 
   return {
     async readState() {
-      const [records, pending] = await query(
-        `${READ_STATE_SQL}; SELECT r2_key FROM r2_pending_deletes`,
+      const [records, pending, protectedRows] = await query(
+        `${READ_STATE_SQL}; SELECT r2_key FROM r2_pending_deletes; ${PROTECTED_IDS_SQL}`,
       );
       return {
         records: storedRecords(records),
         pendingKeys: keysOf(pending),
+        protectedIds: protectedRows.map((r) => String(r.resource_id)),
       };
     },
 

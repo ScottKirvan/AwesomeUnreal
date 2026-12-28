@@ -177,7 +177,7 @@ describe('given POST /api/submissions on local D1, with the network stubbed', ()
           id: body.id, submitter_did: null, name: 'Rope-Physics', name_source: 'github', description: 'Verlet rope simulation for UE5.',
           submitted_url: 'https://github.com/someone/rope-physics', subject_url: 'https://github.com/someone/rope-physics',
           subject_key: 'https://github.com/someone/rope-physics',
-          category: 'AI', status: 'received', status_detail: null, autoqa_run_id: null, resource_id: null,
+          category: 'AI', status: 'received', status_detail: null, autoqa_run_id: null, autoqa_json: null, resource_id: null,
           fork_pr_number: null, upstream_pr_number: null, created_at: expect.any(String), updated_at: expect.any(String),
         },
       ]);
