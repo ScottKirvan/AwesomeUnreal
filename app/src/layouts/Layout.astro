@@ -52,7 +52,7 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
           <span>Awesome Unreal</span>
         </a>
         <nav class="nav-actions" aria-label="Primary">
-          <a id="auth-nav-link" href={`${base}/preview/profile/`} class="nav-item" data-base={base}>
+          <a id="auth-nav-link" href={`${base}/profile/`} class="nav-item" data-base={base}>
             Login
           </a>
           <button
@@ -426,7 +426,7 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
         isAuthenticated = false;
         if (authLink) {
           authLink.classList.remove('nav-avatar-link');
-          authLink.setAttribute('href', `${base}/preview/profile/`);
+          authLink.setAttribute('href', `${base}/profile/`);
           authLink.setAttribute('aria-label', 'Login');
           authLink.setAttribute('title', 'Sign in with ATProto');
           authLink.textContent = 'Login';
@@ -439,7 +439,7 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
       function renderLoggedIn(title: string, avatarUrl: string | null) {
         isAuthenticated = true;
         if (authLink) {
-          authLink.setAttribute('href', `${base}/preview/profile/`);
+          authLink.setAttribute('href', `${base}/profile/`);
           authLink.setAttribute('aria-label', title);
           authLink.setAttribute('title', title);
           authLink.classList.add('nav-avatar-link');
@@ -507,7 +507,7 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
 
       function hasLegacySession(): boolean {
         try {
-          return Boolean(readAdminToken(localStorage) || localStorage.getItem('awesomeue_session'));
+          return Boolean(readAdminToken(localStorage));
         } catch {
           return false;
         }
