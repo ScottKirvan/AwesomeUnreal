@@ -185,7 +185,16 @@ export function buildUndergroundEntries(input: {
   return entries.sort((a, b) => time(b) - time(a));
 }
 
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+export const BODY_LINES_BEFORE_MORE = 6;
+
+export function splitBody(
+  body: string[],
+  limit = BODY_LINES_BEFORE_MORE,
+): { shown: string[]; more: string[] } {
+  return { shown: body.slice(0, limit), more: body.slice(limit) };
+}
+
+const WEEKDAYS =['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export function formatPostedAt(at: string): string {
