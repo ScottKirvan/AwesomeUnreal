@@ -9,6 +9,7 @@ import {
   buildUndergroundEntries,
   formatPostedAt,
   parseReleasePleaseChangelog,
+  splitBody,
   storedNewsItems,
   type UndergroundKind,
 } from '../lib/underground.js';
@@ -67,13 +68,23 @@ const isExternal = (href: string) => /^https?:\/\//i.test(href);
             <div class="ug-body">
               {e.body.length > 1 ? (
                 <ul class="ug-lines">
-                  {e.body.map((line) => (
+                  {splitBody(e.body).shown.map((line) => (
                     <li>{line}</li>
+                  ))}
+                  {splitBody(e.body).more.map((line) => (
+                    <li class="ug-extra" hidden>
+                      {line}
+                    </li>
                   ))}
                 </ul>
               ) : (
                 e.body.map((line) => <p>{line}</p>)
               )}
+              {splitBody(e.body).more.length > 0 ? (
+                <button type="button" class="ug-more" aria-expanded="false">
+                  more…
+                </button>
+              ) : null}
               <p class="ug-posted">
                 {e.links.map((l) => (
                   <>
@@ -99,6 +110,17 @@ const isExternal = (href: string) => /^https?:\/\//i.test(href);
       const kind = button.dataset.ugFilter ?? 'all';
       for (const b of buttons) b.classList.toggle('is-active', b === button);
       for (const item of items) item.hidden = kind !== 'all' && item.dataset.kind !== kind;
+    });
+  }
+
+  for (const more of document.querySelectorAll<HTMLButtonElement>('.ug-more')) {
+    more.addEventListener('click', () => {
+      const expand = more.getAttribute('aria-expanded') !== 'true';
+      for (const line of more.closest('.ug-entry')?.querySelectorAll<HTMLElement>('.ug-extra') ?? []) {
+        line.hidden = !expand;
+      }
+      more.setAttribute('aria-expanded', String(expand));
+      more.textContent = expand ? 'less' : 'more…';
     });
   }
 </script>
@@ -185,6 +207,22 @@ const isExternal = (href: string) => /^https?:\/\//i.test(href);
   .ug-lines {
     margin: 0;
     padding-left: 1.1rem;
+  }
+  .ug-more {
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 700;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--accent);
+    cursor: pointer;
+  }
+  .ug-more::before {
+    content: '[ ';
+  }
+  .ug-more::after {
+    content: ' ]';
   }
   .ug-posted {
     margin-top: 0.2rem !important;

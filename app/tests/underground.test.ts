@@ -5,6 +5,7 @@ import {
   buildUndergroundEntries,
   formatPostedAt,
   parseReleasePleaseChangelog,
+  splitBody,
   storedNewsItems,
 } from '../src/lib/underground.js';
 
@@ -214,5 +215,21 @@ describe('formatPostedAt', () => {
 
   it('given a date only, then it shows no time', () => {
     expect(formatPostedAt('2026-12-13')).toBe('Sun Dec 13, 2026');
+  });
+});
+
+describe('splitBody', () => {
+  const lines = (n: number) => Array.from({ length: n }, (_, i) => `line ${i + 1}`);
+
+  it('given a body of up to six lines, then it is shown in full', () => {
+    expect(splitBody(lines(6))).toEqual({ shown: lines(6), more: [] });
+  });
+
+  it('given a body longer than six lines, then the first six are shown and the rest are kept for "more…"', () => {
+    expect(splitBody(lines(9))).toEqual({ shown: lines(6), more: ['line 7', 'line 8', 'line 9'] });
+  });
+
+  it('given no body, then nothing is shown', () => {
+    expect(splitBody([])).toEqual({ shown: [], more: [] });
   });
 });
