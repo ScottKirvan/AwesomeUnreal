@@ -797,6 +797,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
     buildMemberProfileHref,
     fetchCommunityMembers,
     resolveMemberDisplayName,
+    resolveMissingMemberProfiles,
     type CommunityMemberEntry,
   } from '../lib/membersDirectory.js';
 
@@ -1252,10 +1253,11 @@ const searchableNewsItems = Array.from(newsItemMap.values());
     return card;
   }
 
-  fetchCommunityMembers(base).then((liveMembers) => {
+  fetchCommunityMembers(base).then(async (liveMembers) => {
     if (liveMembers.length === 0) return;
+    const resolvedMembers = await resolveMissingMemberProfiles(liveMembers);
 
-    for (const member of liveMembers) {
+    for (const member of resolvedMembers) {
       const ghLogin = member.githubLogin?.trim().toLowerCase() ?? '';
       const cleanHandle = member.handle?.trim().replace(/^@/, '') ?? '';
       const handleLower = cleanHandle.toLowerCase();

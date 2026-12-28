@@ -387,8 +387,9 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
     type CommunityMemberEntry,
     fetchCommunityMembers,
     resolveMemberDisplayName,
+    resolveMissingMemberProfiles,
   } from '../lib/membersDirectory.js';
-  import { fetchPublicBskyProfile, getInitials } from '../lib/profilePage.js';
+  import { getInitials } from '../lib/profilePage.js';
 
   const pageEl = document.querySelector('.members-page');
   const base = normalizeBase(pageEl?.getAttribute('data-base') ?? import.meta.env.BASE_URL ?? '');
@@ -768,23 +769,7 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
     const communityMembers = await fetchCommunityMembers(base);
     if (communityMembers.length === 0) return;
 
-    const needsBsky = communityMembers.filter(
-      (m) => !m.handle || !m.displayName || !m.avatarUrl,
-    );
-    if (needsBsky.length > 0) {
-      const results = await Promise.allSettled(
-        needsBsky.map((m) => fetchPublicBskyProfile(m.did)),
-      );
-      results.forEach((res, idx) => {
-        if (res.status !== 'fulfilled' || !res.value) return;
-        const m = needsBsky[idx];
-        const p = res.value;
-        if (!m.handle && p.handle) m.handle = p.handle;
-        if (!m.displayName && p.displayName) m.displayName = p.displayName;
-        if (!m.bio && p.description) m.bio = p.description;
-        if (!m.avatarUrl && p.avatar) m.avatarUrl = p.avatar;
-      });
-    }
+    await resolveMissingMemberProfiles(communityMembers);
 
     const matchedCards = new Map<string, HTMLElement>();
     for (const member of communityMembers) {
