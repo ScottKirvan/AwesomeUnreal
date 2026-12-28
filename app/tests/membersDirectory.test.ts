@@ -104,4 +104,19 @@ describe('members.astro and profile.astro live hydration hooks', () => {
     expect(profileAstro).toContain('fetchSavedProfile(base, targetDid)');
     expect(profileAstro).toContain('fetchPublicBskyProfile(targetDid)');
   });
+
+  it('index.astro imports fetchCommunityMembers and merges live members into #maintainer-results and searchFields', () => {
+    const indexAstro = readFileSync(
+      path.resolve(process.cwd(), 'src/pages/index.astro'),
+      'utf8',
+    );
+    expect(indexAstro).toContain('fetchCommunityMembers');
+    expect(indexAstro).toContain('buildMemberProfileHref');
+    expect(indexAstro).toContain('resolveMemberDisplayName');
+    expect(indexAstro).toContain('fetchCommunityMembers(base).then');
+    expect(indexAstro).toContain('maintainerGridEl.appendChild(card)');
+    expect(indexAstro).toContain('maintainerCards.push(card)');
+    expect(indexAstro).toContain('ds.owner = appendUniqueTokens');
+    expect(indexAstro).toContain('ds.author = appendUniqueTokens');
+  });
 });
