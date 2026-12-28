@@ -405,6 +405,8 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
       if (sortBy === 'name') {
         return (a.dataset.name ?? '').localeCompare(b.dataset.name ?? '');
       }
+      const claimedDiff = Number(b.dataset.claimed === '1') - Number(a.dataset.claimed === '1');
+      if (claimedDiff !== 0) return claimedDiff;
       return Number(b.dataset.popular ?? 0) - Number(a.dataset.popular ?? 0);
     });
     for (const card of sorted) {
@@ -576,10 +578,119 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
     return article;
   }
 
+  function createFeaturedCardFromMember(
+    member: CommunityMemberEntry,
+    matchedCard?: HTMLElement,
+  ): HTMLElement {
+    const displayName = resolveMemberDisplayName(member);
+    const cleanHandle = member.handle?.trim().replace(/^@/, '') || '';
+    const githubLogin = member.githubLogin?.trim() || '';
+    const bio = member.bio?.trim() || '';
+    const href = matchedCard
+      ? (matchedCard.querySelector<HTMLAnchorElement>('.member-card-head')?.getAttribute('href') ??
+        buildMemberProfileHref(base, member))
+      : buildMemberProfileHref(base, member);
+
+    const article = document.createElement('article');
+    article.className = 'featured-member-card';
+
+    const head = document.createElement('a');
+    head.href = href;
+    head.className = 'featured-member-head';
+
+    const avatarSrc =
+      member.avatarUrl?.trim() ||
+      matchedCard?.querySelector<HTMLImageElement>('.member-avatar')?.getAttribute('src') ||
+      (githubLogin ? `https://github.com/${encodeURIComponent(githubLogin)}.png?size=160` : '');
+    if (avatarSrc) {
+      const img = document.createElement('img');
+      img.src = avatarSrc;
+      img.alt = displayName;
+      img.className = 'featured-avatar';
+      img.width = 64;
+      img.height = 64;
+      img.loading = 'lazy';
+      head.appendChild(img);
+    }
+
+    const identity = document.createElement('div');
+    identity.className = 'featured-identity';
+
+    const nameRow = document.createElement('div');
+    nameRow.className = 'featured-name-row';
+
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'featured-name';
+    nameSpan.textContent = displayName;
+    nameRow.appendChild(nameSpan);
+
+    const roleSpan = document.createElement('span');
+    roleSpan.className = 'role-badge role-claimed';
+    roleSpan.textContent = member.isMaintainer ? 'Maintainer' : 'Member';
+    nameRow.appendChild(roleSpan);
+
+    identity.appendChild(nameRow);
+
+    const handleDiv = document.createElement('div');
+    handleDiv.className = 'featured-handle';
+    handleDiv.textContent = cleanHandle
+      ? `@${cleanHandle}`
+      : githubLogin
+        ? `@${githubLogin}`
+        : member.did;
+    identity.appendChild(handleDiv);
+
+    head.appendChild(identity);
+    article.appendChild(head);
+
+    if (bio) {
+      const bioP = document.createElement('p');
+      bioP.className = 'featured-bio';
+      bioP.textContent = bio;
+      article.appendChild(bioP);
+    }
+
+    return article;
+  }
+
+  function updateFeaturedMembers(
+    communityMembers: CommunityMemberEntry[],
+    matchedCards: Map<string, HTMLElement>,
+  ) {
+    const featuredGrid = document.querySelector('.featured-members-grid') as HTMLElement | null;
+    if (!featuredGrid || communityMembers.length === 0) return;
+
+    const existingFeatured = Array.from(featuredGrid.querySelectorAll('.featured-member-card'));
+    const rankedClaimed = [...communityMembers].sort((a, b) => {
+      const aPop = Number(matchedCards.get(a.did)?.dataset.popular ?? 0);
+      const bPop = Number(matchedCards.get(b.did)?.dataset.popular ?? 0);
+      if (bPop !== aPop) return bPop - aPop;
+      return Number(Boolean(b.displayName)) - Number(Boolean(a.displayName));
+    });
+
+    const claimedFeatured = rankedClaimed
+      .slice(0, 4)
+      .map((m) => createFeaturedCardFromMember(m, matchedCards.get(m.did)));
+
+    const claimedHandles = new Set(
+      rankedClaimed
+        .map((m) => m.githubLogin?.trim().toLowerCase())
+        .filter((v): v is string => Boolean(v)),
+    );
+    const remainingUnclaimed = existingFeatured.filter((card) => {
+      const handleText = card.querySelector('.featured-handle')?.textContent ?? '';
+      const handle = handleText.replace(/^@/, '').trim().toLowerCase();
+      return !claimedHandles.has(handle);
+    });
+
+    featuredGrid.replaceChildren(...[...claimedFeatured, ...remainingUnclaimed].slice(0, 4));
+  }
+
   async function hydrateCommunityMembers() {
     const communityMembers = await fetchCommunityMembers(base);
     if (communityMembers.length === 0) return;
 
+    const matchedCards = new Map<string, HTMLElement>();
     for (const member of communityMembers) {
       const ghLogin = member.githubLogin?.trim().toLowerCase() ?? '';
       const existing = ghLogin
@@ -588,6 +699,7 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
 
       if (existing) {
         enrichExistingCard(existing, member);
+        matchedCards.set(member.did, existing);
       } else {
         const card = createLiveMemberCard(member);
         cards.push(card);
@@ -595,6 +707,7 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
       }
     }
 
+    updateFeaturedMembers(communityMembers, matchedCards);
     updateMembers();
   }
 
