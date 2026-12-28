@@ -416,7 +416,6 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
         buildOAuthLoginUrl,
         consumeAuthErrorFromUrl,
         fetchCurrentUser,
-        forgetLegacyAdminPat,
         formatAuthTitle,
         hasSignedInHint,
         isModifiedClick,
@@ -534,11 +533,6 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
         void performLogout(base, fetch, () => window.location.reload(), storage);
       });
 
-      try {
-        forgetLegacyAdminPat(localStorage);
-      } catch {
-        // localStorage itself can throw when storage is blocked.
-      }
 
       const authError = consumeAuthErrorFromUrl(window.location.search);
       if (authError && loginErrorEl && loginDialog instanceof HTMLDialogElement) {
