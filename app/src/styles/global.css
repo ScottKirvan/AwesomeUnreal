@@ -529,6 +529,30 @@ a.badge-link:hover {
   justify-content: flex-end;
 }
 
+.credits-title {
+  margin: 0 0 0.75rem;
+  font-size: 1.15rem;
+}
+
+.credits-group h3 {
+  margin: 0.75rem 0 0.3rem;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.credits-group ul {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.credits-note {
+  color: var(--text-muted);
+}
+
 .about-close {
   padding: 8px 4px;
   border: none;

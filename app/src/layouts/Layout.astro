@@ -1,6 +1,7 @@
 ---
 import pkg from '../../package.json';
 import { loadCatalog } from '../lib/catalog.js';
+import { buildSiteCredits } from '../lib/credits.js';
 import { docsHref } from '../lib/siteAddress.js';
 import '../styles/global.css';
 
@@ -15,6 +16,7 @@ const {
 } = Astro.props;
 
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
+const creditGroups = buildSiteCredits(base);
 const submitUrl = `${base}/submit/`;
 const catalog = loadCatalog();
 const lastUpdated = new Date(catalog.generatedAt).toLocaleDateString('en-US', {
@@ -267,10 +269,10 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
           </a>
           <button
             type="button"
+            id="about-credits-btn"
             class="about-footer-icon"
-            disabled
-            aria-label="Credits (coming soon)"
-            title="Credits (coming soon)"
+            aria-label="Credits"
+            title="Credits"
           >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M8 21h12a2 2 0 0 0 2-2v-2H10v2a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v3h4"></path>
@@ -307,6 +309,35 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
 
         <div class="about-actions">
           <button id="about-close-btn" type="button" class="about-close">Close</button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="credits-dialog" class="about-dialog" aria-labelledby="credits-title">
+      <div class="about-dialog-body">
+        <h2 id="credits-title" class="credits-title">Credits</h2>
+        {
+          creditGroups.map((group) => (
+            <section class="credits-group">
+              <h3>{group.title}</h3>
+              <ul>
+                {group.credits.map((credit) => (
+                  <li>
+                    <a
+                      href={credit.href}
+                      {...(/^https?:\/\//.test(credit.href) ? { target: '_blank', rel: 'noopener' } : {})}
+                    >
+                      {credit.name}
+                    </a>
+                    {credit.note ? <span class="credits-note"> — {credit.note}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))
+        }
+        <div class="about-actions">
+          <button id="credits-close-btn" type="button" class="about-close">Close</button>
         </div>
       </div>
     </dialog>
@@ -609,6 +640,18 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
           aboutCloseBtn?.addEventListener('click', () => aboutDialog.close());
           aboutDialog.addEventListener('click', (e) => {
             if (e.target === aboutDialog) aboutDialog.close();
+          });
+        }
+
+        const creditsBtn = document.getElementById('about-credits-btn');
+        const creditsDialog = document.getElementById('credits-dialog');
+        if (creditsBtn && creditsDialog instanceof HTMLDialogElement) {
+          creditsBtn.addEventListener('click', () => creditsDialog.showModal());
+          document
+            .getElementById('credits-close-btn')
+            ?.addEventListener('click', () => creditsDialog.close());
+          creditsDialog.addEventListener('click', (e) => {
+            if (e.target === creditsDialog) creditsDialog.close();
           });
         }
 
