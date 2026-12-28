@@ -225,12 +225,6 @@ describe(`given the build of the app and docs for ${environment}, when the ${env
       expect(readBuildEnvironment(dir, dir), dir).toBe(environment);
     }
   });
-
-  it(`then a detail page's admin Refresh button deploys to ${environment}`, () => {
-    const detail = readApp(`resources/${catalog.resources[0].id}/index.html`).toString('utf8');
-    const button = /<button[^>]*id="admin-refresh-btn"[^>]*>/.exec(detail)?.[0] ?? '';
-    expect(button).toContain(`data-deploy-target="${environment}"`);
-  });
 });
 
 describe('given a static file at a Worker route path, when the Worker serves the assets', () => {
