@@ -203,6 +203,16 @@ describe('Unreal forum news sources', () => {
     );
   });
 
+  it('given the Showcase forum category, then its items are labelled Showcase and the rest Official & Engine', () => {
+    const labels = Object.fromEntries(forumFeeds.map((f) => [f.id, f.sectionLabel]));
+    expect(labels).toEqual({
+      'epic-dev-forums-announcements': 'Official & Engine',
+      'epic-dev-forums-roadmap': 'Official & Engine',
+      'epic-dev-forums-pipeline-plugins': 'Official & Engine',
+      'epic-dev-forums-showcase': 'Showcase',
+    });
+  });
+
   it('given several forum category feeds, then they count as one source and have distinct ids', () => {
     expect(new Set(forumFeeds.map((f) => f.name))).toEqual(new Set(['Epic Dev Forums']));
     const ids = CANDIDATE_NEWS_FEEDS.map((f) => f.id);
