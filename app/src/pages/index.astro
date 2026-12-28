@@ -407,13 +407,13 @@ const searchableNewsItems = Array.from(newsItemMap.values());
                 <span class="chevron" aria-hidden="true">›</span>
                 <span>Sort by</span>
               </span>
-              <span id="sidebar-sort-pill" class="pill-count">Popular ↓</span>
+              <span id="sidebar-sort-pill" class="pill-count">Updated ↓</span>
             </summary>
             <ul class="tree-children" id="sidebar-sort-list">
               <li>
-                <button type="button" class="tree-row tree-subrow is-active" data-sort-key="popular">
+                <button type="button" class="tree-row tree-subrow" data-sort-key="popular">
                   <span>Popular</span>
-                  <span class="pill-count sort-dir-pill">↓</span>
+                  <span class="pill-count sort-dir-pill" hidden></span>
                 </button>
               </li>
               <li>
@@ -423,9 +423,9 @@ const searchableNewsItems = Array.from(newsItemMap.values());
                 </button>
               </li>
               <li>
-                <button type="button" class="tree-row tree-subrow" data-sort-key="updated">
+                <button type="button" class="tree-row tree-subrow is-active" data-sort-key="updated">
                   <span>Recently Updated</span>
-                  <span class="pill-count sort-dir-pill" hidden></span>
+                  <span class="pill-count sort-dir-pill">↓</span>
                 </button>
               </li>
               <li>
@@ -559,7 +559,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
                 <a
                   href={href}
                   target={isExternal ? '_blank' : undefined}
-                  rel={isExternal ? 'noopener noreferrer' : undefined}
+                  rel={isExternal ? 'noopener' : undefined}
                   class="news-search-card"
                   data-title={n.title.toLowerCase()}
                   data-summary={n.summary.toLowerCase()}
@@ -772,8 +772,8 @@ const searchableNewsItems = Array.from(newsItemMap.values());
       <button id="back-to-plugins-btn" type="button" class="btn btn-primary">
         Browse Plugins
       </button>
-      <a id="section-placeholder-link" href={`${base}/preview/profile/`} class="btn" hidden>
-        Open Profile Preview
+      <a id="section-placeholder-link" href={`${base}/profile/`} class="btn" hidden>
+        Open Profile
       </a>
     </div>
   </section>
@@ -783,6 +783,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
 
 <script>
   import {
+    DEFAULT_SORT,
     defaultDirForKey,
     sortItems,
     ueVersionScore,
@@ -791,6 +792,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
     type SortKey,
   } from '../lib/sort.js';
   import { matchesCatalogQuery, normalizeCatalogQuery } from '../lib/catalogSearch.js';
+  import { categoryFeedPath } from '../lib/generators.js';
 
   const SORT_LABELS: Record<SortKey, string> = {
     popular: 'Popular',
@@ -871,8 +873,8 @@ const searchableNewsItems = Array.from(newsItemMap.values());
     };
   });
 
-  let activeSort: SortKey = 'popular';
-  let activeDir: SortDir = 'desc';
+  let activeSort: SortKey = DEFAULT_SORT;
+  let activeDir: SortDir = defaultDirForKey(DEFAULT_SORT);
 
   function updateSortButtonLabel() {
     const arrow = activeDir === 'asc' ? '↑' : '↓';
@@ -966,7 +968,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
     if (selectedLics.size > 0) params.set('license', Array.from(selectedLics).join(','));
     if (selectedMods.size > 0) params.set('moduleType', Array.from(selectedMods).join(','));
     if (showArchived) params.set('showArchived', '1');
-    if (activeSort !== 'popular' || activeDir !== 'desc') {
+    if (activeSort !== DEFAULT_SORT || activeDir !== defaultDirForKey(DEFAULT_SORT)) {
       params.set('sort', activeSort);
       params.set('dir', activeDir);
     }
@@ -982,7 +984,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
 
     if (selectedCats.size === 1) {
       const [onlyCat] = Array.from(selectedCats);
-      rssEl.href = `${base}/feeds/${onlyCat}.xml`;
+      rssEl.href = `${base}/${categoryFeedPath(onlyCat)}`;
       rssEl.hidden = false;
     } else {
       rssEl.hidden = true;

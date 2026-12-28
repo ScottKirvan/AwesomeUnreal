@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer';
 import { catalogSearchFields } from '../../app/src/lib/catalogSearch.js';
+import { LISTED_STATUSES } from '../../app/src/lib/submittedListings.js';
 
 // D1's "Maximum SQL statement length" (https://developers.cloudflare.com/d1/platform/limits/).
 export const MAX_STATEMENT_BYTES = 100_000;
@@ -9,6 +10,7 @@ export const MAX_STATEMENT_BYTES = 100_000;
  * @typedef {{
  *   records: { id: string, recordJson: string, searchJson: string, catalogOrder: number }[],
  *   pendingKeys: string[],
+ *   protectedIds?: string[],
  * }} DatabaseState
  */
 /**
@@ -109,21 +111,34 @@ function upsertStatements(id, recordJson, searchJson, catalogOrder) {
   ];
 }
 
+const LISTED_STATUSES_SQL = LISTED_STATUSES.map((status) => `'${status}'`).join(', ');
+
+// The listings of published submissions (app/src/lib/submittedListings.ts). A load never
+// deletes one: it stays until an editor unpublishes it, even if a catalog.json lacks it.
+export const PROTECTED_IDS_SQL =
+  `SELECT DISTINCT resource_id FROM submissions WHERE resource_id IS NOT NULL AND status IN (${LISTED_STATUSES_SQL})`;
+
+/** @param {string} idSql */
+const notListedSubmission = (idSql) =>
+  `NOT EXISTS (SELECT 1 FROM submissions WHERE resource_id = ${idSql} AND status IN (${LISTED_STATUSES_SQL}))`;
+
 /**
  * The row's image keys are queued in r2_pending_deletes in the same transaction that
  * deletes the row (and, by cascade, its resource_images), so every image the row has at
- * that moment is queued, including one added since the load read the database.
+ * that moment is queued, including one added since the load read the database. Each
+ * statement also skips a row that became a published submission's since then.
  * @param {string} id
  * @returns {string[]}
  */
 function deleteStatements(id) {
   const idSql = sqlText(id);
+  const keep = notListedSubmission(idSql);
   return [
     `INSERT INTO resources_fts(resources_fts, rowid, ${FTS_COLUMNS}) ` +
-      `SELECT 'delete', rowid, ${FTS_COLUMNS} FROM resources WHERE id = ${idSql}`,
+      `SELECT 'delete', rowid, ${FTS_COLUMNS} FROM resources WHERE id = ${idSql} AND ${keep}`,
     'INSERT INTO r2_pending_deletes (r2_key, queued_at) ' +
-      `SELECT r2_key, strftime('%Y-%m-%dT%H:%M:%SZ', 'now') FROM resource_images WHERE resource_id = ${idSql}`,
-    `DELETE FROM resources WHERE id = ${idSql}`,
+      `SELECT r2_key, strftime('%Y-%m-%dT%H:%M:%SZ', 'now') FROM resource_images WHERE resource_id = ${idSql} AND ${keep}`,
+    `DELETE FROM resources WHERE id = ${idSql} AND ${keep}`,
   ];
 }
 
@@ -229,8 +244,9 @@ export function catalogOrders(keepable) {
 export function planCatalogLoad(records, state) {
   const stored = new Map(state.records.map((r) => [r.id, r]));
   const inCatalog = new Set(records.map((r) => r.id));
+  const kept = new Set(state.protectedIds ?? []);
 
-  const deletes = [...stored.keys()].filter((id) => !inCatalog.has(id));
+  const deletes = [...stored.keys()].filter((id) => !inCatalog.has(id) && !kept.has(id));
   /** @type {string[]} */
   const statements = deletes.flatMap((id) => withinStatementLimit(id, deleteStatements(id)));
 

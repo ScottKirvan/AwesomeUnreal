@@ -5,6 +5,7 @@ on:
     paths:
       - 'app/**'
       - 'site-address.*'
+      - 'build-environment.*'
       - '.github/workflows/**'
 
 jobs:
@@ -57,16 +58,4 @@ jobs:
 
       - name: Service Worker Browser Tests
         working-directory: app
-        run: npm run test:e2e
-
-      - name: Build App for Cloudflare With Fixture Catalog
-        working-directory: app
-        env:
-          SITE_HOST: cloudflare
-        run: npm run build
-
-      - name: Service Worker Browser Tests (Cloudflare)
-        working-directory: app
-        env:
-          SITE_HOST: cloudflare
         run: npm run test:e2e

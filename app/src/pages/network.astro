@@ -36,17 +36,6 @@ const moduleScopes = [
 const nodeMap = new Map<string, GalaxyNode>();
 const edges: GalaxyEdge[] = [];
 
-nodeMap.set('dev:fragmagnet', {
-  id: 'dev:fragmagnet',
-  label: 'Scott Kirvan (@FragMagnet)',
-  sublabel: 'Claimed Member',
-  kind: 'member',
-  href: `${base}/preview/profile/`,
-  weight: 10,
-  meta: 'Awesome Unreal creator',
-  searchText: 'scott kirvan fragmagnet claimed member',
-});
-
 for (const r of catalog.resources) {
   const pluginId = `plugin:${r.id}`;
   nodeMap.set(pluginId, {
@@ -128,7 +117,7 @@ const graphPayload = {
     <meta name="description" content="Interactive Unreal Engine plugin and contributor universe." />
     <meta name="theme-color" content="#06080f" />
     <link rel="icon" type="image/svg+xml" href={`${base}/icon.svg`} />
-    <title>Awesome Universe · Awesome Unreal</title>
+    <title>Au Universe · Awesome Unreal</title>
   </head>
   <body class="galaxy-body">
     <div class="galaxy-stage">
@@ -195,13 +184,13 @@ const graphPayload = {
         </div>
       </header>
 
-      <aside id="galaxy-filter-hud" class="galaxy-hud" aria-label="Awesome Universe search and filters">
+      <aside id="galaxy-filter-hud" class="galaxy-hud" aria-label="Au Universe search and filters">
         <div class="hud-search-wrap">
           <input
             id="galaxy-search"
             type="search"
             placeholder="Search plugins, devs, topics…"
-            aria-label="Search Awesome Universe"
+            aria-label="Search Au Universe"
           />
           <button id="galaxy-clear-btn" type="button" class="hud-clear-link">Clear</button>
         </div>
@@ -403,17 +392,17 @@ const graphPayload = {
         </div>
       </aside>
 
-      <aside id="galaxy-visuals-hud" class="galaxy-visuals-hud" aria-label="Awesome Universe visual settings" hidden>
+      <aside id="galaxy-visuals-hud" class="galaxy-visuals-hud" aria-label="Au Universe visual settings" hidden>
         <div class="visuals-head">
           <strong>Visuals &amp; Universe</strong>
           <div class="visuals-head-actions">
             <a
               href={docsHref('universe')}
               target="_blank"
-              rel="noopener noreferrer"
+              rel="noopener"
               class="hud-clear-link visuals-help-link"
-              title="Open Awesome Universe settings guide"
-              aria-label="Open Awesome Universe settings guide"
+              title="Open Au Universe settings guide"
+              aria-label="Open Au Universe settings guide"
             >
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="10"></circle>
@@ -1130,6 +1119,28 @@ const graphPayload = {
           const name = btn.dataset.preset ?? 'telescope';
           const preset = GALAXY_PRESETS[name] ?? DEFAULT_GALAXY_SETTINGS;
           applyAndSaveVisuals({ ...DEFAULT_GALAXY_SETTINGS, ...preset });
+          if (name === 'ueVersion') {
+            is3D = true;
+            if (toggle3DBtn) toggle3DBtn.textContent = '3D';
+            controller.setMode('3d');
+            controller.setCameraState({
+              mode: '3d',
+              camX: 0,
+              camY: 0,
+              zoom: 1.3876,
+              rotX: 0.72,
+              rotY: 0.12,
+            });
+            searchEl.value = '';
+            ueShowNone = false;
+            archEl.checked = true;
+            filtersWrap
+              .querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
+              .forEach((cb) => {
+                if (cb !== archEl) cb.checked = false;
+              });
+            applyGalaxyFilters();
+          }
         });
       });
 

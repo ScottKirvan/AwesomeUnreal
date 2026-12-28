@@ -53,6 +53,8 @@
 
 > *Inspired by **MaxUnderground**: low-tech, low-friction, high-signal community news and rumors without the heavy social-network baggage.*
 
+- **Current page (`/underground/`):** before user posts exist, the page lists every site change, newest first: AwesomeUnreal releases (parsed from `notes/CHANGELOG.md`), each plugin's latest release and latest default-branch commit (or push), saved code reviews, and every ranked news item (`news.json` `items`). These come from the current catalog snapshot, so only the latest release and commit per plugin show. A D1 change log of what each enrichment run detects (added, removed, released, archived) is the planned next step. `[Proposed — unconfirmed]`
+
 - **Format:** Strictly **text-only** (no images, no heavy media embeds) for fast scanning and minimal friction.
 - **Contributors:** Supports **anonymous submissions** (protected by Turnstile / rate-limiting) as well as signed-in `atproto` members.
 - **Discussion & Voting:** Supports comments, **hearts** (appreciation / Popular signal), and **up/down votes**.

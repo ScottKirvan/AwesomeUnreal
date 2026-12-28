@@ -6,14 +6,19 @@
   "scripts": {
     "stage": "node scripts/stage-assets.mjs",
     "load-catalog": "tsx scripts/load-catalog.mjs",
+    "autoqa": "tsx scripts/autoqa.mjs",
+    "check-deploy-config": "node scripts/check-deploy-config.mjs",
     "dev": "npm run stage && wrangler dev",
-    "types": "wrangler types",
+    "types": "wrangler types --env-file types.env",
     "test": "vitest run",
-    "typecheck": "wrangler types --check && tsc -p tsconfig.json && tsc -p tsconfig.node.json"
+    "typecheck": "wrangler types --check --env-file types.env && tsc -p tsconfig.json && tsc -p tsconfig.node.json"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261216.1",
+    "@modelcontextprotocol/client": "2.6.0",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@types/node": "22.20.8",
+    "saxes": "6.0.0",
     "tsx": "4.23.16",
     "typescript": "5.9.3",
     "vitest": "4.1.12",

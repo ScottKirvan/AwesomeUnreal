@@ -2,7 +2,7 @@
 
 Preferences recorded during working sessions with Scott. Keep this file updated as new habits emerge.
 
-1. **Trigger the GitHub build workflow on testable branches:** When a branch is ready to test, launch the `deploy-pages.yml` GitHub Actions workflow (`gh workflow run deploy-pages.yml --ref <branch>`) so the build/preview can be tested directly.
+1. **Trigger the GitHub build workflow on testable branches:** When a branch is ready to test, launch the `deploy.yml` GitHub Actions workflow (`gh workflow run deploy.yml --ref <branch>`). A manual run deploys to staging by default, so the branch can be tested directly at [staging.awesomeunreal.scottkirvan.com](https://staging.awesomeunreal.scottkirvan.com) without touching production.
 2. **Hyperlink every issue and PR number:** Whenever mentioning an issue or PR number in responses, notes, or docs, format it as a clickable Markdown link (e.g., `[#75](https://github.com/ScottKirvan/AwesomeUnreal/pull/75)`).
 3. **Open and maintain PRs proactively:** When a task is complete and ready for testing (or potentially ready to merge to `main`), open the PR right away so it can be merged without an extra round-trip, and keep the PR up to date as work continues on the branch.
 4. **Rebase-and-merge + immediate branch deletion:** PRs are merged with rebase-and-merge and the remote branch is deleted immediately on merge. Always check `git fetch --prune` and `main` before continuing work rather than assuming a previous branch still exists.
@@ -14,3 +14,4 @@ Preferences recorded during working sessions with Scott. Keep this file updated 
 10. **Don't block the user while waiting on background work:** Keep independent tasks moving in parallel, avoid unnecessary wait/timer turns, and hand control back cleanly when genuinely waiting on an external event.
 11. **Never skip or substitute part of an explicit request:** Do not take shortcuts or rely on indirect checks when asked to verify everything; if you are not going to do exactly what was asked, stop and explain why before proceeding.
 12. **Batch `docs:` changes into a single PR:** Group documentation/notes updates together rather than opening separate PRs for each small docs change.
+13. **Batch minor UX changes into one PR:** Small page, layout, sort and label changes go onto one open batch PR, one commit each, so they're easier to test and deploy together. Retitle the PR and update its body as items are added.

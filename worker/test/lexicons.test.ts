@@ -16,7 +16,6 @@ import {
   validateByNsid,
   validateRecord,
   type AuthorMetaRecord,
-  type CodeReviewRecord,
   type FeedRecord,
   type ProfileRecord,
   type ReviewRecord,
@@ -36,7 +35,6 @@ describe('ATProto Lexicon namespace & schemas', () => {
     const customNsids = getLexiconNsids('com.example.unreal');
     expect(customNsids).toEqual({
       review: 'com.example.unreal.review',
-      codeReview: 'com.example.unreal.codeReview',
       stack: 'com.example.unreal.stack',
       profile: 'com.example.unreal.profile',
       watch: 'com.example.unreal.watch',
@@ -51,7 +49,7 @@ describe('ATProto Lexicon namespace & schemas', () => {
     expect(() => buildNsid('review', 'invalid')).toThrow();
   });
 
-  it('loads all 7 Lexicon v1 schemas with expected keys and parameterized IDs', () => {
+  it('loads all 6 Lexicon v1 schemas with expected keys and parameterized IDs', () => {
     const schemas = getAllLexiconSchemas();
     expect(Object.keys(schemas)).toEqual([...LEXICON_NAMES]);
 
@@ -68,7 +66,6 @@ describe('ATProto Lexicon namespace & schemas', () => {
 
   it('exposes accurate TypeScript record types', () => {
     expectTypeOf<ReviewRecord['subjectUrl']>().toEqualTypeOf<string>();
-    expectTypeOf<CodeReviewRecord['verdict']>().toEqualTypeOf<'clean' | 'caution' | 'flagged'>();
     expectTypeOf<StackRecord['items']>().toEqualTypeOf<Array<{ subjectUrl: string; note?: string }>>();
     expectTypeOf<ProfileRecord['profileSource']>().toEqualTypeOf<
       'custom' | 'bsky' | 'github' | undefined
@@ -216,6 +213,28 @@ describe('Lexicon v1 constraint enforcement', () => {
     expect(tooManyMedia.ok).toBe(false);
     if (!tooManyMedia.ok) {
       expect(tooManyMedia.errors[0].path).toBe('media');
+    }
+  });
+
+  it('validates profile ueVersions array and item bounds', () => {
+    expect(
+      validateRecord('profile', { ueVersions: ['5.7', '5.6', '4.27'] }).ok,
+    ).toBe(true);
+
+    const tooManyVersions = validateRecord('profile', {
+      ueVersions: Array.from({ length: 21 }, (_, i) => `5.${i}`),
+    });
+    expect(tooManyVersions.ok).toBe(false);
+    if (!tooManyVersions.ok) {
+      expect(tooManyVersions.errors[0].path).toBe('ueVersions');
+    }
+
+    const tooLongVersion = validateRecord('profile', {
+      ueVersions: ['v'.repeat(33)],
+    });
+    expect(tooLongVersion.ok).toBe(false);
+    if (!tooLongVersion.ok) {
+      expect(tooLongVersion.errors[0].path).toBe('ueVersions[0]');
     }
   });
 

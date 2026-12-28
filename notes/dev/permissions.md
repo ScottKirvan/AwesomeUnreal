@@ -1,6 +1,6 @@
 # Users, Roles & Permissions Spec
 
-This document defines the identity, role, entitlement, and authorization model for our technical catalog platform. It is designed to serve both consumers and GitHub-backed producers while keeping user-owned social data on the AT Protocol (`atproto`) and operational access control in our Cloudflare backend datastore. Rather than bundling permissions into rigid, overlapping account types, the model separates identity, authority roles, paid tiers, and feature-flag cohorts so the system stays easy to reason about as new features, tiers, and staff workflows are added.
+This document defines the identity, role, entitlement, and authorization model for our technical catalog platform. It is designed to serve both consumers and GitHub-backed maintainers while keeping user-owned social data on the AT Protocol (`atproto`) and operational access control in our Cloudflare backend datastore. Rather than bundling permissions into rigid, overlapping account types, the model separates identity, authority roles, paid tiers, and feature-flag cohorts so the system stays easy to reason about as new features, tiers, and staff workflows are added.
 
 ## 1. Architectural Split: User Data vs. Auth State
 
@@ -18,17 +18,17 @@ Every request is evaluated across four independent axes rather than combined rol
 
 1. **Identity & Linked Accounts**
    - `anonymous` (unauthenticated) vs. `member` (authenticated via `atproto` DID).
-   - Optional linked GitHub account (`github_user_id`, immutable numeric ID) for members; required for producers.
+   - Optional linked GitHub account (`github_user_id`, immutable numeric ID) for members; required for maintainers.
 
 2. **Roles (RBAC — Authority & Ownership)**
-   - Stackable (e.g., an editor can also be a producer).
-   - `member` (default when signed in), `producer`, `mod`, `editor`, `ops`, `admin`, `owner`.
+   - Stackable (e.g., an editor can also be a maintainer).
+   - `member` (default when signed in), `maintainer`, `mod`, `editor`, `ops`, `admin`, `owner`.
    - `ops` uses a deny-by-default model with explicit, opt-in capability scopes stored in `ops_scopes`.
 
 3. **Entitlements (Paid Tiers — Unified Track)**
-   - A single, Letterboxd-style unified track applying across both member and producer capabilities:
-     - `free` — all core participation, `atproto`-owned actions, and basic producer/syndication features stay open.
-     - `tier_1` (pro-style, proposed) — expanded AppView conveniences, insights, and producer tooling.
+   - A single, Letterboxd-style unified track applying across both member and maintainer capabilities:
+     - `free` — all core participation, `atproto`-owned actions, and basic maintainer/syndication features stay open.
+     - `tier_1` (pro-style, proposed) — expanded AppView conveniences, insights, and maintainer tooling.
      - `tier_2` (patron-style, proposed) — includes all `tier_1` capabilities plus supporter/cosmetic perks only (no extra functional power).
    - Exact tier names, pricing, and final perk mappings are TBD.
 
@@ -46,11 +46,11 @@ Every request is evaluated across four independent axes rather than combined rol
   - Everything an unregistered visitor can do, plus user-owned stateful features stored in their `atproto` repo: bookmarking, creating personal lists (stacks), sharing lists, and future TBD social features.
   - Linking a GitHub account is optional.
 
-- **Producer (`producer` — requires linked GitHub account via `read:user read:org` OAuth)**
+- **Maintainer (`maintainer` — requires linked GitHub account via `read:user read:org` OAuth)**
   - Everything a member can do, plus create/manage catalog entries they own or co-maintain.
-  - Co-ownership / producer groups: Day-to-day co-maintainers are added via explicit invite to other linked GitHub accounts.
+  - Co-ownership / maintainer groups: Day-to-day co-maintainers are added via explicit invite to other linked GitHub accounts.
   - GitHub Org-owned items (working default): A user who is a GitHub Org admin/owner (verified via `read:org`) can claim the item automatically; anyone else must submit a petition.
-  - Unlinking & re-verification: If a producer unlinks GitHub, creation/sync capabilities are suspended (existing items are preserved rather than deleted). Re-verifying the same `github_user_id` via GitHub OAuth on the same or a new `atproto` DID automatically restores/transfers their `item_maintainers` access.
+  - Unlinking & re-verification: If a maintainer unlinks GitHub, creation/sync capabilities are suspended (existing items are preserved rather than deleted). Re-verifying the same `github_user_id` via GitHub OAuth on the same or a new `atproto` DID automatically restores/transfers their `item_maintainers` access.
 
 - **Moderator (`mod`)** *(separate from Editor)*
   - AppView/social layer authority: review flags, hide/filter/label user content within our index, suspend accounts in our AppView.
@@ -82,14 +82,14 @@ Every request is evaluated across four independent axes rather than combined rol
 All paid capabilities operate on the AppView, curation, convenience, and recognition layers rather than locking away `atproto`-owned user data.
 
 - **`free` (Core / Open)**
-  - Full catalog browsing, submitting suggestions, `atproto` bookmarking/stacks/sharing, baseline RSS & MCP access, and (for producers) creating/editing listings and inviting co-maintainers.
+  - Full catalog browsing, submitting suggestions, `atproto` bookmarking/stacks/sharing, baseline RSS & MCP access, and (for maintainers) creating/editing listings and inviting co-maintainers.
 
 - **`tier_1` (pro-style — Utility & Insights)** *(proposed)*
   - **Members:**
     - Clone/copy lists (stacks): Duplicate someone else's stack into your own `atproto` repo as a starting point.
     - Cross-user insights: View aggregated AppView stats for other users (not just your own).
     - Expanded AppView conveniences and limits (e.g., saved searches, alerts, higher RSS/MCP caps, personal stats).
-  - **Producers:**
+  - **Maintainers:**
     - Repo manifest support: Define catalog metadata directly via a manifest file in the GitHub repo (takes precedence over / overrides free `org.awesomeunreal.authorMeta` fields when both exist).
     - Immediate update triggers: Force a refresh/re-sync on demand instead of waiting for scheduled polling.
     - Preview code reviews: View/preview code review items before they go live.
@@ -102,7 +102,7 @@ All paid capabilities operate on the AppView, curation, convenience, and recogni
 
 ## 5. Baseline Permission Matrix
 
-| Capability / Action | Anon | Member (free / tier_1+) | Producer (free / tier_1+) | Mod | Editor | Ops | Admin / Owner |
+| Capability / Action | Anon | Member (free / tier_1+) | Maintainer (free / tier_1+) | Mod | Editor | Ops | Admin / Owner |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Browse catalog, public stacks, RSS, MCP | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | Submit suggestions (flag / suggest item) | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
@@ -111,7 +111,7 @@ All paid capabilities operate on the AppView, curation, convenience, and recogni
 | Invite co-maintainers (linked GitHub) | No | No | Own items | Own only† | Own only† | Own only† | Yes |
 | Claim GitHub Org item (automated) | No | No | Org admin/owner | Org admin/owner | Org admin/owner | Org admin/owner | Yes |
 | Expanded AppView conveniences & limits *(proposed)*¹ | No | tier_1+ | tier_1+ | tier_1+ | tier_1+ | tier_1+ | Yes |
-| Producer manifest, immediate sync & review previews *(proposed)*² | No | No | tier_1+ | Own only† | Own only† | Own only† | Yes |
+| Maintainer manifest, immediate sync & review previews *(proposed)*² | No | No | tier_1+ | Own only† | Own only† | Own only† | Yes |
 | Patron / supporter badge & cosmetic perks (proposed) | No | tier_2 | tier_2 | tier_2 | tier_2 | tier_2 | Yes |
 | Access alpha / beta features | No | Cohort flag | Cohort flag | Cohort flag | Cohort flag | Cohort flag | Yes |
 | Hide/filter/label content & suspend (AppView) | No | No | No | Yes | No | `mod` scope | Yes |
@@ -120,7 +120,7 @@ All paid capabilities operate on the AppView, curation, convenience, and recogni
 | Backend ops, reports, user edits, data mgmt | No | No | No | No | No | Explicit scope | Yes |
 | Assign staff roles, ops scopes & manage plans | No | No | No | No | No | No | Yes |
 
-¹Includes cloning/copying lists (stacks), cross-user insights, saved searches, alerts, and higher RSS/MCP caps. ²Includes listing analytics, repo manifest support, immediate update triggers, and previewing code reviews. †Only if the staff account also holds `producer` + a linked GitHub account (and `tier_1+` for paid producer features).
+¹Includes cloning/copying lists (stacks), cross-user insights, saved searches, alerts, and higher RSS/MCP caps. ²Includes listing analytics, repo manifest support, immediate update triggers, and previewing code reviews. †Only if the staff account also holds `maintainer` + a linked GitHub account (and `tier_1+` for paid maintainer features).
 
 ## 6. Cloudflare Datastore Entities (Logical Model)
 
@@ -132,7 +132,7 @@ accounts
 github_links
   did (PK/FK), github_user_id (UNIQUE, immutable), github_login, verified_at
 role_grants
-  did, role (producer | mod | editor | ops | admin | owner), granted_by_did, granted_at
+  did, role (maintainer | mod | editor | ops | admin | owner), granted_by_did, granted_at
 ops_scopes
   did, scope (petitions | backend | reports | mod | edit | user_edit | data_mgmt), granted_by_did, granted_at
 entitlements

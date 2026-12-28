@@ -1,4 +1,5 @@
 ---
+import HeartIcon from '../components/HeartIcon.astro';
 import Layout from '../layouts/Layout.astro';
 import { formatNewsDate, loadNewsJournal } from '../lib/news.js';
 
@@ -35,7 +36,7 @@ const {
         <a
           href={NEWS_LEAD.url}
           target="_blank"
-          rel="noopener noreferrer"
+          rel="noopener"
           class="news-thumb-frame news-lead-media"
           aria-label={NEWS_LEAD.title}
         >
@@ -65,7 +66,7 @@ const {
         <div class="news-lead-body">
           <div class="news-eyebrow">{NEWS_LEAD.sectionLabel}</div>
           <h1 class="news-lead-title">
-            <a href={NEWS_LEAD.url} target="_blank" rel="noopener noreferrer">
+            <a href={NEWS_LEAD.url} target="_blank" rel="noopener">
               {NEWS_LEAD.title}
             </a>
           </h1>
@@ -84,7 +85,7 @@ const {
             <a
               href={item.url}
               target="_blank"
-              rel="noopener noreferrer"
+              rel="noopener"
               class="news-thumb-frame"
               aria-label={item.title}
             >
@@ -118,7 +119,7 @@ const {
               <a
                 href={item.url}
                 target="_blank"
-                rel="noopener noreferrer"
+                rel="noopener"
                 class="news-inline-title"
               >
                 {item.title}
@@ -135,7 +136,7 @@ const {
       <a
         href={NEWS_QUOTE.url}
         target="_blank"
-        rel="noopener noreferrer"
+        rel="noopener"
         class="news-quote-thumb"
         aria-label={NEWS_QUOTE.articleTitle}
       >
@@ -168,7 +169,7 @@ const {
         <div class="news-quote-meta">
           <span>{NEWS_QUOTE.sectionLabel}</span>
           <span aria-hidden="true">·</span>
-          <a href={NEWS_QUOTE.url} target="_blank" rel="noopener noreferrer">
+          <a href={NEWS_QUOTE.url} target="_blank" rel="noopener">
             {NEWS_QUOTE.articleTitle}
           </a>
         </div>
@@ -190,7 +191,7 @@ const {
               <a
                 href={item.url}
                 target="_blank"
-                rel="noopener noreferrer"
+                rel="noopener"
                 class="news-thumb-frame news-thumb-wide"
                 aria-label={item.title}
               >
@@ -224,7 +225,7 @@ const {
                 <a
                   href={item.url}
                   target="_blank"
-                  rel="noopener noreferrer"
+                  rel="noopener"
                   class="news-inline-title"
                 >
                   {item.title}
@@ -246,7 +247,7 @@ const {
               <a
                 href={item.url}
                 target="_blank"
-                rel="noopener noreferrer"
+                rel="noopener"
                 class="news-thumb-frame"
                 aria-label={item.title}
               >
@@ -280,7 +281,7 @@ const {
                 <a
                   href={item.url}
                   target="_blank"
-                  rel="noopener noreferrer"
+                  rel="noopener"
                   class="news-inline-title"
                 >
                   {item.title}
@@ -312,7 +313,7 @@ const {
                       <a
                         href={item.url}
                         target="_blank"
-                        rel="noopener noreferrer"
+                        rel="noopener"
                         class="news-inline-title"
                       >
                         {item.title}
@@ -325,7 +326,7 @@ const {
                       {item.source} · {formatNewsDate(item.publishedAt)}
                     </span>
                     <span class="news-heart-pill" title="Community hearts (preview)">
-                      ♥ {item.hearts}
+                      <HeartIcon label="Hearts" tone="plain" /> {item.hearts}
                     </span>
                   </div>
                 </li>

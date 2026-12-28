@@ -29,6 +29,11 @@
             "format": "uri",
             "maxLength": 512
           },
+          "bannerUrl": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 512
+          },
           "websiteUrl": {
             "type": "string",
             "format": "uri",
@@ -45,6 +50,14 @@
           "ueVersion": {
             "type": "string",
             "maxLength": 32
+          },
+          "ueVersions": {
+            "type": "array",
+            "maxLength": 20,
+            "items": {
+              "type": "string",
+              "maxLength": 32
+            }
           },
           "platforms": {
             "type": "array",

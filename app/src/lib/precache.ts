@@ -10,10 +10,16 @@ export interface PrecacheHost {
   files: ReadonlySet<string>;
   /** Scope-relative path prefixes that must never be precached. */
   excludedPrefixes?: readonly string[];
+  /** When set, the only HTML files that may be precached. */
+  allowedPages?: readonly string[];
 }
 
 // Detail pages and README previews are cached at runtime when opened, never precached.
 export const APP_SHELL_EXCLUDED_PREFIXES = ['resources/', 'readmes/'] as const;
+
+// A precached page is served before the network, so a deploy would show the old page until the
+// new service worker installs. Pages are network-first; only the offline 404 page is precached.
+export const PRECACHED_PAGES = ['404.html'] as const;
 
 // Static hosts (GitHub Pages, Workers Static Assets) answer 200 only for a file's own
 // path or for a directory path ending in "/" with an index.html. Anything else is a
@@ -40,6 +46,8 @@ export function findPrecacheProblems(urls: readonly string[], host: PrecacheHost
     if (!host.files.has(filePath)) problems.push(`not a file: ${url}`);
     if (host.excludedPrefixes?.some((prefix) => filePath.startsWith(prefix))) {
       problems.push(`not app shell: ${url}`);
+    } else if (host.allowedPages && filePath.endsWith('.html') && !host.allowedPages.includes(filePath)) {
+      problems.push(`page precached: ${url}`);
     }
     spellingsByPath.set(filePath, [...(spellingsByPath.get(filePath) ?? []), url]);
   }
@@ -81,6 +89,7 @@ export function auditBuild(distDir: string): BuildAudit {
     scope,
     files,
     excludedPrefixes: APP_SHELL_EXCLUDED_PREFIXES,
+    allowedPages: PRECACHED_PAGES,
   });
   return { problems, entries: urls.length, bytes };
 }

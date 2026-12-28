@@ -1,0 +1,283 @@
+name: Deploy to Cloudflare
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - 'app/**'
+      - 'site-address.*'
+      - 'build-environment.*'
+      - 'worker/**'
+      - '.github/workflows/deploy.yml'
+  schedule:
+    # Each run refreshes the stalest 1/N of the catalog, N being the runs per day of this
+    # cron (enrich.ts --schedule, and --schedule-file for hand-started slice runs).
+    # Keep it to one line.
+    - cron: '30 */6 * * *'
+  repository_dispatch:
+    types: [data-fork-updated]
+  workflow_dispatch:
+    inputs:
+      enrich_mode:
+        description: Catalog enrichment mode
+        type: choice
+        options:
+          - incremental
+          - full
+          - single
+          - slice
+        default: incremental
+      target:
+        description: Resource ID or URL (when enrich_mode is single)
+        type: string
+        default: ''
+      slices:
+        description: Refresh the stalest 1/N of the GitHub entries, plus failed and new ones (N, when enrich_mode is slice)
+        type: string
+        default: ''
+      deploy_target:
+        description: Where to deploy (production only from main)
+        type: choice
+        options:
+          - staging
+          - production
+        default: staging
+
+permissions:
+  contents: read
+
+# One group per deploy target, so catalog loads into one D1 database never overlap (the
+# loader requires it) and staging and production don't wait for each other. A manual run
+# the deploy-target step will refuse gets a group of its own, so it can't cancel a queued
+# real deploy.
+concurrency:
+  group: deploy-${{ github.event_name != 'workflow_dispatch' && 'production' || inputs.deploy_target == 'staging' && 'staging' || inputs.deploy_target == 'production' && github.ref == 'refs/heads/main' && 'production' || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  enrich:
+    runs-on: ubuntu-latest
+    outputs:
+      cloudflare: ${{ steps.cloudflare-credentials.outputs.deploy }}
+      site_env: ${{ steps.deploy-target.outputs.site_env }}
+      wrangler_env: ${{ steps.deploy-target.outputs.wrangler_env }}
+      new_plugin_ids: ${{ steps.enrich.outputs.new_plugin_ids }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Manual runs deploy staging unless production is chosen; production only from main.
+      - name: Choose Deploy Target
+        id: deploy-target
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DEPLOY_TARGET: ${{ inputs.deploy_target }}
+        run: bash .github/scripts/deploy-target.sh
+
+      # A job's if: can't read secrets, so this step tells the Cloudflare job whether they're set.
+      - name: Check Cloudflare Deploy Credentials
+        id: cloudflare-credentials
+        env:
+          HAS_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+          HAS_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+        run: |
+          missing=()
+          [[ "$HAS_API_TOKEN" == "true" ]] || missing+=(CLOUDFLARE_API_TOKEN)
+          [[ "$HAS_ACCOUNT_ID" == "true" ]] || missing+=(CLOUDFLARE_ACCOUNT_ID)
+          if (( ${#missing[@]} == 0 )); then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Cloudflare deploy skipped::The ${missing[*]} repository secret(s) are not set, so the site is not deployed. The catalog is still enriched and cached."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # The submissions autoQA published, from this target's D1, so the enrichment lists
+      # them (app/src/lib/submittedListings.ts). Without credentials nothing deploys.
+      - name: Read Listed Submissions
+        if: steps.cloudflare-credentials.outputs.deploy == 'true'
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_ENV: ${{ steps.deploy-target.outputs.wrangler_env }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          npm ci --prefix ../app
+          npm ci
+          npm run autoqa -- listed --remote ${WRANGLER_ENV:+--env "$WRANGLER_ENV"} --out /tmp/listed-submissions.json
+
+      - name: Restore Enriched Catalog Cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            app/public/catalog.json
+            app/public/readmes
+          key: enrich-${{ github.run_id }}
+          restore-keys: |
+            enrich-
+
+      - name: Check & Enrich Catalog
+        id: enrich
+        working-directory: app
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          ENRICH_MODE: ${{ inputs.enrich_mode }}
+          ENRICH_TARGET: ${{ inputs.target }}
+          ENRICH_SLICES: ${{ inputs.slices }}
+          ENRICH_SCHEDULE: ${{ github.event.schedule }}
+          NEW_PLUGINS_OUT: /tmp/new-plugin-reviews.json
+          LISTED_SUBMISSIONS: /tmp/listed-submissions.json
+        run: |
+          npm ci
+          # The cache is shared by both targets, so a deploy always merges its own target's
+          # listed submissions: a push enriches incrementally instead of shipping the cache.
+          submission_args=()
+          if [[ -f "$LISTED_SUBMISSIONS" ]]; then
+            submission_args=(--submissions "$LISTED_SUBMISSIONS")
+          fi
+          enrich_args=()
+          if [[ "$EVENT_NAME" == "schedule" ]]; then
+            enrich_args=(--mode slice --schedule "$ENRICH_SCHEDULE")
+          elif [[ "$EVENT_NAME" == "repository_dispatch" ]]; then
+            enrich_args=(--mode incremental)
+          elif [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            if [[ "$ENRICH_MODE" == "single" ]]; then
+              enrich_args=(--mode single --target "$ENRICH_TARGET")
+            elif [[ "$ENRICH_MODE" == "slice" ]]; then
+              enrich_args=(--mode slice --schedule-file ../.github/workflows/deploy.yml)
+              if [[ -n "$ENRICH_SLICES" ]]; then
+                enrich_args+=(--slices "$ENRICH_SLICES")
+              fi
+            else
+              enrich_args=(--mode "$ENRICH_MODE")
+            fi
+          elif (( ${#submission_args[@]} > 0 )); then
+            enrich_args=(--mode incremental)
+          fi
+          if (( ${#enrich_args[@]} > 0 )); then
+            npm run enrich -- "${enrich_args[@]}" "${submission_args[@]}" --check-args
+          fi
+          npm run typecheck
+          npm test
+          if [[ ! -f public/catalog.json ]]; then
+            npm run enrich -- --mode full "${submission_args[@]}"
+          elif (( ${#enrich_args[@]} > 0 )); then
+            npm run enrich -- "${enrich_args[@]}" "${submission_args[@]}"
+          else
+            echo "Using cached enriched catalog (0 GitHub API calls)."
+          fi
+          if [[ -f /tmp/new-plugin-reviews.json ]]; then
+            NEW_IDS=$(node -e 'const fs=require("fs");const a=JSON.parse(fs.readFileSync("/tmp/new-plugin-reviews.json","utf8"));console.log(Array.isArray(a)?a.join(" "):"")')
+            echo "new_plugin_ids=$NEW_IDS" >> "$GITHUB_OUTPUT"
+          fi
+          npm run fetch-news || true
+
+      # llms.txt and the feeds are left out: the build renders them from the catalog.
+      - name: Share Enriched Catalog
+        uses: actions/upload-artifact@v4
+        with:
+          name: enriched-catalog
+          path: |
+            app/public/catalog.json
+            app/public/readmes
+            app/src/data/news.json
+          if-no-files-found: error
+          retention-days: 1
+
+  cloudflare:
+    needs: enrich
+    if: needs.enrich.outputs.cloudflare == 'true'
+    runs-on: ubuntu-latest
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+      # The site-address.mjs environment every build and check uses, and the wrangler
+      # environment every wrangler command uses (empty for production).
+      SITE_ENV: ${{ needs.enrich.outputs.site_env }}
+      WRANGLER_ENV: ${{ needs.enrich.outputs.wrangler_env }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Download Enriched Catalog
+        uses: actions/download-artifact@v4
+        with:
+          name: enriched-catalog
+          path: app
+
+      - name: Build Astro PWA
+        working-directory: app
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build VitePress Docs
+        working-directory: docs
+        run: |
+          npm ci
+          npm run docs:build
+
+      - name: Stage Worker Assets
+        working-directory: worker
+        run: |
+          npm ci
+          npm run stage
+
+      - name: Check Deploy Bundle (Dry Run)
+        working-directory: worker
+        run: npx wrangler deploy --dry-run ${WRANGLER_ENV:+--env "$WRANGLER_ENV"}
+
+      # Also refuses a build and wrangler environment that disagree, and production from
+      # any ref but main.
+      - name: Check Deploy Config
+        working-directory: worker
+        run: npm run check-deploy-config -- ${WRANGLER_ENV:+--env "$WRANGLER_ENV"}
+
+      - name: Apply D1 Migrations
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler d1 migrations apply DB --remote ${WRANGLER_ENV:+--env "$WRANGLER_ENV"}
+
+      - name: Load Catalog Into D1
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npm run load-catalog -- --remote ${WRANGLER_ENV:+--env "$WRANGLER_ENV"} --catalog ../app/public/catalog.json
+
+      - name: Deploy Worker
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy ${WRANGLER_ENV:+--env "$WRANGLER_ENV"}
+
+  auto_code_review:
+    needs: [enrich, cloudflare]
+    if: ${{ always() && needs.enrich.result == 'success' && (needs.cloudflare.result == 'success' || needs.cloudflare.result == 'skipped') && needs.enrich.outputs.new_plugin_ids != '' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch Code Review for New Plugins
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NEW_PLUGIN_IDS: ${{ needs.enrich.outputs.new_plugin_ids }}
+        run: |
+          for id in $NEW_PLUGIN_IDS; do
+            echo "Dispatching code-review.yml for new plugin: $id"
+            gh workflow run code-review.yml --ref main -f target="$id"
+          done

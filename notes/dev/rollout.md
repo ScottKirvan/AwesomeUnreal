@@ -47,12 +47,12 @@ flowchart LR
   - The GitHub Actions enrichment job (four sliced runs a day; see `enrichment.md`) loads the updated catalog into D1 with `wrangler` and redeploys the site with the fresh data files. Enrichment stays in Actions because a Worker on the Free plan is limited to 10 ms CPU and 50 subrequests per request (see `cloudflare.md` §7).
   - `POST /api/webhooks/github` updates submission PR statuses and triggers syncs on `fork:main` pushes.
 - **New Dynamic Capabilities:**
-  - **In-App Submission Form:** Replaces the GitHub Issue Form link—Turnstile-protected `POST /api/submissions` opens `submit/<slug>` PRs directly via a GitHub App dedicated to AwesomeUnreal.
+  - **In-App Submission Form:** Replaces the GitHub Issue Form link. Anyone can submit, logged in or not, through Turnstile-protected `POST /api/submissions`. autoQA vets the submission and publishes it in D1. The vetted submission is then handed to the Data Fork as a versioned payload, and the Data Fork opens its own PR, applying its own README rules (`au_vetting.md`, `cloudflare.md` §3).
   - **Admin Dashboard:** `/admin/` behind Cloudflare Access (one allow-list, same powers for everyone on it): enrichment failures, submissions, and image uploads for any listing that take effect immediately. It replaces the Stage 1 PAT-based Refresh button.
   - **Dynamic Custom-Query RSS Feeds:** `GET /feeds/rss.xml?...` turns any URL filter combination into an edge-cached custom RSS feed.
   - **Live API & MCP Server:** `GET /api/catalog` and read-only **`POST /mcp`** endpoint for UE 5.9 and IDE coding agents.
 
-- **Cutover:** move the app and docs to `awesomeunreal.scottkirvan.com`. Leave a final build at the old `www.scottkirvan.com/AwesomeUnreal/` addresses: it unregisters the old service worker and redirects installed PWAs and docs links to the new address. It's served from the public `ScottKirvan/ScottKirvan.github.io` repo so it survives this repo going private (`cloudflare.md` §6 item 3).
+- **Cutover:** move the app and docs to `awesomeunreal.scottkirvan.com`; Stage 2 hosts them only on Cloudflare. By Scott's decision it's a clean break: the old `www.scottkirvan.com/AwesomeUnreal/` addresses get no redirects. Old links 404 once GitHub Pages is turned off, and Stage 1 installs of the PWA keep a stale cached shell until reinstalled from the new address. That's acceptable pre-alpha (`cloudflare.md` §6 item 3).
 - **Not in Stage 2:** the news feed (`news_aggregator.md`), which comes later.
 
 ### Stage 2 "Done Looks Like"

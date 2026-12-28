@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeDevMeterScore,
+  DEFAULT_SORT,
   defaultDirForKey,
   popularScore,
   sortItems,
@@ -76,6 +77,11 @@ describe('sortItems', () => {
     expect(ueVersionScore(['UE5'])).toBe(500);
     expect(ueVersionScore(['UE4', '4.27'])).toBe(427.5);
     expect(ueVersionScore([])).toBe(-1);
+  });
+
+  it('given no sort chosen, then the homepage sorts by Recently Updated, newest first', () => {
+    expect(DEFAULT_SORT).toBe('updated');
+    expect(defaultDirForKey(DEFAULT_SORT)).toBe('desc');
   });
 
   it('provides sensible default directions', () => {

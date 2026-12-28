@@ -51,9 +51,11 @@ export function planEnrich(
     return { toEnrich: [match], cachedToKeep };
   }
 
+  // A record cached under another id (a submitted listing's id pinned onto its README
+  // entry, or released again) is enriched afresh, so its README file is named for the id.
   const healthy = (entry: ParsedEntry): CatalogResource | null => {
     const existing = existingByUrl.get(entry.subjectUrl);
-    return existing && !enrichmentFailed(existing) ? existing : null;
+    return existing && existing.id === entry.id && !enrichmentFailed(existing) ? existing : null;
   };
 
   let refreshAnyway = new Set<string>();
@@ -95,6 +97,18 @@ export function planEnrich(
   return { toEnrich, cachedToKeep };
 }
 
+/**
+ * README files (names in readmes/) that no record points at: left by entries that left
+ * the README, or by the other deploy target, which shares the enrichment cache. They
+ * would otherwise ship as static files.
+ */
+export function unreferencedReadmeFiles(fileNames: string[], resources: CatalogResource[]): string[] {
+  const referenced = new Set(
+    resources.flatMap((r) => (r.readmeHtmlPath?.startsWith('readmes/') ? [r.readmeHtmlPath.slice('readmes/'.length)] : [])),
+  );
+  return fileNames.filter((name) => name.endsWith('.html') && !referenced.has(name));
+}
+
 export function enrichmentFailed(resource: CatalogResource): boolean {
   return resource.enrichmentStatus !== undefined && resource.enrichmentStatus !== 'ok';
 }
@@ -118,6 +132,7 @@ function withPreviousGraphQLData(fresh: CatalogResource, previous: CatalogResour
     fundingLinks: fresh.fundingLinks.length > 0 ? fresh.fundingLinks : previous.fundingLinks,
     defaultBranchCommittedAt: previous.defaultBranchCommittedAt,
     latestRelease: previous.latestRelease,
+    recentCommits: previous.recentCommits,
     memberProfile: previous.memberProfile,
     imageUrl: previous.imageUrl ?? fresh.imageUrl,
     upluginMeta,
@@ -182,4 +197,37 @@ export function mergeEnrichedResources(
     if (item) ordered.push(item);
   }
   return ordered;
+}
+
+const NON_PLUGIN_CATEGORIES = new Set([
+  'documents',
+  'tutorials',
+  'learning',
+  'books',
+  'articles',
+  'videos',
+]);
+const GITHUB_REPO_URL_RE = /^https:\/\/github\.com\/[^/]+\/[^/]+/i;
+
+/**
+ * Returns newly introduced GitHub plugin resources (having a .uplugin manifest
+ * and not in docs/tutorial categories) that do not yet have a code review.
+ */
+export function findNewPluginsForCodeReview(
+  newlyEnriched: CatalogResource[],
+  existingCatalog: CatalogOutput | null,
+  existingReviewIds: Set<string> = new Set(),
+): CatalogResource[] {
+  if (!existingCatalog) return [];
+  const existingIds = new Set(existingCatalog.resources.map((r) => r.id));
+  return newlyEnriched.filter(
+    (r) =>
+      !existingIds.has(r.id) &&
+      (r.enrichmentStatus === undefined || r.enrichmentStatus === 'ok') &&
+      r.upluginMeta !== null &&
+      !NON_PLUGIN_CATEGORIES.has(r.categorySlug.toLowerCase()) &&
+      GITHUB_REPO_URL_RE.test(r.subjectUrl) &&
+      !r.codeReview &&
+      !existingReviewIds.has(r.id),
+  );
 }

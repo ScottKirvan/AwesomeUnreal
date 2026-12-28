@@ -1,0 +1,910 @@
+---
+import Layout from '../layouts/Layout.astro';
+
+const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
+---
+
+<Layout
+  title="Profile · Awesome Unreal"
+  description="Your Awesome Unreal ATProto member profile."
+>
+  <div class="profile-top-bar" data-base={base}>
+    <a href={`${base}/`} class="back-link">&larr; Back to Catalog</a>
+  </div>
+
+  <!-- Loading state -->
+  <section id="profile-loading" class="card profile-state-card" aria-live="polite">
+    <p class="state-subtitle">Loading your profile…</p>
+  </section>
+
+  <!-- Unauthenticated state -->
+  <section
+    id="profile-unauthenticated"
+    class="card profile-state-card"
+    aria-labelledby="profile-signin-heading"
+    hidden
+  >
+    <div class="state-banner-accent" aria-hidden="true"></div>
+    <h1 id="profile-signin-heading" class="state-title">
+      Sign in with ATProto to view your profile
+    </h1>
+    <p class="state-subtitle">
+      Connect your ATProto handle to view your account identity, reviews, project stacks, and
+      maintained plugins.
+    </p>
+    <div class="state-actions">
+      <button id="profile-signin-btn" type="button" class="btn btn-primary">
+        Sign in with ATProto
+      </button>
+    </div>
+  </section>
+
+  <!-- Authenticated state -->
+  <div id="profile-authenticated" hidden>
+    <section class="profile-hero" aria-label="Member profile header">
+      <div class="hero-banner" id="hero-banner">
+        <div class="banner-grid" aria-hidden="true"></div>
+        <div class="banner-glow" aria-hidden="true"></div>
+        <div class="banner-actions">
+          <a id="edit-profile-btn" href={`${base}/profile/edit/`} class="btn btn-edit" hidden>
+            Edit Profile
+          </a>
+        </div>
+
+        <div class="hero-identity">
+          <div class="avatar-ring">
+            <img
+              id="profile-avatar-img"
+              class="avatar-img"
+              src=""
+              alt=""
+              hidden
+            />
+            <div
+              id="profile-avatar-fallback"
+              class="avatar-img avatar-monogram"
+              aria-hidden="true"
+            ></div>
+          </div>
+          <div class="identity-text">
+            <div class="name-row">
+              <h1 class="display-name" id="profile-display-name"></h1>
+              <span class="handle" id="profile-handle"></span>
+            </div>
+            <div class="pill-row">
+              <span class="identity-pill" id="profile-did" title="Decentralized Identifier (DID)"></span>
+              <span class="identity-pill identity-pill-pds" id="profile-pds" title="Personal Data Server (PDS)" hidden></span>
+            </div>
+            <p class="tagline" id="profile-bio" hidden></p>
+            <div class="profile-links-row" id="profile-links-row" hidden></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tabs directly below banner -->
+      <div class="profile-tabs" role="tablist" aria-label="Profile sections">
+        <button
+          type="button"
+          role="tab"
+          class="tab-btn is-active"
+          data-tab="reviews"
+          aria-selected="true"
+          id="tab-reviews"
+        >
+          Reviews <span class="tab-count">0</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="tab-btn"
+          data-tab="stacks"
+          aria-selected="false"
+          id="tab-stacks"
+        >
+          Project Stacks <span class="tab-count">0</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="tab-btn"
+          data-tab="tech"
+          aria-selected="false"
+          id="tab-tech"
+        >
+          Tech Stack
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="tab-btn"
+          data-tab="plugins"
+          aria-selected="false"
+          id="tab-plugins"
+        >
+          Maintained Plugins <span class="tab-count">0</span>
+        </button>
+      </div>
+    </section>
+
+    <div class="profile-body">
+      <aside class="sidebar-col" aria-label="Account summary">
+        <div class="card sidebar-card">
+          <h2 class="card-title">Account Identity</h2>
+          <dl class="stats-list identity-list">
+            <div class="stat-row">
+              <dt>Handle</dt>
+              <dd id="sidebar-handle"></dd>
+            </div>
+            <div class="stat-row">
+              <dt>DID</dt>
+              <dd id="sidebar-did" class="mono-value"></dd>
+            </div>
+            <div class="stat-row" id="sidebar-pds-row" hidden>
+              <dt>PDS</dt>
+              <dd id="sidebar-pds" class="mono-value"></dd>
+            </div>
+          </dl>
+        </div>
+
+        <div class="card sidebar-card">
+          <h2 class="card-title">Community Stats</h2>
+          <dl class="stats-list">
+            <div class="stat-row">
+              <dt>Reviews</dt>
+              <dd>0</dd>
+            </div>
+            <div class="stat-row">
+              <dt>Project Stacks</dt>
+              <dd>0</dd>
+            </div>
+            <div class="stat-row">
+              <dt>Maintained Plugins</dt>
+              <dd>0</dd>
+            </div>
+          </dl>
+        </div>
+
+        <div class="card sidebar-card" id="sidebar-engine-card" hidden>
+          <h2 class="card-title">Engine Defaults</h2>
+          <dl class="stats-list">
+            <div class="stat-row" id="sidebar-ue-row" hidden>
+              <dt>UE Versions</dt>
+              <dd id="sidebar-ue-version"></dd>
+            </div>
+            <div class="stat-row" id="sidebar-platforms-row" hidden>
+              <dt>Platforms</dt>
+              <dd id="sidebar-platforms"></dd>
+            </div>
+          </dl>
+        </div>
+      </aside>
+
+      <section class="main-col" aria-label="Profile activity and details">
+        <div class="tab-panel" data-panel="reviews" role="tabpanel" aria-labelledby="tab-reviews">
+          <div class="panel-header">
+            <h2>Reviews</h2>
+          </div>
+          <div class="card empty-state-card">
+            <p class="empty-title">No reviews yet</p>
+            <p class="muted-note">
+              Your plugin reviews and compatibility notes will appear here once published.
+            </p>
+          </div>
+        </div>
+
+        <div class="tab-panel" data-panel="stacks" role="tabpanel" aria-labelledby="tab-stacks" hidden>
+          <div class="panel-header">
+            <h2>Project Stacks</h2>
+          </div>
+          <div class="card empty-state-card">
+            <p class="empty-title">No project stacks yet</p>
+            <p class="muted-note">
+              Curated Unreal Engine plugin and tool bundles you create will appear here.
+            </p>
+          </div>
+        </div>
+
+        <div class="tab-panel" data-panel="tech" role="tabpanel" aria-labelledby="tab-tech" hidden>
+          <div class="panel-header">
+            <h2>Tech Stack</h2>
+          </div>
+          <div class="card tech-details-card" id="tech-details-card" hidden>
+            <dl class="tech-details-list">
+              <div class="tech-detail-row" id="tech-ue-row" hidden>
+                <dt>Unreal Engine Versions</dt>
+                <dd id="tech-ue-version" class="tech-pill-group"></dd>
+              </div>
+              <div class="tech-detail-row" id="tech-platforms-row" hidden>
+                <dt>Target Platforms</dt>
+                <dd id="tech-platforms" class="tech-pill-group"></dd>
+              </div>
+            </dl>
+          </div>
+          <div class="card empty-state-card" id="tech-empty-state">
+            <p class="empty-title">No tech stack configured yet</p>
+            <p class="muted-note">
+              Your Unreal Engine versions and target platforms will appear here.
+            </p>
+          </div>
+        </div>
+
+        <div class="tab-panel" data-panel="plugins" role="tabpanel" aria-labelledby="tab-plugins" hidden>
+          <div class="panel-header">
+            <h2>Maintained Plugins</h2>
+          </div>
+          <div class="card empty-state-card">
+            <p class="empty-title">No maintained plugins linked yet</p>
+            <p class="muted-note">
+              Open-source Unreal Engine plugins you maintain in the catalog will appear here.
+            </p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+</Layout>
+
+<script>
+  import { fetchCurrentUser, normalizeBase } from '../lib/authLoginUi.js';
+  import {
+    fetchPublicBskyProfile,
+    fetchSavedProfile,
+    type ProfileViewModel,
+    resolveProfileViewModel,
+  } from '../lib/profilePage.js';
+
+  const topBar = document.querySelector('.profile-top-bar');
+  const base = normalizeBase(
+    topBar?.getAttribute('data-base') ?? import.meta.env.BASE_URL ?? '',
+  );
+
+  const loadingEl = document.getElementById('profile-loading');
+  const unauthEl = document.getElementById('profile-unauthenticated');
+  const authEl = document.getElementById('profile-authenticated');
+  const signInBtn = document.getElementById('profile-signin-btn');
+  const editProfileBtn = document.getElementById('edit-profile-btn');
+
+  signInBtn?.addEventListener('click', () => {
+    const loginDialog = document.getElementById('login-dialog');
+    if (loginDialog instanceof HTMLDialogElement) {
+      loginDialog.showModal();
+      const handleInput = document.getElementById('login-handle-input');
+      if (handleInput instanceof HTMLInputElement) {
+        handleInput.focus();
+      }
+    }
+  });
+
+  const tabButtons = Array.from(document.querySelectorAll('.tab-btn'));
+  const tabPanels = Array.from(document.querySelectorAll('.tab-panel'));
+
+  tabButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = btn.getAttribute('data-tab');
+      tabButtons.forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-selected', String(active));
+      });
+      tabPanels.forEach((panel) => {
+        if (panel instanceof HTMLElement) {
+          panel.hidden = panel.getAttribute('data-panel') !== target;
+        }
+      });
+    });
+  });
+
+  function setText(id: string, value: string) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = value;
+  }
+
+  function renderPillList(container: HTMLElement | null, items: string[], className: string) {
+    if (!container) return;
+    container.replaceChildren();
+    for (const item of items) {
+      const span = document.createElement('span');
+      span.className = className;
+      span.textContent = item;
+      container.appendChild(span);
+    }
+  }
+
+  function renderLinks(model: ProfileViewModel) {
+    const linksRow = document.getElementById('profile-links-row');
+    if (!linksRow) return;
+    linksRow.replaceChildren();
+
+    if (model.websiteUrl) {
+      const a = document.createElement('a');
+      a.className = 'profile-link-pill profile-link-website';
+      a.href = model.websiteUrl;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.textContent = model.websiteUrl.replace(/^https?:\/\//i, '').replace(/\/$/, '');
+      linksRow.appendChild(a);
+    }
+
+    for (const link of model.links) {
+      const a = document.createElement('a');
+      a.className = 'profile-link-pill';
+      a.href = link.url;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      const fallbackText =
+        link.platform && link.platform !== 'other'
+          ? link.platform
+          : link.url.replace(/^https?:\/\//i, '').replace(/\/$/, '');
+      a.textContent = link.label || fallbackText;
+      linksRow.appendChild(a);
+    }
+
+    linksRow.hidden = linksRow.childElementCount === 0;
+  }
+
+  function renderEngineDefaults(model: ProfileViewModel) {
+    const hasUe = model.ueVersions.length > 0;
+    const hasPlatforms = model.platforms.length > 0;
+    const hasAny = hasUe || hasPlatforms;
+
+    const sidebarCard = document.getElementById('sidebar-engine-card');
+    const sidebarUeRow = document.getElementById('sidebar-ue-row');
+    const sidebarPlatformsRow = document.getElementById('sidebar-platforms-row');
+
+    if (sidebarCard) sidebarCard.hidden = !hasAny;
+    if (sidebarUeRow) sidebarUeRow.hidden = !hasUe;
+    if (sidebarPlatformsRow) sidebarPlatformsRow.hidden = !hasPlatforms;
+
+    if (hasUe) setText('sidebar-ue-version', model.ueVersions.join(', '));
+    if (hasPlatforms) setText('sidebar-platforms', model.platforms.join(', '));
+
+    const techDetailsCard = document.getElementById('tech-details-card');
+    const techEmptyState = document.getElementById('tech-empty-state');
+    const techUeRow = document.getElementById('tech-ue-row');
+    const techPlatformsRow = document.getElementById('tech-platforms-row');
+
+    if (techDetailsCard) techDetailsCard.hidden = !hasAny;
+    if (techEmptyState) techEmptyState.hidden = hasAny;
+    if (techUeRow) techUeRow.hidden = !hasUe;
+    if (techPlatformsRow) techPlatformsRow.hidden = !hasPlatforms;
+
+    renderPillList(document.getElementById('tech-ue-version'), model.ueVersions, 'tech-badge');
+    renderPillList(document.getElementById('tech-platforms'), model.platforms, 'tech-badge');
+  }
+
+  async function hydrateProfile() {
+    const me = await fetchCurrentUser(base);
+    if (loadingEl) loadingEl.hidden = true;
+
+    if (!me.authenticated) {
+      if (unauthEl) unauthEl.hidden = false;
+      return;
+    }
+
+    if (authEl) authEl.hidden = false;
+    if (editProfileBtn) editProfileBtn.hidden = false;
+
+    renderProfile(resolveProfileViewModel(me, null, null));
+
+    const [saved, bsky] = await Promise.all([
+      fetchSavedProfile(base),
+      me.did ? fetchPublicBskyProfile(me.did) : Promise.resolve(null),
+    ]);
+    renderProfile(resolveProfileViewModel(me, saved, bsky));
+  }
+
+  function renderProfile(model: ProfileViewModel) {
+    setText('profile-display-name', model.displayName);
+    setText('profile-handle', model.handle || model.did);
+    setText('profile-did', model.did);
+    setText('sidebar-handle', model.handle || '—');
+    setText('sidebar-did', model.did || '—');
+
+    const pdsEl = document.getElementById('profile-pds');
+    const sidebarPdsRow = document.getElementById('sidebar-pds-row');
+    if (model.pdsUrl) {
+      if (pdsEl) {
+        pdsEl.textContent = model.pdsUrl;
+        pdsEl.hidden = false;
+      }
+      setText('sidebar-pds', model.pdsUrl);
+      if (sidebarPdsRow) sidebarPdsRow.hidden = false;
+    } else {
+      if (pdsEl) pdsEl.hidden = true;
+      if (sidebarPdsRow) sidebarPdsRow.hidden = true;
+    }
+
+    const bioEl = document.getElementById('profile-bio');
+    if (bioEl) {
+      if (model.bio) {
+        bioEl.textContent = model.bio;
+        bioEl.hidden = false;
+      } else {
+        bioEl.hidden = true;
+      }
+    }
+
+    renderLinks(model);
+    renderEngineDefaults(model);
+
+    const avatarImg = document.getElementById('profile-avatar-img') as HTMLImageElement | null;
+    const avatarFallback = document.getElementById('profile-avatar-fallback');
+    if (model.avatarUrl && avatarImg && avatarFallback) {
+      avatarImg.src = model.avatarUrl;
+      avatarImg.alt = `${model.displayName} avatar`;
+      avatarImg.hidden = false;
+      avatarFallback.hidden = true;
+    } else if (avatarImg && avatarFallback) {
+      avatarImg.hidden = true;
+      avatarFallback.textContent = model.initials;
+      avatarFallback.hidden = false;
+    }
+
+    const heroBanner = document.getElementById('hero-banner');
+    if (heroBanner && model.bannerUrl) {
+      heroBanner.style.backgroundImage = `linear-gradient(180deg, rgba(11, 28, 36, 0.45) 0%, rgba(15, 17, 23, 0.85) 100%), url("${model.bannerUrl}")`;
+      heroBanner.style.backgroundSize = 'cover';
+      heroBanner.style.backgroundPosition = 'center';
+    }
+  }
+
+  void hydrateProfile();
+</script>
+
+<style>
+  .profile-top-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.25rem 0 0.75rem;
+  }
+
+  .back-link {
+    font-size: 0.9rem;
+    color: var(--text-muted);
+  }
+
+  .back-link:hover {
+    color: var(--text);
+  }
+
+  .profile-state-card {
+    position: relative;
+    overflow: hidden;
+    text-align: center;
+    padding: 2.75rem 1.5rem;
+    margin-top: 0.5rem;
+  }
+
+  .state-banner-accent {
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 4px;
+    background: linear-gradient(90deg, #14b8a6, #3b82f6);
+  }
+
+  .state-title {
+    margin: 0 0 0.5rem;
+    font-size: 1.45rem;
+    color: var(--text);
+  }
+
+  .state-subtitle {
+    margin: 0 auto;
+    max-width: 52ch;
+    font-size: 0.95rem;
+    color: var(--text-muted);
+  }
+
+  .state-actions {
+    margin-top: 1.35rem;
+  }
+
+  .profile-hero {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+
+  .hero-banner {
+    position: relative;
+    min-height: 210px;
+    padding: 2rem 1.5rem 2.25rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    background:
+      radial-gradient(circle at 18% 22%, rgba(20, 184, 166, 0.28), transparent 48%),
+      radial-gradient(circle at 82% 28%, rgba(59, 130, 246, 0.26), transparent 50%),
+      linear-gradient(135deg, #0b1c24 0%, #0f2533 48%, #10192b 100%);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .banner-grid {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+    background-size: 28px 28px;
+    pointer-events: none;
+  }
+
+  .banner-glow {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, transparent 35%, rgba(15, 17, 23, 0.72) 100%);
+    pointer-events: none;
+  }
+
+  .banner-actions {
+    position: absolute;
+    top: 1rem;
+    right: 1.25rem;
+    z-index: 3;
+  }
+
+  .btn-edit {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.42rem 0.85rem;
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: #f8fafc;
+    background: rgba(15, 17, 23, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    border-radius: 8px;
+    text-decoration: none;
+    backdrop-filter: blur(6px);
+  }
+
+  .btn-edit:hover {
+    background: rgba(20, 184, 166, 0.22);
+    border-color: rgba(45, 212, 191, 0.65);
+  }
+
+  .hero-identity {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 1.4rem;
+  }
+
+  .avatar-ring {
+    flex-shrink: 0;
+    width: 112px;
+    height: 112px;
+    border-radius: 50%;
+    padding: 3px;
+    background: linear-gradient(135deg, #14b8a6, #3b82f6);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  }
+
+  .avatar-img {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    display: block;
+    object-fit: cover;
+    overflow: hidden;
+  }
+
+  .avatar-monogram {
+    display: grid;
+    place-items: center;
+    background: linear-gradient(135deg, #0f293a, #172554);
+    color: #f8fafc;
+    font-size: 2rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+  }
+
+  .identity-text {
+    min-width: 0;
+  }
+
+  .name-row {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+  }
+
+  .display-name {
+    margin: 0;
+    font-size: 1.65rem;
+    line-height: 1.2;
+    color: #f8fafc;
+  }
+
+  .handle {
+    color: #99f6e4;
+    font-size: 0.95rem;
+    font-weight: 600;
+  }
+
+  .pill-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.5rem;
+  }
+
+  .identity-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    color: #cbd5e1;
+    background: rgba(15, 17, 23, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .identity-pill-pds {
+    color: #99f6e4;
+    border-color: rgba(20, 184, 166, 0.35);
+  }
+
+  .tagline {
+    margin: 0.6rem 0 0;
+    color: #cbd5e1;
+    font-size: 0.92rem;
+    max-width: 60ch;
+    white-space: pre-line;
+  }
+
+  .profile-links-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin-top: 0.65rem;
+  }
+
+  :global(.profile-link-pill) {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.22rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #e2e8f0;
+    background: rgba(15, 17, 23, 0.76);
+    border: 1px solid rgba(148, 163, 184, 0.32);
+    text-decoration: none;
+  }
+
+  :global(.profile-link-pill:hover) {
+    border-color: #2dd4bf;
+    color: #99f6e4;
+  }
+
+  :global(.profile-link-website) {
+    border-color: rgba(59, 130, 246, 0.45);
+    color: #bfdbfe;
+  }
+
+  .profile-tabs {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0 1rem;
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+  }
+
+  .tab-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.85rem 0.9rem;
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .tab-btn:hover {
+    color: var(--text);
+  }
+
+  .tab-btn.is-active {
+    color: var(--text);
+    border-bottom-color: #2dd4bf;
+  }
+
+  .tab-count {
+    font-size: 0.75rem;
+    padding: 0.05rem 0.45rem;
+    border-radius: 999px;
+    background: var(--surface-hover);
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+  }
+
+  .profile-body {
+    display: grid;
+    grid-template-columns: 310px 1fr;
+    gap: 1.25rem;
+    margin-top: 1.25rem;
+    align-items: start;
+  }
+
+  .sidebar-col {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.15rem;
+  }
+
+  .card-title {
+    margin: 0 0 0.85rem;
+    font-size: 0.95rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+  }
+
+  .stats-list {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+
+  .stat-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    padding-bottom: 0.45rem;
+    border-bottom: 1px solid rgba(38, 43, 56, 0.65);
+    font-size: 0.9rem;
+  }
+
+  .stat-row:last-child {
+    padding-bottom: 0;
+    border-bottom: none;
+  }
+
+  .stat-row dt {
+    color: var(--text-muted);
+    flex-shrink: 0;
+  }
+
+  .stat-row dd {
+    margin: 0;
+    font-weight: 700;
+    color: var(--text);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mono-value {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.8rem;
+  }
+
+  .panel-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 0.85rem;
+  }
+
+  .panel-header h2 {
+    margin: 0;
+    font-size: 1.15rem;
+  }
+
+  .empty-state-card {
+    padding: 2rem 1.25rem;
+    text-align: center;
+  }
+
+  .empty-title {
+    margin: 0 0 0.35rem;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .muted-note {
+    margin: 0;
+    font-size: 0.86rem;
+    color: var(--text-muted);
+  }
+
+  .tech-details-card {
+    padding: 1.25rem;
+  }
+
+  .tech-details-list {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+  }
+
+  .tech-detail-row {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .tech-detail-row dt {
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+  }
+
+  .tech-detail-row dd {
+    margin: 0;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .tech-pill-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  :global(.tech-badge) {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.22rem 0.6rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    background: var(--surface-hover);
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+
+  @media (max-width: 900px) {
+    .profile-body {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .hero-banner {
+      padding: 2rem 1.25rem 1.5rem;
+    }
+
+    .hero-identity {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.9rem;
+    }
+
+    .avatar-ring {
+      width: 96px;
+      height: 96px;
+    }
+  }
+</style>

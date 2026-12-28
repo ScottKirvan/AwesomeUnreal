@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buildIntegrationSnippets, loadSavedCodeReview, siteResources } from '../src/lib/catalog.js';
+import { loadSavedCodeReview, siteResources } from '../src/lib/catalog.js';
 import { loadCurationData } from '../src/lib/curation.js';
 import type { CatalogResource } from '../src/lib/types.js';
 
@@ -39,29 +39,6 @@ const baseResource: CatalogResource = {
   readmeHtmlPath: null,
   updatedAt: '2026-01-01T00:00:00Z',
 };
-
-describe('buildIntegrationSnippets', () => {
-  it('derives plugin name from subfolder .uplugin path for submodule and .uproject snippets', () => {
-    const snippets = buildIntegrationSnippets(baseResource);
-    expect(snippets.submoduleCmd).toBe(
-      'git submodule add https://github.com/Foo/MyPlugin.git Plugins/CoolPlugin',
-    );
-    expect(JSON.parse(snippets.uprojectJson)).toEqual({
-      Name: 'CoolPlugin',
-      Enabled: true,
-    });
-  });
-
-  it('omits git submodule command for external resources', () => {
-    const snippets = buildIntegrationSnippets({
-      ...baseResource,
-      sourceType: 'external',
-      subjectUrl: 'https://example.com/tool',
-      upluginMeta: null,
-    });
-    expect(snippets.submoduleCmd).toBeNull();
-  });
-});
 
 describe('loadSavedCodeReview', () => {
   it('loads saved review JSON by resource id and rejects invalid ids', () => {

@@ -3,7 +3,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestHarness, type TestHarness } from 'wrangler';
-import { SITE_HOSTS, siteAddress } from '../../site-address.mjs';
+import { SITE_ENVIRONMENTS, siteAddress, siteEnvironment } from '../../site-address.mjs';
+import { readBuildEnvironment } from '../../build-environment.mjs';
+import { wranglerEnvFor } from '../scripts/check-deploy-config.mjs';
 import { stageAssets } from '../scripts/stage-assets.mjs';
 import { copyWorkerProject } from './workerProject.js';
 
@@ -11,7 +13,10 @@ const workerDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 const appBuildDir = path.resolve(workerDir, '../app/dist');
 const docsBuildDir = path.resolve(workerDir, '../docs/.vitepress/dist');
 const assetsDir = path.join(workerDir, '.assets');
-const address = siteAddress();
+// The environment the app and docs were built for (SITE_ENV, production by default), served
+// by the same wrangler environment a deploy uses.
+const environment = siteEnvironment();
+const address = siteAddress(environment);
 
 interface Catalog {
   categories: Array<{ slug: string }>;
@@ -47,33 +52,31 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-// Addresses of the hosts this build is not for. A base path counts only where it starts
-// a path of its own: "ScottKirvan/AwesomeUnreal" is the repository, not a base.
-function otherHostPatterns(): RegExp[] {
-  return Object.entries(SITE_HOSTS)
-    .filter(([host]) => host !== address.host)
-    .flatMap(([, other]) => [
-      new RegExp(escapeRegExp(new URL(other.origin).host), 'g'),
-      ...[other.appBase, other.docsBase]
-        .filter((base) => base !== '/')
-        .map(
-          (base) =>
-            new RegExp(`(?<!ScottKirvan)${escapeRegExp(base.slice(0, -1))}(?=[/"'\`?#\\s)]|$)`, 'g'),
-        ),
-    ]);
+// The GitHub Pages addresses the site left at the Stage 2 cutover. A base path counts
+// only where it starts a path of its own: "ScottKirvan/AwesomeUnreal" is the repository.
+function retiredAddressPatterns(): RegExp[] {
+  return [
+    new RegExp(escapeRegExp('scottkirvan.github.io'), 'g'),
+    ...['/AwesomeUnreal/app', '/AwesomeUnreal'].map(
+      (base) => new RegExp(`(?<!ScottKirvan)${escapeRegExp(base)}(?=[/"'\`?#\\s)]|$)`, 'g'),
+    ),
+  ];
 }
 
-describe(`given the ${address.host} build of the app and docs, when the Worker serves it`, () => {
+describe(`given the build of the app and docs for ${environment}, when the ${environment} Worker serves it`, () => {
   let server: TestHarness;
   let catalog: Catalog;
 
   beforeAll(async () => {
-    stageAssets({ appBuildDir, docsBuildDir, outDir: assetsDir, address });
+    stageAssets({ appBuildDir, docsBuildDir, outDir: assetsDir, environment });
     catalog = JSON.parse(readApp('catalog.json').toString('utf8')) as Catalog;
     if (catalog.resources.length === 0) {
       throw new Error('app/public/catalog.json has no resources; detail pages cannot be checked');
     }
-    server = createTestHarness({ root: workerDir, workers: [{ configPath: './wrangler.jsonc' }] });
+    server = createTestHarness({
+      root: workerDir,
+      workers: [{ configPath: './wrangler.jsonc', env: wranglerEnvFor(environment) }],
+    });
     await server.listen();
   });
 
@@ -183,8 +186,8 @@ describe(`given the ${address.host} build of the app and docs, when the Worker s
     }
   });
 
-  it('then no file served refers to another host’s address or base path', () => {
-    const patterns = otherHostPatterns();
+  it('then no file served refers to the retired GitHub Pages addresses', () => {
+    const patterns = retiredAddressPatterns();
     const leftovers: string[] = [];
     for (const file of textFiles(assetsDir)) {
       const text = readFileSync(file, 'utf8');
@@ -196,6 +199,37 @@ describe(`given the ${address.host} build of the app and docs, when the Worker s
       }
     }
     expect(leftovers).toEqual([]);
+  });
+
+  it(`then no file served names another environment's address, only ${address.origin}`, () => {
+    const others = SITE_ENVIRONMENTS.filter((e) => e !== environment).map((e) => new URL(siteAddress(e).origin).hostname);
+    expect(others.length).toBeGreaterThan(0);
+    // A host counts only as a whole name: the production host is the tail of the staging one.
+    const patterns = others.map((host) => new RegExp(`(?<![\\w.-])${escapeRegExp(host)}(?![\\w-])`, 'g'));
+    const found: string[] = [];
+    for (const file of textFiles(assetsDir)) {
+      const text = readFileSync(file, 'utf8');
+      for (const pattern of patterns) {
+        for (const match of text.matchAll(pattern)) {
+          const at = match.index ?? 0;
+          found.push(`${path.relative(assetsDir, file)}: …${text.slice(Math.max(0, at - 40), at + 60)}…`);
+        }
+      }
+    }
+    expect(found).toEqual([]);
+    expect(readApp('llms.txt').toString('utf8')).toContain(address.appUrl);
+  });
+
+  it(`then the app and docs builds record that they were built for ${environment}, and the staged copy says so`, () => {
+    for (const dir of [appBuildDir, docsBuildDir, assetsDir, path.join(assetsDir, address.docsBase)]) {
+      expect(readBuildEnvironment(dir, dir), dir).toBe(environment);
+    }
+  });
+
+  it(`then a detail page's admin Refresh button deploys to ${environment}`, () => {
+    const detail = readApp(`resources/${catalog.resources[0].id}/index.html`).toString('utf8');
+    const button = /<button[^>]*id="admin-refresh-btn"[^>]*>/.exec(detail)?.[0] ?? '';
+    expect(button).toContain(`data-deploy-target="${environment}"`);
   });
 });
 

@@ -268,6 +268,86 @@ describe('enrichEntry', () => {
     );
   });
 
+  it('given a release with notes and recent commits, then both are kept for the Underground', async () => {
+    const entry: ParsedEntry = {
+      id: 'owner-plugin-222222',
+      subjectUrl: 'https://github.com/owner/Plugin',
+      name: 'Plugin',
+      category: 'Tools',
+      categorySlug: 'tools',
+      description: 'A plugin',
+      sourceType: 'github',
+      githubOwner: 'owner',
+      githubRepo: 'Plugin',
+    };
+    const longNotes = `## What's new\n\n- First change\n${'x'.repeat(4000)}`;
+    const mockFetch: FetchLike = async (input) => {
+      const url = String(input);
+      if (url === 'https://api.github.com/repos/owner/Plugin') {
+        return new Response(JSON.stringify({ default_branch: 'main' }), { status: 200 });
+      }
+      if (url === 'https://api.github.com/repos/owner/Plugin/git/trees/main?recursive=1') {
+        return new Response(JSON.stringify({ sha: 'abc', tree: [] }), { status: 200 });
+      }
+      if (url === 'https://api.github.com/graphql') {
+        return new Response(
+          JSON.stringify({
+            data: {
+              repository: {
+                defaultBranchRef: {
+                  target: {
+                    committedDate: '2026-12-25T08:30:00Z',
+                    history: {
+                      nodes: [
+                        {
+                          abbreviatedOid: 'f00d123',
+                          messageHeadline: 'Merge pull request #12 from someone/branch',
+                          committedDate: '2026-12-25T09:00:00Z',
+                          url: 'https://github.com/owner/Plugin/commit/f00d123',
+                        },
+                        {
+                          abbreviatedOid: 'a1b2c3d',
+                          messageHeadline: 'Fix crash on load',
+                          committedDate: '2026-12-25T08:30:00Z',
+                          url: 'https://github.com/owner/Plugin/commit/a1b2c3d',
+                        },
+                        { abbreviatedOid: 'e4f5a6b', messageHeadline: '', committedDate: '2026-12-24T00:00:00Z', url: 'https://github.com/owner/Plugin/commit/e4f5a6b' },
+                      ],
+                    },
+                  },
+                },
+                latestRelease: {
+                  tagName: 'v2.0',
+                  name: 'Big release',
+                  publishedAt: '2026-12-20T10:00:00Z',
+                  url: 'https://github.com/owner/Plugin/releases/tag/v2.0',
+                  description: longNotes,
+                  releaseAssets: { nodes: [] },
+                },
+                fundingLinks: [],
+                owner: { hasSponsorsListing: false },
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('Not Found', { status: 404 });
+    };
+
+    const { resource } = await enrichEntry(entry, { fetchFn: mockFetch, token: 'test-token' });
+    expect(resource.latestRelease?.notes?.startsWith("## What's new\n\n- First change")).toBe(true);
+    expect(resource.latestRelease?.notes?.length).toBeLessThanOrEqual(3000);
+    expect(resource.recentCommits).toEqual([
+      {
+        sha: 'a1b2c3d',
+        headline: 'Fix crash on load',
+        committedAt: '2026-12-25T08:30:00Z',
+        url: 'https://github.com/owner/Plugin/commit/a1b2c3d',
+      },
+    ]);
+  });
+
   it('passes through external URLs without GitHub requests', async () => {
     const entry: ParsedEntry = {
       id: 'ue-docs-abcdef',
@@ -315,6 +395,31 @@ describe('enrichEntry failure status', () => {
     new Response(JSON.stringify({ stargazers_count: 42, default_branch: 'main' }), {
       status: 200,
     });
+
+  it("given a license GitHub can't classify (NOASSERTION), then the license is unknown and the custom-license signal says so", async () => {
+    const result = await enrichEntry(entry, {
+      fetchFn: fetchWith({
+        [repoUrl]: () =>
+          new Response(JSON.stringify({ stargazers_count: 1, default_branch: 'main', license: { spdx_id: 'NOASSERTION' } }), { status: 200 }),
+        [treeUrl]: () => new Response(JSON.stringify({ sha: 'abc', tree: [] }), { status: 200 }),
+      }),
+    });
+
+    expect(result.resource.license).toBeNull();
+    expect((result.resource.reviewSignals ?? []).map((s) => s.code)).toContain('custom-license');
+  });
+
+  it('given no license at all, then there is no custom-license signal', async () => {
+    const result = await enrichEntry(entry, {
+      fetchFn: fetchWith({
+        [repoUrl]: okRepo,
+        [treeUrl]: () => new Response(JSON.stringify({ sha: 'abc', tree: [] }), { status: 200 }),
+      }),
+    });
+
+    expect(result.resource.license).toBeNull();
+    expect((result.resource.reviewSignals ?? []).map((s) => s.code)).not.toContain('custom-license');
+  });
 
   it('marks a successful enrichment as ok with no failure', async () => {
     const result = await enrichEntry(entry, {

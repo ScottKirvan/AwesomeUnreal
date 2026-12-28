@@ -1,7 +1,8 @@
 import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { siteAddress } from '../../site-address.mjs';
+import { readBuildEnvironment } from '../../build-environment.mjs';
+import { siteAddress, siteEnvironment } from '../../site-address.mjs';
 
 /**
  * @param {{ scope?: unknown }} manifest
@@ -15,16 +16,34 @@ export function scopeFromManifest(manifest) {
 }
 
 /**
- * Copies the app and docs builds into one assets directory, each at its base path.
+ * Refuses a build made for another environment than the one being staged.
+ * @param {string} dir
+ * @param {string} label
+ * @param {import('../../site-address.d.mts').SiteEnvironment} environment
+ */
+function checkBuiltFor(dir, label, environment) {
+  const built = readBuildEnvironment(dir, label);
+  if (built !== environment) {
+    throw new Error(
+      `${label} was built for ${built}, but SITE_ENV is ${environment}; ` +
+        `rebuild the app and docs with SITE_ENV=${environment}`,
+    );
+  }
+}
+
+/**
+ * Copies the app and docs builds into one assets directory, each at its base path, after
+ * checking both were built for `environment`.
  * @param {{
  *   appBuildDir: string,
  *   docsBuildDir: string,
  *   outDir: string,
- *   address: import('../../site-address.d.mts').SiteAddress,
+ *   environment: import('../../site-address.d.mts').SiteEnvironment,
  * }} options
  * @returns {{ appBase: string, docsBase: string }}
  */
-export function stageAssets({ appBuildDir, docsBuildDir, outDir, address }) {
+export function stageAssets({ appBuildDir, docsBuildDir, outDir, environment }) {
+  const address = siteAddress(environment);
   if (!existsSync(appBuildDir)) {
     throw new Error(`${appBuildDir} does not exist; run "cd app && npm run build" first`);
   }
@@ -38,40 +57,38 @@ export function stageAssets({ appBuildDir, docsBuildDir, outDir, address }) {
   const scope = scopeFromManifest(JSON.parse(readFileSync(manifestPath, 'utf8')));
   if (scope !== address.appBase) {
     throw new Error(
-      `The app was built for "${scope}" but SITE_HOST=${address.host} puts it at "${address.appBase}"; ` +
-        'rebuild the app and docs with the same SITE_HOST',
+      `The app was built for "${scope}" but site-address.mjs puts it at "${address.appBase}"; ` +
+        'rebuild the app and docs',
     );
   }
 
-  const { appBase, docsBase } = address;
-  // The shorter base goes first: on GitHub Pages the app sits inside the docs, on
-  // Cloudflare the docs inside the app.
-  const mounts = [
-    { label: 'app', buildDir: appBuildDir, base: appBase },
-    { label: 'docs', buildDir: docsBuildDir, base: docsBase },
-  ].sort((a, b) => a.base.length - b.base.length);
+  checkBuiltFor(appBuildDir, 'The app build', environment);
+  checkBuiltFor(docsBuildDir, 'The docs build', environment);
 
+  const { appBase, docsBase } = address;
   rmSync(outDir, { recursive: true, force: true });
-  for (const [i, mount] of mounts.entries()) {
-    const target = path.join(outDir, mount.base);
-    if (i > 0 && existsSync(target)) {
-      throw new Error(
-        `The ${mounts[0].label} build already has ${mount.base}, where the ${mount.label} build belongs`,
-      );
-    }
-    cpSync(mount.buildDir, target, { recursive: true });
+  cpSync(appBuildDir, path.join(outDir, appBase), { recursive: true });
+  const docsTarget = path.join(outDir, docsBase);
+  if (existsSync(docsTarget)) {
+    throw new Error(`The app build already has ${docsBase}, where the docs build belongs`);
   }
+  cpSync(docsBuildDir, docsTarget, { recursive: true });
   return { appBase, docsBase };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const workerDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-  const address = siteAddress();
-  const { appBase, docsBase } = stageAssets({
-    appBuildDir: path.resolve(workerDir, '../app/dist'),
-    docsBuildDir: path.resolve(workerDir, '../docs/.vitepress/dist'),
-    outDir: path.join(workerDir, '.assets'),
-    address,
-  });
-  console.log(`Staged the ${address.host} build in worker/.assets: app at ${appBase}, docs at ${docsBase}`);
+  try {
+    const environment = siteEnvironment();
+    const { appBase, docsBase } = stageAssets({
+      appBuildDir: path.resolve(workerDir, '../app/dist'),
+      docsBuildDir: path.resolve(workerDir, '../docs/.vitepress/dist'),
+      outDir: path.join(workerDir, '.assets'),
+      environment,
+    });
+    console.log(`Staged the ${environment} build in worker/.assets: app at ${appBase}, docs at ${docsBase}`);
+  } catch (error) {
+    console.error(`Nothing was staged. ${error instanceof Error ? error.message : error}`);
+    process.exitCode = 1;
+  }
 }

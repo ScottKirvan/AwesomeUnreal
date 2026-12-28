@@ -11,9 +11,6 @@ export {
 export { normalizeSubjectUrl, type NormalizeSubjectUrlOptions } from './subjectUrl.js';
 export type {
   AuthorMetaRecord,
-  CodeReviewFlag,
-  CodeReviewRecord,
-  CodeReviewVerdict,
   CompatibilityStatus,
   FeedModuleType,
   FeedQuery,

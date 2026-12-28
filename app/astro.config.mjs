@@ -1,8 +1,11 @@
 import { defineConfig } from 'astro/config';
 import { AstroPWAIntegration as AstroPWA } from '@vite-pwa/astro';
-import { siteAddress } from '../site-address.mjs';
+import { fileURLToPath } from 'node:url';
+import { writeBuildEnvironment } from '../build-environment.mjs';
+import { siteAddress, siteEnvironment } from '../site-address.mjs';
 
-const { origin, appBase } = siteAddress();
+const environment = siteEnvironment();
+const { origin, appBase } = siteAddress(environment);
 
 export default defineConfig({
   site: origin,
@@ -11,6 +14,12 @@ export default defineConfig({
   base: appBase === '/' ? appBase : appBase.slice(0, -1),
   output: 'static',
   integrations: [
+    {
+      name: 'site-environment',
+      hooks: {
+        'astro:build:done': ({ dir }) => writeBuildEnvironment(fileURLToPath(dir), environment),
+      },
+    },
     AstroPWA({
       registerType: 'autoUpdate',
       manifest: {
@@ -51,8 +60,10 @@ export default defineConfig({
         // page. Left unset, @vite-pwa/astro defaults this to the base path.
         navigateFallback: null,
         // App shell only. Offline use is not a goal, so detail pages, READMEs and data
-        // files are cached when opened (runtimeCaching), not downloaded up front.
-        globPatterns: ['index.html', '404.html', '_astro/**/*.{js,css}', '*.{svg,png}'],
+        // files are cached when opened (runtimeCaching), not downloaded up front. No page but
+        // the 404 is precached: a precached page is served before the network, so after a
+        // deploy it showed the old page until the new service worker installed.
+        globPatterns: ['404.html', '_astro/**/*.{js,css}', '*.{svg,png}'],
         runtimeCaching: [
           {
             // Serialized into sw.js, where self is the service worker's global scope, so

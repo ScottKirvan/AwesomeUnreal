@@ -12,7 +12,8 @@ import {
   CANDIDATE_NEWS_FEEDS,
   buildJournalLayout,
   parseFeedXml,
-  rankNewsItems,
+  parseGhostPosts,
+  rankNewsItemsWithReport,
   type NewsFeedSource,
 } from '../src/lib/newsIngestor.js';
 
@@ -31,8 +32,8 @@ async function fetchFeed(feed: NewsFeedSource): Promise<{ ok: boolean; items: Ne
       console.warn(`[fetch-news] ${feed.id}: HTTP ${res.status}`);
       return { ok: false, items: [] };
     }
-    const xml = await res.text();
-    const items = parseFeedXml(xml, feed);
+    const body = await res.text();
+    const items = feed.format === 'ghost' ? parseGhostPosts(body, feed) : parseFeedXml(body, feed);
     console.log(`[fetch-news] ${feed.id}: ${items.length} items`);
     return { ok: true, items };
   } catch (err) {
@@ -61,7 +62,11 @@ async function main() {
     }
   });
 
-  const ranked = rankNewsItems(allItems);
+  const { ranked, duplicates } = rankNewsItemsWithReport(allItems);
+  console.log(`[fetch-news] Dropped ${duplicates.length} same-story duplicates across sources.`);
+  for (const { dropped, keptAs } of duplicates) {
+    console.log(`[fetch-news]   dropped "${dropped.title}" (${dropped.source}); kept "${keptAs.title}" (${keptAs.source})`);
+  }
   const journal = buildJournalLayout(
     ranked,
     {

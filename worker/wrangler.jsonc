@@ -4,21 +4,46 @@
   "main": "./src/index.ts",
   // The newest date the pinned workerd (1.20261216.1) supports.
   "compatibility_date": "2026-12-16",
+  // The production host in site-address.mjs; test/deployConfig.test.ts fails if they differ.
+  "routes": [{ "pattern": "awesomeunreal.scottkirvan.com", "custom_domain": true }],
+  // One public address only: no workers.dev or preview URLs.
+  "workers_dev": false,
+  "preview_urls": false,
+  // Off until Scott decides what logs to keep (cloudflare.md §8); IP addresses must not be stored.
+  "observability": { "enabled": false },
+  // Which site-address.mjs environment this Worker serves; each environment sets its own.
+  // TURNSTILE_SITE_KEY is public: the Turnstile widget for this host. It pairs with that
+  // widget's secret, TURNSTILE_SECRET_KEY (wrangler secret put); without the secret,
+  // POST /api/submissions refuses every submission.
+  "vars": { "SITE_ENV": "production", "TURNSTILE_SITE_KEY": "0x4AAAAAAHDZrBZiYiyzNU6k" },
   "assets": {
     // Filled by `npm run stage` from app/dist, mounted at the app's base path.
     "directory": "./.assets",
     "binding": "ASSETS",
     "not_found_handling": "404-page",
-    // /api/*: no static file may shadow a Worker route. /*.html: see cleanHtmlUrl in src/index.ts.
-    "run_worker_first": ["/api/*", "/*.html"]
+    // /api/*, /oauth/*, /feeds/rss.xml and /mcp: no static file may shadow a Worker route. /*.html:
+    // see cleanHtmlUrl in src/index.ts.
+    "run_worker_first": ["/api/*", "/oauth/*", "/feeds/rss.xml", "/mcp", "/*.html"]
   },
   "d1_databases": [
-    // Local only so far: database_id is added once the real database exists on the account.
-    // Migrations live in ./migrations, wrangler's default.
+    // Migrations live in ./migrations, wrangler's default. Without database_id, wrangler
+    // deploy would create a new database; `npm run check-deploy-config` refuses that.
     {
       "binding": "DB",
+      "database_id": "9db4b8d2-44fc-430c-8f88-a154390b9ac5",
       "database_name": "awesome-unreal"
     }
+  ],
+  "ratelimits": [
+    // MCP tools/call, per client address and Cloudflare location (src/mcp.ts). Keys carry
+    // an "mcp:" prefix, so they can't meet another Worker's keys in a shared namespace.
+    { "name": "MCP_RATE_LIMITER", "namespace_id": "1101", "simple": { "limit": 120, "period": 60 } },
+    // POST /api/submissions, per client address and Cloudflare location (src/submissions.ts).
+    { "name": "SUBMISSION_RATE_LIMITER", "namespace_id": "1103", "simple": { "limit": 5, "period": 60 } },
+    // GET /oauth/login, per client address and Cloudflare location (src/auth/routes.ts).
+    { "name": "OAUTH_RATE_LIMITER", "namespace_id": "1105", "simple": { "limit": 10, "period": 60 } },
+    // GET /api/submissions/preview, per client address and Cloudflare location (src/submissions.ts).
+    { "name": "PREVIEW_RATE_LIMITER", "namespace_id": "1107", "simple": { "limit": 30, "period": 60 } }
   ],
   "r2_buckets": [
     // Listing images, served by GET /api/images/:id. The catalog loader deletes objects
@@ -27,5 +52,38 @@
       "binding": "BUCKET",
       "bucket_name": "awesome-unreal-images"
     }
-  ]
+  ],
+  "env": {
+    // The sandbox for testing branches: `wrangler … --env staging`. routes, workers_dev,
+    // preview_urls and observability would be inherited from the top level, so each is
+    // set here; vars and bindings are not inherited (Wrangler configuration, Environments).
+    "staging": {
+      "name": "awesome-unreal-staging",
+      "routes": [{ "pattern": "staging.awesomeunreal.scottkirvan.com", "custom_domain": true }],
+      "workers_dev": false,
+      "preview_urls": false,
+      "observability": { "enabled": false },
+      "vars": { "SITE_ENV": "staging", "TURNSTILE_SITE_KEY": "0x4AAAAAAHDanek0pYsnrmci" },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_id": "12c9dfad-8a85-49d6-9918-bb080a388f24",
+          "database_name": "awesome-unreal-staging"
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "BUCKET",
+          "bucket_name": "awesome-unreal-images-staging"
+        }
+      ],
+      // Their own namespaces, so staging traffic never spends production's allowances.
+      "ratelimits": [
+        { "name": "MCP_RATE_LIMITER", "namespace_id": "1102", "simple": { "limit": 120, "period": 60 } },
+        { "name": "SUBMISSION_RATE_LIMITER", "namespace_id": "1104", "simple": { "limit": 5, "period": 60 } },
+        { "name": "OAUTH_RATE_LIMITER", "namespace_id": "1106", "simple": { "limit": 10, "period": 60 } },
+        { "name": "PREVIEW_RATE_LIMITER", "namespace_id": "1108", "simple": { "limit": 30, "period": 60 } }
+      ]
+    }
+  }
 }

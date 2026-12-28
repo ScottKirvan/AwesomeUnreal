@@ -54,13 +54,12 @@ Browsing and discovery remain **100% login-free**, while optional **AT Protocol 
   2. **PWA Repo (`ScottKirvan/AwesomeUnreal`) — Private:** Independent private repo containing the Astro PWA frontend, Cloudflare Workers/Pages config, sync/enrichment pipeline, community/review backend, and any optional monetization (e.g., dev-friendly sponsorships/ads).
      - **Public for now, for convenience; it will go private.** Before it does:
        - **Actions minutes:** private repos have a monthly minutes allowance (2,000 on GitHub Free), while public repos are unlimited. The enrichment pipeline runs four times a day. Moving the enriched data and its pipeline into a separate **public** data repo may be needed, which would also give it its own GitHub API rate-limit budget. That data is already public (`catalog.json`, `llms.txt`).
-       - **Old-address redirects:** the redirect pages at `scottkirvan.github.io/AwesomeUnreal/` and `/AwesomeUnreal/app/` are served by GitHub Pages from this repo. Pages stops for private repos on GitHub Free, so those redirects must move to a public repo (or the account must have a paid plan) first. Otherwise installed PWAs and bookmarks lose their way to the new address.
   3. **Companion Unreal Editor Plugin *(when built)* — Public (Open Source):** Kept open-source (e.g., MIT) so developers can inspect and trust the C++ code running inside Unreal Editor.
 - **Fork as Superset:** The data fork will be kept in sync with `insthync/awesome-unreal`, but is expected to get ahead of upstream and **retain items that upstream does not accept** (or hasn't merged yet).
 - **Branch Workflow:** Submissions target feature branches on the data fork rather than committing directly to the main branch.
 
 ### Submission, Vetting & Code Review Pipeline
-1. **Submission (Cloudflare App):** Users submit additions/changes via an automated Cloudflare app (accessible directly from the app header/nav), which opens a PR on the fork.
+1. **Submission (Cloudflare App):** Anyone can submit additions or changes through the app (from the header/nav), logged in or not. autoQA vets each submission and publishes it in D1 straight away. The vetted submission is then handed to the fork, which opens its own PR (`au_vetting.md`).
 2. **Automated Vetting (Fork CI):** CI on the fork runs **automated lint, CI checks** (e.g., working link, non-spam, formatting), and **AI code reviews** on the PR / linked repo.
 3. **Human Review & Upstream PR Bar:**
    - **Upstream PRs (`insthync/awesome-unreal`):** Lightweight bar—human review only needs to confirm **the link works and the submission isn't spam** before pushing upstream.
@@ -87,7 +86,7 @@ Browsing and discovery remain **100% login-free**, while optional **AT Protocol 
   - **Shareable "Project Stacks":** Assemble and share curated plugin bundles (e.g., *"UE 5.8 Multiplayer FPS Stack"*) as `atproto` Lexicon records—and 1-click install an entire Stack into a `.uproject` via the Companion Plugin or CLI.
   - **Saved "My Engine Profile":** Persist default filters (target UE version, platforms, acceptable licenses) across web and MCP queries.
   - **Watchlist / Change Alerts:** Follow production plugins for alerts on newly discovered active UE5 forks, compatibility updates, or AI/community code-review flags.
-  - **Submission Status Tracking:** Track submitted resources through the fork PR → CI/AI review → merge → upstream PR pipeline.
+  - **Submission Status Tracking:** Track submitted resources through autoQA, publishing, the fork PR, merge (or rejection) and the upstream PR.
   - **GitHub Account Linking & Verified Author Controls:** Link a GitHub account (via `read:user read:org` OAuth) to verify personal repo and GitHub Org ownership and unlock a **Verified Author** badge plus card customization—pinning existing repo/README images (or optional compressed WebP uploads), adding demo links, and correcting/enriching card metadata.
 
 ### Discussed Technical Constraints

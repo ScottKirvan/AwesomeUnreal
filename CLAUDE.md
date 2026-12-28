@@ -1,8 +1,8 @@
 # CLAUDE.md — AwesomeUnreal
 
 AwesomeUnreal is a PWA catalog of open-source Unreal Engine plugins, tools and resources,
-enriched from the Data Fork `ScottKirvan/awesome-unreal`. Stage 1 runs on GitHub Pages;
-Stage 2 moves it to Cloudflare.
+enriched from the Data Fork `ScottKirvan/awesome-unreal`. Stage 1 ran on GitHub Pages;
+Stage 2 runs on Cloudflare at `https://awesomeunreal.scottkirvan.com`.
 
 ## Keeping This File Current
 
@@ -128,11 +128,40 @@ found. A commit or PR isn't finished until that check has run.
 - **Data Fork:** `ScottKirvan/awesome-unreal` (`main` branch; a fork of
   `insthync/awesome-unreal`). Its workflows and Issue Form live only on the fork; this
   repo keeps no copy.
-- **Docs (`docs/`):** VitePress site, deployed at `/AwesomeUnreal/`.
-- **App (`app/`):** Astro static PWA (`base: '/AwesomeUnreal/app'`). Run from `app/`:
-  `npm run typecheck`, `npm test`, `npm run build` (static output plus service worker in
-  `app/dist/`), and `npm run enrich` (the catalog pipeline; see `notes/dev/enrichment.md`).
-- **Deploy:** `.github/workflows/deploy-pages.yml` builds `docs/` and `app/` into one
-  GitHub Pages artifact, with `app/dist/` at `_site/app/`.
+- **Site address:** `site-address.mjs` (repo root) is the one place for the origin, app
+  base (`/`) and docs base (`/docs/`) of each environment (`production`, `staging`);
+  every build and the Worker read it. Builds pick one with `SITE_ENV` (unset means
+  production) and record it in `site-environment.json` (`build-environment.mjs`);
+  `npm run stage` refuses a build made for another environment.
+- **Docs (`docs/`):** VitePress site, served at `/docs/`.
+- **App (`app/`):** Astro static PWA. Run from `app/`: `npm run typecheck`, `npm test`,
+  `npm run build` (renders `llms.txt` and feeds, then the static output and service worker
+  in `app/dist/`), `npm run test:e2e` (Playwright), and `npm run enrich` (the catalog
+  pipeline; see `notes/dev/enrichment.md`).
+- **Worker (`worker/`):** Cloudflare Worker (Static Assets, D1 `DB`, R2 `BUCKET`), serving
+  the app, docs and API. Run from `worker/` after building the app and docs:
+  `npm run typecheck`, `npm test`, `npm run stage`, `npm run dev`, `npm run types`
+  (regenerate after editing `wrangler.jsonc`), and `npm run load-catalog`.
+- **Submissions:** the form is `app/src/pages/submit.astro` (`/submit/`); `POST
+  /api/submissions` and `GET /api/submissions/preview` (the form's prefill from the URL)
+  are `worker/src/submissions.ts`, sharing `app/src/lib/submissionForm.ts` with the form.
+  It needs the Worker secret `TURNSTILE_SECRET_KEY` and refuses every submission without
+  it; locally, put Cloudflare's test site key and secret in `worker/.dev.vars`
+  (`cloudflare.md` §5). `worker/src/github.ts` reads GitHub only with the submission GitHub
+  App: without the secrets `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_PRIVATE_KEY`, the
+  preview and intake refuse with 503 `not_configured` (locally, put them in `.dev.vars`).
+- **autoQA:** `.github/workflows/autoqa.yml` (hourly schedule for production, or by hand)
+  vets one `received` submission per run: claim, pass 1 (the app's enrichment and the fork
+  rules), the reusable scanner, then the verdict (`published`, `held` or `autoqa_failed`)
+  in D1, starting a deploy when published. The steps are `npm run autoqa -- claim | pass1 |
+  finish | listed` (`worker/scripts/autoqa.mjs`); the logic is `app/src/lib/autoqa.ts`,
+  and `app/src/lib/submittedListings.ts` merges published submissions into enrichment
+  (`enrich.ts --submissions`). Spec: `cloudflare.md` §3, `au_vetting.md`.
+- **Deploy:** `.github/workflows/deploy.yml` enriches once (`enrich` job), then the
+  `cloudflare` job builds `app/` and `docs/` into one Workers Static Assets directory,
+  applies D1 migrations, loads the catalog and runs `wrangler deploy`. Push to `main`, the
+  schedule and the fork's dispatch deploy production; a manual run deploys staging
+  (`wrangler … --env staging`, at `staging.awesomeunreal.scottkirvan.com`) unless
+  `deploy_target` is `production`, which only `main` may choose.
 - **Stage 2 (Cloudflare):** spec in `notes/dev/cloudflare.md` (constraints §7, open
   decisions §8); agent brief in `notes/dev/stage2_brief.md`.

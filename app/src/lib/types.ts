@@ -60,6 +60,68 @@ export interface ParsedEntry {
   githubOwner?: string;
   githubRepo?: string;
   isStaging?: boolean;
+  submission?: SubmittedListing;
+}
+
+// A listing published by autoQA from a submission (notes/dev/au_vetting.md) and not yet in
+// the Data Fork's README. Such listings are also isStaging.
+export interface SubmittedListing {
+  id: string;
+  autoqa: AutoqaOutcome | null;
+}
+
+export type AutoqaRuleId =
+  | 'enrichment'
+  | 'fork-parent-not-listed'
+  | 'upstream-of-listed-fork'
+  | 'fork-of-archived-listed'
+  | 'fork-of-listed'
+  | 'questionable-license'
+  | 'abandoned'
+  | 'not-github'
+  | 'already-listed';
+
+export interface AutoqaRuleResult {
+  rule: AutoqaRuleId;
+  outcome: 'allow' | 'hold';
+  detail: string;
+  // Who has to act before the rule's outcome is final, when autoQA can't.
+  needs?: 'petition' | 'editor';
+}
+
+export interface AutoqaSafety {
+  verdict: 'safe' | 'unsafe' | 'not_scanned';
+  failedChecks: string[];
+  overallScore?: number;
+  commitSha?: string;
+  branch?: string;
+}
+
+// How a rejected submission relates to the one being vetted.
+export type AutoqaBlacklistRelation = 'same' | 'fork-of-rejected' | 'upstream-of-rejected';
+
+export interface AutoqaBlacklistMatch {
+  submissionId: string;
+  subjectUrl: string;
+  relation: AutoqaBlacklistRelation;
+  reason: string | null;
+}
+
+// The blacklist is the submissions an editor rejected (status 'unpublished'). It is not
+// checked only when pass 1 didn't finish.
+export type AutoqaBlacklist =
+  | { checked: true; against: string; rejectionsChecked: number; matches: AutoqaBlacklistMatch[] }
+  | { checked: false; reason: string };
+
+export interface AutoqaOutcome {
+  version: 1;
+  runId: number;
+  evaluatedAt: string;
+  rules: AutoqaRuleResult[];
+  safety: AutoqaSafety;
+  blacklist: AutoqaBlacklist;
+  // The repository pass 1 read, so a later submission of its upstream can be related to it.
+  repository?: { forkParent: string | null };
 }
 
 export interface UpluginModule {
@@ -146,6 +208,15 @@ export interface ReleaseInfo {
   name: string | null;
   publishedAt: string | null;
   url: string;
+  /** The release's notes as markdown, cut to RELEASE_NOTES_MAX_CHARS. */
+  notes?: string | null;
+}
+
+export interface RecentCommit {
+  sha: string;
+  headline: string;
+  committedAt: string;
+  url: string;
 }
 
 export interface AuthorSocialAccount {
@@ -186,6 +257,8 @@ export interface CatalogResource extends ParsedEntry {
   topics: string[];
   fundingLinks: FundingLink[];
   latestRelease?: ReleaseInfo | null;
+  /** Latest non-merge commits on the default branch, newest first. */
+  recentCommits?: RecentCommit[];
   memberProfile?: MemberProfile | null;
   contributors?: RepoContributor[];
   ueVersions: string[];

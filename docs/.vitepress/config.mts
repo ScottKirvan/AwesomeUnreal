@@ -1,21 +1,32 @@
 import { defineConfig } from 'vitepress'
-import { siteAddress } from '../../site-address.mjs'
+import { writeBuildEnvironment } from '../../build-environment.mjs'
+import { siteAddress, siteEnvironment } from '../../site-address.mjs'
+
+const environment = siteEnvironment()
 
 export default defineConfig({
   title: "AwesomeUnreal",
   description: "TODO - Replace with your project description.",
-  base: siteAddress().docsBase,
+  base: siteAddress(environment).docsBase,
+  buildEnd: (siteConfig) => writeBuildEnvironment(siteConfig.outDir, environment),
+  markdown: {
+    externalLinks: { target: '_blank', rel: 'noopener' }
+  },
   themeConfig: {
     nav: [
       { text: 'Home', link: '/' },
-      { text: 'GitHub', link: 'https://github.com/ScottKirvan/AwesomeUnreal' }
+      { text: 'Docs', link: '/universe' },
+      { text: 'GitHub', link: 'https://github.com/ScottKirvan/AwesomeUnreal', rel: 'noopener' }
     ],
+    search: {
+      provider: 'local'
+    },
     sidebar: [
       {
         text: 'AwesomeUnreal Docs',
         items: [
           { text: 'Overview', link: '/' },
-          { text: 'Awesome Universe', link: '/universe' },
+          { text: 'Au Universe', link: '/universe' },
           { text: 'Code Review Standards', link: '/code-review' },
         ]
       },

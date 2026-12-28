@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { D1Database } from '@cloudflare/workers-types';
@@ -13,12 +13,18 @@ const workerDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 const wranglerBin = path.join(workerDir, 'node_modules/wrangler/bin/wrangler.js');
 
 const STAGE2_TABLES = ['admin_actions', 'cache_generation', 'r2_pending_deletes', 'resource_images', 'resources', 'resources_fts', 'submissions'];
+const STAGE3_AUTH_TABLES = ['accounts', 'oauth_sessions', 'oauth_state'];
 const STAGE3_TABLES = [
-  'reviews', 'code_reviews', 'stacks', 'profiles', 'watches', 'feeds', 'discord_webhooks',
-  'github_links', 'author_meta', 'accounts', 'role_grants', 'ops_scopes', 'entitlements',
+  'reviews', 'stacks', 'profiles', 'watches', 'feeds', 'discord_webhooks',
+  'github_links', 'author_meta', 'role_grants', 'ops_scopes', 'entitlements',
   'cohorts', 'item_maintainers', 'petitions', 'did_moderation',
 ];
+const ALL_TABLES = [...STAGE2_TABLES, ...STAGE3_AUTH_TABLES, ...STAGE3_TABLES].sort();
 const NOW = '2026-12-20T00:00:00Z';
+const MIGRATIONS = readdirSync(path.join(workerDir, 'migrations')).filter((f) => f.endsWith('.sql')).sort();
+const SUBMISSION_STATUSES = [
+  'received', 'autoqa', 'autoqa_failed', 'published', 'held', 'handed_off', 'pr_opened', 'merged', 'pr_rejected', 'upstream_pr', 'unpublished',
+];
 
 // Every CatalogResource field the catalog writes today, with a non-default value.
 const FULL_RECORD = {
@@ -172,15 +178,152 @@ describe('given a fresh local D1 database, when wrangler applies the migrations'
     rmSync(root, { recursive: true, force: true });
   });
 
-  it('then 0001_stage2.sql applies cleanly, and a second run has nothing to apply', () => {
+  it('then every migration applies cleanly, and a second run has nothing to apply', () => {
     const args = ['d1', 'migrations', 'apply', 'DB', '--local', '--persist-to', path.join(root, 'state')];
 
     const first = wrangler(workerRoot, args);
-    expect(first).toMatch(/0001_stage2\.sql\s*│\s*✅/);
+    for (const file of MIGRATIONS) expect(first).toMatch(new RegExp(`${file.replace('.', '\\.')}\\s*│\\s*✅`));
 
     const second = wrangler(workerRoot, args);
     expect(second).toMatch(/No migrations to apply/);
-    expect(second).not.toMatch(/0001_stage2\.sql/);
+    for (const file of MIGRATIONS) expect(second).not.toContain(file);
+  });
+});
+
+// Production and staging already ran 0001 when 0003 was written, so the later migrations
+// must apply on top of it, keeping any submission rows.
+describe('given a local D1 database that ran only 0001_stage2.sql and holds submissions, when wrangler applies the later migrations', () => {
+  let root: string;
+  let workerRoot: string;
+  let rows: Row[];
+  const OLD_ROWS: [string, string][] = [
+    ['sub-opened', 'opened'], ['sub-ci', 'ci_passed'], ['sub-merged', 'merged'], ['sub-upstream', 'upstream_pr'], ['sub-rejected', 'rejected'],
+  ];
+
+  beforeAll(() => {
+    ({ root, workerRoot } = copyWorkerProject('worker-d1-upgrade-'));
+    const later = path.join(root, 'later-migrations');
+    mkdirSync(later);
+    for (const file of MIGRATIONS.slice(1)) renameSync(path.join(workerRoot, 'migrations', file), path.join(later, file));
+    const state = ['--local', '--persist-to', path.join(root, 'state')];
+    wrangler(workerRoot, ['d1', 'migrations', 'apply', 'DB', ...state]);
+    const values = OLD_ROWS.map(([id, status], n) =>
+      `('${id}', NULL, 'Name ${n}', 'Desc ${n}', 'https://github.com/a/${n}/', 'https://github.com/a/${n}', 'Editor', ${n + 1}, NULL, '${status}', '${NOW}', '${NOW}')`);
+    wrangler(workerRoot, ['d1', 'execute', 'DB', ...state, '--command', `INSERT INTO submissions VALUES ${values.join(', ')}`]);
+    for (const file of MIGRATIONS.slice(1)) renameSync(path.join(later, file), path.join(workerRoot, 'migrations', file));
+    wrangler(workerRoot, ['d1', 'migrations', 'apply', 'DB', ...state]);
+    const out = wrangler(workerRoot, ['d1', 'execute', 'DB', ...state, '--json', '--command', 'SELECT * FROM submissions ORDER BY id']);
+    rows = (JSON.parse(out) as { results: Row[] }[])[0].results;
+  });
+
+  afterAll(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('then every row is kept, with its status mapped onto the pipeline statuses', () => {
+    expect(rows.map((r) => [r.id, r.status])).toEqual([
+      ['sub-ci', 'pr_opened'], ['sub-merged', 'merged'], ['sub-opened', 'pr_opened'], ['sub-rejected', 'pr_rejected'], ['sub-upstream', 'upstream_pr'],
+    ]);
+  });
+
+  it('then the other columns are copied unchanged and the new ones are empty', () => {
+    expect(rows.find((r) => r.id === 'sub-merged')).toEqual({
+      id: 'sub-merged', submitter_did: null, name: 'Name 2', name_source: 'submitter', description: 'Desc 2', submitted_url: 'https://github.com/a/2/',
+      subject_url: 'https://github.com/a/2', subject_key: 'https://github.com/a/2', category: 'Editor', status: 'merged', status_detail: null, autoqa_run_id: null,
+      autoqa_json: null, resource_id: null, fork_pr_number: 3, upstream_pr_number: null, created_at: NOW, updated_at: NOW,
+    });
+  });
+});
+
+// Production and staging ran 0001–0003 when 0004 was written: every pipeline column is
+// copied, and each earlier name counts as typed by its submitter.
+describe('given a local D1 database that ran 0001 to 0003 and holds pipeline submissions, when wrangler applies 0004', () => {
+  let root: string;
+  let rows: Row[];
+
+  beforeAll(() => {
+    let workerRoot: string;
+    ({ root, workerRoot } = copyWorkerProject('worker-d1-upgrade-0004-'));
+    const later = path.join(root, 'later-migrations');
+    mkdirSync(later);
+    const pending = MIGRATIONS.filter((file) => file >= '0004');
+    for (const file of pending) renameSync(path.join(workerRoot, 'migrations', file), path.join(later, file));
+    const state = ['--local', '--persist-to', path.join(root, 'state')];
+    wrangler(workerRoot, ['d1', 'migrations', 'apply', 'DB', ...state]);
+    wrangler(workerRoot, ['d1', 'execute', 'DB', ...state, '--command',
+      `INSERT INTO submissions (id, name, description, submitted_url, subject_url, category, status, status_detail, autoqa_run_id, resource_id, fork_pr_number, upstream_pr_number, created_at, updated_at)
+       VALUES ('sub-held', 'Held', 'Desc', 'https://github.com/a/held/', 'https://github.com/a/held', 'Editor', 'held', 'unsafe', 42, 'res-held', 7, 8, '${NOW}', '${NOW}'),
+              ('sub-new', 'New', 'Desc', 'https://example.com/new', 'https://example.com/new', 'Editor', 'received', NULL, NULL, NULL, NULL, NULL, '${NOW}', '${NOW}')`]);
+    for (const file of pending) renameSync(path.join(later, file), path.join(workerRoot, 'migrations', file));
+    const applied = wrangler(workerRoot, ['d1', 'migrations', 'apply', 'DB', ...state]);
+    expect(applied).toMatch(/0004_submission_name_source\.sql\s*│\s*✅/);
+    const out = wrangler(workerRoot, ['d1', 'execute', 'DB', ...state, '--json', '--command', 'SELECT * FROM submissions ORDER BY id']);
+    rows = (JSON.parse(out) as { results: Row[] }[])[0].results;
+  });
+
+  afterAll(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('then every row and column is kept, and each name is marked as typed by the submitter', () => {
+    expect(rows).toEqual([
+      {
+        id: 'sub-held', submitter_did: null, name: 'Held', name_source: 'submitter', description: 'Desc', submitted_url: 'https://github.com/a/held/',
+        subject_url: 'https://github.com/a/held', subject_key: 'https://github.com/a/held', category: 'Editor', status: 'held', status_detail: 'unsafe',
+        autoqa_run_id: 42, autoqa_json: null, resource_id: 'res-held', fork_pr_number: 7, upstream_pr_number: 8, created_at: NOW, updated_at: NOW,
+      },
+      {
+        id: 'sub-new', submitter_did: null, name: 'New', name_source: 'submitter', description: 'Desc', submitted_url: 'https://example.com/new',
+        subject_url: 'https://example.com/new', subject_key: 'https://example.com/new', category: 'Editor', status: 'received', status_detail: null,
+        autoqa_run_id: null, autoqa_json: null, resource_id: null, fork_pr_number: null, upstream_pr_number: null, created_at: NOW, updated_at: NOW,
+      },
+    ]);
+  });
+});
+
+// 0007 applies on top of 0001–0006, and production already holds a received submission:
+// every row and column is copied, and autoqa_json starts empty.
+describe('given a local D1 database that ran 0001 to 0006 and holds submissions, when wrangler applies 0007', () => {
+  let root: string;
+  let rows: Row[];
+
+  beforeAll(() => {
+    let workerRoot: string;
+    ({ root, workerRoot } = copyWorkerProject('worker-d1-upgrade-0007-'));
+    const later = path.join(root, 'later-migrations');
+    mkdirSync(later);
+    const pending = MIGRATIONS.filter((file) => file >= '0007');
+    for (const file of pending) renameSync(path.join(workerRoot, 'migrations', file), path.join(later, file));
+    const state = ['--local', '--persist-to', path.join(root, 'state')];
+    wrangler(workerRoot, ['d1', 'migrations', 'apply', 'DB', ...state]);
+    wrangler(workerRoot, ['d1', 'execute', 'DB', ...state, '--command',
+      `INSERT INTO submissions (id, name, name_source, description, submitted_url, subject_url, category, status, status_detail, autoqa_run_id, resource_id, fork_pr_number, upstream_pr_number, created_at, updated_at)
+       VALUES ('sub-received', 'Repo', 'github', 'Desc', 'https://github.com/a/Repo/', 'https://github.com/a/Repo', 'Editor', 'received', NULL, NULL, NULL, NULL, NULL, '${NOW}', '${NOW}'),
+              ('sub-merged', 'Tool', 'submitter', 'Desc', 'https://example.com/tool', 'https://example.com/tool', 'Editor', 'merged', 'note', 3, 'res-tool', 4, 5, '${NOW}', '${NOW}')`]);
+    for (const file of pending) renameSync(path.join(later, file), path.join(workerRoot, 'migrations', file));
+    const applied = wrangler(workerRoot, ['d1', 'migrations', 'apply', 'DB', ...state]);
+    expect(applied).toMatch(/0007_submission_autoqa\.sql\s*│\s*✅/);
+    const out = wrangler(workerRoot, ['d1', 'execute', 'DB', ...state, '--json', '--command', 'SELECT * FROM submissions ORDER BY id']);
+    rows = (JSON.parse(out) as { results: Row[] }[])[0].results;
+  });
+
+  afterAll(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('then every row and column is kept, with no autoQA outcome yet', () => {
+    expect(rows).toEqual([
+      {
+        id: 'sub-merged', submitter_did: null, name: 'Tool', name_source: 'submitter', description: 'Desc', submitted_url: 'https://example.com/tool',
+        subject_url: 'https://example.com/tool', subject_key: 'https://example.com/tool', category: 'Editor', status: 'merged', status_detail: 'note',
+        autoqa_run_id: 3, autoqa_json: null, resource_id: 'res-tool', fork_pr_number: 4, upstream_pr_number: 5, created_at: NOW, updated_at: NOW,
+      },
+      {
+        id: 'sub-received', submitter_did: null, name: 'Repo', name_source: 'github', description: 'Desc', submitted_url: 'https://github.com/a/Repo/',
+        subject_url: 'https://github.com/a/Repo', subject_key: 'https://github.com/a/repo', category: 'Editor', status: 'received', status_detail: null,
+        autoqa_run_id: null, autoqa_json: null, resource_id: null, fork_pr_number: null, upstream_pr_number: null, created_at: NOW, updated_at: NOW,
+      },
+    ]);
   });
 });
 
@@ -234,11 +377,12 @@ describe('given the Worker test harness with the DB binding', () => {
     const row: Record<string, unknown> = {
       id: 'sub-1',
       name: 'One',
+      name_source: 'github',
       description: 'A plugin',
       submitted_url: 'https://github.com/a/one/',
       subject_url: 'https://github.com/a/one',
       category: 'Ability System',
-      status: 'opened',
+      status: 'received',
       created_at: NOW,
       updated_at: NOW,
       ...overrides,
@@ -280,11 +424,11 @@ describe('given the Worker test harness with the DB binding', () => {
   });
 
   describe('when the migrations are applied again', () => {
-    it('then nothing is re-run and 0001_stage2.sql is recorded once', async () => {
+    it('then nothing is re-run and each migration is recorded once', async () => {
       await server.getWorker<{ DB: D1Database }>().applyD1Migrations('DB');
 
-      const applied = await all('SELECT name FROM d1_migrations');
-      expect(applied.map((r) => r.name)).toEqual(['0001_stage2.sql']);
+      const applied = await all('SELECT name FROM d1_migrations ORDER BY id');
+      expect(applied.map((r) => r.name)).toEqual(MIGRATIONS);
     });
   });
 
@@ -294,15 +438,15 @@ describe('given the Worker test harness with the DB binding', () => {
       return rows.map((r) => [r.name, r.type, r.notnull, r.dflt_value, r.pk]);
     }
 
-    it('then exactly the Stage 2 tables exist, and no Stage 3 table does', async () => {
+    it('then every Stage 2, Stage 3 auth, and Stage 3 AppView/RBAC table exists, and code_reviews does not', async () => {
       const rows = await all(
         `SELECT name FROM sqlite_master WHERE type = 'table'
          AND name NOT LIKE 'resources_fts_%' AND name NOT LIKE 'sqlite_%'
          AND name NOT IN ('d1_migrations', '_cf_KV', '_cf_METADATA') ORDER BY name`,
       );
       const names = rows.map((r) => r.name);
-      expect(names).toEqual(STAGE2_TABLES);
-      for (const table of STAGE3_TABLES) expect(names).not.toContain(table);
+      expect(names).toEqual(ALL_TABLES);
+      expect(names).not.toContain('code_reviews');
     });
 
     it('then resources stores only id, record_json, catalog_order and search_json, and every other column is a VIRTUAL generated column', async () => {
@@ -355,13 +499,18 @@ describe('given the Worker test harness with the DB binding', () => {
         ['id', 'TEXT', 0, null, 1],
         ['submitter_did', 'TEXT', 0, null, 0],
         ['name', 'TEXT', 1, null, 0],
+        ['name_source', 'TEXT', 1, null, 0],
         ['description', 'TEXT', 1, null, 0],
         ['submitted_url', 'TEXT', 1, null, 0],
         ['subject_url', 'TEXT', 1, null, 0],
         ['category', 'TEXT', 1, null, 0],
+        ['status', 'TEXT', 1, null, 0],
+        ['status_detail', 'TEXT', 0, null, 0],
+        ['autoqa_run_id', 'INTEGER', 0, null, 0],
+        ['autoqa_json', 'TEXT', 0, null, 0],
+        ['resource_id', 'TEXT', 0, null, 0],
         ['fork_pr_number', 'INTEGER', 0, null, 0],
         ['upstream_pr_number', 'INTEGER', 0, null, 0],
-        ['status', 'TEXT', 1, null, 0],
         ['created_at', 'TEXT', 1, null, 0],
         ['updated_at', 'TEXT', 1, null, 0],
       ]);
@@ -445,8 +594,8 @@ describe('given the Worker test harness with the DB binding', () => {
 
       expect(await describeIndex('idx_submissions_pending_subject')).toEqual({
         table: 'submissions',
-        columns: [['subject_url', 0]],
-        sql: "CREATE UNIQUE INDEX idx_submissions_pending_subject ON submissions(subject_url) WHERE status IN ('opened', 'ci_passed')",
+        columns: [['subject_key', 0]],
+        sql: "CREATE UNIQUE INDEX idx_submissions_pending_subject ON submissions(subject_key) WHERE status IN ('received', 'autoqa', 'published', 'held', 'handed_off', 'pr_opened')",
       });
       expect(await describeIndex('idx_submissions_fork_pr')).toEqual({
         table: 'submissions',
@@ -463,6 +612,194 @@ describe('given the Worker test harness with the DB binding', () => {
         columns: [['created_at', 1]],
         sql: 'CREATE INDEX idx_admin_actions_created ON admin_actions(created_at DESC)',
       });
+    });
+
+    it('then accounts, oauth_state and oauth_sessions have the Stage 3 auth columns, types, defaults and indexes', async () => {
+      expect(await tableInfo('accounts')).toEqual([
+        ['did', 'TEXT', 0, null, 1],
+        ['status', 'TEXT', 1, "'active'", 0],
+        ['created_at', 'TEXT', 1, null, 0],
+      ]);
+      expect(await tableInfo('oauth_state')).toEqual([
+        ['state', 'TEXT', 0, null, 1],
+        ['pkce_verifier', 'TEXT', 1, null, 0],
+        ['did', 'TEXT', 0, null, 0],
+        ['issuer', 'TEXT', 1, null, 0],
+        ['dpop_jwk_json', 'TEXT', 1, null, 0],
+        ['return_to', 'TEXT', 0, null, 0],
+        ['expires_at', 'TEXT', 1, null, 0],
+        ['created_at', 'TEXT', 1, null, 0],
+      ]);
+      expect(await tableInfo('oauth_sessions')).toEqual([
+        ['session_id', 'TEXT', 0, null, 1],
+        ['did', 'TEXT', 1, null, 0],
+        ['handle', 'TEXT', 0, null, 0],
+        ['pds_url', 'TEXT', 1, null, 0],
+        ['issuer', 'TEXT', 1, null, 0],
+        ['access_token', 'TEXT', 1, null, 0],
+        ['refresh_token', 'TEXT', 0, null, 0],
+        ['dpop_jwk_json', 'TEXT', 1, null, 0],
+        ['expires_at', 'TEXT', 1, null, 0],
+        ['created_at', 'TEXT', 1, null, 0],
+        ['updated_at', 'TEXT', 1, null, 0],
+      ]);
+
+      const indexes = await all(
+        `SELECT name, tbl_name FROM sqlite_master WHERE type = 'index' AND tbl_name IN ('oauth_state', 'oauth_sessions') AND name LIKE 'idx_%' ORDER BY name`,
+      );
+      expect(indexes).toEqual([
+        { name: 'idx_oauth_sessions_did', tbl_name: 'oauth_sessions' },
+        { name: 'idx_oauth_sessions_expires', tbl_name: 'oauth_sessions' },
+        { name: 'idx_oauth_state_expires', tbl_name: 'oauth_state' },
+      ]);
+
+      await expect(
+        run(`INSERT INTO accounts (did, status, created_at) VALUES ('did:plc:bad', 'banned', ?)`, NOW),
+      ).rejects.toThrow(/CHECK constraint failed/);
+    });
+
+    it('then the Stage 3 AppView and RBAC tables have their expected columns, indexes, and constraints', async () => {
+      expect(await tableInfo('reviews')).toEqual([
+        ['at_uri', 'TEXT', 0, null, 1],
+        ['author_did', 'TEXT', 1, null, 0],
+        ['subject_url', 'TEXT', 1, null, 0],
+        ['rating', 'INTEGER', 0, null, 0],
+        ['title', 'TEXT', 0, null, 0],
+        ['body', 'TEXT', 0, null, 0],
+        ['ue_version', 'TEXT', 0, null, 0],
+        ['compat_status', 'TEXT', 0, null, 0],
+        ['platform', 'TEXT', 0, null, 0],
+        ['created_at', 'TEXT', 1, null, 0],
+      ]);
+      expect(await tableInfo('stacks')).toEqual([
+        ['at_uri', 'TEXT', 0, null, 1],
+        ['author_did', 'TEXT', 1, null, 0],
+        ['name', 'TEXT', 1, null, 0],
+        ['description', 'TEXT', 0, null, 0],
+        ['target_ue_version', 'TEXT', 0, null, 0],
+        ['items_json', 'TEXT', 1, null, 0],
+        ['created_at', 'TEXT', 1, null, 0],
+      ]);
+      expect(await tableInfo('profiles')).toEqual([
+        ['author_did', 'TEXT', 0, null, 1],
+        ['ue_version', 'TEXT', 0, null, 0],
+        ['platforms_json', 'TEXT', 0, null, 0],
+        ['allowed_licenses_json', 'TEXT', 0, null, 0],
+        ['updated_at', 'TEXT', 1, null, 0],
+        ['profile_json', 'TEXT', 0, null, 0],
+      ]);
+      expect(await tableInfo('watches')).toEqual([
+        ['at_uri', 'TEXT', 0, null, 1],
+        ['author_did', 'TEXT', 1, null, 0],
+        ['subject_url', 'TEXT', 1, null, 0],
+        ['created_at', 'TEXT', 1, null, 0],
+      ]);
+      expect(await tableInfo('feeds')).toEqual([
+        ['at_uri', 'TEXT', 0, null, 1],
+        ['author_did', 'TEXT', 1, null, 0],
+        ['name', 'TEXT', 1, null, 0],
+        ['description', 'TEXT', 0, null, 0],
+        ['query_json', 'TEXT', 1, null, 0],
+        ['created_at', 'TEXT', 1, null, 0],
+      ]);
+      expect(await tableInfo('discord_webhooks')).toEqual([
+        ['id', 'TEXT', 0, null, 1],
+        ['author_did', 'TEXT', 1, null, 0],
+        ['feed_at_uri', 'TEXT', 0, null, 0],
+        ['webhook_url', 'TEXT', 1, null, 0],
+        ['created_at', 'TEXT', 1, null, 0],
+      ]);
+      expect(await tableInfo('github_links')).toEqual([
+        ['author_did', 'TEXT', 0, null, 1],
+        ['github_user_id', 'TEXT', 1, null, 0],
+        ['github_login', 'TEXT', 1, null, 0],
+        ['verified_at', 'TEXT', 1, null, 0],
+      ]);
+      expect(await tableInfo('author_meta')).toEqual([
+        ['subject_url', 'TEXT', 0, null, 1],
+        ['author_did', 'TEXT', 1, null, 0],
+        ['tagline', 'TEXT', 0, null, 0],
+        ['docs_url', 'TEXT', 0, null, 0],
+        ['ue_versions_json', 'TEXT', 0, null, 0],
+        ['updated_at', 'TEXT', 1, null, 0],
+      ]);
+      expect(await tableInfo('role_grants')).toEqual([
+        ['did', 'TEXT', 1, null, 1],
+        ['role', 'TEXT', 1, null, 2],
+        ['granted_by_did', 'TEXT', 1, null, 0],
+        ['granted_at', 'TEXT', 1, null, 0],
+      ]);
+      expect(await tableInfo('ops_scopes')).toEqual([
+        ['did', 'TEXT', 1, null, 1],
+        ['scope', 'TEXT', 1, null, 2],
+        ['granted_by_did', 'TEXT', 1, null, 0],
+        ['granted_at', 'TEXT', 1, null, 0],
+      ]);
+      expect(await tableInfo('entitlements')).toEqual([
+        ['did', 'TEXT', 0, null, 1],
+        ['tier_id', 'TEXT', 1, "'free'", 0],
+        ['status', 'TEXT', 1, "'active'", 0],
+        ['expires_at', 'TEXT', 0, null, 0],
+        ['source', 'TEXT', 1, null, 0],
+      ]);
+      expect(await tableInfo('cohorts')).toEqual([
+        ['did', 'TEXT', 1, null, 1],
+        ['flag', 'TEXT', 1, null, 2],
+        ['added_at', 'TEXT', 1, null, 0],
+      ]);
+      expect(await tableInfo('item_maintainers')).toEqual([
+        ['item_id', 'TEXT', 1, null, 1],
+        ['did', 'TEXT', 1, null, 2],
+        ['role', 'TEXT', 1, null, 0],
+        ['invited_by_did', 'TEXT', 0, null, 0],
+        ['accepted_at', 'TEXT', 0, null, 0],
+      ]);
+      expect(await tableInfo('petitions')).toEqual([
+        ['id', 'TEXT', 0, null, 1],
+        ['item_id', 'TEXT', 1, null, 0],
+        ['type', 'TEXT', 1, null, 0],
+        ['github_org_id', 'TEXT', 0, null, 0],
+        ['replacement_repo_url', 'TEXT', 0, null, 0],
+        ['requester_did', 'TEXT', 1, null, 0],
+        ['status', 'TEXT', 1, "'pending'", 0],
+        ['resolved_by_did', 'TEXT', 0, null, 0],
+      ]);
+      expect(await tableInfo('did_moderation')).toEqual([
+        ['did', 'TEXT', 0, null, 1],
+        ['role', 'TEXT', 1, null, 0],
+        ['notes', 'TEXT', 0, null, 0],
+        ['updated_at', 'TEXT', 1, null, 0],
+      ]);
+
+      const stage3Indexes = await all(
+        `SELECT name, tbl_name FROM sqlite_master WHERE type = 'index' AND name IN (
+           'idx_reviews_subject', 'idx_reviews_author_subject', 'idx_watches_author',
+           'idx_feeds_author', 'idx_discord_webhooks_author'
+         ) ORDER BY name`,
+      );
+      expect(stage3Indexes).toEqual([
+        { name: 'idx_discord_webhooks_author', tbl_name: 'discord_webhooks' },
+        { name: 'idx_feeds_author', tbl_name: 'feeds' },
+        { name: 'idx_reviews_author_subject', tbl_name: 'reviews' },
+        { name: 'idx_reviews_subject', tbl_name: 'reviews' },
+        { name: 'idx_watches_author', tbl_name: 'watches' },
+      ]);
+
+      await run(
+        `INSERT INTO role_grants (did, role, granted_by_did, granted_at) VALUES ('did:plc:m1', 'maintainer', 'did:plc:admin', ?)`,
+        NOW,
+      );
+      await expect(
+        run(`INSERT INTO role_grants (did, role, granted_by_did, granted_at) VALUES ('did:plc:m1', 'producer', 'did:plc:admin', ?)`, NOW),
+      ).rejects.toThrow(/CHECK constraint failed/);
+
+      await run(
+        `INSERT INTO github_links (author_did, github_user_id, github_login, verified_at) VALUES ('did:plc:m1', '1001', 'dev1', ?)`,
+        NOW,
+      );
+      await expect(
+        run(`INSERT INTO github_links (author_did, github_user_id, github_login, verified_at) VALUES ('did:plc:m2', '1001', 'dev2', ?)`, NOW),
+      ).rejects.toThrow(/UNIQUE constraint failed: github_links\.github_user_id/);
     });
   });
 
@@ -634,6 +971,60 @@ describe('given the Worker test harness with the DB binding', () => {
     it('then submissions.status = closed is rejected', async () => {
       await expect(insertSubmission({ status: 'closed' })).rejects.toThrow(/CHECK constraint failed/);
     });
+
+    it('then a submission whose name_source is not github, url_path or submitter is rejected', async () => {
+      await expect(insertSubmission({ name_source: 'client' })).rejects.toThrow(/CHECK constraint failed/);
+    });
+
+    it.each(['not json', '[1]', '"text"'])('then an autoqa_json of %j (not a JSON object) is rejected', async (value) => {
+      await expect(insertSubmission({ autoqa_json: value })).rejects.toThrow(/CHECK constraint failed/);
+    });
+
+    it('then an autoqa_json holding a JSON object is accepted', async () => {
+      await insertSubmission({ autoqa_json: '{"outcome":{},"codeReview":null}' });
+      expect(await all('SELECT autoqa_json FROM submissions')).toEqual([{ autoqa_json: '{"outcome":{},"codeReview":null}' }]);
+    });
+
+    it('then a submission without a name_source is rejected', async () => {
+      await expect(insertSubmission({ name_source: null })).rejects.toThrow(/NOT NULL constraint failed: submissions\.name_source/);
+    });
+
+    it.each(['received', 'autoqa', 'published', 'held', 'handed_off', 'pr_opened'])(
+      'then a second pending submission for a URL that has one %s is rejected',
+      async (status) => {
+        await insertSubmission({ status });
+
+        await expect(insertSubmission({ id: 'sub-2' })).rejects.toThrow(/UNIQUE constraint failed: submissions\.subject_key/);
+      },
+    );
+
+    it('then a second pending submission for a GitHub URL in another letter case is rejected', async () => {
+      await insertSubmission({ subject_url: 'https://github.com/Foo/Bar' });
+
+      await expect(insertSubmission({ id: 'sub-2', subject_url: 'https://github.com/foo/bar' })).rejects.toThrow(
+        /UNIQUE constraint failed: submissions\.subject_key/,
+      );
+    });
+
+    it('then pending submissions for non-GitHub URLs that differ only in path case are both accepted', async () => {
+      await insertSubmission({ subject_url: 'https://example.com/Tool' });
+      await insertSubmission({ id: 'sub-2', subject_url: 'https://example.com/tool' });
+
+      expect(await all('SELECT subject_url, subject_key FROM submissions ORDER BY id')).toEqual([
+        { subject_url: 'https://example.com/Tool', subject_key: 'https://example.com/Tool' },
+        { subject_url: 'https://example.com/tool', subject_key: 'https://example.com/tool' },
+      ]);
+    });
+
+    it.each(['autoqa_failed', 'merged', 'pr_rejected', 'upstream_pr', 'unpublished'])(
+      'then a new submission for a URL whose earlier one is %s is accepted',
+      async (status) => {
+        await insertSubmission({ status });
+        await insertSubmission({ id: 'sub-2' });
+
+        expect((await all('SELECT COUNT(*) AS n FROM submissions'))[0].n).toBe(2);
+      },
+    );
   });
 
   describe('when every value in a CHECK list is written', () => {
@@ -644,12 +1035,15 @@ describe('given the Worker test harness with the DB binding', () => {
       for (const value of ['github', 'external']) await next('sourceType', value);
       for (const value of ['runtime', 'editor', 'both', 'unknown']) await next('moduleType', value);
       for (const value of ['ok', 'rate_limited', 'not_found', 'error']) await next('enrichmentStatus', value);
-      for (const status of ['opened', 'ci_passed', 'merged', 'upstream_pr', 'rejected']) {
+      for (const status of SUBMISSION_STATUSES) {
         await insertSubmission({ id: `sub-${status}`, subject_url: `https://example.com/${status}`, status });
+      }
+      for (const source of ['github', 'url_path', 'submitter']) {
+        await insertSubmission({ id: `sub-${source}`, subject_url: `https://example.com/name-${source}`, status: 'merged', name_source: source });
       }
 
       expect((await all('SELECT COUNT(*) AS n FROM resources'))[0].n).toBe(10);
-      expect((await all('SELECT COUNT(*) AS n FROM submissions'))[0].n).toBe(5);
+      expect((await all('SELECT COUNT(*) AS n FROM submissions'))[0].n).toBe(SUBMISSION_STATUSES.length + 3);
     });
   });
 

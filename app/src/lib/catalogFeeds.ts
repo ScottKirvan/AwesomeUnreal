@@ -1,4 +1,4 @@
-import { generateCategoryRss, generateLlmsTxt } from './generators.js';
+import { categoryFeedPath, generateCategoryRss, generateLlmsTxt } from './generators.js';
 import type { CatalogOutput, CatalogResource } from './types.js';
 
 export interface CatalogFeedFile {
@@ -22,7 +22,7 @@ export function renderCatalogFeeds(catalog: CatalogOutput, appUrl: string): Cata
   return [
     { path: 'llms.txt', content: generateLlmsTxt(catalog, appUrl) },
     ...Array.from(byCategory, ([slug, { name, items }]) => ({
-      path: `feeds/${slug}.xml`,
+      path: categoryFeedPath(slug),
       content: generateCategoryRss(name, slug, items, appUrl, builtAt),
     })),
   ];

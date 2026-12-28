@@ -9,7 +9,7 @@ Move the existing Stage 1 app and docs off GitHub Pages onto **Cloudflare Worker
 - live search and filter API;
 - custom-query RSS feeds;
 - a read-only MCP endpoint for coding agents;
-- in-app resource submissions that open PRs on the Data Fork;
+- in-app resource submissions, open to anyone: autoQA vets and publishes them in D1, then hands them to the Data Fork, which opens its own PR (`au_vetting.md`);
 - an admin dashboard behind Cloudflare Access, showing enrichment failures and submissions, where admins and editors can add images to listings.
 
 No user accounts yet. `atproto` is Stage 3.
@@ -30,22 +30,22 @@ The full list is `cloudflare.md` §6. In short:
 3. **Data publishing:** extend the GitHub Actions enrichment pipeline to load catalog rows into D1 (batched upserts; never delete and re-insert every row).
 4. **In-app submission form**, replacing the link to the GitHub Issue Form.
 5. **Admin dashboard** at `/admin/`: enrichment failures, submissions and listing images. Image add and remove take effect immediately, and every change is logged.
-6. **Deploy workflow** replacing `deploy-pages.yml`:
+6. **Deploy workflow** `deploy.yml`, replacing `deploy-pages.yml`:
    - enrich;
    - build the app and docs;
    - apply D1 migrations;
    - load D1;
    - `wrangler deploy`.
 
-   It runs on the triggers `deploy-pages.yml` already uses, including the sliced schedule (`enrichment.md`).
-7. **Cutover** from `www.scottkirvan.com/AwesomeUnreal/` (app and docs), including installed PWAs (`cloudflare.md` §6 item 3).
+   It runs on the triggers `deploy-pages.yml` used, including the sliced schedule (`enrichment.md`).
+7. **Cutover** from `www.scottkirvan.com/AwesomeUnreal/` (app and docs): a clean break with no redirects (`cloudflare.md` §6 item 3).
 
 ## Constraints (load-bearing; don't change without asking Scott)
 
 - **Same Astro static build.** Stage 2 hosts the Stage 1 output; it doesn't rewrite the frontend.
 - **Enrichment stays in GitHub Actions.** A Free-plan Worker can't do it within 10 ms CPU and 50 subrequests per request (`cloudflare.md` §7).
 - **The D1 schema in `cloudflare.md` §4 is the contract** that Stage 3 builds on. Don't rename columns or tables; propose changes instead.
-- **Submissions open PRs on `ScottKirvan/awesome-unreal`** in `submit/<slug>` branches, and the fork's existing workflows (`vet-submission.yml` and the rest) must keep working on them. Read those workflows on the fork itself; this repo keeps no copy.
+- **Au doesn't edit the Data Fork or follow its README schema.** Vetted submissions reach `ScottKirvan/awesome-unreal` only as the versioned `submission v1` payload (`cloudflare.md` §3). The Data Fork's own workflow validates and formats the entry and opens the PR, and its existing workflows (`vet-submission.yml` and the rest) must keep working on those PRs. Read those workflows on the fork itself; this repo keeps no copy.
 - **No user login and no KV in Stage 2.** Admin routes are gated by Cloudflare Access, and the Worker verifies the Access JWT. `atproto` OAuth, Jetstream and the Stage 3 tables wait.
 - **Secrets only via `wrangler secret` and GitHub Actions secrets,** never committed. Local values go in `.dev.vars`, which is git-ignored.
 

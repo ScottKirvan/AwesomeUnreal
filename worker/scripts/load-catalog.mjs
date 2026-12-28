@@ -1,28 +1,27 @@
-import { execFile } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseArgs, promisify } from 'node:util';
+import { parseArgs } from 'node:util';
 import { siteResources } from '../../app/src/lib/catalog.js';
 import { loadCurationData } from '../../app/src/lib/curation.js';
-import { READ_STATE_SQL, catalogRecords, loadCatalog, storedRecords } from './catalog-load.mjs';
+import { PROTECTED_IDS_SQL, READ_STATE_SQL, catalogRecords, loadCatalog, storedRecords } from './catalog-load.mjs';
+import { d1Query, parseWranglerJson, whereFlags, wrangler } from './wrangler-d1.mjs';
 
-const execFileAsync = promisify(execFile);
-const require = createRequire(import.meta.url);
-const wranglerBin = path.join(path.dirname(require.resolve('wrangler/package.json')), 'bin/wrangler.js');
+export { parseWranglerJson };
+
 const workerDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const appDir = path.resolve(workerDir, '../app');
 
 const USAGE =
   'Usage: node scripts/load-catalog.mjs (--local [--persist-to <dir>] | --remote) ' +
-  '[--database <name-or-binding>] [--catalog <catalog.json>]';
+  '[--env <wrangler environment>] [--database <name-or-binding>] [--catalog <catalog.json>]';
 
 /**
  * @typedef {{
  *   remote: boolean,
  *   persistTo: string | undefined,
+ *   env: string | undefined,
  *   database: string,
  *   catalog: string,
  * }} LoadOptions
@@ -39,6 +38,7 @@ export function parseLoadArgs(argv) {
       local: { type: 'boolean', default: false },
       remote: { type: 'boolean', default: false },
       'persist-to': { type: 'string' },
+      env: { type: 'string' },
       database: { type: 'string', default: 'DB' },
       catalog: { type: 'string', default: path.resolve(workerDir, '../app/public/catalog.json') },
     },
@@ -49,6 +49,7 @@ export function parseLoadArgs(argv) {
   return {
     remote: values.remote,
     persistTo: values['persist-to'],
+    env: values.env,
     database: values.database,
     catalog: values.catalog,
   };
@@ -89,50 +90,27 @@ export function bucketName(config) {
 }
 
 /**
- * @param {string[]} args
- * @returns {Promise<string>}
- */
-async function wrangler(args) {
-  try {
-    const { stdout } = await execFileAsync(process.execPath, [wranglerBin, ...args], {
-      encoding: 'utf8',
-      maxBuffer: 512 * 1024 * 1024,
-    });
-    return stdout;
-  } catch (error) {
-    const { stdout = '', stderr = '' } = /** @type {{ stdout?: string, stderr?: string }} */ (error);
-    throw new Error(`wrangler ${args.slice(0, 3).join(' ')} failed:\n${stderr}${stdout}`, { cause: error });
-  }
-}
-
-/**
- * The same commands for both targets; only the --local/--remote flag differs.
+ * The same commands for both targets; only the --local/--remote flag differs. --env
+ * picks the wrangler environment whose DB and BUCKET bindings every command uses.
  * @param {LoadOptions & { bucket: string }} options
  * @returns {import('./catalog-load.mjs').CatalogTarget}
  */
-export function wranglerTarget({ remote, persistTo, database, bucket }) {
-  const where = remote ? ['--remote'] : ['--local', ...(persistTo ? ['--persist-to', persistTo] : [])];
-
-  /**
-   * @param {string} sql
-   * @returns {Promise<Record<string, unknown>[][]>} each statement's rows
-   */
-  async function query(sql) {
-    const out = await wrangler(['d1', 'execute', database, ...where, '--json', '--command', sql]);
-    return /** @type {{ results: Record<string, unknown>[] }[]} */ (JSON.parse(out)).map((r) => r.results);
-  }
+export function wranglerTarget({ remote, persistTo, env, database, bucket }) {
+  const where = whereFlags({ remote, persistTo, env });
+  const query = d1Query({ remote, persistTo, env, database });
 
   /** @param {Record<string, unknown>[]} rows */
   const keysOf = (rows) => rows.map((r) => String(r.r2_key));
 
   return {
     async readState() {
-      const [records, pending] = await query(
-        `${READ_STATE_SQL}; SELECT r2_key FROM r2_pending_deletes`,
+      const [records, pending, protectedRows] = await query(
+        `${READ_STATE_SQL}; SELECT r2_key FROM r2_pending_deletes; ${PROTECTED_IDS_SQL}`,
       );
       return {
         records: storedRecords(records),
         pendingKeys: keysOf(pending),
+        protectedIds: protectedRows.map((r) => String(r.resource_id)),
       };
     },
 
@@ -158,7 +136,8 @@ export function wranglerTarget({ remote, persistTo, database, bucket }) {
         const file = path.join(dir, 'load.sql');
         writeFileSync(file, statements.map((s) => `${s};\n`).join(''));
         const out = await wrangler(['d1', 'execute', database, ...where, '--file', file, '--yes', '--json']);
-        const rowsWritten = JSON.parse(out)[0]?.meta?.rows_written;
+        const rowsWritten = /** @type {{ meta?: { rows_written?: unknown } }[]} */ (parseWranglerJson(out))[0]?.meta
+          ?.rows_written;
         return { rowsWritten: typeof rowsWritten === 'number' ? rowsWritten : null };
       } finally {
         rmSync(dir, { recursive: true, force: true });
@@ -172,13 +151,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const options = parseLoadArgs(process.argv.slice(2));
     // The same wrangler config, found from the working directory, that the wrangler commands use.
     const { unstable_readConfig } = await import('wrangler');
-    const bucket = bucketName(unstable_readConfig({}));
+    const bucket = bucketName(unstable_readConfig({ env: options.env }));
     const records = siteRecords(JSON.parse(readFileSync(options.catalog, 'utf8')));
     const result = await loadCatalog({ records, target: wranglerTarget({ ...options, bucket }) });
     const rowsWritten = result.rowsWritten ?? 'not reported by wrangler for a local database';
     console.log(
       `Loaded ${records.length} resources from ${options.catalog} into D1 ${options.database} ` +
-        `(${options.remote ? 'remote' : 'local'}): ${result.inserted} inserted, ${result.updated} updated, ${result.reordered} reordered, ` +
+        `(${options.remote ? 'remote' : 'local'}, ${options.env ? `--env ${options.env}` : 'top-level config'}): ${result.inserted} inserted, ${result.updated} updated, ${result.reordered} reordered, ` +
         `${result.deleted} deleted, ${result.objectsDeleted} R2 objects deleted, rows written: ${rowsWritten}`,
     );
   } catch (error) {

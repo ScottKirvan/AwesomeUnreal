@@ -1,10 +1,13 @@
 ---
+import HeartIcon from '../../components/HeartIcon.astro';
 import Layout from '../../layouts/Layout.astro';
-import { buildIntegrationSnippets, loadCatalog, loadReadmeHtml } from '../../lib/catalog.js';
+import { loadCatalog, loadReadmeHtml } from '../../lib/catalog.js';
+import { contributorsMaintainerFirst } from '../../lib/contributors.js';
 import { formatCodeReviewMeta, scoreColor } from '../../lib/codeReview.js';
 import { getCurationFlags } from '../../lib/curation.js';
 import { buildExampleReviews } from '../../lib/reviews.js';
 import { docsHref } from '../../lib/siteAddress.js';
+import { siteEnvironment } from '../../../../site-address.mjs';
 import { sortUeVersionsDesc } from '../../lib/sort.js';
 import type { CatalogResource } from '../../lib/types.js';
 
@@ -25,10 +28,15 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 const readmeHtml = loadReadmeHtml(resource.readmeHtmlPath);
 const exampleReviews = buildExampleReviews(resource);
 const codeReview = resource.codeReview?.scope === 'full' ? resource.codeReview : null;
-const { submoduleCmd, uprojectJson } = buildIntegrationSnippets(resource);
+const {
+  people: contributorChips,
+  bots: botContributors,
+  showCard: showContributorsCard,
+} = contributorsMaintainerFirst(resource);
 const enrichStatus = resource.enrichmentStatus ?? 'ok';
 const isEnrichFailed = enrichStatus !== 'ok';
 const deployRef = process.env.GITHUB_REF_NAME || 'main';
+const deployTarget = siteEnvironment();
 ---
 
 <Layout title={`${resource.name} — Awesome Unreal`} description={resource.description}>
@@ -67,7 +75,7 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
                   <a
                     href={resource.latestRelease.url}
                     target="_blank"
-                    rel="noopener noreferrer"
+                    rel="noopener"
                     title={resource.latestRelease.name || resource.latestRelease.tagName}
                   >
                     Version {resource.latestRelease.tagName}
@@ -146,7 +154,7 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
         </div>
 
         <div class="header-actions">
-          <a href={resource.subjectUrl} target="_blank" rel="noopener noreferrer" class="btn btn-primary">
+          <a href={resource.subjectUrl} target="_blank" rel="noopener" class="btn btn-primary">
             Open Repository ↗
           </a>
           <button
@@ -156,6 +164,7 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
             data-resource-id={resource.id}
             data-enrich-status={enrichStatus}
             data-deploy-ref={deployRef}
+            data-deploy-target={deployTarget}
             title={
               isEnrichFailed
                 ? `Showing cached copy (last enrich: ${enrichStatus})`
@@ -177,6 +186,7 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
               class="btn"
               data-resource-id={resource.id}
               data-deploy-ref={deployRef}
+              data-deploy-target={deployTarget}
             >
               Run Code Review (Admin)
             </button>
@@ -189,11 +199,11 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
                   <a
                     href={f.url}
                     target="_blank"
-                    rel="noopener noreferrer"
+                    rel="noopener"
                     class="btn"
                     title={`Sponsor via ${f.platform}`}
                   >
-                    ♥ {f.platform}
+                    <HeartIcon /> {f.platform}
                   </a>
                 ))}
               </div>
@@ -201,17 +211,6 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
           }
           {resource.sourceType === 'github' && (
             <span class="stat">★ {resource.githubStars.toLocaleString()} stars</span>
-          )}
-          {resource.latestRelease && (
-            <a
-              href={resource.latestRelease.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              class="badge badge-green badge-link"
-              title={resource.latestRelease.name || resource.latestRelease.tagName}
-            >
-              Release {resource.latestRelease.tagName}
-            </a>
           )}
           {resource.repoCreatedAt && (
             <span class="stat">
@@ -302,7 +301,7 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
                     <a
                       href={resource.upluginMeta.createdByUrl}
                       target="_blank"
-                      rel="noopener noreferrer"
+                      rel="noopener"
                     >
                       {resource.upluginMeta.createdBy}
                     </a>
@@ -355,17 +354,17 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
                 <dt>Links</dt>
                 <dd class="uplugin-links">
                   {resource.upluginMeta.docsUrl && (
-                    <a href={resource.upluginMeta.docsUrl} target="_blank" rel="noopener noreferrer">
+                    <a href={resource.upluginMeta.docsUrl} target="_blank" rel="noopener">
                       Docs ↗
                     </a>
                   )}
                   {resource.upluginMeta.supportUrl && (
-                    <a href={resource.upluginMeta.supportUrl} target="_blank" rel="noopener noreferrer">
+                    <a href={resource.upluginMeta.supportUrl} target="_blank" rel="noopener">
                       Support ↗
                     </a>
                   )}
                   {resource.upluginMeta.fabUrl && (
-                    <a href={resource.upluginMeta.fabUrl} target="_blank" rel="noopener noreferrer">
+                    <a href={resource.upluginMeta.fabUrl} target="_blank" rel="noopener">
                       Fab ↗
                     </a>
                   )}
@@ -390,7 +389,9 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
             >
               Overall {codeReview.overallScore ?? Math.round(codeReview.buckets.reduce((s, b) => s + b.score, 0) / codeReview.buckets.length)}/100
             </span>
-            <span class="badge badge-green">Full Code Review</span>
+            <a href={`${base}/resources/${resource.id}/code-review/`} class="badge badge-green badge-link">
+              Full Code Review
+            </a>
           </div>
         </div>
         {
@@ -402,7 +403,7 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
                 <a
                   href={docsHref('code-review.html#how-the-review-works')}
                   target="_blank"
-                  rel="noopener noreferrer"
+                  rel="noopener"
                   class="small-link"
                 >
                   How this works ↗
@@ -415,7 +416,7 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
           {
             codeReview.buckets.map((b) => (
               <a
-                href={`#code-review-summary-${b.id}`}
+                href={`${base}/resources/${resource.id}/code-review/#code-review-summary-${b.id}`}
                 class="cr-bar-link"
                 data-cr-bucket={b.id}
                 title={`Click to view ${b.label} findings (${b.score}/100)`}
@@ -443,173 +444,40 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
     )}
   </div>
 
-  {
-    resource.githubOwner && (
-      <section class="panel author-stub">
-        <div class="author-stub-left">
-          <img
-            src={`https://github.com/${resource.githubOwner}.png?size=88`}
-            alt={resource.githubOwner}
-            width="44"
-            height="44"
-            class="author-stub-avatar"
-            loading="lazy"
-          />
-          <div>
-            <div class="author-stub-name">
-              <strong>{resource.upluginMeta?.createdBy || resource.githubOwner}</strong>
-              <span class="badge">Unclaimed GitHub Profile</span>
-            </div>
-            <div class="muted">@{resource.githubOwner}</div>
-          </div>
-        </div>
-        <div class="author-stub-actions">
-          <a
-            href={`${base}/members/${encodeURIComponent(resource.githubOwner.toLowerCase())}/`}
-            class="btn btn-primary"
-          >
-            View Profile
-          </a>
-          <a
-            href={`https://github.com/${resource.githubOwner}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            class="btn"
-          >
-            GitHub Profile ↗
-          </a>
-          <a href={`${base}/?q=${encodeURIComponent(resource.githubOwner)}`} class="btn">
-            More by {resource.githubOwner}
-          </a>
-        </div>
-      </section>
-    )
-  }
 
   {
-    (resource.contributors?.length ?? 0) > 0 && (() => {
-      const humanContributors = (resource.contributors ?? []).filter((c) => !c.isBot);
-      const botContributors = (resource.contributors ?? []).filter((c) => c.isBot);
-      return (
-        <section class="panel contributors-panel" aria-label="GitHub contributors">
-          <div class="contributors-head">
-            <h2>Contributors ({humanContributors.length})</h2>
-            {botContributors.length > 0 && (
-              <span
-                class="badge"
-                title={`Automated maintenance bots: ${botContributors.map((b) => b.login).join(', ')}`}
-              >
-                🤖 {botContributors.map((b) => b.login.replace(/\[bot\]$/i, '')).join(', ')}
-              </span>
-            )}
-          </div>
-          {humanContributors.length > 0 && (
-            <div class="contributors-list">
-              {humanContributors.map((c) => (
-                <a
-                  href={`${base}/members/${encodeURIComponent(c.login.toLowerCase())}/`}
-                  class="contributor-chip"
-                  title={`${c.login} (${c.contributions} commits)`}
-                >
-                  <img
-                    src={c.avatarUrl || `https://github.com/${c.login}.png?size=48`}
-                    alt={c.login}
-                    width="24"
-                    height="24"
-                    loading="lazy"
-                  />
-                  <span>@{c.login}</span>
-                  <span class="contributor-count">{c.contributions}</span>
-                </a>
-              ))}
-            </div>
+    showContributorsCard && (
+      <section class="panel contributors-panel" aria-label="GitHub contributors">
+        <div class="contributors-head">
+          <h2>Contributors ({contributorChips.length})</h2>
+          {botContributors.length > 0 && (
+            <span
+              class="badge"
+              title={`Automated maintenance bots: ${botContributors.map((b) => b.login).join(', ')}`}
+            >
+              🤖 {botContributors.map((b) => b.login.replace(/\[bot\]$/i, '')).join(', ')}
+            </span>
           )}
-        </section>
-      );
-    })()
-  }
-
-  <section class="panel snippets">
-    <h2>Project Integration</h2>
-    {
-      submoduleCmd && (
-        <div class="snippet-block">
-          <div class="snippet-head">
-            <span>git submodule</span>
-            <button type="button" class="btn copy-btn" data-copy={submoduleCmd}>
-              Copy
-            </button>
-          </div>
-          <pre><code>{submoduleCmd}</code></pre>
         </div>
-      )
-    }
-    <div class="snippet-block">
-      <div class="snippet-head">
-        <span>.uproject Plugins entry</span>
-        <button type="button" class="btn copy-btn" data-copy={uprojectJson}>
-          Copy
-        </button>
-      </div>
-      <pre><code>{uprojectJson}</code></pre>
-    </div>
-  </section>
-
-  {
-    codeReview && (
-      <section class="panel code-review-breakdown" id="code-review-breakdown">
-        <div class="cr-breakdown-head">
-          <h2>Code Review Summary</h2>
-          <a
-            href={docsHref('code-review.html')}
-            target="_blank"
-            rel="noopener noreferrer"
-            class="muted small-link"
-          >
-            Code Review Guide &amp; Disclaimer ↗
-          </a>
-        </div>
-        <div class="cr-details-list">
-          {
-            codeReview.buckets.map((b) => (
-              <details
-                id={`code-review-summary-${b.id}`}
-                class="cr-bucket-details"
-                open={b.score < 100}
-              >
-                <summary class="cr-bucket-summary">
-                  <span class="cr-bucket-name">{b.label}</span>
-                  <span class="cr-bucket-score" style={`color: ${scoreColor(b.score)};`}>
-                    {b.score}/100
-                  </span>
-                </summary>
-                <ul class="cr-findings-list">
-                  {b.findings.map((f) => (
-                    <li class={`cr-finding is-${f.severity}`}>
-                      <span class={`badge ${f.severity === 'fail' ? 'badge-red' : f.severity === 'warn' ? 'badge-amber' : f.severity === 'pass' ? 'badge-green' : ''}`}>
-                        {f.severity.toUpperCase()}
-                      </span>
-                      <div class="cr-finding-body">
-                        <span>
-                          {f.rule === 'gitleaks-secrets' && f.severity === 'fail'
-                            ? 'Potential secret or webhook detected (details restricted to admins, editors, and repo owner).'
-                            : f.message}
-                        </span>
-                        {f.evidence && f.rule !== 'gitleaks-secrets' && (
-                          <code class="cr-finding-evidence">{f.evidence}</code>
-                        )}
-                      </div>
-                      {(f.maxPoints ?? 0) > 0 ? (
-                        <span class="cr-penalty">{f.earnedPoints ?? 0}/{f.maxPoints}</span>
-                      ) : f.penalty > 0 ? (
-                        <span class="cr-penalty">-{f.penalty}</span>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            ))
-          }
+        <div class="contributors-list">
+          {contributorChips.map((c) => (
+            <a
+              href={`${base}/members/${encodeURIComponent(c.login.toLowerCase())}/`}
+              class={c.isMaintainer ? 'contributor-chip is-maintainer' : 'contributor-chip'}
+              title={c.contributions === null ? `${c.login} (maintainer)` : `${c.login} (${c.contributions} commits)`}
+            >
+              <img
+                src={c.avatarUrl || `https://github.com/${c.login}.png?size=48`}
+                alt={c.login}
+                width="24"
+                height="24"
+                loading="lazy"
+              />
+              <span>@{c.login}</span>
+              {c.isMaintainer && <span class="contributor-role">Maintainer</span>}
+              {c.contributions !== null && <span class="contributor-count">{c.contributions}</span>}
+            </a>
+          ))}
         </div>
       </section>
     )
@@ -682,7 +550,7 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
       ) : (
         <p class="muted">
           No README preview available.{' '}
-          <a href={resource.subjectUrl} target="_blank" rel="noopener noreferrer">
+          <a href={resource.subjectUrl} target="_blank" rel="noopener">
             View upstream resource ↗
           </a>
         </p>
@@ -692,6 +560,7 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
 </Layout>
 
 <script>
+  import { codeReviewDispatch, refreshDispatch } from '../../lib/adminRefresh.js';
   import { readAdminToken } from '../../lib/adminToken.js';
 
   const backLink = document.getElementById('back-to-catalog') as HTMLAnchorElement | null;
@@ -731,19 +600,6 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
     }
   }
 
-  document.querySelectorAll('.copy-btn').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const text = btn.getAttribute('data-copy');
-      if (!text) return;
-      await navigator.clipboard.writeText(text);
-      const prev = btn.textContent;
-      btn.textContent = 'Copied!';
-      setTimeout(() => {
-        btn.textContent = prev;
-      }, 1500);
-    });
-  });
-
   const readmeBody = document.getElementById('readme-body');
   const readmeToggleBtn = document.getElementById('readme-toggle-btn') as HTMLButtonElement | null;
   if (readmeBody && readmeToggleBtn) {
@@ -758,15 +614,6 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
       readmeBody.classList.remove('is-collapsed');
     }
   }
-
-  document.querySelectorAll('.cr-bar-link').forEach((link) => {
-    link.addEventListener('click', () => {
-      const bucket = link.getAttribute('data-cr-bucket');
-      if (!bucket) return;
-      const details = document.getElementById(`code-review-summary-${bucket}`) as HTMLDetailsElement | null;
-      if (details) details.open = true;
-    });
-  });
 
   // Stage 2 hydration: replace example reviews when Cloudflare Worker `/api/resources/:id` returns real reviews.
   const reviewsSection = document.getElementById('community-reviews');
@@ -870,6 +717,7 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
     adminCodeReviewBtn.addEventListener('click', async () => {
       const id = adminCodeReviewBtn.getAttribute('data-resource-id');
       const deployRef = adminCodeReviewBtn.getAttribute('data-deploy-ref') || 'main';
+      const deployTarget = adminCodeReviewBtn.getAttribute('data-deploy-target');
       const token = readAdminToken(localStorage);
       if (!id || !token) return;
 
@@ -885,10 +733,9 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
               Accept: 'application/vnd.github+json',
               Authorization: `Bearer ${token}`,
             },
-            body: JSON.stringify({
-              ref: deployRef,
-              inputs: { target: id },
-            }),
+            body: JSON.stringify(
+              codeReviewDispatch({ resourceId: id, ref: deployRef, deployTarget }),
+            ),
           },
         );
         if (!res.ok) {
@@ -931,6 +778,7 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
 
       const id = refreshBtn.getAttribute('data-resource-id');
       const deployRef = refreshBtn.getAttribute('data-deploy-ref') || 'main';
+      const deployTarget = refreshBtn.getAttribute('data-deploy-target');
       const token = readAdminToken(localStorage);
       if (!id || !token) return;
 
@@ -940,17 +788,16 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
 
       try {
         const res = await fetch(
-          'https://api.github.com/repos/ScottKirvan/AwesomeUnreal/actions/workflows/deploy-pages.yml/dispatches',
+          'https://api.github.com/repos/ScottKirvan/AwesomeUnreal/actions/workflows/deploy.yml/dispatches',
           {
             method: 'POST',
             headers: {
               Accept: 'application/vnd.github+json',
               Authorization: `Bearer ${token}`,
             },
-            body: JSON.stringify({
-              ref: deployRef,
-              inputs: { enrich_mode: 'single', target: id },
-            }),
+            body: JSON.stringify(
+              refreshDispatch({ resourceId: id, ref: deployRef, deployTarget }),
+            ),
           },
         );
 
@@ -966,7 +813,7 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
         for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
           await new Promise((r) => setTimeout(r, 5000));
           const runsRes = await fetch(
-            'https://api.github.com/repos/ScottKirvan/AwesomeUnreal/actions/workflows/deploy-pages.yml/runs?event=workflow_dispatch&per_page=5',
+            'https://api.github.com/repos/ScottKirvan/AwesomeUnreal/actions/workflows/deploy.yml/runs?event=workflow_dispatch&per_page=5',
             {
               headers: {
                 Accept: 'application/vnd.github+json',
@@ -1212,35 +1059,6 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
     flex-wrap: wrap;
     gap: 0.75rem;
   }
-  .author-stub {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-  }
-  .author-stub-left {
-    display: flex;
-    align-items: center;
-    gap: 0.85rem;
-  }
-  .author-stub-avatar {
-    border-radius: 999px;
-    border: 1px solid var(--border);
-    object-fit: cover;
-    display: block;
-  }
-  .author-stub-name {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
-  }
-  .author-stub-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-  }
   .stat {
     font-size: 0.85rem;
     color: var(--text-muted);
@@ -1311,29 +1129,7 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
     color: var(--text-muted);
     font-size: 0.9rem;
   }
-  .snippets {
-    display: grid;
-    gap: 1rem;
-  }
-  .snippet-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-size: 0.85rem;
-    color: var(--text-muted);
-    margin-bottom: 0.35rem;
-  }
-  pre {
-    margin: 0;
-    padding: 0.85rem;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    overflow-x: auto;
-    font-size: 0.85rem;
-  }
-  .cr-head,
-  .cr-breakdown-head {
+  .cr-head {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -1341,8 +1137,7 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
     gap: 0.5rem;
     margin-bottom: 0.75rem;
   }
-  .cr-head h2,
-  .cr-breakdown-head h2 {
+  .cr-head h2 {
     margin: 0;
   }
   .cr-head-right {
@@ -1427,65 +1222,8 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
   .cr-admin-actions[hidden] {
     display: none;
   }
-  .code-review-breakdown {
-    margin-bottom: 1.5rem;
-  }
   .small-link {
     font-size: 0.84rem;
-  }
-  .cr-details-list {
-    display: grid;
-    gap: 0.6rem;
-  }
-  .cr-bucket-details {
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--bg);
-    padding: 0.6rem 0.85rem;
-  }
-  .cr-bucket-summary {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    cursor: pointer;
-    font-weight: 600;
-    font-size: 0.92rem;
-    list-style: none;
-  }
-  .cr-bucket-score {
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-  }
-  .cr-findings-list {
-    list-style: none;
-    margin: 0.65rem 0 0;
-    padding: 0.6rem 0 0;
-    border-top: 1px solid var(--border);
-    display: grid;
-    gap: 0.45rem;
-  }
-  .cr-finding {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.5rem;
-    font-size: 0.85rem;
-  }
-  .cr-finding-body {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.2rem;
-  }
-  .cr-finding-evidence {
-    font-size: 0.76rem;
-    color: var(--text-muted);
-    overflow-wrap: anywhere;
-  }
-  .cr-penalty {
-    font-size: 0.78rem;
-    font-weight: 700;
-    color: var(--text-muted);
   }
   .reviews-panel {
     margin-bottom: 1.5rem;
@@ -1642,6 +1380,11 @@ const deployRef = process.env.GITHUB_REF_NAME || 'main';
     border-radius: 50%;
     object-fit: cover;
     display: block;
+  }
+  .contributor-role {
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: var(--accent);
   }
   .contributor-count {
     font-size: 0.72rem;

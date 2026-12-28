@@ -7,11 +7,16 @@ hero:
   tagline: TODO - Replace with your project tagline.
   actions:
     - theme: brand
+      text: Read the Docs
+      link: /universe
+    - theme: alt
       text: View on GitHub
       link: https://github.com/ScottKirvan/AwesomeUnreal
+      rel: noopener
     - theme: alt
       text: Discord
       link: https://discord.gg/TN6XJSNK5Y
+      rel: noopener
 
 features:
   - icon: 🚀
@@ -49,11 +54,3 @@ Thank you! Your help makes a real and direct difference.
 </div>
 
 <!-- End Sponsors -->
-
-## Documentation
-
-- [Awesome Universe Guide](/universe) — Controls, presets, metric encodings, overlays, and visual settings.
-
-## Appendix
-
-- [Privacy Policy](/privacy)

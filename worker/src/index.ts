@@ -1,14 +1,34 @@
-import { cached, cacheGeneration, cacheKey } from './cache.js';
+import { API_ME_ROUTE, type AuthEnv, handleApiMe, handleOAuthRoute } from './auth/routes.js';
+import { cachedForGeneration } from './cache.js';
 import { catalogBody } from './catalog.js';
 import { canonicalCatalogSearch, parseCatalogQuery } from './catalogQuery.js';
-import { apiError, forMethod, isReadMethod, json, jsonText, methodNotAllowed } from './http.js';
-import { IMAGE_ROUTE, imageFile, resourceBody, resourceImagesBody } from './resources.js';
-
-const MAX_ID_LENGTH = 200;
+import { FEED_CONTENT_TYPE, FEED_ROUTE, feedBody } from './feed.js';
+import { apiError, conditional, forMethod, isReadMethod, json, jsonText, methodNotAllowed, strongEtag } from './http.js';
+import { MCP_ROUTE, mcp } from './mcp.js';
+import {
+  API_PROFILE_MEDIA_ROUTE,
+  handleProfileMediaServe,
+  handleProfileMediaUpload,
+  PROFILE_MEDIA_SERVE_PREFIX,
+} from './profile/media.js';
+import { API_PROFILE_ROUTE, handleProfileRoute } from './profile/routes.js';
+import { IMAGE_ROUTE, imageFile, MAX_ID_LENGTH, resourceBody, resourceImagesBody } from './resources.js';
+import {
+  type Outbound,
+  preview,
+  submissionConfig,
+  SUBMISSION_CONFIG_ROUTE,
+  SUBMISSION_PREVIEW_ROUTE,
+  SUBMISSIONS_ROUTE,
+  submit,
+} from './submissions.js';
+import { siteAddress } from '../../site-address.mjs';
 
 type Route =
   | { kind: 'health' }
+  | { kind: 'me' }
   | { kind: 'catalog' }
+  | { kind: 'submissionConfig' }
   | { kind: 'resource'; id: string }
   | { kind: 'resourceImages'; id: string }
   | { kind: 'imageFile'; id: string }
@@ -26,7 +46,9 @@ function decodeId(segment: string): string | null {
 
 function matchRoute(pathname: string): Route {
   if (pathname === '/api/health') return { kind: 'health' };
+  if (pathname === API_ME_ROUTE) return { kind: 'me' };
   if (pathname === '/api/catalog') return { kind: 'catalog' };
+  if (pathname === SUBMISSION_CONFIG_ROUTE) return { kind: 'submissionConfig' };
   const resource = /^\/api\/resources\/([^/]+)(\/images)?$/.exec(pathname);
   if (resource) {
     const id = decodeId(resource[1]);
@@ -43,7 +65,7 @@ function matchRoute(pathname: string): Route {
 
 const notFound = () => apiError(404, 'not_found');
 
-async function cachedBody(
+function cachedBody(
   env: Env,
   ctx: ExecutionContext,
   cache: Cache,
@@ -51,14 +73,33 @@ async function cachedBody(
   search: string,
   body: () => Promise<string | null>,
 ): Promise<Response> {
-  const key = cacheKey(url, search, await cacheGeneration(env.DB));
-  return cached(cache, ctx, key, async () => {
+  return cachedForGeneration(env.DB, ctx, cache, url, search, async () => {
     const text = await body();
     return text === null ? notFound() : jsonText(text);
   });
 }
 
-async function api(request: Request, env: Env, ctx: ExecutionContext, cache: Cache): Promise<Response> {
+function invalidParameter({ parameter, message }: { parameter: string; message: string }): Response {
+  return apiError(400, 'invalid_parameter', { parameter, message });
+}
+
+// Takes /api/catalog's parameters and answers with the same page as RSS. Errors are the
+// API's JSON errors.
+async function feed(request: Request, env: Env, ctx: ExecutionContext, cache: Cache): Promise<Response> {
+  if (!isReadMethod(request)) return methodNotAllowed();
+  const url = new URL(request.url);
+  const parsed = parseCatalogQuery(url.searchParams);
+  if (!parsed.ok) return invalidParameter(parsed);
+  const search = canonicalCatalogSearch(parsed.query);
+  const selfUrl = `${url.origin}${FEED_ROUTE}?${search}`;
+  const response = await cachedForGeneration(env.DB, ctx, cache, url, search, async () => {
+    const text = await feedBody(env.DB, parsed.query, selfUrl, siteAddress(env.SITE_ENV).appUrl);
+    return new Response(text, { headers: { 'content-type': FEED_CONTENT_TYPE, etag: await strongEtag(text) } });
+  });
+  return conditional(request, response);
+}
+
+async function api(request: Request, env: AuthEnv, ctx: ExecutionContext, cache: Cache): Promise<Response> {
   const url = new URL(request.url);
   const route = matchRoute(url.pathname);
   if (!route) return notFound();
@@ -67,11 +108,15 @@ async function api(request: Request, env: Env, ctx: ExecutionContext, cache: Cac
   switch (route.kind) {
     case 'health':
       return json({ status: 'ok' });
+    case 'submissionConfig':
+      return submissionConfig(env);
+    case 'me':
+      return handleApiMe(request, env);
     case 'badId':
       return apiError(400, 'invalid_parameter', { parameter: 'id', message: `id must be 1 to ${MAX_ID_LENGTH} characters of valid percent-encoding` });
     case 'catalog': {
       const parsed = parseCatalogQuery(url.searchParams);
-      if (!parsed.ok) return apiError(400, 'invalid_parameter', { parameter: parsed.parameter, message: parsed.message });
+      if (!parsed.ok) return invalidParameter(parsed);
       return cachedBody(env, ctx, cache, url, canonicalCatalogSearch(parsed.query), () => catalogBody(env.DB, parsed.query));
     }
     case 'resource':
@@ -92,11 +137,30 @@ function cleanHtmlUrl(request: Request): Request {
   return new Request(url, request);
 }
 
-export async function handle(request: Request, env: Env, ctx: ExecutionContext, cache: Cache): Promise<Response> {
+const defaultOutbound: Outbound = (url, init) => fetch(url, init);
+
+export async function handle(
+  request: Request,
+  env: AuthEnv,
+  ctx: ExecutionContext,
+  cache: Cache,
+  outbound: Outbound = defaultOutbound,
+): Promise<Response> {
   const { pathname } = new URL(request.url);
-  if (pathname.startsWith('/api/')) {
+  const route =
+    pathname === FEED_ROUTE ? feed
+    : pathname === MCP_ROUTE ? mcp
+    : pathname.startsWith('/oauth/') ? (r: Request, e: AuthEnv) => handleOAuthRoute(r, e, outbound)
+    : pathname === API_PROFILE_ROUTE ? (r: Request, e: AuthEnv) => handleProfileRoute(r, e, outbound)
+    : pathname === API_PROFILE_MEDIA_ROUTE ? (r: Request, e: AuthEnv) => handleProfileMediaUpload(r, e)
+    : pathname.startsWith(PROFILE_MEDIA_SERVE_PREFIX) ? (r: Request, e: AuthEnv) => handleProfileMediaServe(r, e)
+    : pathname === SUBMISSIONS_ROUTE ? (r: Request, e: Env) => submit(r, e, outbound)
+    : pathname === SUBMISSION_PREVIEW_ROUTE ? (r: Request, e: Env) => preview(r, e, outbound)
+    : pathname.startsWith('/api/') ? api
+    : null;
+  if (route) {
     try {
-      return forMethod(request, await api(request, env, ctx, cache));
+      return forMethod(request, await route(request, env, ctx, cache));
     } catch (error) {
       console.error(error);
       return apiError(500, 'internal_error');

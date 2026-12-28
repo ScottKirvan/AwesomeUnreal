@@ -36,3 +36,15 @@ export async function cached(
   ctx.waitUntil(cache.put(key, withCacheControl(response.clone(), EDGE_CACHE_CONTROL)));
   return withCacheControl(response, CLIENT_CACHE_CONTROL);
 }
+
+// A response cached under the path, the canonical query and the catalog's generation.
+export async function cachedForGeneration(
+  db: D1Database,
+  ctx: ExecutionContext,
+  cache: Cache,
+  url: URL,
+  search: string,
+  produce: () => Promise<Response>,
+): Promise<Response> {
+  return cached(cache, ctx, cacheKey(url, search, await cacheGeneration(db)), produce);
+}

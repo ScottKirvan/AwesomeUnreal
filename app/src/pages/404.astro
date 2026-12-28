@@ -2,8 +2,7 @@
 import Layout from '../layouts/Layout.astro';
 
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
-const submitUrl =
-  'https://github.com/ScottKirvan/awesome-unreal/issues/new?template=submit-resource.yml';
+const submitUrl = `${base}/submit/`;
 ---
 
 <Layout title="Page Not Found — Awesome Unreal">
@@ -15,7 +14,7 @@ const submitUrl =
     </p>
     <div class="actions">
       <a href={`${base}/`} class="btn btn-primary">Browse Catalog</a>
-      <a href={submitUrl} target="_blank" rel="noopener noreferrer" class="btn">
+      <a href={submitUrl} class="btn">
         Submit a Resource
       </a>
     </div>

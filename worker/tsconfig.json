@@ -17,6 +17,13 @@
     "test/subjectUrl.test.ts",
     "test/lexicons.test.ts",
     "test/lexiconsAcceptance.test.ts",
-    "test/catalogQuery.test.ts"
+    "test/catalogQuery.test.ts",
+    "test/mcp.test.ts",
+    "test/authSession.test.ts",
+    "test/submissionsApi.test.ts",
+    "test/authOAuth.test.ts",
+    "test/subjectLoader.test.ts",
+    "test/profileApi.test.ts",
+    "test/profileMedia.test.ts"
   ]
 }

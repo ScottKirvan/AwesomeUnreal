@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
   applyCurationOverrides,
@@ -14,14 +14,21 @@ import {
 import { buildCatalogOutput } from '../src/lib/generators.js';
 import { enrichEntry } from '../src/lib/githubEnricher.js';
 import {
+  findNewPluginsForCodeReview,
   mergeEnrichedResources,
   planEnrich,
   preserveLastGoodData,
+  unreferencedReadmeFiles,
   type EnrichMode,
 } from '../src/lib/incremental.js';
 import { resolveSlices } from '../src/lib/slice.js';
 import { cronFromWorkflow } from '../src/lib/workflowSchedule.js';
 import { parseAwesomeReadme } from '../src/lib/readmeParser.js';
+import {
+  applySubmittedListings,
+  mergeSubmittedEntries,
+  parseListedSubmissions,
+} from '../src/lib/submittedListings.js';
 import type { CatalogOutput, ParsedEntry } from '../src/lib/types.js';
 
 interface CliArgs {
@@ -35,6 +42,9 @@ interface CliArgs {
   slices?: string;
   schedule?: string;
   scheduleFile?: string;
+  submissions?: string;
+  // The Data Fork README read from a file instead of GitHub, so a run can work offline.
+  readmeFile?: string;
   checkArgs: boolean;
 }
 
@@ -87,6 +97,12 @@ function parseArgs(argv: string[]): CliArgs {
     } else if (flag === '--schedule-file' && next) {
       args.scheduleFile = path.resolve(process.cwd(), next);
       i += 1;
+    } else if (flag === '--readme-file' && next) {
+      args.readmeFile = path.resolve(process.cwd(), next);
+      i += 1;
+    } else if (flag === '--submissions' && next) {
+      args.submissions = path.resolve(process.cwd(), next);
+      i += 1;
     } else if (flag === '--check-args') {
       args.checkArgs = true;
     }
@@ -127,6 +143,18 @@ async function loadExistingCatalog(catalogPath: string): Promise<CatalogOutput |
   }
 }
 
+async function fetchReadme(args: CliArgs): Promise<string> {
+  const readmeUrl = `https://raw.githubusercontent.com/${args.source}/${args.branch}/README.md`;
+  console.log(`Fetching ${readmeUrl}...`);
+  const res = await fetch(readmeUrl, {
+    headers: { 'User-Agent': 'AwesomeUnreal-Enricher/0.1' },
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to fetch ${readmeUrl}: ${res.status} ${res.statusText}`);
+  }
+  return res.text();
+}
+
 async function resolveSliceCount(args: CliArgs): Promise<number> {
   const schedule =
     args.schedule ??
@@ -137,24 +165,18 @@ async function resolveSliceCount(args: CliArgs): Promise<number> {
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
   const slices = args.mode === 'slice' ? await resolveSliceCount(args) : undefined;
+  const listed = args.submissions
+    ? parseListedSubmissions(JSON.parse(await readFile(args.submissions, 'utf8')))
+    : [];
   if (args.checkArgs) {
     console.log(
-      `Enrichment arguments OK: mode=${args.mode}${slices === undefined ? '' : `, slices=${slices}`}`,
+      `Enrichment arguments OK: mode=${args.mode}${slices === undefined ? '' : `, slices=${slices}`}` +
+        (args.submissions ? `, listed submissions=${listed.length}` : ''),
     );
     return;
   }
   const token = process.env.GITHUB_TOKEN || undefined;
-  const readmeUrl = `https://raw.githubusercontent.com/${args.source}/${args.branch}/README.md`;
-
-  console.log(`Fetching ${readmeUrl}...`);
-  const res = await fetch(readmeUrl, {
-    headers: { 'User-Agent': 'AwesomeUnreal-Enricher/0.1' },
-  });
-  if (!res.ok) {
-    throw new Error(`Failed to fetch ${readmeUrl}: ${res.status} ${res.statusText}`);
-  }
-
-  const markdown = await res.text();
+  const markdown = args.readmeFile ? await readFile(args.readmeFile, 'utf8') : await fetchReadme(args);
   let entries: ParsedEntry[] = parseAwesomeReadme(markdown);
   const curation = loadCurationData();
   const seenIds = new Set(entries.map((e) => e.id));
@@ -164,6 +186,7 @@ async function main(): Promise<void> {
       entries.push(staging);
     }
   }
+  entries = mergeSubmittedEntries(entries, listed);
   if (args.limit !== null) {
     entries = entries.slice(0, args.limit);
   }
@@ -220,9 +243,37 @@ async function main(): Promise<void> {
     await appendFile(stepSummaryPath, formatEnrichStepSummary(failures), 'utf8');
   }
 
-  const merged = mergeEnrichedResources(entries, cachedToKeep, newlyEnriched);
+  const merged = applySubmittedListings(
+    mergeEnrichedResources(entries, cachedToKeep, newlyEnriched),
+    entries,
+    listed,
+  );
   const catalog = buildCatalogOutput(merged, args.source);
   await writeFile(catalogPath, JSON.stringify(catalog, null, 2), 'utf8');
+  const unreferenced = unreferencedReadmeFiles(await readdir(readmesDir), catalog.resources);
+  await Promise.all(unreferenced.map((name) => unlink(path.join(readmesDir, name))));
+  if (unreferenced.length > 0) console.log(`Removed ${unreferenced.length} README file(s) no catalog record uses.`);
+
+  const newPluginsOut = process.env.NEW_PLUGINS_OUT?.trim();
+  if (newPluginsOut) {
+    const reviewsDir = path.resolve(args.outDir, '..', 'data', 'code-reviews');
+    const existingReviewIds = new Set<string>();
+    if (existsSync(reviewsDir)) {
+      for (const file of await readdir(reviewsDir)) {
+        if (file.endsWith('.json')) existingReviewIds.add(file.slice(0, -5));
+      }
+    }
+    // A submitted listing carries autoQA's review, so it isn't reviewed again.
+    const newPlugins = findNewPluginsForCodeReview(
+      applySubmittedListings(newlyEnriched, entries, listed),
+      existingCatalog,
+      existingReviewIds,
+    ).slice(0, 5);
+    await writeFile(newPluginsOut, JSON.stringify(newPlugins.map((r) => r.id)), 'utf8');
+    if (newPlugins.length > 0) {
+      console.log(`Queued ${newPlugins.length} new plugin(s) for automatic code review: ${newPlugins.map((r) => r.id).join(', ')}`);
+    }
+  }
 
   console.log(
     `Done! Wrote catalog.json (${catalog.totalCount} items) to ${args.outDir}; "npm run build" renders llms.txt and the feeds from it.`,

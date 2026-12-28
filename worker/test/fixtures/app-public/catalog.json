@@ -1,8 +1,8 @@
 {
   "generatedAt": "2026-12-18T15:10:51.075Z",
   "sourceRepo": "ScottKirvan/awesome-unreal",
-  "totalCount": 1,
-  "categories": [{ "name": "Ability System", "slug": "ability-system", "count": 1 }],
+  "totalCount": 2,
+  "categories": [{ "name": "Ability System", "slug": "ability-system", "count": 2 }],
   "resources": [
     {
       "id": "remremremre-remabilityutility-1fd781",
@@ -40,7 +40,145 @@
         "summary": null
       },
       "readmeHtmlPath": "readmes/remremremre-remabilityutility-1fd781.html",
-      "updatedAt": "2026-12-18T15:10:49.913Z"
+      "updatedAt": "2026-12-18T15:10:49.913Z",
+      "latestRelease": {
+        "tagName": "v1.2.0",
+        "name": "v1.2.0",
+        "publishedAt": "2026-11-18T19:00:00Z",
+        "url": "https://github.com/RemRemRemRe/RemAbilityUtility/releases/tag/v1.2.0"
+      },
+      "contributors": [
+        { "login": "FixtureContributor", "avatarUrl": null, "contributions": 12 },
+        { "login": "RemRemRemRe", "avatarUrl": null, "contributions": 5 },
+        { "login": "dependabot[bot]", "avatarUrl": null, "contributions": 3, "isBot": true }
+      ],
+      "codeReview": {
+        "scope": "full",
+        "evaluatedAt": "2026-12-20T12:00:00Z",
+        "overallScore": 95,
+        "buckets": [
+          {
+            "id": "safety",
+            "label": "Safety",
+            "score": 90,
+            "findings": [
+              {
+                "bucket": "safety",
+                "severity": "warn",
+                "rule": "fixture-warning",
+                "message": "Fixture warning finding",
+                "penalty": 10,
+                "earnedPoints": 0,
+                "maxPoints": 10
+              }
+            ]
+          },
+          {
+            "id": "quality",
+            "label": "Code Quality",
+            "score": 100,
+            "findings": [
+              {
+                "bucket": "quality",
+                "severity": "pass",
+                "rule": "fixture-pass",
+                "message": "Fixture passing finding",
+                "penalty": 0,
+                "earnedPoints": 10,
+                "maxPoints": 10
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "example-org-pendingtoolkit-0b8b0f",
+      "subjectUrl": "https://github.com/example-org/PendingToolkit",
+      "name": "PendingToolkit",
+      "category": "Ability System",
+      "categorySlug": "ability-system",
+      "description": "Gameplay helpers published by autoQA from a submission and not yet in the README.",
+      "sourceType": "github",
+      "githubOwner": "example-org",
+      "githubRepo": "PendingToolkit",
+      "isStaging": true,
+      "submission": {
+        "id": "6f1c2a9e-4b7d-4e15-9a3c-2d8e5f0b1a77",
+        "autoqa": {
+          "version": 1,
+          "runId": 1001,
+          "evaluatedAt": "2026-12-27T00:00:00.000Z",
+          "rules": [],
+          "safety": {
+            "verdict": "safe",
+            "failedChecks": [],
+            "overallScore": 88,
+            "commitSha": "0123456789abcdef0123456789abcdef01234567",
+            "branch": "main"
+          },
+          "blacklist": {
+            "checked": true,
+            "against": "submissions with status 'unpublished' (an editor's rejection, its reason in status_detail)",
+            "rejectionsChecked": 0,
+            "matches": []
+          },
+          "repository": {
+            "forkParent": null
+          }
+        }
+      },
+      "githubStars": 3,
+      "githubForks": 0,
+      "lastPushedAt": null,
+      "repoCreatedAt": null,
+      "isArchived": false,
+      "license": "MIT",
+      "headSha": null,
+      "topics": [],
+      "fundingLinks": [],
+      "ueVersions": [],
+      "upluginMeta": null,
+      "moduleType": "unknown",
+      "hasBuildCs": false,
+      "aiReviewSummary": {
+        "status": "stub",
+        "summary": null
+      },
+      "readmeHtmlPath": null,
+      "updatedAt": "2026-12-27T00:00:00.000Z",
+      "codeReview": {
+        "scope": "full",
+        "evaluatedAt": "2026-12-27T00:00:00.000Z",
+        "branch": "main",
+        "overallScore": 88,
+        "buckets": [
+          {
+            "id": "safety",
+            "label": "Safety",
+            "score": 100,
+            "findings": []
+          },
+          {
+            "id": "quality",
+            "label": "Code Quality",
+            "score": 80,
+            "findings": []
+          },
+          {
+            "id": "style",
+            "label": "UE Style",
+            "score": 85,
+            "findings": []
+          },
+          {
+            "id": "health",
+            "label": "Repo Health",
+            "score": 87,
+            "findings": []
+          }
+        ]
+      }
     }
   ]
 }
