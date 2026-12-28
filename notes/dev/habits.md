@@ -14,3 +14,4 @@ Preferences recorded during working sessions with Scott. Keep this file updated 
 10. **Don't block the user while waiting on background work:** Keep independent tasks moving in parallel, avoid unnecessary wait/timer turns, and hand control back cleanly when genuinely waiting on an external event.
 11. **Never skip or substitute part of an explicit request:** Do not take shortcuts or rely on indirect checks when asked to verify everything; if you are not going to do exactly what was asked, stop and explain why before proceeding.
 12. **Batch `docs:` changes into a single PR:** Group documentation/notes updates together rather than opening separate PRs for each small docs change.
+13. **Batch minor UX changes into one PR:** Small page, layout, sort and label changes go onto one open batch PR, one commit each, so they're easier to test and deploy together. Retitle the PR and update its body as items are added.
