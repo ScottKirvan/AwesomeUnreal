@@ -51,22 +51,22 @@ test('given any page, when the menu is opened, then it links to the Underground 
   await expect(page).toHaveURL(new RegExp(`${base}underground/$`));
 });
 
-test('given a site update with more than six lines, when "more…" is clicked, then the rest of its lines appear', async ({
+test('given a site update with more than three lines, when "more…" is clicked, then the rest of its lines appear', async ({
   page,
 }) => {
   await page.goto(`${site.origin}${base}underground/`);
   const entry = page.locator('.ug-entry[data-kind="site"]').filter({ has: page.locator('.ug-more') }).first();
   const total = await entry.locator('.ug-lines li').count();
-  expect(total).toBeGreaterThan(6);
-  await expect(entry.locator('.ug-lines li:visible')).toHaveCount(6);
+  expect(total).toBeGreaterThan(3);
+  await expect(entry.locator('.ug-lines li:visible')).toHaveCount(3);
   await entry.locator('.ug-more').click();
   await expect(entry.locator('.ug-lines li:visible')).toHaveCount(total);
   await expect(entry.locator('.ug-more')).toHaveText('less');
   await entry.locator('.ug-more').click();
-  await expect(entry.locator('.ug-lines li:visible')).toHaveCount(6);
+  await expect(entry.locator('.ug-lines li:visible')).toHaveCount(3);
 });
 
-test('given entries of six lines or fewer, then none has a "more…" button', async ({ page }) => {
+test('given entries of three lines or fewer, then none has a "more…" button', async ({ page }) => {
   await page.goto(`${site.origin}${base}underground/`);
   const counts = await page.locator('.ug-entry').evaluateAll((entries) =>
     entries.map((e) => ({
@@ -74,6 +74,6 @@ test('given entries of six lines or fewer, then none has a "more…" button', as
       more: e.querySelectorAll('.ug-more').length,
     })),
   );
-  expect(counts.filter((c) => c.lines <= 6 && c.more > 0)).toEqual([]);
-  expect(counts.filter((c) => c.lines > 6 && c.more !== 1)).toEqual([]);
+  expect(counts.filter((c) => c.lines <= 3 && c.more > 0)).toEqual([]);
+  expect(counts.filter((c) => c.lines > 3 && c.more !== 1)).toEqual([]);
 });
