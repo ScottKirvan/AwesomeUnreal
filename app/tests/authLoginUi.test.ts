@@ -89,6 +89,7 @@ describe('fetchCurrentUser (/api/me hydration)', () => {
       authenticated: true,
       did: 'did:plc:12345',
       handle: 'scott.bsky.social',
+      pdsUrl: 'https://bsky.social',
       displayName: undefined,
       avatar: undefined,
       avatarUrl: undefined,

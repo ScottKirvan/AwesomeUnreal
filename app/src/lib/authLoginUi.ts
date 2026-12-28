@@ -11,6 +11,7 @@ export interface MeResponse {
   authenticated: boolean;
   did?: string;
   handle?: string;
+  pdsUrl?: string;
   displayName?: string;
   avatar?: string;
   avatarUrl?: string;
@@ -72,6 +73,7 @@ export async function fetchCurrentUser(
       user?: Partial<MeResponse> | null;
       did?: unknown;
       handle?: unknown;
+      pdsUrl?: unknown;
       displayName?: unknown;
       avatar?: unknown;
       avatarUrl?: unknown;
@@ -84,6 +86,7 @@ export async function fetchCurrentUser(
       authenticated: true,
       did: typeof user.did === 'string' ? user.did : undefined,
       handle: typeof user.handle === 'string' ? user.handle : undefined,
+      pdsUrl: typeof user.pdsUrl === 'string' ? user.pdsUrl : undefined,
       displayName: typeof user.displayName === 'string' ? user.displayName : undefined,
       avatar: typeof user.avatar === 'string' ? user.avatar : undefined,
       avatarUrl: typeof user.avatarUrl === 'string' ? user.avatarUrl : undefined,
