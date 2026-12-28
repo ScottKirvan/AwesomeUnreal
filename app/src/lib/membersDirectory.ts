@@ -1,4 +1,5 @@
 import { normalizeBase } from './authLoginUi.js';
+import { fetchPublicBskyProfile } from './profilePage.js';
 
 export interface CommunityMemberEntry {
   did: string;
@@ -59,4 +60,33 @@ export function resolveMemberDisplayName(member: CommunityMemberEntry): string {
  */
 export function buildMemberProfileHref(base: string, member: CommunityMemberEntry): string {
   return `${normalizeBase(base)}/profile/?did=${encodeURIComponent(member.did)}`;
+}
+
+/**
+ * Fill in missing `handle`, `displayName`, `bio`, and `avatarUrl` fields for community
+ * members by querying Bluesky's public AppView profile endpoint in parallel.
+ */
+export async function resolveMissingMemberProfiles(
+  members: CommunityMemberEntry[],
+  fetchFn: typeof fetch = fetch,
+): Promise<CommunityMemberEntry[]> {
+  const needsBsky = members.filter(
+    (m) => !m.handle?.trim() || !m.displayName?.trim() || !m.avatarUrl?.trim(),
+  );
+  if (needsBsky.length === 0) return members;
+
+  const results = await Promise.allSettled(
+    needsBsky.map((m) => fetchPublicBskyProfile(m.did, fetchFn)),
+  );
+  results.forEach((res, idx) => {
+    if (res.status !== 'fulfilled' || !res.value) return;
+    const member = needsBsky[idx];
+    const profile = res.value;
+    if (!member.handle?.trim() && profile.handle) member.handle = profile.handle;
+    if (!member.displayName?.trim() && profile.displayName) member.displayName = profile.displayName;
+    if (!member.bio?.trim() && profile.description) member.bio = profile.description;
+    if (!member.avatarUrl?.trim() && profile.avatar) member.avatarUrl = profile.avatar;
+  });
+
+  return members;
 }
