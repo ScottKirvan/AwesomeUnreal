@@ -3,6 +3,9 @@ import { type MeResponse, normalizeBase } from './authLoginUi.js';
 export const UE_PLATFORMS = ['Win64', 'Linux', 'Mac', 'Android', 'IOS'] as const;
 export type UePlatform = (typeof UE_PLATFORMS)[number];
 
+export const UE_VERSIONS = ['5.9', '5.8', '5.7', '5.6', '5.5', '5.4', '5.3', '4.27'] as const;
+export type UeVersion = (typeof UE_VERSIONS)[number];
+
 export const PROFILE_LINK_PLATFORMS = [
   'mobygames',
   'imdb',
@@ -41,8 +44,8 @@ export interface SavedProfileData {
   websiteUrl?: string;
   links?: ProfileLink[];
   ueVersion?: string;
+  ueVersions?: string[];
   platforms?: UePlatform[];
-  allowedLicenses?: string[];
   updatedAt?: string;
 }
 
@@ -69,9 +72,19 @@ export interface ProfileViewModel {
   websiteUrl: string | null;
   links: ProfileLink[];
   ueVersion: string;
+  ueVersions: string[];
   platforms: UePlatform[];
-  allowedLicenses: string[];
   profileSource: ProfileSource | null;
+}
+
+export interface EditProfileInitialValues {
+  profileSource: 'custom' | 'bsky';
+  displayName: string;
+  bio: string;
+  websiteUrl: string;
+  ueVersions: string[];
+  platforms: UePlatform[];
+  links: ProfileLink[];
 }
 
 function safeHttpUrl(value: unknown): string | undefined {
@@ -115,10 +128,23 @@ function sanitizePlatforms(platforms: unknown): UePlatform[] {
 
 function sanitizeStringList(values: unknown): string[] {
   if (!Array.isArray(values)) return [];
-  return values
-    .filter((v): v is string => typeof v === 'string')
-    .map((v) => v.trim())
-    .filter(Boolean);
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const v of values) {
+    if (typeof v !== 'string') continue;
+    const trimmed = v.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    result.push(trimmed);
+  }
+  return result;
+}
+
+function resolveUeVersions(savedProfile: SavedProfileData | null = null): string[] {
+  const list = sanitizeStringList(savedProfile?.ueVersions);
+  if (list.length > 0) return list;
+  const legacy = savedProfile?.ueVersion?.trim() ?? '';
+  return legacy ? [legacy] : [];
 }
 
 /** Normalize an ATProto handle to always include a leading `@` when non-empty. */
@@ -293,9 +319,9 @@ export function resolveProfileViewModel(
   );
   const websiteUrl = safeHttpUrl(savedProfile?.websiteUrl) ?? null;
   const links = sanitizeLinks(savedProfile?.links);
-  const ueVersion = savedProfile?.ueVersion?.trim() ?? '';
+  const ueVersions = resolveUeVersions(savedProfile);
+  const ueVersion = savedProfile?.ueVersion?.trim() || ueVersions[0] || '';
   const platforms = sanitizePlatforms(savedProfile?.platforms);
-  const allowedLicenses = sanitizeStringList(savedProfile?.allowedLicenses);
   const profileSource: ProfileSource | null =
     savedProfile?.profileSource === 'custom' ||
     savedProfile?.profileSource === 'bsky' ||
@@ -315,8 +341,29 @@ export function resolveProfileViewModel(
     websiteUrl,
     links,
     ueVersion,
+    ueVersions,
     platforms,
-    allowedLicenses,
     profileSource,
+  };
+}
+
+/** Build initial form values for `/profile/edit/`, pre-filling Bluesky displayName and bio when not overridden. */
+export function buildEditProfileInitialValues(
+  me: MeResponse,
+  savedProfile: SavedProfileData | null = null,
+  bsky: BskyPublicProfile | null = null,
+): EditProfileInitialValues {
+  return {
+    profileSource: savedProfile?.profileSource === 'bsky' ? 'bsky' : 'custom',
+    displayName:
+      savedProfile?.displayName?.trim() ||
+      bsky?.displayName?.trim() ||
+      me.displayName?.trim() ||
+      '',
+    bio: savedProfile?.bio?.trim() || bsky?.description?.trim() || '',
+    websiteUrl: safeHttpUrl(savedProfile?.websiteUrl) ?? '',
+    ueVersions: resolveUeVersions(savedProfile),
+    platforms: sanitizePlatforms(savedProfile?.platforms),
+    links: sanitizeLinks(savedProfile?.links),
   };
 }

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  buildEditProfileInitialValues,
   fetchPublicBskyProfile,
   fetchSavedProfile,
   formatHandle,
@@ -9,10 +10,16 @@ import {
   resolveProfileViewModel,
   type SavedProfileData,
   saveProfile,
+  UE_PLATFORMS,
+  UE_VERSIONS,
 } from '../src/lib/profilePage.js';
 
 function readProfilePage(): string {
   return readFileSync(path.resolve(process.cwd(), 'src/pages/profile.astro'), 'utf8');
+}
+
+function readEditProfilePage(): string {
+  return readFileSync(path.resolve(process.cwd(), 'src/pages/profile/edit.astro'), 'utf8');
 }
 
 function readLayout(): string {
@@ -36,24 +43,16 @@ describe('profile.astro markup and hydration', () => {
     expect(profile).toContain('Maintained Plugins');
   });
 
-  it('includes #edit-profile-btn, #edit-profile-dialog, and saved profile hydration/save wiring', () => {
+  it('links #edit-profile-btn to /profile/edit/, removes modal dialog and allowedLicenses, and renders ueVersions', () => {
     const profile = readProfilePage();
     expect(profile).toContain('fetchSavedProfile');
-    expect(profile).toContain('saveProfile');
     expect(profile).toContain('id="edit-profile-btn"');
-    expect(profile).toContain('id="edit-profile-dialog" class="about-dialog"');
-    expect(profile).toContain('id="edit-profile-form"');
-    expect(profile).toContain('id="edit-profile-source"');
-    expect(profile).toContain('id="edit-display-name"');
-    expect(profile).toContain('id="edit-bio"');
-    expect(profile).toContain('id="edit-website-url"');
-    expect(profile).toContain('id="edit-ue-version"');
-    expect(profile).toContain('id="edit-platforms-group"');
-    expect(profile).toContain('id="edit-allowed-licenses"');
-    expect(profile).toContain('id="edit-links-list"');
-    expect(profile).toContain('id="edit-add-link-btn"');
-    expect(profile).toContain('id="edit-profile-status"');
-    expect(profile).toContain('id="edit-profile-save-btn"');
+    expect(profile).toContain('href={`${base}/profile/edit/`}');
+    expect(profile).toContain('class="btn btn-edit"');
+    expect(profile).not.toContain('edit-profile-dialog');
+    expect(profile).not.toContain('allowedLicenses');
+    expect(profile).toContain('model.ueVersions');
+    expect(profile).toContain("renderPillList(document.getElementById('tech-ue-version'), model.ueVersions, 'tech-badge')");
   });
 
   it('contains no hard-coded @FragMagnet or Scott Kirvan account data', () => {
@@ -61,6 +60,37 @@ describe('profile.astro markup and hydration', () => {
     expect(profile).not.toContain('FragMagnet');
     expect(profile).not.toContain('Scott Kirvan');
     expect(profile).not.toContain('scottkirvan.com');
+  });
+});
+
+describe('profile/edit.astro markup and hydration', () => {
+  it('includes Back to Profile link, auth gating, and all form controls without allowedLicenses', () => {
+    const edit = readEditProfilePage();
+    expect(edit).toContain('href={`${base}/profile/`}');
+    expect(edit).toContain('Back to Profile');
+    expect(edit).toContain('fetchCurrentUser');
+    expect(edit).toContain('fetchSavedProfile');
+    expect(edit).toContain('fetchPublicBskyProfile');
+    expect(edit).toContain('buildEditProfileInitialValues');
+    expect(edit).toContain('saveProfile');
+    expect(edit).toContain('Sign in with ATProto to edit your profile');
+    expect(edit).toContain("document.getElementById('login-dialog')");
+    expect(edit).toContain('id="edit-profile-form"');
+    expect(edit).toContain('id="edit-profile-source"');
+    expect(edit).toContain('id="edit-display-name"');
+    expect(edit).toContain('id="edit-bio"');
+    expect(edit).toContain('id="edit-website-url"');
+    expect(edit).toContain('id="edit-ue-versions-group"');
+    expect(edit).toContain('id="edit-platforms-group"');
+    expect(edit).toContain('id="edit-links-list"');
+    expect(edit).toContain('id="edit-add-link-btn"');
+    expect(edit).toContain('id="edit-profile-status"');
+    expect(edit).toContain('id="edit-profile-save-btn"');
+    expect(edit).toContain('ueVersions');
+    expect(edit).toContain('ueVersion: ueVersions[0]');
+    expect(edit).not.toContain('allowedLicenses');
+    expect(UE_VERSIONS).toEqual(['5.9', '5.8', '5.7', '5.6', '5.5', '5.4', '5.3', '4.27']);
+    expect(UE_PLATFORMS).toEqual(['Win64', 'Linux', 'Mac', 'Android', 'IOS']);
   });
 });
 
@@ -135,8 +165,8 @@ describe('profilePage helpers', () => {
       websiteUrl: null,
       links: [],
       ueVersion: '',
+      ueVersions: [],
       platforms: [],
-      allowedLicenses: [],
       profileSource: null,
     });
   });
@@ -154,7 +184,6 @@ describe('profilePage helpers', () => {
       ],
       ueVersion: '5.5',
       platforms: ['Win64', 'Linux'],
-      allowedLicenses: ['MIT', 'Apache-2.0'],
     };
 
     const model = resolveProfileViewModel(
@@ -184,9 +213,55 @@ describe('profilePage helpers', () => {
       { platform: 'fab', url: 'https://fab.com/example' },
     ]);
     expect(model.ueVersion).toBe('5.5');
+    expect(model.ueVersions).toEqual(['5.5']);
     expect(model.platforms).toEqual(['Win64', 'Linux']);
-    expect(model.allowedLicenses).toEqual(['MIT', 'Apache-2.0']);
     expect(model.profileSource).toBe('custom');
+  });
+
+  it('buildEditProfileInitialValues pre-fills displayName and bio from bsky when savedProfile has not set them', () => {
+    const me = {
+      authenticated: true,
+      did: 'did:plc:123',
+      handle: 'alice.bsky.social',
+      pdsUrl: 'https://bsky.social',
+    };
+    const bsky = {
+      displayName: 'Bsky Alice',
+      description: 'Bsky Unreal Engine dev',
+    };
+
+    const prefilled = buildEditProfileInitialValues(me, null, bsky);
+    expect(prefilled).toEqual({
+      profileSource: 'custom',
+      displayName: 'Bsky Alice',
+      bio: 'Bsky Unreal Engine dev',
+      websiteUrl: '',
+      ueVersions: [],
+      platforms: [],
+      links: [],
+    });
+
+    const overridden = buildEditProfileInitialValues(
+      me,
+      {
+        profileSource: 'bsky',
+        displayName: 'Custom Alice',
+        ueVersions: ['5.7', '5.5'],
+        platforms: ['Win64', 'Mac'],
+        websiteUrl: 'https://alice.dev',
+        links: [{ platform: 'github', url: 'https://github.com/alice' }],
+      },
+      bsky,
+    );
+    expect(overridden).toEqual({
+      profileSource: 'bsky',
+      displayName: 'Custom Alice',
+      bio: 'Bsky Unreal Engine dev',
+      websiteUrl: 'https://alice.dev',
+      ueVersions: ['5.7', '5.5'],
+      platforms: ['Win64', 'Mac'],
+      links: [{ platform: 'github', url: 'https://github.com/alice' }],
+    });
   });
 });
 

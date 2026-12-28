@@ -216,6 +216,28 @@ describe('Lexicon v1 constraint enforcement', () => {
     }
   });
 
+  it('validates profile ueVersions array and item bounds', () => {
+    expect(
+      validateRecord('profile', { ueVersions: ['5.7', '5.6', '4.27'] }).ok,
+    ).toBe(true);
+
+    const tooManyVersions = validateRecord('profile', {
+      ueVersions: Array.from({ length: 21 }, (_, i) => `5.${i}`),
+    });
+    expect(tooManyVersions.ok).toBe(false);
+    if (!tooManyVersions.ok) {
+      expect(tooManyVersions.errors[0].path).toBe('ueVersions');
+    }
+
+    const tooLongVersion = validateRecord('profile', {
+      ueVersions: ['v'.repeat(33)],
+    });
+    expect(tooLongVersion.ok).toBe(false);
+    if (!tooLongVersion.ok) {
+      expect(tooLongVersion.errors[0].path).toBe('ueVersions[0]');
+    }
+  });
+
   it('validates $type when present and supports validateByNsid', () => {
     const valid = validateByNsid('org.awesomeunreal.watch', {
       $type: 'org.awesomeunreal.watch',

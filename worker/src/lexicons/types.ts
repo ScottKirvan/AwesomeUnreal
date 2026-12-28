@@ -69,6 +69,7 @@ export interface ProfileRecord {
   websiteUrl?: string;
   links?: ProfileLink[];
   ueVersion?: string;
+  ueVersions?: string[];
   platforms?: UePlatform[];
   allowedLicenses?: string[];
   updatedAt?: string;
