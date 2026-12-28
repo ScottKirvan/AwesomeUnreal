@@ -33,7 +33,7 @@ describe('code-review.yml workflow', () => {
     expect(yamlText).toContain('workflow_dispatch:');
     expect(yamlText).toContain('repository_dispatch:');
     expect(yamlText).toContain('autoqa-code-review');
-    expect(yamlText).toContain('ScottKirvan/AwesomeUnreal-CodeReview/.github/workflows/vet.yml@v1.1.0');
+    expect(yamlText).toContain('ScottKirvan/AwesomeUnreal-CodeReview/.github/workflows/vet.yml@v1.1.1');
     expect(yamlText).toContain('code-review-report');
     expect(yamlText).toContain('gitleaks-secrets');
   });
