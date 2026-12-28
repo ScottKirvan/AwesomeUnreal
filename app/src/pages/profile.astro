@@ -45,6 +45,11 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
       <div class="hero-banner" id="hero-banner">
         <div class="banner-grid" aria-hidden="true"></div>
         <div class="banner-glow" aria-hidden="true"></div>
+        <div class="banner-actions">
+          <button id="edit-profile-btn" type="button" class="btn edit-profile-btn">
+            Edit Profile
+          </button>
+        </div>
 
         <div class="hero-identity">
           <div class="avatar-ring">
@@ -71,6 +76,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
               <span class="identity-pill identity-pill-pds" id="profile-pds" title="Personal Data Server (PDS)" hidden></span>
             </div>
             <p class="tagline" id="profile-bio" hidden></p>
+            <div class="profile-links-row" id="profile-links-row" hidden></div>
           </div>
         </div>
       </div>
@@ -157,6 +163,24 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
             </div>
           </dl>
         </div>
+
+        <div class="card sidebar-card" id="sidebar-engine-card" hidden>
+          <h2 class="card-title">Engine Defaults</h2>
+          <dl class="stats-list">
+            <div class="stat-row" id="sidebar-ue-row" hidden>
+              <dt>UE Version</dt>
+              <dd id="sidebar-ue-version"></dd>
+            </div>
+            <div class="stat-row" id="sidebar-platforms-row" hidden>
+              <dt>Platforms</dt>
+              <dd id="sidebar-platforms"></dd>
+            </div>
+            <div class="stat-row" id="sidebar-licenses-row" hidden>
+              <dt>Licenses</dt>
+              <dd id="sidebar-licenses"></dd>
+            </div>
+          </dl>
+        </div>
       </aside>
 
       <section class="main-col" aria-label="Profile activity and details">
@@ -188,10 +212,26 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
           <div class="panel-header">
             <h2>Tech Stack</h2>
           </div>
-          <div class="card empty-state-card">
+          <div class="card tech-details-card" id="tech-details-card" hidden>
+            <dl class="tech-details-list">
+              <div class="tech-detail-row" id="tech-ue-row" hidden>
+                <dt>Unreal Engine Version</dt>
+                <dd id="tech-ue-version"></dd>
+              </div>
+              <div class="tech-detail-row" id="tech-platforms-row" hidden>
+                <dt>Target Platforms</dt>
+                <dd id="tech-platforms" class="tech-pill-group"></dd>
+              </div>
+              <div class="tech-detail-row" id="tech-licenses-row" hidden>
+                <dt>Allowed Licenses</dt>
+                <dd id="tech-licenses" class="tech-pill-group"></dd>
+              </div>
+            </dl>
+          </div>
+          <div class="card empty-state-card" id="tech-empty-state">
             <p class="empty-title">No tech stack configured yet</p>
             <p class="muted-note">
-              Your Unreal Engine versions, DCC tools, and workflow specializations will appear here.
+              Your Unreal Engine versions, target platforms, and allowed licenses will appear here.
             </p>
           </div>
         </div>
@@ -210,11 +250,123 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
       </section>
     </div>
   </div>
+
+  <dialog id="edit-profile-dialog" class="about-dialog" aria-labelledby="edit-profile-title">
+    <div class="about-dialog-body edit-profile-dialog-body">
+      <h2 id="edit-profile-title" class="edit-profile-title">Edit Profile</h2>
+      <p class="edit-profile-note">
+        Changes are saved to your ATProto PDS (<code>org.awesomeunreal.profile</code>) and
+        override Bluesky defaults when set.
+      </p>
+      <p id="edit-profile-status" class="edit-profile-status" role="status" hidden></p>
+      <form id="edit-profile-form" class="edit-profile-form">
+        <div class="form-field">
+          <label for="edit-profile-source">Profile Source</label>
+          <select id="edit-profile-source" name="profileSource">
+            <option value="custom">Custom (local fields override Bluesky)</option>
+            <option value="bsky">Bluesky (sync defaults)</option>
+          </select>
+        </div>
+
+        <div class="form-field">
+          <label for="edit-display-name">Display Name</label>
+          <input
+            id="edit-display-name"
+            name="displayName"
+            type="text"
+            maxlength="200"
+            placeholder="Your display name"
+          />
+        </div>
+
+        <div class="form-field">
+          <label for="edit-bio">Bio</label>
+          <textarea
+            id="edit-bio"
+            name="bio"
+            rows="3"
+            maxlength="2000"
+            placeholder="Unreal Engine developer, plugin author, technical artist..."
+          ></textarea>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-field">
+            <label for="edit-website-url">Website URL</label>
+            <input
+              id="edit-website-url"
+              name="websiteUrl"
+              type="url"
+              maxlength="512"
+              placeholder="https://example.com"
+            />
+          </div>
+
+          <div class="form-field">
+            <label for="edit-ue-version">Default UE Version</label>
+            <input
+              id="edit-ue-version"
+              name="ueVersion"
+              type="text"
+              maxlength="32"
+              placeholder="e.g. 5.5"
+            />
+          </div>
+        </div>
+
+        <fieldset class="form-field form-fieldset">
+          <legend>Target Platforms</legend>
+          <div class="checkbox-group" id="edit-platforms-group">
+            <label class="checkbox-pill"><input type="checkbox" name="platforms" value="Win64" /> Win64</label>
+            <label class="checkbox-pill"><input type="checkbox" name="platforms" value="Linux" /> Linux</label>
+            <label class="checkbox-pill"><input type="checkbox" name="platforms" value="Mac" /> Mac</label>
+            <label class="checkbox-pill"><input type="checkbox" name="platforms" value="Android" /> Android</label>
+            <label class="checkbox-pill"><input type="checkbox" name="platforms" value="IOS" /> IOS</label>
+          </div>
+        </fieldset>
+
+        <div class="form-field">
+          <label for="edit-allowed-licenses">Allowed Licenses (comma-separated)</label>
+          <input
+            id="edit-allowed-licenses"
+            name="allowedLicenses"
+            type="text"
+            placeholder="MIT, Apache-2.0, BSD-3-Clause"
+          />
+        </div>
+
+        <div class="form-field">
+          <div class="links-header">
+            <label>Profile Links (up to 8)</label>
+            <button id="edit-add-link-btn" type="button" class="btn-link-add">+ Add link</button>
+          </div>
+          <div id="edit-links-list" class="edit-links-list"></div>
+        </div>
+
+        <div class="edit-profile-actions">
+          <button id="edit-profile-cancel-btn" type="button" class="about-close">Cancel</button>
+          <button id="edit-profile-save-btn" type="submit" class="btn btn-primary">Save Profile</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
 </Layout>
 
 <script>
-  import { fetchCurrentUser, normalizeBase } from '../lib/authLoginUi.js';
-  import { fetchPublicBskyProfile, resolveProfileViewModel } from '../lib/profilePage.js';
+  import { fetchCurrentUser, type MeResponse, normalizeBase } from '../lib/authLoginUi.js';
+  import {
+    type BskyPublicProfile,
+    fetchPublicBskyProfile,
+    fetchSavedProfile,
+    PROFILE_LINK_PLATFORMS,
+    type ProfileLink,
+    type ProfileLinkPlatform,
+    type ProfileViewModel,
+    resolveProfileViewModel,
+    type SavedProfileData,
+    saveProfile,
+    type UePlatform,
+  } from '../lib/profilePage.js';
 
   const topBar = document.querySelector('.profile-top-bar');
   const base = normalizeBase(
@@ -225,6 +377,10 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   const unauthEl = document.getElementById('profile-unauthenticated');
   const authEl = document.getElementById('profile-authenticated');
   const signInBtn = document.getElementById('profile-signin-btn');
+
+  let currentMe: MeResponse | null = null;
+  let currentSaved: SavedProfileData | null = null;
+  let currentBsky: BskyPublicProfile | null = null;
 
   signInBtn?.addEventListener('click', () => {
     const loginDialog = document.getElementById('login-dialog');
@@ -261,6 +417,86 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     if (el) el.textContent = value;
   }
 
+  function renderPillList(container: HTMLElement | null, items: string[], className: string) {
+    if (!container) return;
+    container.replaceChildren();
+    for (const item of items) {
+      const span = document.createElement('span');
+      span.className = className;
+      span.textContent = item;
+      container.appendChild(span);
+    }
+  }
+
+  function renderLinks(model: ProfileViewModel) {
+    const linksRow = document.getElementById('profile-links-row');
+    if (!linksRow) return;
+    linksRow.replaceChildren();
+
+    if (model.websiteUrl) {
+      const a = document.createElement('a');
+      a.className = 'profile-link-pill profile-link-website';
+      a.href = model.websiteUrl;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.textContent = model.websiteUrl.replace(/^https?:\/\//i, '').replace(/\/$/, '');
+      linksRow.appendChild(a);
+    }
+
+    for (const link of model.links) {
+      const a = document.createElement('a');
+      a.className = 'profile-link-pill';
+      a.href = link.url;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      const fallbackText =
+        link.platform && link.platform !== 'other'
+          ? link.platform
+          : link.url.replace(/^https?:\/\//i, '').replace(/\/$/, '');
+      a.textContent = link.label || fallbackText;
+      linksRow.appendChild(a);
+    }
+
+    linksRow.hidden = linksRow.childElementCount === 0;
+  }
+
+  function renderEngineDefaults(model: ProfileViewModel) {
+    const hasUe = Boolean(model.ueVersion);
+    const hasPlatforms = model.platforms.length > 0;
+    const hasLicenses = model.allowedLicenses.length > 0;
+    const hasAny = hasUe || hasPlatforms || hasLicenses;
+
+    const sidebarCard = document.getElementById('sidebar-engine-card');
+    const sidebarUeRow = document.getElementById('sidebar-ue-row');
+    const sidebarPlatformsRow = document.getElementById('sidebar-platforms-row');
+    const sidebarLicensesRow = document.getElementById('sidebar-licenses-row');
+
+    if (sidebarCard) sidebarCard.hidden = !hasAny;
+    if (sidebarUeRow) sidebarUeRow.hidden = !hasUe;
+    if (sidebarPlatformsRow) sidebarPlatformsRow.hidden = !hasPlatforms;
+    if (sidebarLicensesRow) sidebarLicensesRow.hidden = !hasLicenses;
+
+    if (hasUe) setText('sidebar-ue-version', model.ueVersion);
+    if (hasPlatforms) setText('sidebar-platforms', model.platforms.join(', '));
+    if (hasLicenses) setText('sidebar-licenses', model.allowedLicenses.join(', '));
+
+    const techDetailsCard = document.getElementById('tech-details-card');
+    const techEmptyState = document.getElementById('tech-empty-state');
+    const techUeRow = document.getElementById('tech-ue-row');
+    const techPlatformsRow = document.getElementById('tech-platforms-row');
+    const techLicensesRow = document.getElementById('tech-licenses-row');
+
+    if (techDetailsCard) techDetailsCard.hidden = !hasAny;
+    if (techEmptyState) techEmptyState.hidden = hasAny;
+    if (techUeRow) techUeRow.hidden = !hasUe;
+    if (techPlatformsRow) techPlatformsRow.hidden = !hasPlatforms;
+    if (techLicensesRow) techLicensesRow.hidden = !hasLicenses;
+
+    if (hasUe) setText('tech-ue-version', model.ueVersion);
+    renderPillList(document.getElementById('tech-platforms'), model.platforms, 'tech-badge');
+    renderPillList(document.getElementById('tech-licenses'), model.allowedLicenses, 'tech-badge');
+  }
+
   async function hydrateProfile() {
     const me = await fetchCurrentUser(base);
     if (loadingEl) loadingEl.hidden = true;
@@ -270,20 +506,21 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
       return;
     }
 
+    currentMe = me;
     if (authEl) authEl.hidden = false;
 
-    const initialModel = resolveProfileViewModel(me, null);
-    renderProfile(initialModel);
+    renderProfile(resolveProfileViewModel(me, null, null));
 
-    if (me.did) {
-      const bsky = await fetchPublicBskyProfile(me.did);
-      if (bsky) {
-        renderProfile(resolveProfileViewModel(me, bsky));
-      }
-    }
+    const [saved, bsky] = await Promise.all([
+      fetchSavedProfile(base),
+      me.did ? fetchPublicBskyProfile(me.did) : Promise.resolve(null),
+    ]);
+    currentSaved = saved;
+    currentBsky = bsky;
+    renderProfile(resolveProfileViewModel(me, saved, bsky));
   }
 
-  function renderProfile(model: ReturnType<typeof resolveProfileViewModel>) {
+  function renderProfile(model: ProfileViewModel) {
     setText('profile-display-name', model.displayName);
     setText('profile-handle', model.handle || model.did);
     setText('profile-did', model.did);
@@ -314,6 +551,9 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
       }
     }
 
+    renderLinks(model);
+    renderEngineDefaults(model);
+
     const avatarImg = document.getElementById('profile-avatar-img') as HTMLImageElement | null;
     const avatarFallback = document.getElementById('profile-avatar-fallback');
     if (model.avatarUrl && avatarImg && avatarFallback) {
@@ -334,6 +574,234 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
       heroBanner.style.backgroundPosition = 'center';
     }
   }
+
+  // Edit Profile dialog wiring
+  const editProfileBtn = document.getElementById('edit-profile-btn');
+  const editDialog = document.getElementById('edit-profile-dialog');
+  const editForm = document.getElementById('edit-profile-form') as HTMLFormElement | null;
+  const editCancelBtn = document.getElementById('edit-profile-cancel-btn');
+  const editSaveBtn = document.getElementById('edit-profile-save-btn') as HTMLButtonElement | null;
+  const editStatusEl = document.getElementById('edit-profile-status');
+  const editLinksList = document.getElementById('edit-links-list');
+  const editAddLinkBtn = document.getElementById('edit-add-link-btn') as HTMLButtonElement | null;
+
+  const MAX_PROFILE_LINKS = 8;
+
+  function setEditStatus(message: string, state: 'error' | 'info' | '' = '') {
+    if (!editStatusEl) return;
+    if (!message) {
+      editStatusEl.textContent = '';
+      editStatusEl.hidden = true;
+      editStatusEl.removeAttribute('data-state');
+      return;
+    }
+    editStatusEl.textContent = message;
+    editStatusEl.hidden = false;
+    if (state) {
+      editStatusEl.setAttribute('data-state', state);
+    } else {
+      editStatusEl.removeAttribute('data-state');
+    }
+  }
+
+  function updateAddLinkButtonState() {
+    if (!editAddLinkBtn || !editLinksList) return;
+    editAddLinkBtn.disabled = editLinksList.childElementCount >= MAX_PROFILE_LINKS;
+  }
+
+  function appendLinkRow(link?: Partial<ProfileLink>) {
+    if (!editLinksList || editLinksList.childElementCount >= MAX_PROFILE_LINKS) return;
+
+    const row = document.createElement('div');
+    row.className = 'edit-link-row';
+
+    const platformSelect = document.createElement('select');
+    platformSelect.className = 'edit-link-platform';
+    platformSelect.setAttribute('aria-label', 'Link platform');
+    for (const platform of PROFILE_LINK_PLATFORMS) {
+      const opt = document.createElement('option');
+      opt.value = platform;
+      opt.textContent = platform;
+      if (link?.platform === platform) opt.selected = true;
+      platformSelect.appendChild(opt);
+    }
+    if (!link?.platform) platformSelect.value = 'website';
+
+    const labelInput = document.createElement('input');
+    labelInput.type = 'text';
+    labelInput.className = 'edit-link-label';
+    labelInput.placeholder = 'Label (optional)';
+    labelInput.maxLength = 64;
+    labelInput.value = link?.label ?? '';
+    labelInput.setAttribute('aria-label', 'Link label');
+
+    const urlInput = document.createElement('input');
+    urlInput.type = 'url';
+    urlInput.className = 'edit-link-url';
+    urlInput.placeholder = 'https://...';
+    urlInput.maxLength = 512;
+    urlInput.required = true;
+    urlInput.value = link?.url ?? '';
+    urlInput.setAttribute('aria-label', 'Link URL');
+
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.className = 'edit-link-remove';
+    removeBtn.textContent = 'Remove';
+    removeBtn.addEventListener('click', () => {
+      row.remove();
+      updateAddLinkButtonState();
+    });
+
+    row.append(platformSelect, labelInput, urlInput, removeBtn);
+    editLinksList.appendChild(row);
+    updateAddLinkButtonState();
+  }
+
+  function populateEditForm() {
+    if (!currentMe) return;
+    const model = resolveProfileViewModel(currentMe, currentSaved, currentBsky);
+
+    const sourceSelect = document.getElementById('edit-profile-source') as HTMLSelectElement | null;
+    const nameInput = document.getElementById('edit-display-name') as HTMLInputElement | null;
+    const bioInput = document.getElementById('edit-bio') as HTMLTextAreaElement | null;
+    const websiteInput = document.getElementById('edit-website-url') as HTMLInputElement | null;
+    const ueInput = document.getElementById('edit-ue-version') as HTMLInputElement | null;
+    const licensesInput = document.getElementById(
+      'edit-allowed-licenses',
+    ) as HTMLInputElement | null;
+
+    if (sourceSelect) {
+      sourceSelect.value = currentSaved?.profileSource === 'bsky' ? 'bsky' : 'custom';
+    }
+    if (nameInput) nameInput.value = currentSaved?.displayName ?? '';
+    if (bioInput) bioInput.value = currentSaved?.bio ?? '';
+    if (websiteInput) websiteInput.value = model.websiteUrl ?? '';
+    if (ueInput) ueInput.value = model.ueVersion ?? '';
+    if (licensesInput) licensesInput.value = model.allowedLicenses.join(', ');
+
+    const checkboxes = document.querySelectorAll<HTMLInputElement>(
+      '#edit-platforms-group input[name="platforms"]',
+    );
+    const activePlatforms = new Set(model.platforms);
+    checkboxes.forEach((cb) => {
+      cb.checked = activePlatforms.has(cb.value as UePlatform);
+    });
+
+    if (editLinksList) {
+      editLinksList.replaceChildren();
+      for (const link of model.links) {
+        appendLinkRow(link);
+      }
+      updateAddLinkButtonState();
+    }
+
+    setEditStatus('');
+  }
+
+  editProfileBtn?.addEventListener('click', () => {
+    if (!(editDialog instanceof HTMLDialogElement)) return;
+    populateEditForm();
+    editDialog.showModal();
+  });
+
+  editAddLinkBtn?.addEventListener('click', () => {
+    appendLinkRow();
+  });
+
+  editCancelBtn?.addEventListener('click', () => {
+    if (editDialog instanceof HTMLDialogElement) {
+      editDialog.close();
+    }
+  });
+
+  editDialog?.addEventListener('click', (e) => {
+    if (e.target === editDialog && editDialog instanceof HTMLDialogElement) {
+      editDialog.close();
+    }
+  });
+
+  editForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!currentMe) return;
+
+    const sourceSelect = document.getElementById('edit-profile-source') as HTMLSelectElement | null;
+    const nameInput = document.getElementById('edit-display-name') as HTMLInputElement | null;
+    const bioInput = document.getElementById('edit-bio') as HTMLTextAreaElement | null;
+    const websiteInput = document.getElementById('edit-website-url') as HTMLInputElement | null;
+    const ueInput = document.getElementById('edit-ue-version') as HTMLInputElement | null;
+    const licensesInput = document.getElementById(
+      'edit-allowed-licenses',
+    ) as HTMLInputElement | null;
+
+    const displayName = nameInput?.value.trim() ?? '';
+    const bio = bioInput?.value.trim() ?? '';
+    const websiteUrl = websiteInput?.value.trim() ?? '';
+    const ueVersion = ueInput?.value.trim() ?? '';
+    const profileSource = sourceSelect?.value === 'bsky' ? 'bsky' : 'custom';
+
+    const platforms = Array.from(
+      document.querySelectorAll<HTMLInputElement>(
+        '#edit-platforms-group input[name="platforms"]:checked',
+      ),
+    ).map((cb) => cb.value as UePlatform);
+
+    const allowedLicenses = (licensesInput?.value ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const links: ProfileLink[] = [];
+    if (editLinksList) {
+      const rows = Array.from(editLinksList.querySelectorAll('.edit-link-row'));
+      for (const row of rows) {
+        const platformEl = row.querySelector('.edit-link-platform') as HTMLSelectElement | null;
+        const labelEl = row.querySelector('.edit-link-label') as HTMLInputElement | null;
+        const urlEl = row.querySelector('.edit-link-url') as HTMLInputElement | null;
+        const url = urlEl?.value.trim() ?? '';
+        if (!url) continue;
+        const label = labelEl?.value.trim() ?? '';
+        const platform = platformEl?.value as ProfileLinkPlatform | undefined;
+        links.push({
+          ...(platform ? { platform } : {}),
+          ...(label ? { label } : {}),
+          url,
+        });
+      }
+    }
+
+    const payload: SavedProfileData = {
+      profileSource,
+      ...(displayName ? { displayName } : {}),
+      ...(bio ? { bio } : {}),
+      ...(websiteUrl ? { websiteUrl } : {}),
+      ...(ueVersion ? { ueVersion } : {}),
+      ...(platforms.length > 0 ? { platforms } : {}),
+      ...(allowedLicenses.length > 0 ? { allowedLicenses } : {}),
+      ...(links.length > 0 ? { links } : {}),
+      ...(currentSaved?.avatarUrl ? { avatarUrl: currentSaved.avatarUrl } : {}),
+    };
+
+    if (editSaveBtn) editSaveBtn.disabled = true;
+    setEditStatus('Saving profile…', 'info');
+
+    try {
+      const result = await saveProfile(base, payload);
+      if (!result.ok) {
+        setEditStatus(result.error, 'error');
+        return;
+      }
+
+      currentSaved = result.profile;
+      renderProfile(resolveProfileViewModel(currentMe, currentSaved, currentBsky));
+      setEditStatus('');
+      if (editDialog instanceof HTMLDialogElement) {
+        editDialog.close();
+      }
+    } finally {
+      if (editSaveBtn) editSaveBtn.disabled = false;
+    }
+  });
 
   void hydrateProfile();
 </script>
@@ -424,6 +892,30 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     inset: 0;
     background: linear-gradient(180deg, transparent 35%, rgba(15, 17, 23, 0.72) 100%);
     pointer-events: none;
+  }
+
+  .banner-actions {
+    position: absolute;
+    top: 1rem;
+    right: 1.25rem;
+    z-index: 3;
+  }
+
+  .edit-profile-btn {
+    padding: 0.42rem 0.85rem;
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: #f8fafc;
+    background: rgba(15, 17, 23, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    border-radius: 8px;
+    cursor: pointer;
+    backdrop-filter: blur(6px);
+  }
+
+  .edit-profile-btn:hover {
+    background: rgba(20, 184, 166, 0.22);
+    border-color: rgba(45, 212, 191, 0.65);
   }
 
   .hero-identity {
@@ -521,6 +1013,36 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     font-size: 0.92rem;
     max-width: 60ch;
     white-space: pre-line;
+  }
+
+  .profile-links-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin-top: 0.65rem;
+  }
+
+  :global(.profile-link-pill) {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.22rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #e2e8f0;
+    background: rgba(15, 17, 23, 0.76);
+    border: 1px solid rgba(148, 163, 184, 0.32);
+    text-decoration: none;
+  }
+
+  :global(.profile-link-pill:hover) {
+    border-color: #2dd4bf;
+    color: #99f6e4;
+  }
+
+  :global(.profile-link-website) {
+    border-color: rgba(59, 130, 246, 0.45);
+    color: #bfdbfe;
   }
 
   .profile-tabs {
@@ -665,6 +1187,229 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     margin: 0;
     font-size: 0.86rem;
     color: var(--text-muted);
+  }
+
+  .tech-details-card {
+    padding: 1.25rem;
+  }
+
+  .tech-details-list {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+  }
+
+  .tech-detail-row {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .tech-detail-row dt {
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+  }
+
+  .tech-detail-row dd {
+    margin: 0;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .tech-pill-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  :global(.tech-badge) {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.22rem 0.6rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    background: var(--surface-hover);
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+
+  .edit-profile-dialog-body {
+    width: min(600px, calc(100vw - 2rem));
+    max-height: 85vh;
+    overflow-y: auto;
+  }
+
+  .edit-profile-title {
+    margin: 0 0 0.35rem;
+    font-size: 1.25rem;
+    color: var(--text);
+  }
+
+  .edit-profile-note {
+    margin: 0 0 1rem;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+  }
+
+  .edit-profile-status {
+    margin: 0 0 0.85rem;
+    padding: 0.55rem 0.75rem;
+    border-radius: 8px;
+    font-size: 0.86rem;
+    background: rgba(59, 130, 246, 0.14);
+    border: 1px solid rgba(59, 130, 246, 0.35);
+    color: #bfdbfe;
+  }
+
+  .edit-profile-status[data-state='error'] {
+    background: rgba(239, 68, 68, 0.14);
+    border-color: rgba(239, 68, 68, 0.4);
+    color: #fca5a5;
+  }
+
+  .edit-profile-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+  }
+
+  .form-grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.75rem;
+  }
+
+  .form-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .form-field label,
+  .form-fieldset legend {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+
+  .form-fieldset {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.6rem 0.75rem;
+    margin: 0;
+  }
+
+  .form-field input[type='text'],
+  .form-field input[type='url'],
+  .form-field select,
+  .form-field textarea {
+    width: 100%;
+    padding: 0.5rem 0.65rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.9rem;
+  }
+
+  .checkbox-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+    margin-top: 0.2rem;
+  }
+
+  .checkbox-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.25rem 0.55rem;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface-hover);
+    font-size: 0.82rem;
+    color: var(--text);
+    cursor: pointer;
+  }
+
+  .links-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .btn-link-add {
+    padding: 0.25rem 0.6rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--surface-hover);
+    color: var(--text);
+    cursor: pointer;
+  }
+
+  .btn-link-add:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .edit-links-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  :global(.edit-link-row) {
+    display: grid;
+    grid-template-columns: 120px 1fr 1.3fr auto;
+    gap: 0.45rem;
+    align-items: center;
+  }
+
+  :global(.edit-link-row select),
+  :global(.edit-link-row input) {
+    padding: 0.42rem 0.55rem;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.84rem;
+    min-width: 0;
+  }
+
+  :global(.edit-link-remove) {
+    padding: 0.4rem 0.6rem;
+    border-radius: 6px;
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    background: transparent;
+    color: #fca5a5;
+    font-size: 0.78rem;
+    cursor: pointer;
+  }
+
+  .edit-profile-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.6rem;
+    margin-top: 0.35rem;
+  }
+
+  @media (max-width: 640px) {
+    .form-grid-2 {
+      grid-template-columns: 1fr;
+    }
+
+    :global(.edit-link-row) {
+      grid-template-columns: 1fr;
+    }
   }
 
   @media (max-width: 900px) {

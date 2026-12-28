@@ -1,4 +1,54 @@
-import type { MeResponse } from './authLoginUi.js';
+import { type MeResponse, normalizeBase } from './authLoginUi.js';
+
+export const UE_PLATFORMS = ['Win64', 'Linux', 'Mac', 'Android', 'IOS'] as const;
+export type UePlatform = (typeof UE_PLATFORMS)[number];
+
+export const PROFILE_LINK_PLATFORMS = [
+  'mobygames',
+  'imdb',
+  'igdb',
+  'artstation',
+  'epic',
+  'fab',
+  'github',
+  'youtube',
+  'vimeo',
+  'bluesky',
+  'mastodon',
+  'linkedin',
+  'x',
+  'discord',
+  'itch',
+  'website',
+  'other',
+] as const;
+export type ProfileLinkPlatform = (typeof PROFILE_LINK_PLATFORMS)[number];
+
+export type ProfileSource = 'custom' | 'bsky' | 'github';
+
+export interface ProfileLink {
+  platform?: ProfileLinkPlatform;
+  label?: string;
+  url: string;
+}
+
+export interface SavedProfileData {
+  $type?: string;
+  profileSource?: ProfileSource;
+  displayName?: string;
+  bio?: string;
+  avatarUrl?: string;
+  websiteUrl?: string;
+  links?: ProfileLink[];
+  ueVersion?: string;
+  platforms?: UePlatform[];
+  allowedLicenses?: string[];
+  updatedAt?: string;
+}
+
+export type SaveProfileResult =
+  | { ok: true; profile: SavedProfileData; atUri: string }
+  | { ok: false; error: string };
 
 export interface BskyPublicProfile {
   displayName?: string;
@@ -16,6 +66,12 @@ export interface ProfileViewModel {
   avatarUrl: string | null;
   bannerUrl: string | null;
   initials: string;
+  websiteUrl: string | null;
+  links: ProfileLink[];
+  ueVersion: string;
+  platforms: UePlatform[];
+  allowedLicenses: string[];
+  profileSource: ProfileSource | null;
 }
 
 function safeHttpUrl(value: unknown): string | undefined {
@@ -23,6 +79,46 @@ function safeHttpUrl(value: unknown): string | undefined {
   const trimmed = value.trim();
   if (/^https?:\/\//i.test(trimmed)) return trimmed;
   return undefined;
+}
+
+function sanitizeLinks(links: unknown): ProfileLink[] {
+  if (!Array.isArray(links)) return [];
+  const result: ProfileLink[] = [];
+  for (const item of links) {
+    if (!item || typeof item !== 'object') continue;
+    const raw = item as Record<string, unknown>;
+    const url = safeHttpUrl(raw.url);
+    if (!url) continue;
+    const platform =
+      typeof raw.platform === 'string' &&
+      (PROFILE_LINK_PLATFORMS as readonly string[]).includes(raw.platform)
+        ? (raw.platform as ProfileLinkPlatform)
+        : undefined;
+    const label = typeof raw.label === 'string' && raw.label.trim() ? raw.label.trim() : undefined;
+    result.push({
+      ...(platform ? { platform } : {}),
+      ...(label ? { label } : {}),
+      url,
+    });
+    if (result.length >= 8) break;
+  }
+  return result;
+}
+
+function sanitizePlatforms(platforms: unknown): UePlatform[] {
+  if (!Array.isArray(platforms)) return [];
+  return platforms.filter(
+    (p): p is UePlatform =>
+      typeof p === 'string' && (UE_PLATFORMS as readonly string[]).includes(p),
+  );
+}
+
+function sanitizeStringList(values: unknown): string[] {
+  if (!Array.isArray(values)) return [];
+  return values
+    .filter((v): v is string => typeof v === 'string')
+    .map((v) => v.trim())
+    .filter(Boolean);
 }
 
 /** Normalize an ATProto handle to always include a leading `@` when non-empty. */
@@ -80,25 +176,132 @@ export async function fetchPublicBskyProfile(
   }
 }
 
-/** Merge `/api/me` identity data with optional public Bluesky profile fields. */
+/**
+ * Fetch the authenticated user's saved `org.awesomeunreal.profile` record from `GET /api/profile`.
+ * Returns `null` on non-OK responses or when no profile has been saved yet.
+ */
+export async function fetchSavedProfile(
+  base: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<SavedProfileData | null> {
+  try {
+    const res = await fetchFn(`${normalizeBase(base)}/api/profile`, {
+      credentials: 'same-origin',
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { profile?: unknown } | null;
+    if (!data || typeof data !== 'object' || !data.profile || typeof data.profile !== 'object') {
+      return null;
+    }
+    return data.profile as SavedProfileData;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Persist the user's `org.awesomeunreal.profile` record via `PUT /api/profile`.
+ * Returns `{ ok: true, profile, atUri }` on success or `{ ok: false, error }` on failure.
+ */
+export async function saveProfile(
+  base: string,
+  payload: SavedProfileData,
+  fetchFn: typeof fetch = fetch,
+): Promise<SaveProfileResult> {
+  try {
+    const res = await fetchFn(`${normalizeBase(base)}/api/profile`, {
+      method: 'PUT',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    let data: Record<string, unknown> | null = null;
+    try {
+      data = (await res.json()) as Record<string, unknown> | null;
+    } catch {
+      data = null;
+    }
+
+    if (!res.ok) {
+      if (data && typeof data === 'object') {
+        if (typeof data.message === 'string' && data.message.trim()) {
+          return { ok: false, error: data.message };
+        }
+        if (Array.isArray(data.issues) && data.issues.length > 0) {
+          const summary = data.issues
+            .map((issue) => {
+              if (!issue || typeof issue !== 'object') return '';
+              const rec = issue as { path?: unknown; message?: unknown };
+              const msg = typeof rec.message === 'string' ? rec.message : '';
+              const path = typeof rec.path === 'string' && rec.path ? `${rec.path}: ` : '';
+              return `${path}${msg}`;
+            })
+            .filter(Boolean)
+            .join('; ');
+          if (summary) return { ok: false, error: summary };
+        }
+        if (typeof data.error === 'string' && data.error.trim()) {
+          return { ok: false, error: data.error };
+        }
+      }
+      return { ok: false, error: `Request failed (${res.status})` };
+    }
+
+    if (!data || typeof data !== 'object' || !data.profile || typeof data.profile !== 'object') {
+      return { ok: false, error: 'Invalid response from server' };
+    }
+
+    return {
+      ok: true,
+      profile: data.profile as SavedProfileData,
+      atUri: typeof data.atUri === 'string' ? data.atUri : '',
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error && error.message ? error.message : 'Failed to save profile',
+    };
+  }
+}
+
+/** Merge `/api/me` identity data, optional saved profile record, and optional public Bluesky profile. */
 export function resolveProfileViewModel(
   me: MeResponse,
+  savedProfile: SavedProfileData | null = null,
   bsky: BskyPublicProfile | null = null,
 ): ProfileViewModel {
   const handle = formatHandle(me.handle);
   const did = me.did?.trim() ?? '';
   const pdsUrl = me.pdsUrl?.trim() ?? '';
-  const displayName =
-    bsky?.displayName?.trim() || me.displayName?.trim() || handle || did || 'Member';
-  const bio = bsky?.description?.trim() || '';
+  const savedDisplayName = savedProfile?.displayName?.trim() || '';
+  const bskyDisplayName = bsky?.displayName?.trim() || '';
+  const meDisplayName = me.displayName?.trim() || '';
+
+  const displayName = savedDisplayName || bskyDisplayName || meDisplayName || handle || did || 'Member';
+  const bio = savedProfile?.bio?.trim() || bsky?.description?.trim() || '';
   const avatarUrl =
-    bsky?.avatar ?? safeHttpUrl(me.avatarUrl) ?? safeHttpUrl(me.avatar) ?? null;
+    safeHttpUrl(savedProfile?.avatarUrl) ??
+    bsky?.avatar ??
+    safeHttpUrl(me.avatarUrl) ??
+    safeHttpUrl(me.avatar) ??
+    null;
   const bannerUrl = bsky?.banner ?? null;
   const initials = getInitials(
-    bsky?.displayName?.trim() || me.displayName?.trim(),
+    savedDisplayName || bskyDisplayName || meDisplayName,
     me.handle,
     did,
   );
+  const websiteUrl = safeHttpUrl(savedProfile?.websiteUrl) ?? null;
+  const links = sanitizeLinks(savedProfile?.links);
+  const ueVersion = savedProfile?.ueVersion?.trim() ?? '';
+  const platforms = sanitizePlatforms(savedProfile?.platforms);
+  const allowedLicenses = sanitizeStringList(savedProfile?.allowedLicenses);
+  const profileSource: ProfileSource | null =
+    savedProfile?.profileSource === 'custom' ||
+    savedProfile?.profileSource === 'bsky' ||
+    savedProfile?.profileSource === 'github'
+      ? savedProfile.profileSource
+      : null;
 
   return {
     displayName,
@@ -109,5 +312,11 @@ export function resolveProfileViewModel(
     avatarUrl,
     bannerUrl,
     initials,
+    websiteUrl,
+    links,
+    ueVersion,
+    platforms,
+    allowedLicenses,
+    profileSource,
   };
 }
