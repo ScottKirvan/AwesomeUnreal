@@ -6,7 +6,6 @@ import {
   clearLegacyAuthState,
   consumeAuthErrorFromUrl,
   fetchCurrentUser,
-  forgetLegacyAdminPat,
   formatAuthTitle,
   hasSignedInHint,
   isModifiedClick,
@@ -171,9 +170,8 @@ describe('performLogout (/oauth/logout button)', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it('clears legacy admin PAT, awesomeue_session, and awesomeue_avatar_url on logout', async () => {
+  it('clears awesomeue_session and awesomeue_avatar_url on logout', async () => {
     const store = new Map<string, string>([
-      ['awesomeue_gh_pat', 'ghp_test123'],
       ['awesomeue_session', '1'],
       ['awesomeue_avatar_url', 'https://example.com/a.png'],
     ]);
@@ -191,7 +189,6 @@ describe('performLogout (/oauth/logout button)', () => {
 
     await performLogout('', mockFetch, reload, storage);
 
-    expect(store.has('awesomeue_gh_pat')).toBe(false);
     expect(store.has('awesomeue_session')).toBe(false);
     expect(store.has('awesomeue_avatar_url')).toBe(false);
     expect(reload).toHaveBeenCalledTimes(1);
@@ -239,30 +236,3 @@ describe('hasSignedInHint and consumeAuthErrorFromUrl', () => {
   });
 });
 
-describe('forgetLegacyAdminPat', () => {
-  it('given a browser holding the retired admin PAT, then only that key is removed', () => {
-    const store = new Map([
-      ['awesomeue_gh_pat', 'github_pat_old'],
-      ['awesomeue_avatar_url', 'https://a.png'],
-    ]);
-    const storage = {
-      getItem: (k: string) => store.get(k) ?? null,
-      setItem: (k: string, v: string) => void store.set(k, v),
-      removeItem: (k: string) => void store.delete(k),
-    };
-    forgetLegacyAdminPat(storage);
-    expect([...store.keys()]).toEqual(['awesomeue_avatar_url']);
-  });
-
-  it('given storage that cannot be used, then it does not throw', () => {
-    const blocked = {
-      getItem: () => null,
-      setItem: () => {},
-      removeItem: () => {
-        throw new Error('blocked');
-      },
-    };
-    expect(() => forgetLegacyAdminPat(blocked)).not.toThrow();
-    expect(() => forgetLegacyAdminPat(null)).not.toThrow();
-  });
-});

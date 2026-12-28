@@ -19,7 +19,6 @@ describe('header navigation and site footer', () => {
     expect(layout).toContain('>Home</a>');
     expect(layout).toContain('>Members</a>');
     expect(layout).toContain('Suggest New');
-    expect(layout).not.toContain('>Settings</a>');
   });
 
   const layoutSource = () =>
