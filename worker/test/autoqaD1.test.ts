@@ -228,6 +228,110 @@ describe('given autoQA on a migrated local D1 database', () => {
     });
   });
 
+  // The blacklist is the submissions an editor rejected: status 'unpublished', with the
+  // reason in status_detail (au_vetting.md step 6).
+  describe('the blacklist check in pass 2', () => {
+    async function reject(id: string, url: string, reason: string | null, overrides: Record<string, unknown> = {}) {
+      await insertSubmission(id, url, { status: 'unpublished', status_detail: reason, resource_id: `${id}-res`, created_at: '2026-12-01T00:00:00.000Z', updated_at: '2026-12-01T00:00:00.000Z', ...overrides });
+    }
+
+    // GitHub for the repositories named: each is a licensed, active repository, a fork of
+    // the parent given.
+    function github(repos: Record<string, { parent?: string }>): typeof fetch {
+      return (async (input: string | URL | Request) => {
+        const url = String(input);
+        for (const [name, { parent }] of Object.entries(repos)) {
+          if (url === `https://api.github.com/repos/${name}`) {
+            return Response.json({
+              default_branch: 'main', license: { spdx_id: 'MIT' }, pushed_at: '2026-12-01T00:00:00Z', archived: false,
+              fork: Boolean(parent), ...(parent ? { parent: { full_name: parent } } : {}),
+            });
+          }
+        }
+        return new Response('Not Found', { status: 404 });
+      }) as typeof fetch;
+    }
+
+    async function vet(id: string, url: string, fetchFn: typeof fetch) {
+      await insertSubmission(id, url);
+      const { submission } = await claim({ query, runId: 800, now: NOW });
+      expect(submission?.id).toBe(id);
+      const p1 = await pass1({ query, submission: submission!, now: NOW, fetchFn });
+      const isGitHub = url.startsWith('https://github.com/');
+      return finish({
+        query, runId: 800, now: NOW, claim: submission!, pass1: p1,
+        scanResult: isGitHub ? 'success' : 'skipped', review: isGitHub ? REVIEW : null,
+      });
+    }
+
+    it('given a rejected submission for the same repository, when it is submitted again, then it is held, naming the rejection and its reason', async () => {
+      await reject('old', 'https://github.com/me/Repo', 'Ships a keylogger.');
+      const decision = await vet('new', 'https://github.com/me/Repo', github({ 'me/Repo': {} }));
+      expect(decision.status).toBe('held');
+      expect(decision.detail).toContain('submission old');
+      expect(decision.detail).toContain('Ships a keylogger.');
+      expect((await statusOf('new')).resource_id).toBeNull();
+      expect(decision.record.outcome.blacklist).toMatchObject({
+        checked: true,
+        matches: [{ submissionId: 'old', subjectUrl: 'https://github.com/me/Repo', relation: 'same', reason: 'Ships a keylogger.' }],
+      });
+    });
+
+    it('given a rejection of the same repository spelled in another case, then it is held', async () => {
+      await reject('old', 'https://github.com/Me/REPO', 'Abandoned malware.');
+      const decision = await vet('new', 'https://github.com/me/repo', github({ 'me/repo': {} }));
+      expect(decision.status).toBe('held');
+      expect(decision.detail).toContain('Abandoned malware.');
+    });
+
+    it('given a rejected repository, when a fork of it is submitted, then the fork is held, naming the related rejection', async () => {
+      await reject('old', 'https://github.com/up/Lib', 'Steals credentials.');
+      const decision = await vet('fork', 'https://github.com/me/Lib', github({ 'me/Lib': { parent: 'Up/lib' } }));
+      expect(decision.status).toBe('held');
+      expect(decision.detail).toContain('Steals credentials.');
+      expect(decision.record.outcome.blacklist).toMatchObject({ checked: true, matches: [{ submissionId: 'old', relation: 'fork-of-rejected' }] });
+    });
+
+    it('given a rejected fork, when its upstream is submitted, then the upstream is held, naming the related rejection', async () => {
+      await reject('old', 'https://github.com/fk/Lib', 'Fork adds a miner.', {
+        autoqa_json: JSON.stringify({ outcome: { repository: { forkParent: 'me/Lib' } }, codeReview: null }),
+      });
+      const decision = await vet('up', 'https://github.com/me/Lib', github({ 'me/Lib': {} }));
+      expect(decision.status).toBe('held');
+      expect(decision.detail).toContain('Fork adds a miner.');
+      expect(decision.record.outcome.blacklist).toMatchObject({ checked: true, matches: [{ submissionId: 'old', relation: 'upstream-of-rejected' }] });
+    });
+
+    it('given a rejected fork that autoQA never vetted, when its upstream is submitted, then GitHub says whose fork it is and the upstream is held', async () => {
+      await reject('old', 'https://github.com/fk/Lib', 'Fork adds a miner.');
+      const decision = await vet('up', 'https://github.com/me/Lib', github({ 'me/Lib': {}, 'fk/Lib': { parent: 'me/Lib' } }));
+      expect(decision.status).toBe('held');
+      expect(decision.record.outcome.blacklist).toMatchObject({ checked: true, matches: [{ submissionId: 'old', relation: 'upstream-of-rejected' }] });
+    });
+
+    it('given a rejection of an unrelated repository, then it is published, and the outcome records what was checked', async () => {
+      await reject('old', 'https://github.com/other/Thing', 'Spam.');
+      const decision = await vet('new', 'https://github.com/me/Repo', github({ 'me/Repo': {}, 'other/Thing': {} }));
+      expect(decision.status).toBe('published');
+      expect(decision.record.outcome.blacklist).toEqual({
+        checked: true,
+        against: "submissions with status 'unpublished' (an editor's rejection, its reason in status_detail)",
+        rejectionsChecked: 1,
+        matches: [],
+      });
+      expect(decision.record.outcome.repository).toEqual({ forkParent: null });
+    });
+
+    it('given a rejected non-GitHub URL, when it is submitted again, then it is held, naming the rejection as well as the editor check', async () => {
+      await reject('old', 'https://example.com/tool', 'Phishing page.');
+      const decision = await vet('new', 'https://example.com/tool', github({}));
+      expect(decision.status).toBe('held');
+      expect(decision.detail).toContain('Phishing page.');
+      expect(decision.record.outcome.rules.map((r) => r.rule)).toContain('not-github');
+      expect(decision.record.outcome.blacklist).toMatchObject({ checked: true, matches: [{ submissionId: 'old', relation: 'same' }] });
+    });
+  });
+
   describe('listing and the catalog load', () => {
     async function publish(id: string, url: string): Promise<string> {
       await insertSubmission(id, url);

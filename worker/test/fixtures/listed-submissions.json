@@ -15,7 +15,8 @@
           "evaluatedAt": "2026-12-27T00:00:00.000Z",
           "rules": [],
           "safety": { "verdict": "safe", "failedChecks": [], "overallScore": 88, "commitSha": "0123456789abcdef0123456789abcdef01234567", "branch": "main" },
-          "blacklist": { "checked": false, "reason": "No blacklist store exists yet (au_vetting.md step 6 names one; nothing records it), so nothing was checked." }
+          "blacklist": { "checked": true, "against": "submissions with status 'unpublished' (an editor's rejection, its reason in status_detail)", "rejectionsChecked": 0, "matches": [] },
+          "repository": { "forkParent": null }
         },
         "codeReview": {
           "scope": "full",

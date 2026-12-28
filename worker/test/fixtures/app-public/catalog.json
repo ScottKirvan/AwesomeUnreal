@@ -118,8 +118,13 @@
             "branch": "main"
           },
           "blacklist": {
-            "checked": false,
-            "reason": "No blacklist store exists yet (au_vetting.md step 6 names one; nothing records it), so nothing was checked."
+            "checked": true,
+            "against": "submissions with status 'unpublished' (an editor's rejection, its reason in status_detail)",
+            "rejectionsChecked": 0,
+            "matches": []
+          },
+          "repository": {
+            "forkParent": null
           }
         }
       },

@@ -97,13 +97,31 @@ export interface AutoqaSafety {
   branch?: string;
 }
 
+// How a rejected submission relates to the one being vetted.
+export type AutoqaBlacklistRelation = 'same' | 'fork-of-rejected' | 'upstream-of-rejected';
+
+export interface AutoqaBlacklistMatch {
+  submissionId: string;
+  subjectUrl: string;
+  relation: AutoqaBlacklistRelation;
+  reason: string | null;
+}
+
+// The blacklist is the submissions an editor rejected (status 'unpublished'). It is not
+// checked only when pass 1 didn't finish.
+export type AutoqaBlacklist =
+  | { checked: true; against: string; rejectionsChecked: number; matches: AutoqaBlacklistMatch[] }
+  | { checked: false; reason: string };
+
 export interface AutoqaOutcome {
   version: 1;
   runId: number;
   evaluatedAt: string;
   rules: AutoqaRuleResult[];
   safety: AutoqaSafety;
-  blacklist: { checked: false; reason: string };
+  blacklist: AutoqaBlacklist;
+  // The repository pass 1 read, so a later submission of its upstream can be related to it.
+  repository?: { forkParent: string | null };
 }
 
 export interface UpluginModule {

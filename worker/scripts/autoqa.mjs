@@ -5,16 +5,18 @@ import { parseArgs } from 'node:util';
 import {
   decideAutoqa,
   forkDiverges,
+  forkParentOf,
   needsDivergenceCheck,
   pass1Rules,
 } from '../../app/src/lib/autoqa.js';
 import { enrichEntry } from '../../app/src/lib/githubEnricher.js';
 import { subjectKey } from '../../app/src/lib/subjectUrl.js';
 import { submittedEntry } from '../../app/src/lib/submittedListings.js';
-import { makeResourceId } from '../../app/src/lib/url.js';
+import { makeResourceId, parseGitHubRepo } from '../../app/src/lib/url.js';
 import {
   LISTED_SQL,
   LISTINGS_SQL,
+  REJECTIONS_SQL,
   SCHEMA_SQL,
   WAITING_SQL,
   claimSql,
@@ -102,6 +104,7 @@ export async function pass1({ query, submission, now, token, fetchFn }) {
       ? await forkDiverges(String(resource.githubOwner), String(resource.githubRepo), { token, fetchFn })
       : null;
   const rules = failure ? [] : pass1Rules(resource, listings, { now: new Date(now), parentDiverges });
+  const rejections = await rejectedSubmissions({ query, token, fetchFn });
   if (existing) {
     rules.unshift({
       rule: 'already-listed',
@@ -115,7 +118,35 @@ export async function pass1({ query, submission, now, token, fetchFn }) {
     rules,
     existingListingId: existing ? String(existing.id) : null,
     scanUrl: !failure && github ? `https://github.com/${resource.githubOwner}/${resource.githubRepo}` : null,
+    rejections,
   };
+}
+
+/**
+ * The blacklist, each rejection with its upstream: as its own autoQA run recorded it, or,
+ * for one autoQA never vetted, as GitHub says now.
+ * @param {{ query: Query, token?: string, fetchFn?: typeof fetch }} options
+ * @returns {Promise<import('../../app/src/lib/autoqa.js').RejectedSubmission[]>}
+ */
+export async function rejectedSubmissions({ query, token, fetchFn }) {
+  const [rows] = await query(REJECTIONS_SQL);
+  return Promise.all(
+    rows.map(async (row) => {
+      const subjectUrl = String(row.subject_url);
+      const gh = parseGitHubRepo(subjectUrl);
+      const forkParent = !gh
+        ? null
+        : row.has_repository
+          ? (typeof row.fork_parent === 'string' ? row.fork_parent : null)
+          : await forkParentOf(gh.owner, gh.repo, { token, fetchFn });
+      return {
+        id: String(row.id),
+        subjectUrl,
+        reason: typeof row.status_detail === 'string' ? row.status_detail : null,
+        forkParent,
+      };
+    }),
+  );
 }
 
 /**

@@ -1,6 +1,10 @@
 import type { EnrichFailure, FetchLike } from './githubEnricher.js';
 import type { AutoqaRecord } from './submittedListings.js';
+import { subjectKey } from './subjectUrl.js';
 import type {
+  AutoqaBlacklist,
+  AutoqaBlacklistMatch,
+  AutoqaBlacklistRelation,
   AutoqaOutcome,
   AutoqaRuleResult,
   AutoqaSafety,
@@ -15,8 +19,21 @@ import { makeResourceId, parseGitHubRepo } from './url.js';
 // A repository with no push for this long counts as abandoned (au_vetting.md rule 4).
 export const ABANDONED_AFTER_YEARS = 3;
 
-export const BLACKLIST_NOT_CHECKED =
-  'No blacklist store exists yet (au_vetting.md step 6 names one; nothing records it), so nothing was checked.';
+// The blacklist is the submissions table: an editor's rejection is a submission with status
+// 'unpublished' and the reason in status_detail (the author's decision; au_vetting.md step 6).
+export const BLACKLIST_SOURCE = "submissions with status 'unpublished' (an editor's rejection, its reason in status_detail)";
+
+export const BLACKLIST_NOT_CHECKED = 'Pass 1 did not finish, so the blacklist was not checked.';
+
+/** A submission an editor rejected, with what pass 1 knows of its repository. */
+export interface RejectedSubmission {
+  id: string;
+  subjectUrl: string;
+  reason: string | null;
+  // Its upstream as "owner/repo", null when it isn't a fork (or isn't on GitHub), and
+  // undefined when that couldn't be read.
+  forkParent: string | null | undefined;
+}
 
 /** A submission as the claim returns it. */
 export interface ClaimedSubmission {
@@ -46,6 +63,72 @@ export interface Pass1Result {
   existingListingId: string | null;
   // The repository the code review scans, or null when there is nothing to scan.
   scanUrl: string | null;
+  // Every rejected submission, for pass 2's blacklist check.
+  rejections: RejectedSubmission[];
+}
+
+function repoKeyOf(subjectUrl: string): string | null {
+  const gh = parseGitHubRepo(subjectUrl);
+  return gh ? repoKey(gh.owner, gh.repo) : null;
+}
+
+/**
+ * The rejections that bar this submission (au_vetting.md step 4): one for the same
+ * repository, compared by subject key as duplicates are, one for the repository it forks,
+ * and one for a fork of it.
+ */
+export function blacklistMatches(
+  subjectUrl: string,
+  record: Pick<CatalogResource, 'isFork' | 'forkParent'> | null,
+  rejections: RejectedSubmission[],
+): AutoqaBlacklistMatch[] {
+  const own = subjectKey(subjectUrl);
+  const ownRepo = repoKeyOf(subjectUrl);
+  const parent = record?.isFork && record.forkParent ? record.forkParent.toLowerCase() : null;
+  return rejections.flatMap((rejection): AutoqaBlacklistMatch[] => {
+    const match = (relation: AutoqaBlacklistRelation) => [
+      { submissionId: rejection.id, subjectUrl: rejection.subjectUrl, relation, reason: rejection.reason },
+    ];
+    if (subjectKey(rejection.subjectUrl) === own) return match('same');
+    if (parent && repoKeyOf(rejection.subjectUrl) === parent) return match('fork-of-rejected');
+    if (ownRepo && rejection.forkParent?.toLowerCase() === ownRepo) return match('upstream-of-rejected');
+    return [];
+  });
+}
+
+const RELATION_TEXT: Record<AutoqaBlacklistRelation, string> = {
+  same: 'this resource',
+  'fork-of-rejected': 'the repository this forks',
+  'upstream-of-rejected': 'a fork of this repository',
+};
+
+function rejectionHold(match: AutoqaBlacklistMatch): string {
+  const reason = (match.reason?.trim() || 'no reason was recorded').replace(/\.?$/, '.');
+  return `An editor rejected ${RELATION_TEXT[match.relation]} (submission ${match.submissionId}, ${match.subjectUrl}): ${reason}`;
+}
+
+/** A repository's upstream, from GitHub: null when it isn't a fork, undefined when unknown. */
+export async function forkParentOf(
+  owner: string,
+  repo: string,
+  options: { token?: string; fetchFn?: FetchLike } = {},
+): Promise<string | null | undefined> {
+  const fetchFn = options.fetchFn ?? fetch;
+  try {
+    const res = await fetchFn(`https://api.github.com/repos/${owner}/${repo}`, {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        'User-Agent': 'AwesomeUnreal-autoQA',
+        ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
+      },
+    });
+    if (!res.ok) return undefined;
+    const data = (await res.json()) as { fork?: boolean; parent?: { full_name?: string } };
+    if (!data.fork) return null;
+    return data.parent?.full_name ?? undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 const repoKey = (owner: string, repo: string) => `${owner}/${repo}`.toLowerCase();
@@ -256,20 +339,28 @@ export interface DecisionInput {
  * Pass 2's verdict over pass 1's findings (au_vetting.md step 4): published when safe and
  * nothing holds it, held with the reasons otherwise, and autoqa_failed when a pass could
  * not finish. A URL that isn't a GitHub repository has no code to scan, so it is held for
- * an editor. `[Proposed — unconfirmed]`
+ * an editor (the author's decision). A match in the blacklist holds it too, naming the
+ * rejection and its reason (the author's decision on where the blacklist is).
+ * `[Proposed — unconfirmed]` for the rest: the order of the reasons, and what is recorded.
  */
 export function decideAutoqa(input: DecisionInput): AutoqaDecision {
   const { claim, pass1 } = input;
   const rules = [...(pass1?.rules ?? [])];
   let safety: AutoqaSafety = { verdict: 'not_scanned', failedChecks: [] };
   let codeReview: CodeReviewReport | null = null;
+  const enriched = pass1 && !pass1.failure ? pass1.record : null;
+  const matches = pass1 ? blacklistMatches(claim.subjectUrl, enriched, pass1.rejections ?? []) : [];
+  const blacklist: AutoqaBlacklist = pass1
+    ? { checked: true, against: BLACKLIST_SOURCE, rejectionsChecked: (pass1.rejections ?? []).length, matches }
+    : { checked: false, reason: BLACKLIST_NOT_CHECKED };
   const outcome = (): AutoqaOutcome => ({
     version: 1,
     runId: input.runId,
     evaluatedAt: input.now,
     rules,
     safety,
-    blacklist: { checked: false, reason: BLACKLIST_NOT_CHECKED },
+    blacklist,
+    ...(enriched?.sourceType === 'github' ? { repository: { forkParent: enriched.isFork ? (enriched.forkParent ?? null) : null } } : {}),
   });
   const failed = (detail: string): AutoqaDecision => ({
     status: 'autoqa_failed',
@@ -306,6 +397,7 @@ export function decideAutoqa(input: DecisionInput): AutoqaDecision {
 
   const holds = rules.filter((r) => r.outcome === 'hold').map((r) => r.detail);
   if (safety.verdict === 'unsafe') holds.unshift(`The code review's Safety checks failed: ${safety.failedChecks.join(', ')}.`);
+  holds.unshift(...matches.map(rejectionHold));
   if (holds.length > 0) {
     return { status: 'held', detail: holds.join(' '), resourceId: null, record: { outcome: outcome(), codeReview } };
   }
