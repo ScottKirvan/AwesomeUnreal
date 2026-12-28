@@ -95,6 +95,12 @@ describe('members.astro and profile.astro live hydration hooks', () => {
     expect(membersAstro).toContain('hydrateCommunityMembers');
     expect(membersAstro).toContain('updateFeaturedMembers');
     expect(membersAstro).toContain("Number(b.dataset.claimed === '1') - Number(a.dataset.claimed === '1')");
+    expect(membersAstro).toContain('fetchPublicBskyProfile');
+    expect(membersAstro).toContain('data-plugin-thumbs');
+    expect(membersAstro).toContain('mini-plugin-strip');
+    expect(membersAstro).toContain('featured-card-foot');
+    expect(membersAstro).toContain('is-hydrating');
+    expect(membersAstro).toContain('600');
   });
 
   it('profile.astro supports ?did= query param for viewing other member profiles', () => {
