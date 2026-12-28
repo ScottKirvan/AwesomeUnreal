@@ -50,6 +50,7 @@ export interface ItemMaintainer {
 
 export interface Resource {
   itemId?: string;
+  authorDid?: string;
   maintainers?: readonly ItemMaintainer[];
   isGitHubOrgAdmin?: boolean;
 }
@@ -68,6 +69,7 @@ export type Action =
   | 'maintainer:claim_org_item'
   | 'maintainer:tier_1_tooling'
   | 'mod:appview'
+  | 'review:delete'
   | 'editor:curate'
   | 'ops:petitions'
   | 'ops:backend'
@@ -93,6 +95,7 @@ interface AuthorityRule {
   maintainerRoles?: readonly ItemMaintainerRole[];
   requiresMaintainerIfResourcePresent?: boolean;
   requiresGitHubOrgAdmin?: boolean;
+  allowAuthorOwner?: boolean;
   adminBypass?: boolean;
 }
 
@@ -152,6 +155,9 @@ const ACTION_POLICIES: Record<Action, ActionPolicy> = {
   },
   'mod:appview': {
     authority: { roles: ['mod'], opsScope: 'mod', adminBypass: true },
+  },
+  'review:delete': {
+    authority: { roles: ['mod'], opsScope: 'mod', allowAuthorOwner: true, adminBypass: true },
   },
   'editor:curate': {
     authority: { roles: ['editor'], opsScope: 'edit', adminBypass: true },
@@ -221,6 +227,10 @@ function checkAuthority(
   resource?: Resource,
 ): boolean {
   if (rule.adminBypass !== false && (hasRole(subject, 'admin') || hasRole(subject, 'owner'))) {
+    return true;
+  }
+
+  if (rule.allowAuthorOwner && resource?.authorDid && resource.authorDid === did) {
     return true;
   }
 
