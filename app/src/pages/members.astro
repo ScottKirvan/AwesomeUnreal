@@ -1,4 +1,5 @@
 ---
+import HeartIcon from '../components/HeartIcon.astro';
 import Layout from '../layouts/Layout.astro';
 import { evaluateMemberBadges, getBadgeIconUrl, loadBadgeManifest } from '../lib/badges.js';
 import { loadCatalog } from '../lib/catalog.js';
@@ -353,7 +354,7 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
                       ))}
                     </span>
                   )}
-                  {m.sponsorable && <span class="sponsor-tag">♥ Sponsorable</span>}
+                  {m.sponsorable && <span class="sponsor-tag"><HeartIcon /> Sponsorable</span>}
                 </div>
               </div>
             </article>
