@@ -88,29 +88,3 @@ export function loadReadmeHtml(readmeHtmlPath: string | null): string | null {
   if (!existsSync(fullPath)) return null;
   return readFileSync(fullPath, 'utf8');
 }
-
-export function buildIntegrationSnippets(resource: CatalogResource): {
-  submoduleCmd: string | null;
-  uprojectJson: string;
-} {
-  const pluginName =
-    resource.upluginMeta?.upluginPath.split('/').pop()?.replace(/\.uplugin$/i, '') ||
-    resource.githubRepo ||
-    resource.name.replace(/[^a-zA-Z0-9]/g, '');
-
-  const submoduleCmd =
-    resource.sourceType === 'github'
-      ? `git submodule add ${resource.subjectUrl}.git Plugins/${pluginName}`
-      : null;
-
-  const uprojectJson = JSON.stringify(
-    {
-      Name: pluginName,
-      Enabled: true,
-    },
-    null,
-    2,
-  );
-
-  return { submoduleCmd, uprojectJson };
-}

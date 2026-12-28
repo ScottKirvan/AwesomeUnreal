@@ -40,7 +40,57 @@
         "summary": null
       },
       "readmeHtmlPath": "readmes/remremremre-remabilityutility-1fd781.html",
-      "updatedAt": "2026-12-18T15:10:49.913Z"
+      "updatedAt": "2026-12-18T15:10:49.913Z",
+      "latestRelease": {
+        "tagName": "v1.2.0",
+        "name": "v1.2.0",
+        "publishedAt": "2026-11-18T19:00:00Z",
+        "url": "https://github.com/RemRemRemRe/RemAbilityUtility/releases/tag/v1.2.0"
+      },
+      "contributors": [
+        { "login": "FixtureContributor", "avatarUrl": null, "contributions": 12 },
+        { "login": "RemRemRemRe", "avatarUrl": null, "contributions": 5 },
+        { "login": "dependabot[bot]", "avatarUrl": null, "contributions": 3, "isBot": true }
+      ],
+      "codeReview": {
+        "scope": "full",
+        "evaluatedAt": "2026-12-20T12:00:00Z",
+        "overallScore": 95,
+        "buckets": [
+          {
+            "id": "safety",
+            "label": "Safety",
+            "score": 90,
+            "findings": [
+              {
+                "bucket": "safety",
+                "severity": "warn",
+                "rule": "fixture-warning",
+                "message": "Fixture warning finding",
+                "penalty": 10,
+                "earnedPoints": 0,
+                "maxPoints": 10
+              }
+            ]
+          },
+          {
+            "id": "quality",
+            "label": "Code Quality",
+            "score": 100,
+            "findings": [
+              {
+                "bucket": "quality",
+                "severity": "pass",
+                "rule": "fixture-pass",
+                "message": "Fixture passing finding",
+                "penalty": 0,
+                "earnedPoints": 10,
+                "maxPoints": 10
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }
