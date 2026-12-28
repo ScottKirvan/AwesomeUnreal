@@ -28,7 +28,11 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 const readmeHtml = loadReadmeHtml(resource.readmeHtmlPath);
 const exampleReviews = buildExampleReviews(resource);
 const codeReview = resource.codeReview?.scope === 'full' ? resource.codeReview : null;
-const { people: contributorChips, bots: botContributors } = contributorsMaintainerFirst(resource);
+const {
+  people: contributorChips,
+  bots: botContributors,
+  showCard: showContributorsCard,
+} = contributorsMaintainerFirst(resource);
 const enrichStatus = resource.enrichmentStatus ?? 'ok';
 const isEnrichFailed = enrichStatus !== 'ok';
 const deployRef = process.env.GITHUB_REF_NAME || 'main';
@@ -442,7 +446,7 @@ const deployTarget = siteEnvironment();
 
 
   {
-    contributorChips.length > 0 && (
+    showContributorsCard && (
       <section class="panel contributors-panel" aria-label="GitHub contributors">
         <div class="contributors-head">
           <h2>Contributors ({contributorChips.length})</h2>

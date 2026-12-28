@@ -23,6 +23,19 @@ describe('contributorsMaintainerFirst', () => {
     expect(people.map((p) => p.login)).toEqual(['SomeOrg', 'Alice', 'owner']);
   });
 
+  it('given other people have contributed, then the contributors card is shown', () => {
+    expect(contributorsMaintainerFirst({ githubOwner: 'Owner', contributors }).showCard).toBe(true);
+  });
+
+  it('given the maintainer is the only person who contributed, then the contributors card is hidden', () => {
+    const solo = [
+      { login: 'owner', avatarUrl: null, contributions: 10 },
+      { login: 'dependabot[bot]', avatarUrl: null, contributions: 3, isBot: true },
+    ];
+    expect(contributorsMaintainerFirst({ githubOwner: 'Owner', contributors: solo }).showCard).toBe(false);
+    expect(contributorsMaintainerFirst({ githubOwner: 'Owner', contributors: [] }).showCard).toBe(false);
+  });
+
   it('given no GitHub owner, then contributors keep their order', () => {
     const { people } = contributorsMaintainerFirst({ contributors });
     expect(people.map((p) => p.login)).toEqual(['Alice', 'owner']);

@@ -10,7 +10,7 @@ export interface ContributorChip {
 
 export function contributorsMaintainerFirst(
   resource: Pick<CatalogResource, 'githubOwner' | 'contributors'>,
-): { people: ContributorChip[]; bots: RepoContributor[] } {
+): { people: ContributorChip[]; bots: RepoContributor[]; showCard: boolean } {
   const all = resource.contributors ?? [];
   const bots = all.filter((c) => c.isBot);
   const owner = resource.githubOwner?.toLowerCase();
@@ -22,12 +22,13 @@ export function contributorsMaintainerFirst(
       contributions: c.contributions,
       isMaintainer: c.login.toLowerCase() === owner,
     }));
-  if (!resource.githubOwner) return { people, bots };
+  const showCard = people.some((p) => !p.isMaintainer);
+  if (!resource.githubOwner) return { people, bots, showCard };
 
   const maintainerIndex = people.findIndex((p) => p.isMaintainer);
   const maintainer =
     maintainerIndex === -1
       ? { login: resource.githubOwner, avatarUrl: null, contributions: null, isMaintainer: true }
       : people.splice(maintainerIndex, 1)[0];
-  return { people: [maintainer, ...people], bots };
+  return { people: [maintainer, ...people], bots, showCard };
 }
