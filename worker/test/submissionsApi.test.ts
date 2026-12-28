@@ -10,6 +10,7 @@ import { handle } from '../src/index.js';
 import { LIMITS, MAX_REDIRECTS, type Outbound, REACHABILITY_TIMEOUT_MS, SITEVERIFY_URL, type SubmissionEnv } from '../src/submissions.js';
 import { catalogRecords } from './catalogRecords.js';
 import { appKey, CLIENT_ID, githubStub, INSTALLATION_TOKEN, type RepositoryAnswer } from './githubStub.js';
+import { withinOneWindow } from './rateLimitWindow.js';
 import { copyWorkerProject } from './workerProject.js';
 
 // Cloudflare's documented Turnstile test keys and dummy token
@@ -403,6 +404,7 @@ describe('given POST /api/submissions on local D1, with the network stubbed', ()
     });
 
     it('then one address previewing more than 30 times a minute gets 429 with Retry-After, and another address is still served', async () => {
+      await withinOneWindow(60);
       const statuses: number[] = [];
       for (let i = 0; i < 31; i++) statuses.push((await previewOf(`https://example.com/plugin-${i}`, { ip: '192.0.2.10' })).response.status);
       const limited = await previewOf('https://example.com/again', { ip: '192.0.2.10' });
@@ -589,6 +591,7 @@ describe('given POST /api/submissions on local D1, with the network stubbed', ()
 
   describe('when one address submits more than the rate limit allows', () => {
     it('then the excess gets 429 with Retry-After, and another address is still served', async () => {
+      await withinOneWindow(60);
       const statuses: number[] = [];
       for (let i = 0; i < 6; i++) {
         statuses.push((await submit(valid({ url: `https://example.com/plugin-${i}` }))).response.status);
