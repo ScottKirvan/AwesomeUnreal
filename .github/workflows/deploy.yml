@@ -108,6 +108,7 @@ jobs:
           WRANGLER_ENV: ${{ steps.deploy-target.outputs.wrangler_env }}
           WRANGLER_SEND_METRICS: 'false'
         run: |
+          npm ci --prefix ../app
           npm ci
           npm run autoqa -- listed --remote ${WRANGLER_ENV:+--env "$WRANGLER_ENV"} --out /tmp/listed-submissions.json
 
