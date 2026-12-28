@@ -63,6 +63,7 @@ export type UnlinkGitHubResult =
   | { ok: false; error: string };
 
 export interface BskyPublicProfile {
+  handle?: string;
   displayName?: string;
   description?: string;
   avatar?: string;
@@ -203,6 +204,7 @@ export async function fetchPublicBskyProfile(
     const data = (await res.json()) as Record<string, unknown> | null;
     if (!data || typeof data !== 'object') return null;
     return {
+      ...(typeof data.handle === 'string' ? { handle: data.handle } : {}),
       displayName: typeof data.displayName === 'string' ? data.displayName : undefined,
       description: typeof data.description === 'string' ? data.description : undefined,
       avatar: safeHttpUrl(data.avatar),
@@ -214,15 +216,19 @@ export async function fetchPublicBskyProfile(
 }
 
 /**
- * Fetch the authenticated user's saved `org.awesomeunreal.profile` record from `GET /api/profile`.
+ * Fetch a saved `org.awesomeunreal.profile` record from `GET /api/profile` (or `GET /api/profile?did=...`).
  * Returns `null` on non-OK responses or when no profile has been saved yet.
  */
 export async function fetchSavedProfile(
   base: string,
-  fetchFn: typeof fetch = fetch,
+  didOrFetch?: string | typeof fetch,
+  fetchFnArg: typeof fetch = fetch,
 ): Promise<SavedProfileData | null> {
+  const did = typeof didOrFetch === 'string' ? didOrFetch.trim() : '';
+  const fetchFn = typeof didOrFetch === 'function' ? didOrFetch : fetchFnArg;
   try {
-    const res = await fetchFn(`${normalizeBase(base)}/api/profile`, {
+    const query = did ? `?did=${encodeURIComponent(did)}` : '';
+    const res = await fetchFn(`${normalizeBase(base)}/api/profile${query}`, {
       credentials: 'same-origin',
     });
     if (!res.ok) return null;

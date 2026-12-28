@@ -12,6 +12,7 @@ import {
   handleProfileMediaUpload,
   PROFILE_MEDIA_SERVE_PREFIX,
 } from './profile/media.js';
+import { API_MEMBERS_ROUTE, handleMembersRoute } from './profile/members.js';
 import { API_PROFILE_ROUTE, handleProfileRoute } from './profile/routes.js';
 import { IMAGE_ROUTE, imageFile, MAX_ID_LENGTH, resourceBody, resourceImagesBody } from './resources.js';
 import {
@@ -153,6 +154,7 @@ export async function handle(
     : pathname === MCP_ROUTE ? mcp
     : pathname.startsWith('/oauth/') ? (r: Request, e: AuthEnv) => handleOAuthRoute(r, e, outbound)
     : pathname === API_GITHUB_LINK_ROUTE ? (r: Request, e: AuthEnv) => handleGitHubLinkRoute(r, e)
+    : pathname === API_MEMBERS_ROUTE ? (r: Request, e: AuthEnv) => handleMembersRoute(r, e)
     : pathname === API_PROFILE_ROUTE ? (r: Request, e: AuthEnv) => handleProfileRoute(r, e, outbound)
     : pathname === API_PROFILE_MEDIA_ROUTE ? (r: Request, e: AuthEnv) => handleProfileMediaUpload(r, e)
     : pathname.startsWith(PROFILE_MEDIA_SERVE_PREFIX) ? (r: Request, e: AuthEnv) => handleProfileMediaServe(r, e)

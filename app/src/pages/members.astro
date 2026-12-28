@@ -165,7 +165,7 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
   title="Members & Maintainers · Awesome Unreal"
   description="Browse claimed members and open-source Unreal Engine maintainers."
 >
-  <div class="members-page">
+  <div class="members-page" data-base={base}>
     <section class="members-hero-band" aria-label="Featured members and maintainers">
       <div class="members-subbar">
         <div class="members-kicker">MEMBERS &amp; MAINTAINERS</div>
@@ -370,6 +370,18 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
 </Layout>
 
 <script>
+  import { normalizeBase } from '../lib/authLoginUi.js';
+  import {
+    buildMemberProfileHref,
+    type CommunityMemberEntry,
+    fetchCommunityMembers,
+    resolveMemberDisplayName,
+  } from '../lib/membersDirectory.js';
+  import { getInitials } from '../lib/profilePage.js';
+
+  const pageEl = document.querySelector('.members-page');
+  const base = normalizeBase(pageEl?.getAttribute('data-base') ?? import.meta.env.BASE_URL ?? '');
+
   const searchEl = document.getElementById('member-search-input') as HTMLInputElement;
   const sortEl = document.getElementById('member-sort') as HTMLSelectElement;
   const countEl = document.getElementById('member-count') as HTMLSpanElement;
@@ -424,6 +436,168 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
     emptyEl.hidden = visible > 0;
   }
 
+  function enrichExistingCard(card: HTMLElement, member: CommunityMemberEntry) {
+    card.dataset.claimed = '1';
+
+    const liveName = member.displayName?.trim() || '';
+    if (liveName) {
+      card.dataset.name = `${card.dataset.name ?? ''} ${liveName.toLowerCase()}`.trim();
+      const nameEl = card.querySelector('.member-card-name');
+      if (nameEl) nameEl.textContent = liveName;
+    }
+
+    const liveHandle = member.handle?.trim().replace(/^@/, '') || '';
+    if (liveHandle) {
+      card.dataset.handle = `${card.dataset.handle ?? ''} ${liveHandle.toLowerCase()}`.trim();
+    }
+
+    const liveBio = member.bio?.trim() || '';
+    if (liveBio) {
+      card.dataset.bio = `${card.dataset.bio ?? ''} ${liveBio.toLowerCase()}`.trim();
+      let bioEl = card.querySelector('.member-card-bio') as HTMLParagraphElement | null;
+      if (!bioEl) {
+        bioEl = document.createElement('p');
+        bioEl.className = 'member-card-bio';
+        const headEl = card.querySelector('.member-card-head');
+        if (headEl && headEl.nextSibling) {
+          card.insertBefore(bioEl, headEl.nextSibling);
+        } else {
+          card.appendChild(bioEl);
+        }
+      }
+      bioEl.textContent = liveBio;
+    }
+
+    const liveAvatar = member.avatarUrl?.trim() || '';
+    if (liveAvatar) {
+      const avatarEl = card.querySelector('.member-avatar') as HTMLImageElement | null;
+      if (avatarEl && avatarEl.tagName === 'IMG') {
+        avatarEl.src = liveAvatar;
+        if (liveName) avatarEl.alt = liveName;
+      }
+    }
+
+    const badgeEl = card.querySelector('.role-badge');
+    if (badgeEl) {
+      badgeEl.className = 'role-badge role-claimed';
+      badgeEl.textContent = member.isMaintainer ? 'Maintainer' : 'Member';
+    }
+  }
+
+  function createLiveMemberCard(member: CommunityMemberEntry): HTMLElement {
+    const displayName = resolveMemberDisplayName(member);
+    const cleanHandle = member.handle?.trim().replace(/^@/, '') || '';
+    const githubLogin = member.githubLogin?.trim() || '';
+    const bio = member.bio?.trim() || '';
+
+    const article = document.createElement('article');
+    article.className = 'member-card';
+    article.dataset.claimed = '1';
+    article.dataset.name = displayName.toLowerCase();
+    article.dataset.handle = [cleanHandle, githubLogin, member.did]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+    article.dataset.bio = bio.toLowerCase();
+    article.dataset.popular = '1';
+    article.dataset.stars = '0';
+    article.dataset.plugins = '0';
+
+    const head = document.createElement('a');
+    head.href = buildMemberProfileHref(base, member);
+    head.className = 'member-card-head';
+
+    const avatarSrc =
+      member.avatarUrl?.trim() ||
+      (githubLogin ? `https://github.com/${encodeURIComponent(githubLogin)}.png?size=160` : '');
+
+    if (avatarSrc) {
+      const img = document.createElement('img');
+      img.src = avatarSrc;
+      img.alt = displayName;
+      img.className = 'member-avatar';
+      img.width = 46;
+      img.height = 46;
+      img.loading = 'lazy';
+      head.appendChild(img);
+    } else {
+      const monogram = document.createElement('div');
+      monogram.className = 'member-avatar member-avatar-monogram';
+      monogram.setAttribute('aria-hidden', 'true');
+      monogram.textContent = getInitials(displayName, cleanHandle, member.did);
+      head.appendChild(monogram);
+    }
+
+    const titles = document.createElement('div');
+    titles.className = 'member-card-titles';
+
+    const nameRow = document.createElement('div');
+    nameRow.className = 'member-card-name-row';
+
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'member-card-name';
+    nameSpan.textContent = displayName;
+    nameRow.appendChild(nameSpan);
+
+    const roleSpan = document.createElement('span');
+    roleSpan.className = 'role-badge role-claimed';
+    roleSpan.textContent = member.isMaintainer ? 'Maintainer' : 'Member';
+    nameRow.appendChild(roleSpan);
+
+    titles.appendChild(nameRow);
+
+    const handleDiv = document.createElement('div');
+    handleDiv.className = 'member-card-handle';
+    handleDiv.textContent = cleanHandle
+      ? `@${cleanHandle}`
+      : githubLogin
+        ? `@${githubLogin}`
+        : member.did;
+    titles.appendChild(handleDiv);
+
+    head.appendChild(titles);
+    article.appendChild(head);
+
+    if (bio) {
+      const bioP = document.createElement('p');
+      bioP.className = 'member-card-bio';
+      bioP.textContent = bio;
+      article.appendChild(bioP);
+    }
+
+    const foot = document.createElement('div');
+    foot.className = 'member-card-foot';
+    const footLabel = document.createElement('span');
+    footLabel.textContent =
+      member.ueVersions.length > 0 ? `UE ${member.ueVersions.join(', ')}` : 'Community Member';
+    foot.appendChild(footLabel);
+    article.appendChild(foot);
+
+    return article;
+  }
+
+  async function hydrateCommunityMembers() {
+    const communityMembers = await fetchCommunityMembers(base);
+    if (communityMembers.length === 0) return;
+
+    for (const member of communityMembers) {
+      const ghLogin = member.githubLogin?.trim().toLowerCase() ?? '';
+      const existing = ghLogin
+        ? cards.find((c) => (c.dataset.handle ?? '').toLowerCase() === ghLogin)
+        : undefined;
+
+      if (existing) {
+        enrichExistingCard(existing, member);
+      } else {
+        const card = createLiveMemberCard(member);
+        cards.push(card);
+        gridEl.appendChild(card);
+      }
+    }
+
+    updateMembers();
+  }
+
   filterBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
       activeFilter = btn.dataset.memberFilter ?? 'all';
@@ -434,6 +608,8 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
 
   searchEl.addEventListener('input', updateMembers);
   sortEl.addEventListener('change', updateMembers);
+
+  void hydrateCommunityMembers();
 </script>
 
 <style>
@@ -694,6 +870,14 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
     border: 1px solid var(--border);
     flex-shrink: 0;
     background: var(--bg);
+  }
+  .member-avatar-monogram {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 0.9rem;
+    color: var(--text);
   }
   .member-card-titles {
     min-width: 0;
