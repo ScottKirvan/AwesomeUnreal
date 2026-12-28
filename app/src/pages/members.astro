@@ -1,7 +1,6 @@
 ---
-import HeartIcon from '../components/HeartIcon.astro';
+import MemberCard from '../components/MemberCard.astro';
 import Layout from '../layouts/Layout.astro';
-import { evaluateMemberBadges, getBadgeIconUrl, loadBadgeManifest } from '../lib/badges.js';
 import { loadCatalog } from '../lib/catalog.js';
 import { computeDevMeterScore } from '../lib/sort.js';
 import type { CatalogResource } from '../lib/types.js';
@@ -28,10 +27,7 @@ interface MemberEntry {
   rank: number;
   latestPushedAt: number;
   topPlugins: Array<{ id: string; name: string; imageUrl?: string | null }>;
-  earnedBadges: Array<{ id: string; name: string; description: string; iconUrl: string }>;
 }
-
-const badgeManifest = loadBadgeManifest();
 
 const byOwner = new Map<string, CatalogResource[]>();
 const contribByLogin = new Map<
@@ -105,27 +101,6 @@ for (const slug of allDevSlugs) {
 
   const handle = sorted.length > 0 ? primary.githubOwner : (contribData?.login ?? slug);
   const topMerged = [...sorted, ...sortedContribs.map((c) => c.resource)].slice(0, 3);
-  const hasExperimentalOrBeta =
-    sorted.some((r) => Boolean(r.upluginMeta?.isBetaVersion || r.upluginMeta?.isExperimentalVersion)) ||
-    sortedContribs.some((c) =>
-      Boolean(c.resource.upluginMeta?.isBetaVersion || c.resource.upluginMeta?.isExperimentalVersion),
-    );
-  const earnedBadges = evaluateMemberBadges(
-    {
-      maintainedCount: sorted.length,
-      contributedCount: sortedContribs.length,
-      totalStars,
-      hasExperimentalOrBeta,
-    },
-    badgeManifest,
-  )
-    .filter((b) => b.earned)
-    .map((b) => ({
-      id: b.id,
-      name: b.name,
-      description: b.description,
-      iconUrl: getBadgeIconUrl(base, b.icon, badgeManifest.defaultIcon),
-    }));
   members.push({
     slug,
     handle,
@@ -148,7 +123,6 @@ for (const slug of allDevSlugs) {
     rank: 0,
     latestPushedAt,
     topPlugins: topMerged.map((r) => ({ id: r.id, name: r.name, imageUrl: r.imageUrl })),
-    earnedBadges,
   });
 }
 
@@ -192,65 +166,7 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
 
       <div class="featured-members-grid">
         {
-          featuredMembers.map((m) => (
-            <article class="featured-member-card">
-              <a href={m.href} class="featured-member-head">
-                <img
-                  src={m.avatarUrl}
-                  alt={m.displayName}
-                  class="featured-avatar"
-                  width="64"
-                  height="64"
-                  loading="lazy"
-                />
-                <div class="featured-identity">
-                  <div class="featured-name-row">
-                    <span class="featured-name">{m.displayName}</span>
-                    <span class={m.claimed ? 'role-badge role-claimed' : 'role-badge'}>
-                      {m.claimed
-                        ? 'Member'
-                        : m.pluginCount > 0
-                          ? 'Maintainer'
-                          : 'Contributor'}
-                    </span>
-                  </div>
-                  <div class="featured-handle">@{m.handle}</div>
-                </div>
-              </a>
-              {m.bio && <p class="featured-bio">{m.bio}</p>}
-              {m.topPlugins.length > 0 && (
-                <div class="mini-plugin-strip">
-                  {m.topPlugins.map((p) => (
-                    <a
-                      href={`${base}/resources/${p.id}/`}
-                      class="mini-plugin-thumb"
-                      title={p.name}
-                    >
-                      {p.imageUrl ? (
-                        <img
-                          src={p.imageUrl}
-                          alt={p.name}
-                          loading="lazy"
-                          onerror="this.hidden=true; this.nextElementSibling.hidden=false;"
-                        />
-                        <div class="mini-plugin-placeholder" hidden>
-                          <span>{p.name}</span>
-                        </div>
-                      ) : (
-                        <div class="mini-plugin-placeholder">
-                          <span>{p.name}</span>
-                        </div>
-                      )}
-                    </a>
-                  ))}
-                </div>
-              )}
-              <div class="featured-stats">
-                <span>{m.pluginCount} plugin{m.pluginCount === 1 ? '' : 's'}</span>
-                <span>★ {m.totalStars.toLocaleString()}</span>
-              </div>
-            </article>
-          ))
+          featuredMembers.map((m) => <MemberCard member={m} base={base} />)
         }
       </div>
     </section>
@@ -272,7 +188,9 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
       <div id="members-grid" class="members-grid">
         {
           members.map((m, idx) => (
-            <article
+            <MemberCard
+              member={m}
+              base={base}
               class="member-card"
               data-order={String(idx)}
               data-rank={String(m.rank)}
@@ -288,76 +206,7 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
               data-contributor={m.contributedCount > 0 ? '1' : '0'}
               data-multi={m.pluginCount + m.contributedCount > 1 ? '1' : '0'}
               data-sponsorable={m.sponsorable ? '1' : '0'}
-            >
-              <a href={m.href} class="member-card-head">
-                <img
-                  src={m.avatarUrl}
-                  alt={m.displayName}
-                  class="member-avatar"
-                  width="46"
-                  height="46"
-                  loading="lazy"
-                />
-                <div class="member-card-titles">
-                  <div class="member-card-name-row">
-                    <span class="member-card-name">{m.displayName}</span>
-                    <span class={m.claimed ? 'role-badge role-claimed' : 'role-badge'}>
-                      {m.claimed
-                        ? 'Member'
-                        : m.pluginCount > 0
-                          ? 'Maintainer'
-                          : 'Contributor'}
-                    </span>
-                  </div>
-                  <div class="member-card-handle">
-                    @{m.handle}{m.location ? ` · ${m.location}` : ''}
-                  </div>
-                </div>
-              </a>
-
-              {m.bio && <p class="member-card-bio">{m.bio}</p>}
-
-              {m.topPlugins.length > 0 && (
-                <div class="member-plugin-pills">
-                  {m.topPlugins.map((p) => (
-                    <a href={`${base}/resources/${p.id}/`} class="member-plugin-pill">
-                      {p.name}
-                    </a>
-                  ))}
-                </div>
-              )}
-
-              <div class="member-card-foot">
-                <span>
-                  {m.pluginCount > 0
-                    ? `${m.pluginCount} plugin${m.pluginCount === 1 ? '' : 's'}`
-                    : ''}
-                  {m.pluginCount > 0 && m.contributedCount > 0 ? ' · ' : ''}
-                  {m.contributedCount > 0
-                    ? `${m.contributedCount} contrib${m.contributedCount === 1 ? '' : 's'}`
-                    : ''}
-                  {(m.pluginCount > 0 || m.contributedCount > 0) ? ' · ' : ''}★{' '}
-                  {m.totalStars.toLocaleString()}
-                </span>
-                <div class="member-foot-right">
-                  {m.earnedBadges.length > 0 && (
-                    <span class="member-badge-strip" aria-label="Earned badges">
-                      {m.earnedBadges.slice(0, 4).map((b) => (
-                        <img
-                          src={b.iconUrl}
-                          alt={b.name}
-                          title={`${b.name}: ${b.description}`}
-                          width="20"
-                          height="20"
-                          loading="lazy"
-                        />
-                      ))}
-                    </span>
-                  )}
-                  {m.sponsorable && <span class="sponsor-tag"><HeartIcon /> Sponsorable</span>}
-                </div>
-              </div>
-            </article>
+            />
           ))
         }
       </div>
@@ -519,127 +368,6 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 1rem;
   }
-  .featured-member-card {
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 0.9rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.65rem;
-  }
-  .featured-member-head {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    text-decoration: none;
-    color: var(--text);
-  }
-  .featured-member-head:hover .featured-name {
-    color: var(--accent);
-  }
-  .featured-avatar {
-    width: 56px;
-    height: 56px;
-    border-radius: 50%;
-    object-fit: cover;
-    border: 2px solid var(--border);
-    flex-shrink: 0;
-  }
-  .featured-identity {
-    min-width: 0;
-  }
-  .featured-name-row {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    flex-wrap: wrap;
-  }
-  .featured-name {
-    font-weight: 700;
-    font-size: 0.95rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .featured-handle {
-    font-size: 0.78rem;
-    color: var(--text-muted);
-  }
-  .role-badge {
-    font-size: 0.66rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    padding: 0.1rem 0.4rem;
-    border-radius: 999px;
-    border: 1px solid var(--border);
-    color: var(--text-muted);
-  }
-  .role-claimed {
-    background: rgba(59, 130, 246, 0.16);
-    border-color: rgba(59, 130, 246, 0.45);
-    color: var(--accent);
-  }
-  .featured-bio {
-    margin: 0;
-    font-size: 0.8rem;
-    color: var(--text-muted);
-    line-height: 1.45;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-  .mini-plugin-strip {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.35rem;
-    margin-top: auto;
-  }
-  .mini-plugin-thumb {
-    display: block;
-    aspect-ratio: 16 / 9;
-    border-radius: 5px;
-    overflow: hidden;
-    border: 1px solid var(--border);
-    background: var(--surface);
-    text-decoration: none;
-  }
-  .mini-plugin-thumb:hover {
-    border-color: var(--accent);
-  }
-  .mini-plugin-thumb img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
-  }
-  .mini-plugin-placeholder {
-    width: 100%;
-    height: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0.2rem;
-    font-size: 0.62rem;
-    color: var(--text-muted);
-    text-align: center;
-    background: linear-gradient(135deg, #0b1c24 0%, #10192b 100%);
-  }
-  .mini-plugin-placeholder span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    max-width: 100%;
-  }
-  .featured-stats {
-    display: flex;
-    justify-content: space-between;
-    font-size: 0.76rem;
-    color: var(--text-muted);
-    padding-top: 0.45rem;
-    border-top: 1px solid var(--border);
-  }
   .directory-toolbar {
     display: flex;
     flex-wrap: wrap;
@@ -666,114 +394,6 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 275px), 1fr));
     gap: 0.9rem;
-  }
-  .member-card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 0.9rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.65rem;
-  }
-  .member-card-head {
-    display: flex;
-    align-items: center;
-    gap: 0.7rem;
-    text-decoration: none;
-    color: var(--text);
-  }
-  .member-card-head:hover .member-card-name {
-    color: var(--accent);
-  }
-  .member-avatar {
-    width: 46px;
-    height: 46px;
-    border-radius: 50%;
-    object-fit: cover;
-    border: 1px solid var(--border);
-    flex-shrink: 0;
-    background: var(--bg);
-  }
-  .member-card-titles {
-    min-width: 0;
-  }
-  .member-card-name-row {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    flex-wrap: wrap;
-  }
-  .member-card-name {
-    font-weight: 600;
-    font-size: 0.94rem;
-  }
-  .member-card-handle {
-    font-size: 0.76rem;
-    color: var(--text-muted);
-  }
-  .member-card-bio {
-    margin: 0;
-    font-size: 0.82rem;
-    color: var(--text-muted);
-    line-height: 1.45;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-  .member-plugin-pills {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.3rem;
-  }
-  .member-plugin-pill {
-    font-size: 0.72rem;
-    padding: 0.14rem 0.45rem;
-    border-radius: 999px;
-    border: 1px solid var(--border);
-    background: var(--bg);
-    color: var(--text-muted);
-    text-decoration: none;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .member-plugin-pill:hover {
-    border-color: var(--accent);
-    color: var(--text);
-    text-decoration: none;
-  }
-  .member-card-foot {
-    margin-top: auto;
-    padding-top: 0.5rem;
-    border-top: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.4rem;
-    font-size: 0.75rem;
-    color: var(--text-muted);
-  }
-  .member-foot-right {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-  }
-  .member-badge-strip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.2rem;
-  }
-  .member-badge-strip img {
-    width: 20px;
-    height: 20px;
-    display: block;
-  }
-  .sponsor-tag {
-    color: var(--accent);
-    font-weight: 600;
   }
   .members-empty {
     text-align: center;
