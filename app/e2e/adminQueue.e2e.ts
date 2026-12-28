@@ -1,0 +1,269 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { expect, test, type Page, type Route } from '@playwright/test';
+import type { ActionResult, DeployOutcome, QueuePage, QueueSubmission } from '../src/lib/adminQueue.js';
+import { startStaticServer, type StaticServer } from './staticServer.js';
+
+const distDir = fileURLToPath(new URL('../dist', import.meta.url));
+const { scope: base } = JSON.parse(readFileSync(path.join(distDir, 'manifest.webmanifest'), 'utf8')) as { scope: string };
+
+let site: StaticServer;
+
+test.use({ serviceWorkers: 'block' });
+
+test.beforeAll(async () => {
+  site = await startStaticServer({ distDir, base });
+});
+
+test.afterAll(async () => {
+  await site.close();
+});
+
+const HELD: QueueSubmission = {
+  id: 'held-1',
+  name: 'Rope-Physics',
+  nameSource: 'github',
+  url: 'https://github.com/someone/rope-physics',
+  subjectUrl: 'https://github.com/someone/rope-physics',
+  category: 'AI',
+  description: 'Verlet rope simulation for UE5.',
+  status: 'held',
+  statusDetail: 'It has no license, so it needs a petition.',
+  resourceId: null,
+  inReadme: false,
+  reasons: ['held'],
+  autoqa: {
+    version: 1,
+    runId: 77,
+    evaluatedAt: '2026-12-27T10:00:00.000Z',
+    rules: [{ rule: 'questionable-license', outcome: 'hold', needs: 'petition', detail: 'It has no license.' }],
+    safety: { verdict: 'safe', failedChecks: [], overallScore: 81 },
+    blacklist: { checked: true, against: 'submissions', rejectionsChecked: 3, matches: [] },
+  },
+  scores: [
+    { id: 'safety', label: 'Safety', score: 100 },
+    { id: 'style', label: 'UE Style', score: 62 },
+  ],
+  createdAt: '2026-12-27T05:00:00.000Z',
+  updatedAt: '2026-12-27T05:00:00.000Z',
+  history: [],
+};
+
+const TYPED: QueueSubmission = {
+  ...HELD,
+  id: 'typed-1',
+  name: 'Fab Tools',
+  nameSource: 'submitter',
+  url: 'https://www.fab.com/listings/tools',
+  subjectUrl: 'https://www.fab.com/listings/tools',
+  status: 'held',
+  statusDetail: 'Not a GitHub repository.',
+  reasons: ['held', 'typed_name'],
+  autoqa: { ...HELD.autoqa!, rules: [], safety: { verdict: 'not_scanned', failedChecks: [] } },
+  scores: [],
+  createdAt: '2026-12-27T06:00:00.000Z',
+};
+
+const FAILED: QueueSubmission = {
+  ...HELD,
+  id: 'failed-1',
+  name: 'Broken',
+  status: 'autoqa_failed',
+  statusDetail: 'autoQA run 9 stopped before it finished.',
+  reasons: ['autoqa_failed'],
+  autoqa: null,
+  scores: [],
+  createdAt: '2026-12-27T04:00:00.000Z',
+};
+
+const page1 = (overrides: Partial<QueuePage> = {}): QueuePage => ({
+  editor: 'editor@example.com',
+  total: 3,
+  offset: 0,
+  limit: 50,
+  submissions: [TYPED, HELD, FAILED],
+  categories: ['AI', 'Editor Utilities'],
+  deploys: false,
+  ...overrides,
+});
+
+interface Sent {
+  method: string;
+  path: string;
+  body: unknown;
+}
+
+async function stubApi(page: Page, options: { queue?: (url: URL) => { status?: number; json: unknown }; act?: (sent: Sent) => { status?: number; json: unknown } } = {}) {
+  const sent: Sent[] = [];
+  await page.route(
+    (url) => url.origin === site.origin && url.pathname.startsWith('/api/admin/'),
+    async (route: Route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (url.pathname === '/api/admin/queue') {
+        const answer = options.queue?.(url) ?? { json: page1() };
+        await route.fulfill({ status: answer.status ?? 200, json: answer.json });
+        return;
+      }
+      const entry = { method: request.method(), path: url.pathname, body: request.postData() ? JSON.parse(request.postData()!) : null };
+      sent.push(entry);
+      const answer = options.act?.(entry) ?? { status: 500, json: { error: 'unexpected' } };
+      await route.fulfill({ status: answer.status ?? 200, json: answer.json });
+    },
+  );
+  return sent;
+}
+
+const result = (submission: QueueSubmission, deploy: DeployOutcome, inQueue = true): ActionResult => ({ submission, inQueue, deploy });
+const item = (page: Page, id: string) => page.locator(`.queue-item[data-id="${id}"]`);
+
+test.describe('given an editor on /admin/', () => {
+  test('when the queue loads, then every waiting submission is shown newest first with why it waits', async ({ page }) => {
+    await stubApi(page);
+    await page.goto(`${site.origin}${base}admin/`);
+
+    await expect(page.locator('.queue-item')).toHaveCount(3);
+    await expect(page.locator('.item-link')).toHaveText(['Fab Tools', 'Rope-Physics', 'Broken']);
+    await expect(page.locator('#queue-summary')).toHaveText('3 waiting · signed in as editor@example.com');
+    await expect(item(page, 'typed-1').locator('.badge')).toHaveText(['Held by autoQA', 'Name typed by the submitter']);
+    await expect(item(page, 'failed-1').locator('.badge')).toHaveText(['autoQA could not finish']);
+  });
+
+  test("when it shows a submission, then its URL, category, description, name source, autoQA's outcome and timestamps are there", async ({ page }) => {
+    await stubApi(page);
+    await page.goto(`${site.origin}${base}admin/`);
+
+    const held = item(page, 'held-1');
+    await expect(held.locator('.item-link')).toHaveAttribute('href', HELD.url);
+    await expect(held.locator('.fact-category')).toHaveText('AI');
+    await expect(held.locator('.item-description')).toHaveText(HELD.description);
+    await expect(held.locator('.fact-name-source')).toHaveText('GitHub');
+    await expect(item(page, 'typed-1').locator('.fact-name-source')).toHaveText('Typed by the submitter');
+    await expect(held.locator('.autoqa-detail')).toHaveText(HELD.statusDetail!);
+    await expect(held.locator('.autoqa-rules li')).toHaveText(['Holds (questionable-license, needs petition): It has no license.']);
+    await expect(held.locator('.autoqa-safety')).toHaveText('Safety: safe, overall score 81.');
+    await expect(held.locator('.autoqa-blacklist')).toHaveText('Blacklist: no match among 3 rejections.');
+    await expect(held.locator('.autoqa-scores')).toHaveText('Scores: Safety 100, UE Style 62.');
+    await expect(held.locator('.fact-created')).not.toBeEmpty();
+    await expect(item(page, 'failed-1').locator('.autoqa-safety')).toHaveText('Safety: not recorded (autoQA left no outcome).');
+  });
+
+  test('when the Worker cannot start deploys, then the page says changes show at the next deploy', async ({ page }) => {
+    await stubApi(page);
+    await page.goto(`${site.origin}${base}admin/`);
+    await expect(page.locator('#queue-status')).toContainText('show on the site at the next deploy');
+  });
+
+  test('when the editor accepts one and no deploy can start, then it is sent and the card says it shows at the next deploy', async ({ page }) => {
+    const sent = await stubApi(page, {
+      act: () => ({ json: result({ ...HELD, status: 'published', resourceId: 'someone-rope-physics-abc123', reasons: ['pending'] }, { status: 'not_configured' }) }),
+    });
+    await page.goto(`${site.origin}${base}admin/`);
+
+    await item(page, 'held-1').locator('.accept-btn').click();
+    await expect(item(page, 'held-1').locator('.item-status')).toHaveText('Saved. It shows on the site at the next deploy.');
+    expect(sent).toEqual([{ method: 'POST', path: '/api/admin/submissions/held-1/accept', body: {} }]);
+    await expect(item(page, 'held-1').locator('.fact-status')).toHaveText('published');
+    await expect(item(page, 'held-1').locator('.badge')).toHaveText(['Published, not yet in the README']);
+  });
+
+  test('when the editor accepts one and a deploy starts, then the card says so', async ({ page }) => {
+    await stubApi(page, { act: () => ({ json: result({ ...HELD, status: 'published', reasons: ['pending'] }, { status: 'started' }) }) });
+    await page.goto(`${site.origin}${base}admin/`);
+    await item(page, 'held-1').locator('.accept-btn').click();
+    await expect(item(page, 'held-1').locator('.item-status')).toContainText('A deploy has started');
+  });
+
+  test('when the editor rejects without a reason, then nothing is sent; with one, it is sent and the card leaves the queue', async ({ page }) => {
+    const sent = await stubApi(page, {
+      act: () => ({ json: result({ ...HELD, status: 'unpublished', statusDetail: 'Bundles a miner.', reasons: [] }, { status: 'not_needed' }, false) }),
+    });
+    await page.goto(`${site.origin}${base}admin/`);
+    const held = item(page, 'held-1');
+
+    await held.locator('.reject-btn').click();
+    await expect(held.locator('.item-status')).toHaveText('Give a reason for rejecting it.');
+    expect(sent).toEqual([]);
+
+    await held.locator('input[name="reason"]').fill('Bundles a miner.');
+    await held.locator('.reject-btn').click();
+    await expect(held.locator('.item-status')).toHaveText('Saved. It has left the queue.');
+    expect(sent).toEqual([{ method: 'POST', path: '/api/admin/submissions/held-1/reject', body: { reason: 'Bundles a miner.' } }]);
+    await expect(held.locator('.accept-btn')).toBeHidden();
+    await expect(held.locator('.reject-form')).toBeHidden();
+  });
+
+  test('when the editor corrects the name, description and category, then the edit is sent', async ({ page }) => {
+    const sent = await stubApi(page, {
+      act: (entry) => ({ json: result({ ...HELD, ...(entry.body as object) }, { status: 'not_needed' }) }),
+    });
+    await page.goto(`${site.origin}${base}admin/`);
+    const held = item(page, 'held-1');
+
+    await held.locator('.item-edit summary').click();
+    await held.locator('input[name="name"]').fill('Rope Physics');
+    await held.locator('textarea[name="description"]').fill('Verlet rope\nsimulation.');
+    await held.locator('select[name="category"]').selectOption('Editor Utilities');
+    await held.getByRole('button', { name: 'Save' }).click();
+
+    await expect(held.locator('.item-status')).toHaveText('Saved.');
+    expect(sent).toEqual([
+      { method: 'PATCH', path: '/api/admin/submissions/held-1', body: { name: 'Rope Physics', description: 'Verlet rope simulation.', category: 'Editor Utilities' } },
+    ]);
+    await expect(held.locator('.item-link')).toHaveText('Rope Physics');
+  });
+
+  test("when the description is over the form's 300 characters, then the count turns red and nothing is sent", async ({ page }) => {
+    const sent = await stubApi(page);
+    await page.goto(`${site.origin}${base}admin/`);
+    const held = item(page, 'held-1');
+
+    await held.locator('.item-edit summary').click();
+    await held.locator('textarea[name="description"]').fill('x'.repeat(301));
+    await expect(held.locator('.char-count[data-for="description"]')).toHaveText('301 / 300');
+    await expect(held.locator('.char-count[data-for="description"]')).toHaveAttribute('data-over', 'true');
+    await held.getByRole('button', { name: 'Save' }).click();
+    expect(sent).toEqual([]);
+  });
+
+  test('when a change is refused, then the card shows why', async ({ page }) => {
+    await stubApi(page, { act: () => ({ status: 409, json: { error: 'duplicate', message: 'Another submission for this resource is already pending.' } }) });
+    await page.goto(`${site.origin}${base}admin/`);
+    await item(page, 'failed-1').locator('.accept-btn').click();
+    await expect(item(page, 'failed-1').locator('.item-status')).toHaveText('Another submission for this resource is already pending.');
+  });
+
+  test('when more are waiting than one page holds, then Load more fetches the next page', async ({ page }) => {
+    const offsets: string[] = [];
+    await stubApi(page, {
+      queue: (url) => {
+        offsets.push(url.searchParams.get('offset') ?? '');
+        return url.searchParams.get('offset') === '0'
+          ? { json: page1({ total: 4, submissions: [TYPED, HELD, FAILED] }) }
+          : { json: page1({ total: 4, offset: 3, submissions: [{ ...HELD, id: 'older', name: 'Older' }] }) };
+      },
+    });
+    await page.goto(`${site.origin}${base}admin/`);
+    await expect(page.locator('.queue-item')).toHaveCount(3);
+    await page.locator('#queue-more').click();
+    await expect(page.locator('.queue-item')).toHaveCount(4);
+    await expect(page.locator('#queue-more')).toBeHidden();
+    expect(offsets).toEqual(['0', '3']);
+  });
+});
+
+test.describe('given the admin API refuses', () => {
+  test('when Access is not configured on the site, then the page says so', async ({ page }) => {
+    await stubApi(page, { queue: () => ({ status: 503, json: { error: 'not_configured' } }) });
+    await page.goto(`${site.origin}${base}admin/`);
+    await expect(page.locator('#queue-status')).toHaveText('The editor queue is not configured on this site: Cloudflare Access is not set up.');
+    await expect(page.locator('.queue-item')).toHaveCount(0);
+  });
+
+  test('when the Access session is not valid, then the page says to reload and sign in', async ({ page }) => {
+    await stubApi(page, { queue: () => ({ status: 403, json: { error: 'access_denied' } }) });
+    await page.goto(`${site.origin}${base}admin/`);
+    await expect(page.locator('#queue-status')).toContainText('Reload the page to sign in again.');
+  });
+});

@@ -642,38 +642,38 @@ describe('deploy.yml deploy targets', () => {
   });
 
   describe.skipIf(!bash)('running the Cloudflare job scripts (npm and npx faked)', { timeout: 60_000 }, () => {
-    const commands = (target: { SITE_ENV: string; WRANGLER_ENV: string }) =>
+    const commands = (target: { SITE_ENV: string; WRANGLER_ENV: string; GITHUB_REF_NAME: string }) =>
       runJobScripts(bash!, cloudflare.steps ?? [], target);
 
-    it('given production, then no command names a wrangler environment, so each uses the top-level config', () => {
-      expect(commands({ SITE_ENV: 'production', WRANGLER_ENV: '' })).toEqual([
+    it('given production, then no command names a wrangler environment, so each uses the top-level config, and the Worker learns its branch', () => {
+      expect(commands({ SITE_ENV: 'production', WRANGLER_ENV: '', GITHUB_REF_NAME: 'main' })).toEqual([
         'npm ci',
         'npm run build',
         'npm ci',
         'npm run docs:build',
         'npm ci',
         'npm run stage',
-        'npx wrangler deploy --dry-run',
+        'npx wrangler deploy --dry-run --var DEPLOY_REF:main',
         'npm run check-deploy-config --',
         'npx wrangler d1 migrations apply DB --remote',
         'npm run load-catalog -- --remote --catalog ../app/public/catalog.json',
-        'npx wrangler deploy',
+        'npx wrangler deploy --var DEPLOY_REF:main',
       ]);
     });
 
-    it('given staging, then every check, migration, load and deploy names --env staging', () => {
-      expect(commands({ SITE_ENV: 'staging', WRANGLER_ENV: 'staging' })).toEqual([
+    it('given staging, then every check, migration, load and deploy names --env staging, and the Worker learns its branch', () => {
+      expect(commands({ SITE_ENV: 'staging', WRANGLER_ENV: 'staging', GITHUB_REF_NAME: 'feat/admin-editor-queue' })).toEqual([
         'npm ci',
         'npm run build',
         'npm ci',
         'npm run docs:build',
         'npm ci',
         'npm run stage',
-        'npx wrangler deploy --dry-run --env staging',
+        'npx wrangler deploy --dry-run --env staging --var DEPLOY_REF:feat/admin-editor-queue',
         'npm run check-deploy-config -- --env staging',
         'npx wrangler d1 migrations apply DB --remote --env staging',
         'npm run load-catalog -- --remote --env staging --catalog ../app/public/catalog.json',
-        'npx wrangler deploy --env staging',
+        'npx wrangler deploy --env staging --var DEPLOY_REF:feat/admin-editor-queue',
       ]);
     });
   });

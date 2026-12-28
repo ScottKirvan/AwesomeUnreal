@@ -1,6 +1,6 @@
 import { subjectKey } from './subjectUrl.js';
 import type { AutoqaOutcome, CatalogResource, CodeReviewReport, ParsedEntry } from './types.js';
-import { parseGitHubRepo, slugify } from './url.js';
+import { parseGitHubRepo, slugify } from './resourceId.js';
 
 // The submission statuses whose listing is shown: published by autoQA, and every later
 // step of the Data Fork handoff (cloudflare.md §3). `[Proposed — unconfirmed]`

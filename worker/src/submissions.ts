@@ -37,7 +37,7 @@ export const TURNSTILE_TEST_SECRETS: ReadonlySet<string> = new Set([
 // The key duplicates compare, as submissions.subject_key computes it in
 // migrations/0003_submission_pipeline.sql: GitHub owner and repo names are
 // case-insensitive, so GitHub URLs compare lowercased.
-const subjectKey = (sql: string) => `CASE WHEN ${sql} LIKE 'https://github.com/%' THEN lower(${sql}) ELSE ${sql} END`;
+export const subjectKey = (sql: string) => `CASE WHEN ${sql} LIKE 'https://github.com/%' THEN lower(${sql}) ELSE ${sql} END`;
 
 // The secrets are optional so a deploy without them still succeeds. Without the Turnstile
 // secret it refuses submissions; without the GitHub App's, it reads GitHub without a token.

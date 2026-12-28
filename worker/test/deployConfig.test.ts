@@ -36,7 +36,25 @@ describe("the Worker's wrangler.jsonc", () => {
     });
 
     it('then it tells the Worker which site environment it serves, and the public Turnstile site key', async () => {
-      expect((await read()).vars).toEqual({ SITE_ENV: environment, TURNSTILE_SITE_KEY: expect.stringMatching(/^\S+$/) });
+      expect((await read()).vars).toEqual({
+        SITE_ENV: environment,
+        TURNSTILE_SITE_KEY: expect.stringMatching(/^\S+$/),
+        ACCESS_TEAM_DOMAIN: expect.any(String),
+        ACCESS_AUD: expect.any(String),
+      });
+    });
+
+    it('then it declares its own Access team domain and audience tag vars, which the admin routes verify tokens against', async () => {
+      const vars = (await read()).vars as Record<string, unknown>;
+      expect(Object.keys(vars)).toEqual(expect.arrayContaining(['ACCESS_TEAM_DOMAIN', 'ACCESS_AUD']));
+    });
+
+    it('then the editor queue page runs the Worker first, so only a verified editor gets it', async () => {
+      expect((await read()).assets?.run_worker_first).toContain('/admin/');
+    });
+
+    it('then the refresh GitHub App secrets are not in the config: they are optional Worker secrets', async () => {
+      expect(readFileSync(wranglerConfig, 'utf8')).not.toMatch(/GITHUB_REFRESH_APP_(CLIENT_ID|PRIVATE_KEY)"\s*:/);
     });
 
     it('then the Turnstile secret is not in the config: it is a Worker secret, and a deploy without it still succeeds', async () => {
