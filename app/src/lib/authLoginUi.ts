@@ -7,6 +7,12 @@ import {
 
 export const SIGNED_IN_COOKIE_NAME = 'au_signed_in';
 
+export interface GitHubLinkSummary {
+  githubUserId: string;
+  githubLogin: string;
+  verifiedAt: string;
+}
+
 export interface MeResponse {
   authenticated: boolean;
   did?: string;
@@ -15,7 +21,11 @@ export interface MeResponse {
   displayName?: string;
   avatar?: string;
   avatarUrl?: string;
+  githubLink?: GitHubLinkSummary | null;
+  roles?: string[];
 }
+
+export type MeUser = MeResponse;
 
 export interface ClickModifiers {
   ctrlKey?: boolean;
@@ -77,11 +87,34 @@ export async function fetchCurrentUser(
       displayName?: unknown;
       avatar?: unknown;
       avatarUrl?: unknown;
+      githubLink?: unknown;
+      roles?: unknown;
     } | null;
     if (!data || data.authenticated !== true) {
       return { authenticated: false };
     }
     const user = data.user && typeof data.user === 'object' ? data.user : data;
+    const rawGitHub =
+      user.githubLink && typeof user.githubLink === 'object'
+        ? (user.githubLink as Partial<GitHubLinkSummary>)
+        : null;
+    const githubLink: GitHubLinkSummary | null | undefined =
+      rawGitHub &&
+      typeof rawGitHub.githubUserId === 'string' &&
+      typeof rawGitHub.githubLogin === 'string' &&
+      typeof rawGitHub.verifiedAt === 'string'
+        ? {
+            githubUserId: rawGitHub.githubUserId,
+            githubLogin: rawGitHub.githubLogin,
+            verifiedAt: rawGitHub.verifiedAt,
+          }
+        : user.githubLink === null
+          ? null
+          : undefined;
+    const roles = Array.isArray(user.roles)
+      ? user.roles.filter((r: unknown): r is string => typeof r === 'string')
+      : undefined;
+
     return {
       authenticated: true,
       did: typeof user.did === 'string' ? user.did : undefined,
@@ -90,6 +123,8 @@ export async function fetchCurrentUser(
       displayName: typeof user.displayName === 'string' ? user.displayName : undefined,
       avatar: typeof user.avatar === 'string' ? user.avatar : undefined,
       avatarUrl: typeof user.avatarUrl === 'string' ? user.avatarUrl : undefined,
+      ...(githubLink !== undefined ? { githubLink } : {}),
+      ...(roles !== undefined ? { roles } : {}),
     };
   } catch {
     return { authenticated: false };

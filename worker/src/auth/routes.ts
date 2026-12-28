@@ -20,6 +20,13 @@ import {
   OAUTH_JWKS_ROUTE,
 } from './clientMetadata.js';
 import {
+  handleGitHubCallback,
+  handleGitHubLogin,
+  OAUTH_GITHUB_CALLBACK_ROUTE,
+  OAUTH_GITHUB_LOGIN_ROUTE,
+} from './githubOAuth.js';
+import { loadSubject } from './subject.js';
+import {
   buildClearSessionCookie,
   buildClearSignedInHintCookie,
   buildSessionCookie,
@@ -47,9 +54,11 @@ const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
 export interface AuthEnv extends Env {
   ATPROTO_OAUTH_JWK?: string;
   SESSION_SECRET?: string;
+  GITHUB_OAUTH_CLIENT_ID?: string;
+  GITHUB_OAUTH_CLIENT_SECRET?: string;
 }
 
-function randomStateToken(): string {
+export function randomStateToken(): string {
   const bytes = new Uint8Array(24);
   crypto.getRandomValues(bytes);
   let binary = '';
@@ -57,8 +66,8 @@ function randomStateToken(): string {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-function validateReturnTo(raw: string | null): string | null {
-  if (raw === null || raw === '') return '/';
+export function validateReturnTo(raw: string | null, fallback = '/'): string | null {
+  if (raw === null || raw === '') return fallback;
   if (!raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/\\')) return null;
   if (/[\x00-\x1f\x7f]/.test(raw)) return null;
   try {
@@ -70,7 +79,7 @@ function validateReturnTo(raw: string | null): string | null {
   }
 }
 
-function redirectResponse(location: string, headers: HeadersInit = {}): Response {
+export function redirectResponse(location: string, headers: HeadersInit = {}): Response {
   const responseHeaders = new Headers(headers);
   responseHeaders.set('location', location);
   responseHeaders.set('cache-control', 'no-store');
@@ -303,6 +312,8 @@ export async function handleApiMe(request: Request, env: AuthEnv): Promise<Respo
     return unauthenticatedMe(request);
   }
 
+  const subject = await loadSubject(env.DB, session.did);
+
   return json(
     {
       authenticated: true,
@@ -310,6 +321,8 @@ export async function handleApiMe(request: Request, env: AuthEnv): Promise<Respo
         did: session.did,
         handle: session.handle,
         pdsUrl: session.pdsUrl,
+        githubLink: subject?.githubLink ?? null,
+        roles: subject?.roles ?? [],
       },
     },
     { headers: { 'cache-control': 'no-store' } },
@@ -337,6 +350,10 @@ export async function handleOAuthRoute(
         return await handleCallback(request, env, fetchFn);
       case OAUTH_LOGOUT_ROUTE:
         return await handleLogout(request, env);
+      case OAUTH_GITHUB_LOGIN_ROUTE:
+        return await handleGitHubLogin(request, env);
+      case OAUTH_GITHUB_CALLBACK_ROUTE:
+        return await handleGitHubCallback(request, env, fetchFn);
       default:
         return apiError(404, 'not_found');
     }

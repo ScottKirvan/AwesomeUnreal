@@ -187,22 +187,50 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
         </button>
       </div>
     </form>
+
+    <section id="github-link-section" class="github-link-section" aria-labelledby="github-link-heading">
+      <div class="github-link-header">
+        <h2 id="github-link-heading" class="github-link-title">GitHub Account</h2>
+        <p class="github-link-note">
+          Uses read-only <code>read:user read:org</code> scope to verify repo/org ownership.
+        </p>
+      </div>
+      <div id="github-unlinked-box" class="github-link-box">
+        <a
+          id="github-link-btn"
+          href={`${base}/oauth/github/login?returnTo=/profile/edit/`}
+          class="btn btn-github-link"
+        >
+          Link GitHub Account
+        </a>
+      </div>
+      <div id="github-linked-box" class="github-link-box" hidden>
+        <span class="github-verified-badge">
+          Verified: <strong id="github-linked-handle"></strong>
+        </span>
+        <button id="github-unlink-btn" type="button" class="btn-media-clear">
+          Unlink GitHub
+        </button>
+      </div>
+    </section>
   </section>
 </Layout>
 
 <script>
-  import { fetchCurrentUser, normalizeBase } from '../../lib/authLoginUi.js';
+  import { fetchCurrentUser, type MeResponse, normalizeBase } from '../../lib/authLoginUi.js';
   import {
     buildEditProfileInitialValues,
     compressImageFile,
     fetchPublicBskyProfile,
     fetchSavedProfile,
+    getGitHubRedirectStatus,
     PROFILE_LINK_PLATFORMS,
     type ProfileLink,
     type ProfileLinkPlatform,
     type SavedProfileData,
     saveProfile,
     type UePlatform,
+    unlinkGitHubAccount,
     uploadProfileMedia,
   } from '../../lib/profilePage.js';
 
@@ -235,6 +263,41 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   const bannerPreviewImg = document.getElementById('edit-banner-preview') as HTMLImageElement | null;
   const bannerPlaceholder = document.getElementById('edit-banner-placeholder');
   const bannerClearBtn = document.getElementById('edit-banner-clear-btn');
+
+  const githubUnlinkedBox = document.getElementById('github-unlinked-box');
+  const githubLinkedBox = document.getElementById('github-linked-box');
+  const githubLinkedHandle = document.getElementById('github-linked-handle');
+  const githubUnlinkBtn = document.getElementById('github-unlink-btn') as HTMLButtonElement | null;
+
+  function renderGitHubLinkState(me: MeResponse) {
+    const login = me.githubLink?.githubLogin?.trim();
+    if (login) {
+      if (githubLinkedHandle) githubLinkedHandle.textContent = `@${login}`;
+      if (githubUnlinkedBox) githubUnlinkedBox.hidden = true;
+      if (githubLinkedBox) githubLinkedBox.hidden = false;
+    } else {
+      if (githubLinkedHandle) githubLinkedHandle.textContent = '';
+      if (githubUnlinkedBox) githubUnlinkedBox.hidden = false;
+      if (githubLinkedBox) githubLinkedBox.hidden = true;
+    }
+  }
+
+  githubUnlinkBtn?.addEventListener('click', async () => {
+    githubUnlinkBtn.disabled = true;
+    setEditStatus('Unlinking GitHub account…', 'info');
+    try {
+      const result = await unlinkGitHubAccount(base);
+      if (!result.ok) {
+        setEditStatus(result.error, 'error');
+        return;
+      }
+      const updated = await fetchCurrentUser(base);
+      renderGitHubLinkState(updated);
+      setEditStatus('GitHub account unlinked.', 'info');
+    } finally {
+      githubUnlinkBtn.disabled = false;
+    }
+  });
 
   function updateMediaPreview(
     url: string,
@@ -421,6 +484,12 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     }
 
     if (authEl) authEl.hidden = false;
+    renderGitHubLinkState(me);
+
+    const redirectStatus = getGitHubRedirectStatus(window.location.search);
+    if (redirectStatus) {
+      setEditStatus(redirectStatus.message, redirectStatus.state);
+    }
 
     const [saved, bsky] = await Promise.all([
       fetchSavedProfile(base),
@@ -850,6 +919,63 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   .btn-media-clear:hover {
     color: var(--text);
     border-color: var(--text-muted);
+  }
+
+  .github-link-section {
+    margin-top: 1.75rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .github-link-title {
+    margin: 0 0 0.25rem;
+    font-size: 1.05rem;
+    color: var(--text);
+  }
+
+  .github-link-note {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+  }
+
+  .github-link-box {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+
+  .btn-github-link {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.5rem 0.95rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 0.88rem;
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .btn-github-link:hover {
+    border-color: var(--text-muted);
+  }
+
+  .github-verified-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.35rem 0.7rem;
+    border-radius: 999px;
+    font-size: 0.84rem;
+    color: #99f6e4;
+    background: rgba(20, 184, 166, 0.12);
+    border: 1px solid rgba(20, 184, 166, 0.35);
   }
 
   @media (max-width: 640px) {

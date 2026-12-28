@@ -74,6 +74,8 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
             <div class="pill-row">
               <span class="identity-pill" id="profile-did" title="Decentralized Identifier (DID)"></span>
               <span class="identity-pill identity-pill-pds" id="profile-pds" title="Personal Data Server (PDS)" hidden></span>
+              <a class="identity-pill identity-pill-github" id="profile-github-badge" href="" target="_blank" rel="noopener" hidden></a>
+              <span class="identity-pill identity-pill-maintainer" id="profile-maintainer-badge" hidden>Maintainer</span>
             </div>
             <p class="tagline" id="profile-bio" hidden></p>
             <div class="profile-links-row" id="profile-links-row" hidden></div>
@@ -246,7 +248,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 </Layout>
 
 <script>
-  import { fetchCurrentUser, normalizeBase } from '../lib/authLoginUi.js';
+  import { fetchCurrentUser, type MeResponse, normalizeBase } from '../lib/authLoginUi.js';
   import {
     fetchPublicBskyProfile,
     fetchSavedProfile,
@@ -373,6 +375,24 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     renderPillList(document.getElementById('tech-platforms'), model.platforms, 'tech-badge');
   }
 
+  function renderGitHubAndRoles(me: MeResponse) {
+    const githubBadge = document.getElementById('profile-github-badge') as HTMLAnchorElement | null;
+    const maintainerBadge = document.getElementById('profile-maintainer-badge');
+    const login = me.githubLink?.githubLogin?.trim();
+    if (githubBadge) {
+      if (login) {
+        githubBadge.textContent = `GitHub @${login}`;
+        githubBadge.href = `https://github.com/${encodeURIComponent(login)}`;
+        githubBadge.hidden = false;
+      } else {
+        githubBadge.hidden = true;
+      }
+    }
+    if (maintainerBadge) {
+      maintainerBadge.hidden = !(Array.isArray(me.roles) && me.roles.includes('maintainer'));
+    }
+  }
+
   async function hydrateProfile() {
     const me = await fetchCurrentUser(base);
     if (loadingEl) loadingEl.hidden = true;
@@ -385,6 +405,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     if (authEl) authEl.hidden = false;
     if (editProfileBtn) editProfileBtn.hidden = false;
 
+    renderGitHubAndRoles(me);
     renderProfile(resolveProfileViewModel(me, null, null));
 
     const [saved, bsky] = await Promise.all([
@@ -653,6 +674,23 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   .identity-pill-pds {
     color: #99f6e4;
     border-color: rgba(20, 184, 166, 0.35);
+  }
+
+  .identity-pill-github {
+    color: #e2e8f0;
+    border-color: rgba(148, 163, 184, 0.4);
+    text-decoration: none;
+  }
+
+  .identity-pill-github:hover {
+    border-color: #99f6e4;
+    color: #99f6e4;
+  }
+
+  .identity-pill-maintainer {
+    color: #fde68a;
+    background: rgba(217, 119, 6, 0.18);
+    border-color: rgba(245, 158, 11, 0.45);
   }
 
   .tagline {
