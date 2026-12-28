@@ -97,6 +97,18 @@ export function planEnrich(
   return { toEnrich, cachedToKeep };
 }
 
+/**
+ * README files (names in readmes/) that no record points at: left by entries that left
+ * the README, or by the other deploy target, which shares the enrichment cache. They
+ * would otherwise ship as static files.
+ */
+export function unreferencedReadmeFiles(fileNames: string[], resources: CatalogResource[]): string[] {
+  const referenced = new Set(
+    resources.flatMap((r) => (r.readmeHtmlPath?.startsWith('readmes/') ? [r.readmeHtmlPath.slice('readmes/'.length)] : [])),
+  );
+  return fileNames.filter((name) => name.endsWith('.html') && !referenced.has(name));
+}
+
 export function enrichmentFailed(resource: CatalogResource): boolean {
   return resource.enrichmentStatus !== undefined && resource.enrichmentStatus !== 'ok';
 }
