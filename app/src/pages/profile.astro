@@ -125,6 +125,17 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
         >
           Maintained Plugins <span class="tab-count">0</span>
         </button>
+        <button
+          type="button"
+          role="tab"
+          class="tab-btn"
+          data-tab="watchlist"
+          aria-selected="false"
+          id="tab-watchlist"
+          hidden
+        >
+          Watchlist, Feeds &amp; Alerts
+        </button>
       </div>
     </section>
 
@@ -153,15 +164,15 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
           <dl class="stats-list">
             <div class="stat-row">
               <dt>Reviews</dt>
-              <dd>0</dd>
+              <dd id="stat-reviews-count">0</dd>
             </div>
             <div class="stat-row">
               <dt>Project Stacks</dt>
-              <dd>0</dd>
+              <dd id="stat-stacks-count">0</dd>
             </div>
             <div class="stat-row">
               <dt>Maintained Plugins</dt>
-              <dd>0</dd>
+              <dd id="stat-plugins-count">0</dd>
             </div>
           </dl>
         </div>
@@ -186,7 +197,8 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
           <div class="panel-header">
             <h2>Reviews</h2>
           </div>
-          <div class="card empty-state-card">
+          <div id="profile-reviews-list" class="collection-list" hidden></div>
+          <div class="card empty-state-card" id="profile-reviews-empty">
             <p class="empty-title">No reviews yet</p>
             <p class="muted-note">
               Your plugin reviews and compatibility notes will appear here once published.
@@ -198,7 +210,38 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
           <div class="panel-header">
             <h2>Project Stacks</h2>
           </div>
-          <div class="card empty-state-card">
+          <form id="new-stack-form" class="card collection-form" hidden>
+            <h3 class="form-title">New Stack</h3>
+            <div class="form-grid">
+              <label class="form-field">
+                <span>Stack Name *</span>
+                <input type="text" id="stack-name-input" required maxlength="100" placeholder="e.g. Multiplayer RPG Kit" />
+              </label>
+              <label class="form-field">
+                <span>Target UE Version</span>
+                <input type="text" id="stack-ue-input" maxlength="20" placeholder="e.g. 5.5" />
+              </label>
+            </div>
+            <label class="form-field">
+              <span>Description</span>
+              <input type="text" id="stack-desc-input" maxlength="500" placeholder="Optional summary of this plugin bundle" />
+            </label>
+            <label class="form-field">
+              <span>Resource URLs (one per line) *</span>
+              <textarea
+                id="stack-items-input"
+                rows="3"
+                required
+                placeholder="https://github.com/org/plugin-a&#10;https://github.com/org/plugin-b"
+              ></textarea>
+            </label>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary" id="stack-submit-btn">Create Stack</button>
+              <span id="stack-form-status" class="form-status" role="status" aria-live="polite"></span>
+            </div>
+          </form>
+          <div id="profile-stacks-list" class="collection-list" hidden></div>
+          <div class="card empty-state-card" id="profile-stacks-empty">
             <p class="empty-title">No project stacks yet</p>
             <p class="muted-note">
               Curated Unreal Engine plugin and tool bundles you create will appear here.
@@ -241,6 +284,90 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
             </p>
           </div>
         </div>
+
+        <div class="tab-panel" data-panel="watchlist" role="tabpanel" aria-labelledby="tab-watchlist" hidden>
+          <div class="panel-header">
+            <h2>Watchlist, Feeds &amp; Alerts</h2>
+          </div>
+
+          <section class="watchlist-section" aria-label="Watched Resources">
+            <h3 class="section-subtitle">Watched Resources</h3>
+            <div id="profile-watches-list" class="collection-list" hidden></div>
+            <div class="card empty-state-card" id="profile-watches-empty">
+              <p class="empty-title">No watched resources yet</p>
+              <p class="muted-note">
+                Click Watch on any resource page to track updates here.
+              </p>
+            </div>
+          </section>
+
+          <section class="watchlist-section" aria-label="Saved Feeds">
+            <h3 class="section-subtitle">Saved Feeds</h3>
+            <form id="new-feed-form" class="card collection-form">
+              <h4 class="form-title">New Saved Feed</h4>
+              <div class="form-grid">
+                <label class="form-field">
+                  <span>Feed Name *</span>
+                  <input type="text" id="feed-name-input" required maxlength="100" placeholder="e.g. UE 5.5 Networking" />
+                </label>
+                <label class="form-field">
+                  <span>Search Query</span>
+                  <input type="text" id="feed-query-input" maxlength="200" placeholder="e.g. replication" />
+                </label>
+              </div>
+              <label class="form-field">
+                <span>UE Versions (comma-separated)</span>
+                <input type="text" id="feed-ue-input" maxlength="100" placeholder="e.g. 5.5, 5.4" />
+              </label>
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary" id="feed-submit-btn">Save Feed</button>
+                <span id="feed-form-status" class="form-status" role="status" aria-live="polite"></span>
+              </div>
+            </form>
+            <div id="profile-feeds-list" class="collection-list" hidden></div>
+            <div class="card empty-state-card" id="profile-feeds-empty">
+              <p class="empty-title">No saved feeds yet</p>
+              <p class="muted-note">
+                Save custom search filters to reuse or route into Discord alerts.
+              </p>
+            </div>
+          </section>
+
+          <section class="watchlist-section" aria-label="Discord Webhooks">
+            <h3 class="section-subtitle">Discord Webhooks</h3>
+            <form id="new-webhook-form" class="card collection-form">
+              <h4 class="form-title">Add Discord Webhook</h4>
+              <div class="form-grid">
+                <label class="form-field">
+                  <span>Discord Webhook URL *</span>
+                  <input
+                    type="url"
+                    id="webhook-url-input"
+                    required
+                    placeholder="https://discord.com/api/webhooks/..."
+                  />
+                </label>
+                <label class="form-field">
+                  <span>Trigger Source</span>
+                  <select id="webhook-feed-select">
+                    <option value="">All Watched Resources</option>
+                  </select>
+                </label>
+              </div>
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary" id="webhook-submit-btn">Add Discord Webhook</button>
+                <span id="webhook-form-status" class="form-status" role="status" aria-live="polite"></span>
+              </div>
+            </form>
+            <div id="profile-webhooks-list" class="collection-list" hidden></div>
+            <div class="card empty-state-card" id="profile-webhooks-empty">
+              <p class="empty-title">No Discord webhooks configured</p>
+              <p class="muted-note">
+                Connect a Discord channel webhook to receive alerts for watched resources or saved feeds.
+              </p>
+            </div>
+          </section>
+        </div>
       </section>
     </div>
   </div>
@@ -250,11 +377,29 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 <script>
   import { fetchCurrentUser, type MeResponse, normalizeBase } from '../lib/authLoginUi.js';
   import {
+    createDiscordWebhook,
+    createFeed,
+    createStack,
+    deleteDiscordWebhook,
+    deleteFeed,
+    deleteStack,
+    fetchDiscordWebhooks,
+    fetchFeeds,
+    fetchMyWatches,
+    fetchStacks,
+    unwatchResource,
+    type CommunityFeedItem,
+    type CommunityStackItem,
+    type DiscordWebhookItem,
+    type WatchItem,
+  } from '../lib/communityCollections.js';
+  import {
     fetchPublicBskyProfile,
     fetchSavedProfile,
     type ProfileViewModel,
     resolveProfileViewModel,
   } from '../lib/profilePage.js';
+  import type { CommunityReviewItem } from '../lib/reviews.js';
 
   const topBar = document.querySelector('.profile-top-bar');
   const base = normalizeBase(
@@ -393,8 +538,610 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     }
   }
 
+  function updateTabCount(tabId: string, statId: string, count: number) {
+    const tabCount = document.querySelector(`#${tabId} .tab-count`);
+    if (tabCount) tabCount.textContent = String(count);
+    const statEl = document.getElementById(statId);
+    if (statEl) statEl.textContent = String(count);
+  }
+
+  function formatShortDate(iso: string): string {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toLocaleDateString('en-US', { dateStyle: 'medium' });
+  }
+
+  function createSubjectLink(url: string): HTMLAnchorElement {
+    const a = document.createElement('a');
+    a.className = 'collection-link';
+    a.href = url;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.textContent = url.replace(/^https?:\/\//i, '');
+    return a;
+  }
+
+  function renderAuthorReviews(reviews: CommunityReviewItem[]) {
+    const listEl = document.getElementById('profile-reviews-list');
+    const emptyEl = document.getElementById('profile-reviews-empty');
+    updateTabCount('tab-reviews', 'stat-reviews-count', reviews.length);
+    if (!listEl || !emptyEl) return;
+
+    listEl.replaceChildren();
+    if (reviews.length === 0) {
+      listEl.hidden = true;
+      emptyEl.hidden = false;
+      return;
+    }
+
+    emptyEl.hidden = true;
+    listEl.hidden = false;
+
+    for (const rev of reviews) {
+      const card = document.createElement('article');
+      card.className = 'card collection-card';
+
+      const head = document.createElement('div');
+      head.className = 'collection-card-head';
+
+      const titleGroup = document.createElement('div');
+      titleGroup.className = 'collection-card-title-group';
+
+      if (typeof rev.rating === 'number' && rev.rating >= 1 && rev.rating <= 5) {
+        const stars = document.createElement('span');
+        stars.className = 'collection-stars';
+        const n = Math.round(rev.rating);
+        stars.textContent = '★'.repeat(n) + '☆'.repeat(5 - n);
+        stars.setAttribute('aria-label', `${n} out of 5 stars`);
+        titleGroup.appendChild(stars);
+      }
+
+      const title = document.createElement('strong');
+      title.className = 'collection-card-title';
+      title.textContent = rev.title?.trim() || 'Community Review';
+      titleGroup.appendChild(title);
+      head.appendChild(titleGroup);
+
+      const dateStr = formatShortDate(rev.createdAt);
+      if (dateStr) {
+        const dateEl = document.createElement('span');
+        dateEl.className = 'collection-date';
+        dateEl.textContent = dateStr;
+        head.appendChild(dateEl);
+      }
+      card.appendChild(head);
+
+      const subjectRow = document.createElement('div');
+      subjectRow.className = 'collection-card-subject';
+      subjectRow.appendChild(createSubjectLink(rev.subjectUrl));
+      card.appendChild(subjectRow);
+
+      if (rev.body) {
+        const body = document.createElement('p');
+        body.className = 'collection-card-body';
+        body.textContent = rev.body;
+        card.appendChild(body);
+      }
+
+      if (rev.ueVersion || rev.compatStatus || rev.platform) {
+        const meta = document.createElement('div');
+        meta.className = 'collection-card-meta';
+        if (rev.ueVersion) {
+          const b = document.createElement('span');
+          b.className = 'collection-badge collection-badge-green';
+          b.textContent = `UE ${rev.ueVersion}`;
+          meta.appendChild(b);
+        }
+        if (rev.compatStatus) {
+          const b = document.createElement('span');
+          b.className = `collection-badge ${
+            rev.compatStatus === 'works'
+              ? 'collection-badge-green'
+              : rev.compatStatus === 'needs-patch'
+                ? 'collection-badge-amber'
+                : 'collection-badge-red'
+          }`;
+          b.textContent = rev.compatStatus;
+          meta.appendChild(b);
+        }
+        if (rev.platform) {
+          const b = document.createElement('span');
+          b.className = 'collection-badge';
+          b.textContent = rev.platform;
+          meta.appendChild(b);
+        }
+        card.appendChild(meta);
+      }
+
+      listEl.appendChild(card);
+    }
+  }
+
+  async function hydrateReviews(targetDid: string) {
+    if (!targetDid) return;
+    try {
+      const res = await fetch(
+        `${base}/api/reviews?authorDid=${encodeURIComponent(targetDid)}`,
+        { credentials: 'same-origin', headers: { Accept: 'application/json' } },
+      );
+      if (!res.ok) {
+        renderAuthorReviews([]);
+        return;
+      }
+      const data = (await res.json()) as { reviews?: unknown } | null;
+      const reviews = Array.isArray(data?.reviews)
+        ? (data.reviews as CommunityReviewItem[])
+        : [];
+      renderAuthorReviews(reviews);
+    } catch {
+      renderAuthorReviews([]);
+    }
+  }
+
+  function renderStacksList(
+    stacks: CommunityStackItem[],
+    isOwnProfile: boolean,
+    onRefresh: () => Promise<void>,
+  ) {
+    const listEl = document.getElementById('profile-stacks-list');
+    const emptyEl = document.getElementById('profile-stacks-empty');
+    updateTabCount('tab-stacks', 'stat-stacks-count', stacks.length);
+    if (!listEl || !emptyEl) return;
+
+    listEl.replaceChildren();
+    if (stacks.length === 0) {
+      listEl.hidden = true;
+      emptyEl.hidden = false;
+      return;
+    }
+
+    emptyEl.hidden = true;
+    listEl.hidden = false;
+
+    for (const stack of stacks) {
+      const card = document.createElement('article');
+      card.className = 'card collection-card';
+
+      const head = document.createElement('div');
+      head.className = 'collection-card-head';
+
+      const titleGroup = document.createElement('div');
+      titleGroup.className = 'collection-card-title-group';
+      const title = document.createElement('strong');
+      title.className = 'collection-card-title';
+      title.textContent = stack.name;
+      titleGroup.appendChild(title);
+
+      if (stack.targetUeVersion) {
+        const ue = document.createElement('span');
+        ue.className = 'collection-badge collection-badge-green';
+        ue.textContent = `UE ${stack.targetUeVersion}`;
+        titleGroup.appendChild(ue);
+      }
+      head.appendChild(titleGroup);
+
+      if (isOwnProfile) {
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'collection-delete-btn';
+        delBtn.textContent = 'Delete';
+        delBtn.addEventListener('click', async () => {
+          delBtn.disabled = true;
+          delBtn.textContent = 'Deleting…';
+          const result = await deleteStack(base, stack.atUri);
+          if (result.ok) {
+            await onRefresh();
+          } else {
+            delBtn.disabled = false;
+            delBtn.textContent = 'Delete';
+          }
+        });
+        head.appendChild(delBtn);
+      }
+      card.appendChild(head);
+
+      if (stack.description) {
+        const desc = document.createElement('p');
+        desc.className = 'collection-card-body';
+        desc.textContent = stack.description;
+        card.appendChild(desc);
+      }
+
+      if (stack.items.length > 0) {
+        const itemsList = document.createElement('ul');
+        itemsList.className = 'collection-items-list';
+        for (const item of stack.items) {
+          const li = document.createElement('li');
+          li.appendChild(createSubjectLink(item.subjectUrl));
+          if (item.note) {
+            const note = document.createElement('span');
+            note.className = 'muted-note';
+            note.textContent = ` — ${item.note}`;
+            li.appendChild(note);
+          }
+          itemsList.appendChild(li);
+        }
+        card.appendChild(itemsList);
+      }
+
+      listEl.appendChild(card);
+    }
+  }
+
+  let stacksFormBound = false;
+  async function hydrateStacks(targetDid: string, isOwnProfile: boolean) {
+    if (!targetDid) return;
+    const newStackForm = document.getElementById('new-stack-form') as HTMLFormElement | null;
+    if (newStackForm) {
+      newStackForm.hidden = !isOwnProfile;
+    }
+
+    const refreshStacks = async () => {
+      const stacks = await fetchStacks(base, targetDid);
+      renderStacksList(stacks, isOwnProfile, refreshStacks);
+    };
+
+    if (isOwnProfile && newStackForm && !stacksFormBound) {
+      stacksFormBound = true;
+      newStackForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const nameInput = document.getElementById('stack-name-input') as HTMLInputElement | null;
+        const ueInput = document.getElementById('stack-ue-input') as HTMLInputElement | null;
+        const descInput = document.getElementById('stack-desc-input') as HTMLInputElement | null;
+        const itemsInput = document.getElementById('stack-items-input') as HTMLTextAreaElement | null;
+        const submitBtn = document.getElementById('stack-submit-btn') as HTMLButtonElement | null;
+        const statusEl = document.getElementById('stack-form-status');
+
+        const name = nameInput?.value.trim() ?? '';
+        const targetUeVersion = ueInput?.value.trim() ?? '';
+        const description = descInput?.value.trim() ?? '';
+        const urls = (itemsInput?.value ?? '')
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter(Boolean);
+
+        if (!name || urls.length === 0) {
+          if (statusEl) statusEl.textContent = 'Stack name and at least one resource URL are required.';
+          return;
+        }
+
+        if (submitBtn) submitBtn.disabled = true;
+        if (statusEl) statusEl.textContent = 'Creating stack…';
+
+        const result = await createStack(base, {
+          name,
+          ...(description ? { description } : {}),
+          ...(targetUeVersion ? { targetUeVersion } : {}),
+          items: urls.map((subjectUrl) => ({ subjectUrl })),
+        });
+
+        if (submitBtn) submitBtn.disabled = false;
+        if (!result.ok) {
+          if (statusEl) statusEl.textContent = result.message || result.error || 'Failed to create stack.';
+          return;
+        }
+
+        newStackForm.reset();
+        if (statusEl) statusEl.textContent = 'Stack created!';
+        await refreshStacks();
+      });
+    }
+
+    await refreshStacks();
+  }
+
+  function renderWatchesList(watches: WatchItem[], onRefresh: () => Promise<void>) {
+    const listEl = document.getElementById('profile-watches-list');
+    const emptyEl = document.getElementById('profile-watches-empty');
+    if (!listEl || !emptyEl) return;
+
+    listEl.replaceChildren();
+    if (watches.length === 0) {
+      listEl.hidden = true;
+      emptyEl.hidden = false;
+      return;
+    }
+
+    emptyEl.hidden = true;
+    listEl.hidden = false;
+
+    for (const watch of watches) {
+      const card = document.createElement('article');
+      card.className = 'card collection-card';
+
+      const head = document.createElement('div');
+      head.className = 'collection-card-head';
+      head.appendChild(createSubjectLink(watch.subjectUrl));
+
+      const unwatchBtn = document.createElement('button');
+      unwatchBtn.type = 'button';
+      unwatchBtn.className = 'collection-delete-btn';
+      unwatchBtn.textContent = 'Unwatch';
+      unwatchBtn.addEventListener('click', async () => {
+        unwatchBtn.disabled = true;
+        unwatchBtn.textContent = 'Removing…';
+        const result = await unwatchResource(base, watch.subjectUrl);
+        if (result.ok) {
+          await onRefresh();
+        } else {
+          unwatchBtn.disabled = false;
+          unwatchBtn.textContent = 'Unwatch';
+        }
+      });
+      head.appendChild(unwatchBtn);
+      card.appendChild(head);
+
+      const dateStr = formatShortDate(watch.createdAt);
+      if (dateStr) {
+        const meta = document.createElement('div');
+        meta.className = 'collection-date';
+        meta.textContent = `Watched ${dateStr}`;
+        card.appendChild(meta);
+      }
+
+      listEl.appendChild(card);
+    }
+  }
+
+  function updateWebhookFeedOptions(feeds: CommunityFeedItem[]) {
+    const select = document.getElementById('webhook-feed-select') as HTMLSelectElement | null;
+    if (!select) return;
+    const prevValue = select.value;
+    select.replaceChildren();
+    const defaultOpt = document.createElement('option');
+    defaultOpt.value = '';
+    defaultOpt.textContent = 'All Watched Resources';
+    select.appendChild(defaultOpt);
+
+    for (const feed of feeds) {
+      const opt = document.createElement('option');
+      opt.value = feed.atUri;
+      opt.textContent = feed.name;
+      select.appendChild(opt);
+    }
+    if (prevValue && feeds.some((f) => f.atUri === prevValue)) {
+      select.value = prevValue;
+    }
+  }
+
+  function renderFeedsList(feeds: CommunityFeedItem[], onRefresh: () => Promise<void>) {
+    const listEl = document.getElementById('profile-feeds-list');
+    const emptyEl = document.getElementById('profile-feeds-empty');
+    updateWebhookFeedOptions(feeds);
+    if (!listEl || !emptyEl) return;
+
+    listEl.replaceChildren();
+    if (feeds.length === 0) {
+      listEl.hidden = true;
+      emptyEl.hidden = false;
+      return;
+    }
+
+    emptyEl.hidden = true;
+    listEl.hidden = false;
+
+    for (const feed of feeds) {
+      const card = document.createElement('article');
+      card.className = 'card collection-card';
+
+      const head = document.createElement('div');
+      head.className = 'collection-card-head';
+
+      const title = document.createElement('strong');
+      title.className = 'collection-card-title';
+      title.textContent = feed.name;
+      head.appendChild(title);
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'collection-delete-btn';
+      delBtn.textContent = 'Delete';
+      delBtn.addEventListener('click', async () => {
+        delBtn.disabled = true;
+        delBtn.textContent = 'Deleting…';
+        const result = await deleteFeed(base, feed.atUri);
+        if (result.ok) {
+          await onRefresh();
+        } else {
+          delBtn.disabled = false;
+          delBtn.textContent = 'Delete';
+        }
+      });
+      head.appendChild(delBtn);
+      card.appendChild(head);
+
+      const meta = document.createElement('div');
+      meta.className = 'collection-card-meta';
+      if (feed.query?.q) {
+        const qBadge = document.createElement('span');
+        qBadge.className = 'collection-badge';
+        qBadge.textContent = `q: ${feed.query.q}`;
+        meta.appendChild(qBadge);
+      }
+      if (Array.isArray(feed.query?.ueVersions) && feed.query.ueVersions.length > 0) {
+        const ueBadge = document.createElement('span');
+        ueBadge.className = 'collection-badge collection-badge-green';
+        ueBadge.textContent = `UE ${feed.query.ueVersions.join(', ')}`;
+        meta.appendChild(ueBadge);
+      }
+      if (meta.childElementCount > 0) {
+        card.appendChild(meta);
+      }
+
+      listEl.appendChild(card);
+    }
+  }
+
+  function renderWebhooksList(
+    webhooks: DiscordWebhookItem[],
+    feedsByUri: Map<string, CommunityFeedItem>,
+    onRefresh: () => Promise<void>,
+  ) {
+    const listEl = document.getElementById('profile-webhooks-list');
+    const emptyEl = document.getElementById('profile-webhooks-empty');
+    if (!listEl || !emptyEl) return;
+
+    listEl.replaceChildren();
+    if (webhooks.length === 0) {
+      listEl.hidden = true;
+      emptyEl.hidden = false;
+      return;
+    }
+
+    emptyEl.hidden = true;
+    listEl.hidden = false;
+
+    for (const wh of webhooks) {
+      const card = document.createElement('article');
+      card.className = 'card collection-card';
+
+      const head = document.createElement('div');
+      head.className = 'collection-card-head';
+
+      const urlEl = document.createElement('code');
+      urlEl.className = 'mono-value';
+      urlEl.textContent = wh.maskedUrl;
+      head.appendChild(urlEl);
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'collection-delete-btn';
+      delBtn.textContent = 'Delete';
+      delBtn.addEventListener('click', async () => {
+        delBtn.disabled = true;
+        delBtn.textContent = 'Deleting…';
+        const result = await deleteDiscordWebhook(base, wh.id);
+        if (result.ok) {
+          await onRefresh();
+        } else {
+          delBtn.disabled = false;
+          delBtn.textContent = 'Delete';
+        }
+      });
+      head.appendChild(delBtn);
+      card.appendChild(head);
+
+      const meta = document.createElement('div');
+      meta.className = 'collection-card-meta';
+      const sourceBadge = document.createElement('span');
+      sourceBadge.className = 'collection-badge';
+      if (wh.feedAtUri) {
+        const linked = feedsByUri.get(wh.feedAtUri);
+        sourceBadge.textContent = linked ? `Feed: ${linked.name}` : `Feed: ${wh.feedAtUri}`;
+      } else {
+        sourceBadge.textContent = 'All Watched Resources';
+      }
+      meta.appendChild(sourceBadge);
+      card.appendChild(meta);
+
+      listEl.appendChild(card);
+    }
+  }
+
+  let watchlistFormsBound = false;
+  async function hydrateWatchlistAndAlerts(targetDid: string) {
+    if (!targetDid) return;
+
+    const refreshAll = async () => {
+      const [watches, feeds, webhooks] = await Promise.all([
+        fetchMyWatches(base),
+        fetchFeeds(base, targetDid),
+        fetchDiscordWebhooks(base),
+      ]);
+      const feedsByUri = new Map(feeds.map((f) => [f.atUri, f]));
+      renderWatchesList(watches, refreshAll);
+      renderFeedsList(feeds, refreshAll);
+      renderWebhooksList(webhooks, feedsByUri, refreshAll);
+    };
+
+    if (!watchlistFormsBound) {
+      watchlistFormsBound = true;
+      const feedForm = document.getElementById('new-feed-form') as HTMLFormElement | null;
+      feedForm?.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const nameInput = document.getElementById('feed-name-input') as HTMLInputElement | null;
+        const queryInput = document.getElementById('feed-query-input') as HTMLInputElement | null;
+        const ueInput = document.getElementById('feed-ue-input') as HTMLInputElement | null;
+        const submitBtn = document.getElementById('feed-submit-btn') as HTMLButtonElement | null;
+        const statusEl = document.getElementById('feed-form-status');
+
+        const name = nameInput?.value.trim() ?? '';
+        const q = queryInput?.value.trim() ?? '';
+        const ueVersions = (ueInput?.value ?? '')
+          .split(',')
+          .map((v) => v.trim())
+          .filter(Boolean);
+
+        if (!name) {
+          if (statusEl) statusEl.textContent = 'Feed name is required.';
+          return;
+        }
+
+        if (submitBtn) submitBtn.disabled = true;
+        if (statusEl) statusEl.textContent = 'Saving feed…';
+
+        const result = await createFeed(base, {
+          name,
+          query: {
+            ...(q ? { q } : {}),
+            ...(ueVersions.length > 0 ? { ueVersions } : {}),
+          },
+        });
+
+        if (submitBtn) submitBtn.disabled = false;
+        if (!result.ok) {
+          if (statusEl) statusEl.textContent = result.message || result.error || 'Failed to save feed.';
+          return;
+        }
+
+        feedForm.reset();
+        if (statusEl) statusEl.textContent = 'Saved feed created!';
+        await refreshAll();
+      });
+
+      const webhookForm = document.getElementById('new-webhook-form') as HTMLFormElement | null;
+      webhookForm?.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const urlInput = document.getElementById('webhook-url-input') as HTMLInputElement | null;
+        const feedSelect = document.getElementById('webhook-feed-select') as HTMLSelectElement | null;
+        const submitBtn = document.getElementById('webhook-submit-btn') as HTMLButtonElement | null;
+        const statusEl = document.getElementById('webhook-form-status');
+
+        const webhookUrl = urlInput?.value.trim() ?? '';
+        const feedAtUri = feedSelect?.value.trim() || null;
+
+        if (!webhookUrl) {
+          if (statusEl) statusEl.textContent = 'Discord webhook URL is required.';
+          return;
+        }
+
+        if (submitBtn) submitBtn.disabled = true;
+        if (statusEl) statusEl.textContent = 'Adding webhook…';
+
+        const result = await createDiscordWebhook(base, {
+          webhookUrl,
+          feedAtUri,
+        });
+
+        if (submitBtn) submitBtn.disabled = false;
+        if (!result.ok) {
+          if (statusEl) statusEl.textContent = result.message || result.error || 'Failed to add webhook.';
+          return;
+        }
+
+        webhookForm.reset();
+        if (statusEl) statusEl.textContent = 'Discord webhook added!';
+        await refreshAll();
+      });
+    }
+
+    await refreshAll();
+  }
+
   async function hydrateProfile() {
     const targetDid = new URLSearchParams(window.location.search).get('did')?.trim() ?? '';
+    const tabWatchlistBtn = document.getElementById('tab-watchlist');
 
     if (targetDid) {
       const [me, saved, bsky] = await Promise.all([
@@ -408,6 +1155,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 
       const isSelf = me.authenticated && me.did === targetDid;
       if (editProfileBtn) editProfileBtn.hidden = !isSelf;
+      if (tabWatchlistBtn) tabWatchlistBtn.hidden = !isSelf;
 
       if (isSelf) {
         renderGitHubAndRoles(me);
@@ -420,6 +1168,15 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
         };
         renderProfile(resolveProfileViewModel(viewerSubject, saved, bsky));
       }
+
+      const tasks: Promise<void>[] = [
+        hydrateReviews(targetDid),
+        hydrateStacks(targetDid, isSelf),
+      ];
+      if (isSelf) {
+        tasks.push(hydrateWatchlistAndAlerts(targetDid));
+      }
+      await Promise.all(tasks);
       return;
     }
 
@@ -433,13 +1190,18 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 
     if (authEl) authEl.hidden = false;
     if (editProfileBtn) editProfileBtn.hidden = false;
+    if (tabWatchlistBtn) tabWatchlistBtn.hidden = false;
 
     renderGitHubAndRoles(me);
     renderProfile(resolveProfileViewModel(me, null, null));
 
+    const ownDid = me.did ?? '';
     const [saved, bsky] = await Promise.all([
       fetchSavedProfile(base),
-      me.did ? fetchPublicBskyProfile(me.did) : Promise.resolve(null),
+      ownDid ? fetchPublicBskyProfile(ownDid) : Promise.resolve(null),
+      ...(ownDid
+        ? [hydrateReviews(ownDid), hydrateStacks(ownDid, true), hydrateWatchlistAndAlerts(ownDid)]
+        : []),
     ]);
     renderProfile(resolveProfileViewModel(me, saved, bsky));
   }
@@ -950,6 +1712,191 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     background: var(--surface-hover);
     border: 1px solid var(--border);
     color: var(--text);
+  }
+
+  .watchlist-section {
+    margin-bottom: 1.5rem;
+  }
+
+  .section-subtitle {
+    margin: 0 0 0.75rem;
+    font-size: 1rem;
+    color: var(--text);
+  }
+
+  .collection-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .collection-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-bottom: 0.9rem;
+  }
+
+  .form-title {
+    margin: 0;
+    font-size: 0.95rem;
+    color: var(--text);
+  }
+
+  .form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 0.75rem;
+  }
+
+  .form-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    font-size: 0.84rem;
+    color: var(--text-muted);
+  }
+
+  .form-field input,
+  .form-field textarea,
+  .form-field select {
+    padding: 0.5rem 0.65rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+  }
+
+  .form-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+
+  .form-status {
+    font-size: 0.84rem;
+    color: var(--text-muted);
+  }
+
+  :global(.collection-card) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+
+  :global(.collection-card-head) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+
+  :global(.collection-card-title-group) {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  :global(.collection-card-title) {
+    font-size: 1rem;
+    color: var(--text);
+  }
+
+  :global(.collection-stars) {
+    color: #fbbf24;
+    letter-spacing: 0.05em;
+    font-size: 0.92rem;
+  }
+
+  :global(.collection-date) {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+  }
+
+  :global(.collection-card-subject) {
+    font-size: 0.85rem;
+  }
+
+  :global(.collection-link) {
+    color: var(--accent);
+    word-break: break-all;
+  }
+
+  :global(.collection-card-body) {
+    margin: 0;
+    font-size: 0.9rem;
+    color: var(--text);
+    line-height: 1.5;
+  }
+
+  :global(.collection-card-meta) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  :global(.collection-items-list) {
+    margin: 0;
+    padding-left: 1.2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    font-size: 0.88rem;
+  }
+
+  :global(.collection-badge) {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.15rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    background: var(--surface-hover);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+  }
+
+  :global(.collection-badge-green) {
+    border-color: rgba(34, 197, 94, 0.45);
+    color: #86efac;
+    background: rgba(34, 197, 94, 0.1);
+  }
+
+  :global(.collection-badge-amber) {
+    border-color: rgba(245, 158, 11, 0.45);
+    color: #fcd34d;
+    background: rgba(245, 158, 11, 0.1);
+  }
+
+  :global(.collection-badge-red) {
+    border-color: rgba(239, 68, 68, 0.45);
+    color: #fca5a5;
+    background: rgba(239, 68, 68, 0.1);
+  }
+
+  :global(.collection-delete-btn) {
+    padding: 0.25rem 0.65rem;
+    border-radius: 6px;
+    border: 1px solid rgba(239, 68, 68, 0.4);
+    background: rgba(239, 68, 68, 0.1);
+    color: #fca5a5;
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  :global(.collection-delete-btn:hover:not(:disabled)) {
+    background: rgba(239, 68, 68, 0.2);
+  }
+
+  :global(.collection-delete-btn:disabled) {
+    opacity: 0.6;
+    cursor: not-allowed;
   }
 
   @media (max-width: 900px) {
