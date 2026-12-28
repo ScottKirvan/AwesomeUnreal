@@ -65,6 +65,8 @@ export function sortUeVersionsDesc(versions: string[]): string[] {
   });
 }
 
+export const DEFAULT_SORT: SortKey = 'updated';
+
 export function defaultDirForKey(key: SortKey): SortDir {
   if (key === 'readme' || key === 'name' || key === 'author') return 'asc';
   return 'desc';
