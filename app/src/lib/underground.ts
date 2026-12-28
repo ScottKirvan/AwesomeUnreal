@@ -206,7 +206,7 @@ export function buildUndergroundEntries(input: {
   return entries.sort((a, b) => time(b) - time(a));
 }
 
-export const BODY_LINES_BEFORE_MORE = 6;
+export const BODY_LINES_BEFORE_MORE = 3;
 
 export function splitBody(
   body: string[],

@@ -273,12 +273,12 @@ describe('formatPostedAt', () => {
 describe('splitBody', () => {
   const lines = (n: number) => Array.from({ length: n }, (_, i) => `line ${i + 1}`);
 
-  it('given a body of up to six lines, then it is shown in full', () => {
-    expect(splitBody(lines(6))).toEqual({ shown: lines(6), more: [] });
+  it('given a body of up to three lines, then it is shown in full', () => {
+    expect(splitBody(lines(3))).toEqual({ shown: lines(3), more: [] });
   });
 
-  it('given a body longer than six lines, then the first six are shown and the rest are kept for "more…"', () => {
-    expect(splitBody(lines(9))).toEqual({ shown: lines(6), more: ['line 7', 'line 8', 'line 9'] });
+  it('given a body longer than three lines, then the first three are shown and the rest are kept for "more…"', () => {
+    expect(splitBody(lines(5))).toEqual({ shown: lines(3), more: ['line 4', 'line 5'] });
   });
 
   it('given no body, then nothing is shown', () => {
