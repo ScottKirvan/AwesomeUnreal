@@ -1098,6 +1098,9 @@ function runEnrichStep(
       ENRICH_TARGET: '',
       ENRICH_SLICES: '',
       ENRICH_SCHEDULE: '',
+      // In the deploy itself these tests run inside the enrich step, whose
+      // LISTED_SUBMISSIONS file exists; a test gets listed submissions only by passing them.
+      LISTED_SUBMISSIONS: path.join(root, 'no-listed-submissions.json'),
       ...env,
       NPM_LOG: npmLog,
       TSX_CLI: path.resolve(process.cwd(), 'node_modules/tsx/dist/cli.mjs'),
