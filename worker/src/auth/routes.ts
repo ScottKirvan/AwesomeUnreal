@@ -1,3 +1,4 @@
+import type { AuthErrorCode } from '../../../app/src/lib/authErrorCodes.js';
 import { siteAddress } from '../../../site-address.mjs';
 import { apiError, isReadMethod, json, methodNotAllowed } from '../http.js';
 import {
@@ -85,8 +86,6 @@ function redirectResponse(location: string, headers: HeadersInit = {}): Response
   responseHeaders.set('cache-control', 'no-store');
   return new Response(null, { status: 302, headers: responseHeaders });
 }
-
-type AuthErrorCode = 'cancelled' | 'expired' | 'issuer_mismatch' | 'lookup_failed' | 'failed';
 
 function appendAuthError(returnTo: string, code: AuthErrorCode): string {
   const url = new URL(returnTo, 'https://example.com');
