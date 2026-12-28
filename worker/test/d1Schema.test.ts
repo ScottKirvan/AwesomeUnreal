@@ -14,12 +14,12 @@ const wranglerBin = path.join(workerDir, 'node_modules/wrangler/bin/wrangler.js'
 
 const STAGE2_TABLES = ['admin_actions', 'cache_generation', 'r2_pending_deletes', 'resource_images', 'resources', 'resources_fts', 'submissions'];
 const STAGE3_AUTH_TABLES = ['accounts', 'oauth_sessions', 'oauth_state'];
-const ALL_TABLES = [...STAGE2_TABLES, ...STAGE3_AUTH_TABLES].sort();
 const STAGE3_TABLES = [
   'reviews', 'stacks', 'profiles', 'watches', 'feeds', 'discord_webhooks',
   'github_links', 'author_meta', 'role_grants', 'ops_scopes', 'entitlements',
   'cohorts', 'item_maintainers', 'petitions', 'did_moderation',
 ];
+const ALL_TABLES = [...STAGE2_TABLES, ...STAGE3_AUTH_TABLES, ...STAGE3_TABLES].sort();
 const NOW = '2026-12-20T00:00:00Z';
 const MIGRATIONS = readdirSync(path.join(workerDir, 'migrations')).filter((f) => f.endsWith('.sql')).sort();
 const SUBMISSION_STATUSES = [
@@ -392,7 +392,7 @@ describe('given the Worker test harness with the DB binding', () => {
       return rows.map((r) => [r.name, r.type, r.notnull, r.dflt_value, r.pk]);
     }
 
-    it('then exactly the Stage 2 and Stage 3 auth tables exist, and no other Stage 3 table does', async () => {
+    it('then every Stage 2, Stage 3 auth, and Stage 3 AppView/RBAC table exists, and code_reviews does not', async () => {
       const rows = await all(
         `SELECT name FROM sqlite_master WHERE type = 'table'
          AND name NOT LIKE 'resources_fts_%' AND name NOT LIKE 'sqlite_%'
@@ -400,7 +400,7 @@ describe('given the Worker test harness with the DB binding', () => {
       );
       const names = rows.map((r) => r.name);
       expect(names).toEqual(ALL_TABLES);
-      for (const table of STAGE3_TABLES) expect(names).not.toContain(table);
+      expect(names).not.toContain('code_reviews');
     });
 
     it('then resources stores only id, record_json, catalog_order and search_json, and every other column is a VIRTUAL generated column', async () => {
@@ -609,6 +609,149 @@ describe('given the Worker test harness with the DB binding', () => {
       await expect(
         run(`INSERT INTO accounts (did, status, created_at) VALUES ('did:plc:bad', 'banned', ?)`, NOW),
       ).rejects.toThrow(/CHECK constraint failed/);
+    });
+
+    it('then the Stage 3 AppView and RBAC tables have their expected columns, indexes, and constraints', async () => {
+      expect(await tableInfo('reviews')).toEqual([
+        ['at_uri', 'TEXT', 0, null, 1],
+        ['author_did', 'TEXT', 1, null, 0],
+        ['subject_url', 'TEXT', 1, null, 0],
+        ['rating', 'INTEGER', 0, null, 0],
+        ['title', 'TEXT', 0, null, 0],
+        ['body', 'TEXT', 0, null, 0],
+        ['ue_version', 'TEXT', 0, null, 0],
+        ['compat_status', 'TEXT', 0, null, 0],
+        ['platform', 'TEXT', 0, null, 0],
+        ['created_at', 'TEXT', 1, null, 0],
+      ]);
+      expect(await tableInfo('stacks')).toEqual([
+        ['at_uri', 'TEXT', 0, null, 1],
+        ['author_did', 'TEXT', 1, null, 0],
+        ['name', 'TEXT', 1, null, 0],
+        ['description', 'TEXT', 0, null, 0],
+        ['target_ue_version', 'TEXT', 0, null, 0],
+        ['items_json', 'TEXT', 1, null, 0],
+        ['created_at', 'TEXT', 1, null, 0],
+      ]);
+      expect(await tableInfo('profiles')).toEqual([
+        ['author_did', 'TEXT', 0, null, 1],
+        ['ue_version', 'TEXT', 0, null, 0],
+        ['platforms_json', 'TEXT', 0, null, 0],
+        ['allowed_licenses_json', 'TEXT', 0, null, 0],
+        ['updated_at', 'TEXT', 1, null, 0],
+      ]);
+      expect(await tableInfo('watches')).toEqual([
+        ['at_uri', 'TEXT', 0, null, 1],
+        ['author_did', 'TEXT', 1, null, 0],
+        ['subject_url', 'TEXT', 1, null, 0],
+        ['created_at', 'TEXT', 1, null, 0],
+      ]);
+      expect(await tableInfo('feeds')).toEqual([
+        ['at_uri', 'TEXT', 0, null, 1],
+        ['author_did', 'TEXT', 1, null, 0],
+        ['name', 'TEXT', 1, null, 0],
+        ['description', 'TEXT', 0, null, 0],
+        ['query_json', 'TEXT', 1, null, 0],
+        ['created_at', 'TEXT', 1, null, 0],
+      ]);
+      expect(await tableInfo('discord_webhooks')).toEqual([
+        ['id', 'TEXT', 0, null, 1],
+        ['author_did', 'TEXT', 1, null, 0],
+        ['feed_at_uri', 'TEXT', 0, null, 0],
+        ['webhook_url', 'TEXT', 1, null, 0],
+        ['created_at', 'TEXT', 1, null, 0],
+      ]);
+      expect(await tableInfo('github_links')).toEqual([
+        ['author_did', 'TEXT', 0, null, 1],
+        ['github_user_id', 'TEXT', 1, null, 0],
+        ['github_login', 'TEXT', 1, null, 0],
+        ['verified_at', 'TEXT', 1, null, 0],
+      ]);
+      expect(await tableInfo('author_meta')).toEqual([
+        ['subject_url', 'TEXT', 0, null, 1],
+        ['author_did', 'TEXT', 1, null, 0],
+        ['tagline', 'TEXT', 0, null, 0],
+        ['docs_url', 'TEXT', 0, null, 0],
+        ['ue_versions_json', 'TEXT', 0, null, 0],
+        ['updated_at', 'TEXT', 1, null, 0],
+      ]);
+      expect(await tableInfo('role_grants')).toEqual([
+        ['did', 'TEXT', 1, null, 1],
+        ['role', 'TEXT', 1, null, 2],
+        ['granted_by_did', 'TEXT', 1, null, 0],
+        ['granted_at', 'TEXT', 1, null, 0],
+      ]);
+      expect(await tableInfo('ops_scopes')).toEqual([
+        ['did', 'TEXT', 1, null, 1],
+        ['scope', 'TEXT', 1, null, 2],
+        ['granted_by_did', 'TEXT', 1, null, 0],
+        ['granted_at', 'TEXT', 1, null, 0],
+      ]);
+      expect(await tableInfo('entitlements')).toEqual([
+        ['did', 'TEXT', 0, null, 1],
+        ['tier_id', 'TEXT', 1, "'free'", 0],
+        ['status', 'TEXT', 1, "'active'", 0],
+        ['expires_at', 'TEXT', 0, null, 0],
+        ['source', 'TEXT', 1, null, 0],
+      ]);
+      expect(await tableInfo('cohorts')).toEqual([
+        ['did', 'TEXT', 1, null, 1],
+        ['flag', 'TEXT', 1, null, 2],
+        ['added_at', 'TEXT', 1, null, 0],
+      ]);
+      expect(await tableInfo('item_maintainers')).toEqual([
+        ['item_id', 'TEXT', 1, null, 1],
+        ['did', 'TEXT', 1, null, 2],
+        ['role', 'TEXT', 1, null, 0],
+        ['invited_by_did', 'TEXT', 0, null, 0],
+        ['accepted_at', 'TEXT', 0, null, 0],
+      ]);
+      expect(await tableInfo('petitions')).toEqual([
+        ['id', 'TEXT', 0, null, 1],
+        ['item_id', 'TEXT', 1, null, 0],
+        ['type', 'TEXT', 1, null, 0],
+        ['github_org_id', 'TEXT', 0, null, 0],
+        ['replacement_repo_url', 'TEXT', 0, null, 0],
+        ['requester_did', 'TEXT', 1, null, 0],
+        ['status', 'TEXT', 1, "'pending'", 0],
+        ['resolved_by_did', 'TEXT', 0, null, 0],
+      ]);
+      expect(await tableInfo('did_moderation')).toEqual([
+        ['did', 'TEXT', 0, null, 1],
+        ['role', 'TEXT', 1, null, 0],
+        ['notes', 'TEXT', 0, null, 0],
+        ['updated_at', 'TEXT', 1, null, 0],
+      ]);
+
+      const stage3Indexes = await all(
+        `SELECT name, tbl_name FROM sqlite_master WHERE type = 'index' AND name IN (
+           'idx_reviews_subject', 'idx_reviews_author_subject', 'idx_watches_author',
+           'idx_feeds_author', 'idx_discord_webhooks_author'
+         ) ORDER BY name`,
+      );
+      expect(stage3Indexes).toEqual([
+        { name: 'idx_discord_webhooks_author', tbl_name: 'discord_webhooks' },
+        { name: 'idx_feeds_author', tbl_name: 'feeds' },
+        { name: 'idx_reviews_author_subject', tbl_name: 'reviews' },
+        { name: 'idx_reviews_subject', tbl_name: 'reviews' },
+        { name: 'idx_watches_author', tbl_name: 'watches' },
+      ]);
+
+      await run(
+        `INSERT INTO role_grants (did, role, granted_by_did, granted_at) VALUES ('did:plc:m1', 'maintainer', 'did:plc:admin', ?)`,
+        NOW,
+      );
+      await expect(
+        run(`INSERT INTO role_grants (did, role, granted_by_did, granted_at) VALUES ('did:plc:m1', 'producer', 'did:plc:admin', ?)`, NOW),
+      ).rejects.toThrow(/CHECK constraint failed/);
+
+      await run(
+        `INSERT INTO github_links (author_did, github_user_id, github_login, verified_at) VALUES ('did:plc:m1', '1001', 'dev1', ?)`,
+        NOW,
+      );
+      await expect(
+        run(`INSERT INTO github_links (author_did, github_user_id, github_login, verified_at) VALUES ('did:plc:m2', '1001', 'dev2', ?)`, NOW),
+      ).rejects.toThrow(/UNIQUE constraint failed: github_links\.github_user_id/);
     });
   });
 
