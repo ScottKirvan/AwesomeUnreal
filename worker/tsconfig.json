@@ -24,6 +24,7 @@
     "test/authOAuth.test.ts",
     "test/subjectLoader.test.ts",
     "test/profileApi.test.ts",
-    "test/profileMedia.test.ts"
+    "test/profileMedia.test.ts",
+    "test/githubOAuth.test.ts"
   ]
 }

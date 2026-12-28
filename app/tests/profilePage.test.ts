@@ -7,14 +7,17 @@ import {
   fetchPublicBskyProfile,
   fetchSavedProfile,
   formatHandle,
+  getGitHubRedirectStatus,
   getInitials,
   resolveProfileViewModel,
   type SavedProfileData,
   saveProfile,
   UE_PLATFORMS,
   UE_VERSIONS,
+  unlinkGitHubAccount,
   uploadProfileMedia,
 } from '../src/lib/profilePage.js';
+import { fetchCurrentUser } from '../src/lib/authLoginUi.js';
 
 function readProfilePage(): string {
   return readFileSync(path.resolve(process.cwd(), 'src/pages/profile.astro'), 'utf8');
@@ -459,5 +462,97 @@ describe('uploadProfileMedia and compressImageFile', () => {
     const file = new File([new Uint8Array([1, 2, 3, 4])], 'avatar.png', { type: 'image/png' });
     const result = await compressImageFile(file, 512);
     expect(result).toBe(file);
+  });
+});
+
+describe('GitHub account linking UI helpers', () => {
+  it('fetchCurrentUser preserves githubLink and roles from /api/me', async () => {
+    const okFetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        authenticated: true,
+        user: {
+          did: 'did:plc:123',
+          handle: 'alice.bsky.social',
+          pdsUrl: 'https://bsky.social',
+          githubLink: {
+            githubUserId: '987654',
+            githubLogin: 'alicedev',
+            verifiedAt: '2026-01-01T00:00:00Z',
+          },
+          roles: ['maintainer'],
+        },
+      }),
+    })) as unknown as typeof fetch;
+
+    const me = await fetchCurrentUser('/app', okFetch);
+    expect(me).toEqual({
+      authenticated: true,
+      did: 'did:plc:123',
+      handle: 'alice.bsky.social',
+      pdsUrl: 'https://bsky.social',
+      displayName: undefined,
+      avatar: undefined,
+      avatarUrl: undefined,
+      githubLink: {
+        githubUserId: '987654',
+        githubLogin: 'alicedev',
+        verifiedAt: '2026-01-01T00:00:00Z',
+      },
+      roles: ['maintainer'],
+    });
+  });
+
+  it('unlinkGitHubAccount calls DELETE /api/github-link with same-origin credentials', async () => {
+    const okFetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ ok: true }),
+    })) as unknown as typeof fetch;
+
+    expect(await unlinkGitHubAccount('/app', okFetch)).toEqual({ ok: true });
+    expect(okFetch).toHaveBeenCalledWith('/app/api/github-link', {
+      method: 'DELETE',
+      credentials: 'same-origin',
+    });
+
+    const errFetch = vi.fn(async () => ({
+      ok: false,
+      status: 401,
+      json: async () => ({ error: 'unauthenticated', message: 'Authentication required' }),
+    })) as unknown as typeof fetch;
+
+    expect(await unlinkGitHubAccount('', errFetch)).toEqual({
+      ok: false,
+      error: 'Authentication required',
+    });
+  });
+
+  it('getGitHubRedirectStatus maps ?githubLinked=1 and ?githubError=... parameters', () => {
+    expect(getGitHubRedirectStatus('')).toBeNull();
+    expect(getGitHubRedirectStatus('?githubLinked=1')).toEqual({
+      message: 'GitHub account linked.',
+      state: 'info',
+    });
+    expect(getGitHubRedirectStatus('?githubError=already_linked')).toEqual({
+      message: 'That GitHub account is already linked to another member.',
+      state: 'error',
+    });
+    expect(getGitHubRedirectStatus('?githubError=access_denied')).toEqual({
+      message: 'GitHub authorization was cancelled.',
+      state: 'error',
+    });
+  });
+
+  it('edit.astro and profile.astro render GitHub link and maintainer badge UI', () => {
+    const editAstro = readEditProfilePage();
+    expect(editAstro).toContain('id="github-link-section"');
+    expect(editAstro).toContain('/oauth/github/login?returnTo=/profile/edit/');
+    expect(editAstro).toContain('read:user read:org');
+    expect(editAstro).toContain('id="github-unlink-btn"');
+    expect(editAstro).toContain('unlinkGitHubAccount');
+
+    const profileAstro = readProfilePage();
+    expect(profileAstro).toContain('id="profile-github-badge"');
+    expect(profileAstro).toContain('id="profile-maintainer-badge"');
   });
 });

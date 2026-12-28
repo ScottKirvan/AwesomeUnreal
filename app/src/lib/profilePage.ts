@@ -58,6 +58,10 @@ export type UploadProfileMediaResult =
   | { ok: true; url: string }
   | { ok: false; error: string };
 
+export type UnlinkGitHubResult =
+  | { ok: true }
+  | { ok: false; error: string };
+
 export interface BskyPublicProfile {
   displayName?: string;
   description?: string;
@@ -483,5 +487,75 @@ export async function compressImageFile(file: File, maxDim: number): Promise<Fil
     if (objectUrl) {
       URL.revokeObjectURL(objectUrl);
     }
+  }
+}
+
+const GITHUB_ERROR_MESSAGES: Record<string, string> = {
+  unauthenticated: 'Please sign in with ATProto before linking your GitHub account.',
+  not_configured: 'GitHub account linking is not configured on this site yet.',
+  access_denied: 'GitHub authorization was cancelled.',
+  expired: 'GitHub linking session expired. Please try again.',
+  session_mismatch: 'Session mismatch while linking GitHub. Please try again.',
+  already_linked: 'That GitHub account is already linked to another member.',
+  token_exchange_failed: 'Failed to complete GitHub authorization. Please try again.',
+  github_user_failed: 'Could not read your GitHub profile. Please try again.',
+  oauth_failed: 'GitHub authorization failed. Please try again.',
+};
+
+/**
+ * Parse `?githubLinked=1` or `?githubError=...` query parameters into a user-facing status.
+ */
+export function getGitHubRedirectStatus(
+  search: string,
+): { message: string; state: 'error' | 'info' } | null {
+  const params = new URLSearchParams(search);
+  if (params.get('githubLinked') === '1') {
+    return { message: 'GitHub account linked.', state: 'info' };
+  }
+  const errorCode = params.get('githubError')?.trim();
+  if (!errorCode) return null;
+  return {
+    message: GITHUB_ERROR_MESSAGES[errorCode] ?? 'GitHub account linking failed. Please try again.',
+    state: 'error',
+  };
+}
+
+/**
+ * Unlink the current user's GitHub account via `DELETE /api/github-link`.
+ */
+export async function unlinkGitHubAccount(
+  base: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<UnlinkGitHubResult> {
+  try {
+    const res = await fetchFn(`${normalizeBase(base)}/api/github-link`, {
+      method: 'DELETE',
+      credentials: 'same-origin',
+    });
+    let data: Record<string, unknown> | null = null;
+    try {
+      data = (await res.json()) as Record<string, unknown> | null;
+    } catch {
+      data = null;
+    }
+
+    if (!res.ok) {
+      if (data && typeof data === 'object') {
+        if (typeof data.message === 'string' && data.message.trim()) {
+          return { ok: false, error: data.message };
+        }
+        if (typeof data.error === 'string' && data.error.trim()) {
+          return { ok: false, error: data.error };
+        }
+      }
+      return { ok: false, error: `Failed to unlink GitHub (${res.status})` };
+    }
+
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error && error.message ? error.message : 'Failed to unlink GitHub',
+    };
   }
 }
