@@ -157,6 +157,17 @@ const {
           <a href={resource.subjectUrl} target="_blank" rel="noopener" class="btn btn-primary">
             Open Repository ↗
           </a>
+          <button
+            id="watch-resource-btn"
+            type="button"
+            class="btn watch-btn"
+            data-subject-url={resource.subjectUrl}
+            data-base={base}
+            aria-pressed="false"
+          >
+            Watch (0)
+          </button>
+          <span id="watch-resource-status" class="muted watch-status" role="status" aria-live="polite"></span>
           {/* __MISSING_ADMIN_GATE__: hidden until adminActionsEnabled() */}
           <button
             id="admin-refresh-btn"
@@ -662,6 +673,11 @@ const {
   import { adminActionsEnabled } from '../../lib/adminGate.js';
   import { fetchCurrentUser, normalizeBase, type MeResponse } from '../../lib/authLoginUi.js';
   import {
+    fetchWatchStatus,
+    unwatchResource,
+    watchResource,
+  } from '../../lib/communityCollections.js';
+  import {
     deleteReview,
     fetchRatingsSummary,
     fetchResourceReviews,
@@ -1010,6 +1026,79 @@ const {
       const el = document.getElementById(id);
       if (el) el.hidden = false;
     }
+  }
+
+  // Stage 3 hydration: Watchlist toggle button in .plugin-hero actions.
+  const watchBtn = document.getElementById('watch-resource-btn') as HTMLButtonElement | null;
+  const watchStatusEl = document.getElementById('watch-resource-status');
+  if (watchBtn) {
+    const watchSubjectUrl = watchBtn.dataset.subjectUrl ?? '';
+    const watchBase = normalizeBase(watchBtn.dataset.base ?? '');
+    let watchMe: MeResponse = { authenticated: false };
+    let isWatching = false;
+    let watchCount = 0;
+
+    const updateWatchButtonUi = () => {
+      watchBtn.textContent = `${isWatching ? 'Watching' : 'Watch'} (${watchCount})`;
+      watchBtn.setAttribute('aria-pressed', String(isWatching));
+      watchBtn.classList.toggle('is-watching', isWatching);
+    };
+
+    const watchInitPromise = (async () => {
+      const [me, status] = await Promise.all([
+        fetchCurrentUser(watchBase),
+        watchSubjectUrl ? fetchWatchStatus(watchBase, watchSubjectUrl) : Promise.resolve(null),
+      ]);
+      watchMe = me;
+      if (status) {
+        isWatching = status.watching;
+        watchCount = status.watchCount;
+      }
+      updateWatchButtonUi();
+    })();
+
+    watchBtn.addEventListener('click', async () => {
+      await watchInitPromise;
+      if (!watchMe.authenticated) {
+        const loginDialog = document.getElementById('login-dialog');
+        if (loginDialog instanceof HTMLDialogElement) {
+          loginDialog.showModal();
+          const handleInput = document.getElementById('login-handle-input');
+          if (handleInput instanceof HTMLInputElement) {
+            handleInput.focus();
+          }
+        }
+        return;
+      }
+
+      if (!watchSubjectUrl) return;
+      watchBtn.disabled = true;
+      if (watchStatusEl) watchStatusEl.textContent = isWatching ? 'Updating…' : 'Watching…';
+
+      const result = isWatching
+        ? await unwatchResource(watchBase, watchSubjectUrl)
+        : await watchResource(watchBase, watchSubjectUrl);
+
+      if (result.ok) {
+        const latest = await fetchWatchStatus(watchBase, watchSubjectUrl);
+        if (latest.ok) {
+          isWatching = latest.watching;
+          watchCount = latest.watchCount;
+        } else {
+          isWatching = !isWatching;
+          watchCount = Math.max(0, watchCount + (isWatching ? 1 : -1));
+        }
+        updateWatchButtonUi();
+        if (watchStatusEl) {
+          watchStatusEl.textContent = isWatching ? 'Added to watchlist.' : 'Removed from watchlist.';
+        }
+      } else if (watchStatusEl) {
+        watchStatusEl.textContent =
+          result.message || result.error || 'Failed to update watchlist.';
+      }
+
+      watchBtn.disabled = false;
+    });
   }
 </script>
 
@@ -1679,5 +1768,13 @@ const {
   .contributor-count {
     font-size: 0.72rem;
     color: var(--text-muted);
+  }
+  .watch-btn.is-watching {
+    border-color: rgba(45, 212, 191, 0.65);
+    background: rgba(20, 184, 166, 0.16);
+    color: #5eead4;
+  }
+  .watch-status {
+    font-size: 0.84rem;
   }
 </style>
