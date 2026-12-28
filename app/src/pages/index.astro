@@ -1966,7 +1966,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
     gap: 0.75rem;
   }
-  .maintainer-card {
+  :global(.maintainer-card) {
     display: flex;
     align-items: center;
     gap: 0.75rem;
@@ -1978,11 +1978,11 @@ const searchableNewsItems = Array.from(newsItemMap.values());
     text-decoration: none;
     transition: border-color 0.15s;
   }
-  .maintainer-card:hover {
+  :global(.maintainer-card:hover) {
     border-color: var(--accent);
     text-decoration: none;
   }
-  .maintainer-avatar {
+  :global(.maintainer-avatar) {
     width: 40px;
     height: 40px;
     border-radius: 50%;
@@ -1991,7 +1991,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
     background: var(--bg);
     border: 1px solid var(--border);
   }
-  .maintainer-avatar-monogram {
+  :global(.maintainer-avatar-monogram) {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1999,17 +1999,17 @@ const searchableNewsItems = Array.from(newsItemMap.values());
     font-weight: 700;
     color: var(--text-muted);
   }
-  .maintainer-info {
+  :global(.maintainer-info) {
     min-width: 0;
   }
-  .maintainer-name {
+  :global(.maintainer-name) {
     font-size: 0.92rem;
     font-weight: 600;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .maintainer-meta {
+  :global(.maintainer-meta) {
     font-size: 0.76rem;
     color: var(--text-muted);
     white-space: nowrap;
