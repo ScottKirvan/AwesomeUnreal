@@ -619,6 +619,7 @@ describe('given the Worker test harness with the DB binding', () => {
         ['did', 'TEXT', 0, null, 1],
         ['status', 'TEXT', 1, "'active'", 0],
         ['created_at', 'TEXT', 1, null, 0],
+        ['handle', 'TEXT', 0, null, 0],
       ]);
       expect(await tableInfo('oauth_state')).toEqual([
         ['state', 'TEXT', 0, null, 1],
