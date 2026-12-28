@@ -2,7 +2,7 @@ export type AccountStatus = 'active' | 'suspended';
 
 export type CohortFlag = 'alpha' | 'beta' | 'staff';
 
-export type Role = 'member' | 'producer' | 'mod' | 'editor' | 'ops' | 'admin' | 'owner';
+export type Role = 'member' | 'maintainer' | 'mod' | 'editor' | 'ops' | 'admin' | 'owner';
 
 export type OpsScope =
   | 'petitions'
@@ -62,11 +62,11 @@ export type Action =
   | 'cohort:beta'
   | 'member:tier_1_conveniences'
   | 'member:tier_2_cosmetics'
-  | 'producer:create_item'
-  | 'producer:edit_item'
-  | 'producer:invite_co_maintainer'
-  | 'producer:claim_org_item'
-  | 'producer:tier_1_tooling'
+  | 'maintainer:create_item'
+  | 'maintainer:edit_item'
+  | 'maintainer:invite_co_maintainer'
+  | 'maintainer:claim_org_item'
+  | 'maintainer:tier_1_tooling'
   | 'mod:appview'
   | 'editor:curate'
   | 'ops:petitions'
@@ -112,38 +112,38 @@ const ACTION_POLICIES: Record<Action, ActionPolicy> = {
   'cohort:beta': { requiredCohort: 'beta' },
   'member:tier_1_conveniences': { requiredTier: 'tier_1' },
   'member:tier_2_cosmetics': { requiredTier: 'tier_2' },
-  'producer:create_item': {
+  'maintainer:create_item': {
     requiresGitHubLink: true,
-    authority: { roles: ['producer'], adminBypass: true },
+    authority: { roles: ['maintainer'], adminBypass: true },
   },
-  'producer:edit_item': {
+  'maintainer:edit_item': {
     requiresGitHubLink: true,
     authority: {
-      roles: ['producer'],
+      roles: ['maintainer'],
       maintainerRoles: ['owner', 'co_maintainer'],
       adminBypass: true,
     },
   },
-  'producer:invite_co_maintainer': {
+  'maintainer:invite_co_maintainer': {
     requiresGitHubLink: true,
     authority: {
-      roles: ['producer'],
+      roles: ['maintainer'],
       maintainerRoles: ['owner'],
       adminBypass: true,
     },
   },
-  'producer:claim_org_item': {
+  'maintainer:claim_org_item': {
     requiresGitHubLink: true,
     authority: {
-      roles: ['producer'],
+      roles: ['maintainer'],
       requiresGitHubOrgAdmin: true,
       adminBypass: true,
     },
   },
-  'producer:tier_1_tooling': {
+  'maintainer:tier_1_tooling': {
     requiresGitHubLink: true,
     authority: {
-      roles: ['producer'],
+      roles: ['maintainer'],
       maintainerRoles: ['owner', 'co_maintainer'],
       requiresMaintainerIfResourcePresent: true,
       adminBypass: true,

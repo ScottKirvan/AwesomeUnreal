@@ -19,7 +19,7 @@ Layer decentralized, user-owned accounts (`atproto` OAuth + PDS write-through + 
    - Resolve user DIDs (`did:plc:...` / `did:web:...`) and `@handle`s cleanly without requiring a Bluesky (`app.bsky.*`) account.
 
 2. **D1 Stage 3 Migration (`0002_stage3.sql`) & Permissions Engine:**
-   - Add the Stage 3 AppView and auth tables from `cloudflare.md` §4 (`reviews`, `code_reviews`, `stacks`, `profiles`, `watches`, `feeds`, `discord_webhooks`, `github_links`, `author_meta`, `accounts`, `role_grants`, `ops_scopes`, `entitlements`, `cohorts`, `item_maintainers`, `petitions`, `did_moderation`).
+   - Add the Stage 3 AppView and auth tables from `cloudflare.md` §4 (`reviews`, `stacks`, `profiles`, `watches`, `feeds`, `discord_webhooks`, `github_links`, `author_meta`, `accounts`, `role_grants`, `ops_scopes`, `entitlements`, `cohorts`, `item_maintainers`, `petitions`, `did_moderation`).
    - Implement `can(subject, action, resource)` following the exact 6-step evaluation order in `permissions.md` §7.
 
 3. **User Profiles (`org.awesomeunreal.profile`) & GitHub Linking (`read:user read:org`):**
@@ -29,12 +29,12 @@ Layer decentralized, user-owned accounts (`atproto` OAuth + PDS write-through + 
 
 4. **Letterboxd-Style Community Actions & AppView:**
    - Implement `POST /api/reviews` (`org.awesomeunreal.review`, 1–5 stars, text review, and structured `{ ueVersion, status: "works" | "needs-patch" | "broken", platform }`) and `GET /api/ratings-summary` merged client-side onto static Astro cards (counting only each DID's most recent rating per `subjectUrl`).
-   - Implement `POST /api/code-reviews` (`org.awesomeunreal.codeReview` with commit-drift detection against the resource's `headSha` in `resources.record_json`), `POST/GET /api/stacks` (`org.awesomeunreal.stack`), `POST/DELETE /api/watch` (`org.awesomeunreal.watch`), `POST/GET /api/feeds` (`org.awesomeunreal.feed`), and D1-only `POST/DELETE /api/webhooks/discord`.
+   - Implement `POST/GET /api/stacks` (`org.awesomeunreal.stack`), `POST/DELETE /api/watch` (`org.awesomeunreal.watch`), `POST/GET /api/feeds` (`org.awesomeunreal.feed`), and D1-only `POST/DELETE /api/webhooks/discord`.
 
-5. **Producer Controls, Petitions & Stage 1 Cleanup:**
+5. **Maintainer Controls, Petitions & Stage 1 Cleanup:**
    - Implement `POST /api/author/listings/:id` (`org.awesomeunreal.authorMeta` for verified owners/co-maintainers; note `tier_1` repo manifest overrides free `authorMeta` fields when both exist).
    - Implement the `petitions` workflow (`org_claim`, `replacement_repo`, `external_claim`) for `ops` (`petitions` scope).
-   - **Remove temporary Stage 1 admin PAT workaround:** Delete `app/src/pages/settings.astro` (`awesomeue_gh_pat` in `localStorage`) and replace the temporary client-side PAT dispatch in `app/src/pages/resources/[id].astro` with server-side `POST /api/admin/refresh` gated by `admin`/`owner` role or `producer` repo ownership.
+   - **Remove temporary Stage 1 admin PAT workaround:** Delete `app/src/pages/settings.astro` (`awesomeue_gh_pat` in `localStorage`) and replace the temporary client-side PAT dispatch in `app/src/pages/resources/[id].astro` with server-side `POST /api/admin/refresh` gated by `admin`/`owner` role or `maintainer` repo ownership.
 
 6. **Jetstream Durable Object (`JETSTREAM_DO`):**
    - Connect to `atproto` Jetstream filtered to our Lexicon NSIDs (plus Cron keepalive) so off-app PDS edits/deletes immediately update/delete D1 rows (`atproto.md` §5).

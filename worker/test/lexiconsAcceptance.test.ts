@@ -32,20 +32,6 @@ describe('ATProto Lexicon v1 acceptance (given/when/then)', () => {
     }
   });
 
-  it('given a reviewer submits a codeReview attestation with flags, when validated, then it passes', () => {
-    const result = validateRecord('codeReview', {
-      subjectUrl: normalizeSubjectUrl('https://github.com/Foo/Bar'),
-      commitSha: 'a1b2c3d4e5f6',
-      releaseTag: 'v1.4.0',
-      verdict: 'caution',
-      flags: ['network-calls', 'runtime-module'],
-      summary: 'Clean C++ module; makes outbound HTTPS telemetry calls when enabled.',
-      createdAt: NOW,
-    });
-
-    expect(result.ok).toBe(true);
-  });
-
   it('given a user curates a Project Stack, when validated against stack, then it passes', () => {
     const result = validateRecord('stack', {
       name: 'Multiplayer Action RPG Starter',

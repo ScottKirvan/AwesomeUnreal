@@ -16,7 +16,7 @@ const STAGE2_TABLES = ['admin_actions', 'cache_generation', 'r2_pending_deletes'
 const STAGE3_AUTH_TABLES = ['accounts', 'oauth_sessions', 'oauth_state'];
 const ALL_TABLES = [...STAGE2_TABLES, ...STAGE3_AUTH_TABLES].sort();
 const STAGE3_TABLES = [
-  'reviews', 'code_reviews', 'stacks', 'profiles', 'watches', 'feeds', 'discord_webhooks',
+  'reviews', 'stacks', 'profiles', 'watches', 'feeds', 'discord_webhooks',
   'github_links', 'author_meta', 'role_grants', 'ops_scopes', 'entitlements',
   'cohorts', 'item_maintainers', 'petitions', 'did_moderation',
 ];

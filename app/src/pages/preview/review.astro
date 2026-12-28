@@ -15,7 +15,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     <span class="badge badge-amber">Stage 3 UI Prototype (Mock Data)</span>
     <p>
       Client-side mock of Letterboxd-style quick actions, <code>org.awesomeunreal.review</code>,
-      <code>org.awesomeunreal.codeReview</code>, and <code>org.awesomeunreal.authorMeta</code>.
+      and <code>org.awesomeunreal.authorMeta</code>.
     </p>
   </div>
 
@@ -136,28 +136,9 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     </section>
 
     <aside class="side-stack">
-      <section class="panel">
-        <div class="section-row">
-          <h2>Code Review (<code>org.awesomeunreal.codeReview</code>)</h2>
-          <span class="badge badge-green">clean</span>
-        </div>
-        <div id="drift-banner" class="drift-box"></div>
-        <div class="badge-row">
-          <span class="badge">runtime-module</span>
-          <span class="badge">no-prebuilt-binaries</span>
-        </div>
-        <p class="small muted">
-          Clean C++ module structure, no external network calls, proper <code>Build.cs</code>
-          dependencies.
-        </p>
-        <button type="button" id="toggle-drift-btn" class="btn">
-          Simulate Re-review at HEAD (a94f21c)
-        </button>
-      </section>
-
       <section class="panel" id="author-panel">
         <div class="section-row">
-          <h2>Verified Author (<code>org.awesomeunreal.authorMeta</code>)</h2>
+          <h2>Maintainer (<code>org.awesomeunreal.authorMeta</code>)</h2>
           <span class="badge badge-accent">Owner Verified</span>
         </div>
         <p class="muted small">
@@ -196,8 +177,6 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     notes: string;
   }
 
-  const HEAD_SHA = 'a94f21c';
-  let reviewedSha = '7c3e10b';
   let userRating = 0;
   let watching = false;
 
@@ -302,23 +281,6 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     renderMatrixAndSummary();
   });
 
-  function renderDrift() {
-    const box = document.getElementById('drift-banner')!;
-    const btn = document.getElementById('toggle-drift-btn')!;
-    if (reviewedSha !== HEAD_SHA) {
-      box.innerHTML = `<span class="badge badge-amber">Reviewed at earlier commit</span> <span class="small">Attested <code>${reviewedSha}</code> ≠ HEAD <code>${HEAD_SHA}</code></span>`;
-      btn.textContent = `Simulate Re-review at HEAD (${HEAD_SHA})`;
-    } else {
-      box.innerHTML = `<span class="badge badge-green">Up to date with HEAD</span> <span class="small">Attested at <code>${HEAD_SHA}</code></span>`;
-      btn.textContent = 'Simulate Commit Drift (7c3e10b)';
-    }
-  }
-
-  document.getElementById('toggle-drift-btn')!.addEventListener('click', () => {
-    reviewedSha = reviewedSha === HEAD_SHA ? '7c3e10b' : HEAD_SHA;
-    renderDrift();
-  });
-
   document.getElementById('author-form')!.addEventListener('submit', (e) => {
     e.preventDefault();
     const tagline = (document.getElementById('author-tagline') as HTMLInputElement).value.trim();
@@ -334,7 +296,6 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 
   renderStars();
   renderMatrixAndSummary();
-  renderDrift();
 </script>
 
 <style>
