@@ -204,15 +204,30 @@ describe('hasSignedInHint and consumeAuthErrorFromUrl', () => {
     expect(hasSignedInHint('theme=dark; au_signed_in=1; foo=bar')).toBe(true);
   });
 
-  it('extracts and strips authError from query string', () => {
+  it('maps known authError codes to fixed messages and never echoes arbitrary URL text', () => {
     expect(consumeAuthErrorFromUrl('')).toBeNull();
     expect(consumeAuthErrorFromUrl('?q=ue5')).toBeNull();
-    expect(consumeAuthErrorFromUrl('?q=ue5&authError=Sign-in+was+cancelled.')).toEqual({
+    expect(consumeAuthErrorFromUrl('?q=ue5&authError=cancelled')).toEqual({
       message: 'Sign-in was cancelled.',
       cleanedSearch: '?q=ue5',
     });
-    expect(consumeAuthErrorFromUrl('?authError=Handle+not+found')).toEqual({
-      message: 'Handle not found',
+    expect(consumeAuthErrorFromUrl('?authError=lookup_failed')).toEqual({
+      message: 'Could not find that ATProto handle or PDS. Please check it and try again.',
+      cleanedSearch: '',
+    });
+    expect(consumeAuthErrorFromUrl('?authError=expired')).toEqual({
+      message: 'Sign-in session expired. Please try again.',
+      cleanedSearch: '',
+    });
+
+    const crafted =
+      '?authError=Your%20account%20is%20locked.%20Email%20support%40evil.example%20to%20restore%20it.';
+    expect(consumeAuthErrorFromUrl(crafted)).toEqual({
+      message: 'Sign-in failed. Please try again.',
+      cleanedSearch: '',
+    });
+    expect(consumeAuthErrorFromUrl('?authError=toString')).toEqual({
+      message: 'Sign-in failed. Please try again.',
       cleanedSearch: '',
     });
   });

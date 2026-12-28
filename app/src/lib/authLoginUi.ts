@@ -108,15 +108,28 @@ export function clearLegacyAuthState(storage?: TokenStorage | null): void {
   }
 }
 
-/** Extract and strip `?authError=` from a query string if present. */
+const AUTH_ERROR_MESSAGES: Record<string, string> = {
+  cancelled: 'Sign-in was cancelled.',
+  expired: 'Sign-in session expired. Please try again.',
+  issuer_mismatch: 'Sign-in could not be verified. Please try again.',
+  lookup_failed: 'Could not find that ATProto handle or PDS. Please check it and try again.',
+  failed: 'Sign-in failed. Please try again.',
+};
+
+const DEFAULT_AUTH_ERROR_MESSAGE = 'Sign-in failed. Please try again.';
+
+/** Map `?authError=<code>` to a fixed site message and strip it from the query string. */
 export function consumeAuthErrorFromUrl(
   search: string,
 ): { message: string; cleanedSearch: string } | null {
   const params = new URLSearchParams(search);
-  const message = params.get('authError')?.trim();
-  if (!message) return null;
+  const code = params.get('authError')?.trim();
+  if (!code) return null;
   params.delete('authError');
   const rest = params.toString();
+  const message = Object.hasOwn(AUTH_ERROR_MESSAGES, code)
+    ? AUTH_ERROR_MESSAGES[code]
+    : DEFAULT_AUTH_ERROR_MESSAGE;
   return { message, cleanedSearch: rest ? `?${rest}` : '' };
 }
 
