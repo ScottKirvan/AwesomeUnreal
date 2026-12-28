@@ -43,7 +43,10 @@ test('given a plugin page with a code review, when the full review link is follo
 }) => {
   await page.goto(`${site.origin}${base}resources/${id}/`);
   await expect(page.locator('#code-review-breakdown')).toHaveCount(0);
-  await page.getByRole('link', { name: 'Full code review' }).click();
+  await expect(page.locator('.cr-full-link')).toHaveCount(0);
+  const pill = page.getByRole('link', { name: 'Full Code Review', exact: true });
+  await expect(pill).toHaveClass(/badge/);
+  await pill.click();
   await expect(page).toHaveURL(new RegExp(`${base}resources/${id}/code-review/$`));
   await expect(page.getByRole('heading', { level: 1 })).toContainText('RemAbilityUtility');
   await expect(page.locator('#code-review-summary-safety')).toHaveAttribute('open', '');

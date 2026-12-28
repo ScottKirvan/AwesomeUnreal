@@ -385,7 +385,9 @@ const deployTarget = siteEnvironment();
             >
               Overall {codeReview.overallScore ?? Math.round(codeReview.buckets.reduce((s, b) => s + b.score, 0) / codeReview.buckets.length)}/100
             </span>
-            <span class="badge badge-green">Full Code Review</span>
+            <a href={`${base}/resources/${resource.id}/code-review/`} class="badge badge-green badge-link">
+              Full Code Review
+            </a>
           </div>
         </div>
         {
@@ -434,7 +436,6 @@ const deployTarget = siteEnvironment();
         <p class="muted cr-sha">
           {formatCodeReviewMeta(codeReview, resource.aiReviewSummary.commitSha)}
         </p>
-        <a href={`${base}/resources/${resource.id}/code-review/`} class="cr-full-link">Full code review</a>
       </section>
     )}
   </div>
@@ -1380,10 +1381,6 @@ const deployTarget = siteEnvironment();
     font-size: 0.7rem;
     font-weight: 700;
     color: var(--accent);
-  }
-  .cr-full-link {
-    font-size: 0.85rem;
-    font-weight: 600;
   }
   .contributor-count {
     font-size: 0.72rem;
