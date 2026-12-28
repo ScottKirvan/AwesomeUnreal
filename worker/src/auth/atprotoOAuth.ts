@@ -597,6 +597,79 @@ export async function exchangeAuthorizationCode(
   };
 }
 
+export interface RefreshTokensInput {
+  tokenEndpoint: string;
+  issuer: string;
+  clientId: string;
+  refreshToken: string;
+  dpopPrivateJwk: PrivateEcJwk | string;
+  dpopNonce?: string;
+  clientPrivateJwkJson?: string;
+  fetchFn?: FetchLike;
+}
+
+export interface RefreshTokensResult {
+  accessToken: string;
+  refreshToken: string | null;
+  expiresIn: number | null;
+  dpopNonce?: string;
+}
+
+/**
+ * Refreshes DPoP-bound OAuth tokens using `grant_type=refresh_token` with single-retry on `use_dpop_nonce`.
+ */
+export async function refreshOAuthTokens(input: RefreshTokensInput): Promise<RefreshTokensResult> {
+  const fetchFn = input.fetchFn ?? fetch;
+  const privateJwk =
+    typeof input.dpopPrivateJwk === 'string' ? parsePrivateEcJwk(input.dpopPrivateJwk) : input.dpopPrivateJwk;
+
+  const { response, dpopNonce } = await postWithDpopRetry(
+    input.tokenEndpoint,
+    async () => {
+      const params = new URLSearchParams({
+        grant_type: 'refresh_token',
+        refresh_token: input.refreshToken,
+        client_id: input.clientId,
+      });
+      if (input.clientPrivateJwkJson) {
+        const assertion = await signClientAssertion({
+          privateJwkJson: input.clientPrivateJwkJson,
+          clientId: input.clientId,
+          audience: input.issuer,
+        });
+        params.set('client_assertion_type', 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer');
+        params.set('client_assertion', assertion);
+      }
+      return params;
+    },
+    privateJwk,
+    input.dpopNonce,
+    fetchFn,
+  );
+
+  const data = (await response.json().catch(() => ({}))) as {
+    access_token?: string;
+    refresh_token?: string;
+    expires_in?: number;
+    error?: string;
+    error_description?: string;
+  };
+  if (!response.ok || !data.access_token) {
+    throw new OAuthFlowError(
+      'token_refresh_failed',
+      data.error_description ?? data.error ?? `Token refresh failed with status ${response.status}`,
+      response.status === 400 || response.status === 401 ? 401 : 502,
+    );
+  }
+
+  return {
+    accessToken: data.access_token,
+    refreshToken: data.refresh_token ?? null,
+    expiresIn: typeof data.expires_in === 'number' ? data.expires_in : null,
+    dpopNonce,
+  };
+}
+
 export function decodeJwtPayload(jwt: string): Record<string, unknown> | null {
   const parts = jwt.split('.');
   if (parts.length !== 3) return null;

@@ -16,7 +16,7 @@ const APP_MODULES = [
 export function copyWorkerProject(prefix: string): { root: string; workerRoot: string } {
   const root = mkdtempSync(path.join(tmpdir(), prefix));
   const workerRoot = path.join(root, 'worker');
-  for (const entry of ['wrangler.jsonc', 'src', 'migrations']) {
+  for (const entry of ['wrangler.jsonc', 'src', 'migrations', 'lexicons']) {
     cpSync(path.join(workerDir, entry), path.join(workerRoot, entry), { recursive: true });
   }
   mkdirSync(path.join(workerRoot, '.assets'));

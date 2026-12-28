@@ -639,6 +639,7 @@ describe('given the Worker test harness with the DB binding', () => {
         ['platforms_json', 'TEXT', 0, null, 0],
         ['allowed_licenses_json', 'TEXT', 0, null, 0],
         ['updated_at', 'TEXT', 1, null, 0],
+        ['profile_json', 'TEXT', 0, null, 0],
       ]);
       expect(await tableInfo('watches')).toEqual([
         ['at_uri', 'TEXT', 0, null, 1],

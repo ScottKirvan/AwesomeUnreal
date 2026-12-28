@@ -27,9 +27,9 @@ import {
   consumeOAuthState,
   createOAuthSession,
   deleteOAuthSession,
-  getOAuthSession,
   pruneExpiredAuthRows,
   readSessionCookie,
+  resolveSessionFromRequest,
   saveOAuthState,
   SIGNED_IN_COOKIE_NAME,
   signSessionToken,
@@ -298,17 +298,7 @@ async function handleLogout(request: Request, env: AuthEnv): Promise<Response> {
  */
 export async function handleApiMe(request: Request, env: AuthEnv): Promise<Response> {
   if (!isReadMethod(request)) return methodNotAllowed();
-  const rawCookie = readSessionCookie(request);
-  if (!rawCookie || !env.SESSION_SECRET) {
-    return unauthenticatedMe(request);
-  }
-
-  const sessionId = await verifySessionToken(rawCookie, env.SESSION_SECRET);
-  if (!sessionId) {
-    return unauthenticatedMe(request);
-  }
-
-  const session = await getOAuthSession(env.DB, sessionId);
+  const session = await resolveSessionFromRequest(request, env.DB, env.SESSION_SECRET);
   if (!session) {
     return unauthenticatedMe(request);
   }

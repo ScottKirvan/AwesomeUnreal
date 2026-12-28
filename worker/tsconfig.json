@@ -22,6 +22,7 @@
     "test/authSession.test.ts",
     "test/submissionsApi.test.ts",
     "test/authOAuth.test.ts",
-    "test/subjectLoader.test.ts"
+    "test/subjectLoader.test.ts",
+    "test/profileApi.test.ts"
   ]
 }
