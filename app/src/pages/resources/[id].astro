@@ -69,7 +69,7 @@ const deployTarget = siteEnvironment();
                   <a
                     href={resource.latestRelease.url}
                     target="_blank"
-                    rel="noopener noreferrer"
+                    rel="noopener"
                     title={resource.latestRelease.name || resource.latestRelease.tagName}
                   >
                     Version {resource.latestRelease.tagName}
@@ -148,7 +148,7 @@ const deployTarget = siteEnvironment();
         </div>
 
         <div class="header-actions">
-          <a href={resource.subjectUrl} target="_blank" rel="noopener noreferrer" class="btn btn-primary">
+          <a href={resource.subjectUrl} target="_blank" rel="noopener" class="btn btn-primary">
             Open Repository ↗
           </a>
           <button
@@ -193,7 +193,7 @@ const deployTarget = siteEnvironment();
                   <a
                     href={f.url}
                     target="_blank"
-                    rel="noopener noreferrer"
+                    rel="noopener"
                     class="btn"
                     title={`Sponsor via ${f.platform}`}
                   >
@@ -210,7 +210,7 @@ const deployTarget = siteEnvironment();
             <a
               href={resource.latestRelease.url}
               target="_blank"
-              rel="noopener noreferrer"
+              rel="noopener"
               class="badge badge-green badge-link"
               title={resource.latestRelease.name || resource.latestRelease.tagName}
             >
@@ -306,7 +306,7 @@ const deployTarget = siteEnvironment();
                     <a
                       href={resource.upluginMeta.createdByUrl}
                       target="_blank"
-                      rel="noopener noreferrer"
+                      rel="noopener"
                     >
                       {resource.upluginMeta.createdBy}
                     </a>
@@ -359,17 +359,17 @@ const deployTarget = siteEnvironment();
                 <dt>Links</dt>
                 <dd class="uplugin-links">
                   {resource.upluginMeta.docsUrl && (
-                    <a href={resource.upluginMeta.docsUrl} target="_blank" rel="noopener noreferrer">
+                    <a href={resource.upluginMeta.docsUrl} target="_blank" rel="noopener">
                       Docs ↗
                     </a>
                   )}
                   {resource.upluginMeta.supportUrl && (
-                    <a href={resource.upluginMeta.supportUrl} target="_blank" rel="noopener noreferrer">
+                    <a href={resource.upluginMeta.supportUrl} target="_blank" rel="noopener">
                       Support ↗
                     </a>
                   )}
                   {resource.upluginMeta.fabUrl && (
-                    <a href={resource.upluginMeta.fabUrl} target="_blank" rel="noopener noreferrer">
+                    <a href={resource.upluginMeta.fabUrl} target="_blank" rel="noopener">
                       Fab ↗
                     </a>
                   )}
@@ -406,7 +406,7 @@ const deployTarget = siteEnvironment();
                 <a
                   href={docsHref('code-review.html#how-the-review-works')}
                   target="_blank"
-                  rel="noopener noreferrer"
+                  rel="noopener"
                   class="small-link"
                 >
                   How this works ↗
@@ -477,7 +477,7 @@ const deployTarget = siteEnvironment();
           <a
             href={`https://github.com/${resource.githubOwner}`}
             target="_blank"
-            rel="noopener noreferrer"
+            rel="noopener"
             class="btn"
           >
             GitHub Profile ↗
@@ -567,7 +567,7 @@ const deployTarget = siteEnvironment();
           <a
             href={docsHref('code-review.html')}
             target="_blank"
-            rel="noopener noreferrer"
+            rel="noopener"
             class="muted small-link"
           >
             Code Review Guide &amp; Disclaimer ↗
@@ -686,7 +686,7 @@ const deployTarget = siteEnvironment();
       ) : (
         <p class="muted">
           No README preview available.{' '}
-          <a href={resource.subjectUrl} target="_blank" rel="noopener noreferrer">
+          <a href={resource.subjectUrl} target="_blank" rel="noopener">
             View upstream resource ↗
           </a>
         </p>

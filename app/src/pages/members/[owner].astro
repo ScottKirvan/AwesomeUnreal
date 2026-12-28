@@ -347,7 +347,7 @@ const websiteHref = memberProfile?.websiteUrl
         <a
           href={`https://github.com/${owner}`}
           target="_blank"
-          rel="noopener noreferrer"
+          rel="noopener"
           class="social-pill"
           title="GitHub"
         >
@@ -361,7 +361,7 @@ const websiteHref = memberProfile?.websiteUrl
           <a
             href={soc.url}
             target="_blank"
-            rel="noopener noreferrer"
+            rel="noopener"
             class="social-pill"
             title={soc.displayName}
           >
@@ -373,7 +373,7 @@ const websiteHref = memberProfile?.websiteUrl
           <a
             href={f.url}
             target="_blank"
-            rel="noopener noreferrer"
+            rel="noopener"
             class="social-pill social-pill-sponsor"
             title={`Sponsor via ${f.platform}`}
           >
@@ -419,7 +419,7 @@ const websiteHref = memberProfile?.websiteUrl
           <span class="meta-sep" aria-hidden="true">·</span>
         )}
         {websiteHref && (
-          <a href={websiteHref} target="_blank" rel="noopener noreferrer" class="meta-item meta-link">
+          <a href={websiteHref} target="_blank" rel="noopener" class="meta-item meta-link">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <circle cx="12" cy="12" r="10" />
               <line x1="2" y1="12" x2="22" y2="12" />

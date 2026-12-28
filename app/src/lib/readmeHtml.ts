@@ -135,7 +135,7 @@ export function renderSanitizedReadme(
           attribs: {
             ...attribs,
             ...(href && isRelativeUrl(href) ? { href: toGitHubBlobUrl(href, owner, repo, branch) } : {}),
-            rel: 'noopener noreferrer nofollow',
+            rel: 'noopener nofollow',
           },
         };
       },

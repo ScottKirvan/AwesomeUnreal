@@ -9,11 +9,14 @@ export default defineConfig({
   description: "TODO - Replace with your project description.",
   base: siteAddress(environment).docsBase,
   buildEnd: (siteConfig) => writeBuildEnvironment(siteConfig.outDir, environment),
+  markdown: {
+    externalLinks: { target: '_blank', rel: 'noopener' }
+  },
   themeConfig: {
     nav: [
       { text: 'Home', link: '/' },
       { text: 'Docs', link: '/universe' },
-      { text: 'GitHub', link: 'https://github.com/ScottKirvan/AwesomeUnreal' }
+      { text: 'GitHub', link: 'https://github.com/ScottKirvan/AwesomeUnreal', rel: 'noopener' }
     ],
     search: {
       provider: 'local'
