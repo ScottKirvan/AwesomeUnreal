@@ -394,6 +394,35 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   }
 
   async function hydrateProfile() {
+    const targetDid = new URLSearchParams(window.location.search).get('did')?.trim() ?? '';
+
+    if (targetDid) {
+      const [me, saved, bsky] = await Promise.all([
+        fetchCurrentUser(base),
+        fetchSavedProfile(base, targetDid),
+        fetchPublicBskyProfile(targetDid),
+      ]);
+      if (loadingEl) loadingEl.hidden = true;
+      if (unauthEl) unauthEl.hidden = true;
+      if (authEl) authEl.hidden = false;
+
+      const isSelf = me.authenticated && me.did === targetDid;
+      if (editProfileBtn) editProfileBtn.hidden = !isSelf;
+
+      if (isSelf) {
+        renderGitHubAndRoles(me);
+        renderProfile(resolveProfileViewModel(me, saved, bsky));
+      } else {
+        const viewerSubject: MeResponse = {
+          authenticated: true,
+          did: targetDid,
+          handle: bsky?.handle,
+        };
+        renderProfile(resolveProfileViewModel(viewerSubject, saved, bsky));
+      }
+      return;
+    }
+
     const me = await fetchCurrentUser(base);
     if (loadingEl) loadingEl.hidden = true;
 

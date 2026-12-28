@@ -1,0 +1,155 @@
+import type { AuthEnv } from '../auth/routes.js';
+import { isReadMethod, json, methodNotAllowed } from '../http.js';
+
+export const API_MEMBERS_ROUTE = '/api/members';
+const MAX_MEMBERS_LIMIT = 200;
+
+export interface CommunityMemberEntry {
+  did: string;
+  handle: string | null;
+  displayName: string | null;
+  bio: string | null;
+  avatarUrl: string | null;
+  bannerUrl: string | null;
+  websiteUrl: string | null;
+  ueVersions: string[];
+  platforms: string[];
+  githubLogin: string | null;
+  isMaintainer: boolean;
+  updatedAt: string | null;
+}
+
+interface RawMemberRow {
+  did: string;
+  created_at: string;
+  profile_json: string | null;
+  ue_version: string | null;
+  platforms_json: string | null;
+  updated_at: string | null;
+  github_login: string | null;
+  is_maintainer: number;
+  handle: string | null;
+}
+
+function asNonEmptyString(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed ? trimmed : null;
+}
+
+function parseJsonObject(raw: string | null): Record<string, unknown> | null {
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function parseStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of value) {
+    const str = asNonEmptyString(item);
+    if (!str || seen.has(str)) continue;
+    seen.add(str);
+    result.push(str);
+  }
+  return result;
+}
+
+function parseJsonStringArray(raw: string | null): string[] {
+  if (!raw) return [];
+  try {
+    return parseStringArray(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
+function mapMemberRow(row: RawMemberRow): CommunityMemberEntry {
+  const profile = parseJsonObject(row.profile_json);
+
+  const profileUeVersions = parseStringArray(profile?.ueVersions);
+  const profileUeVersion = asNonEmptyString(profile?.ueVersion);
+  const fallbackUeVersion = asNonEmptyString(row.ue_version);
+  const ueVersions =
+    profileUeVersions.length > 0
+      ? profileUeVersions
+      : profileUeVersion
+        ? [profileUeVersion]
+        : fallbackUeVersion
+          ? [fallbackUeVersion]
+          : [];
+
+  const profilePlatforms = parseStringArray(profile?.platforms);
+  const platforms =
+    profilePlatforms.length > 0 ? profilePlatforms : parseJsonStringArray(row.platforms_json);
+
+  return {
+    did: row.did,
+    handle: asNonEmptyString(row.handle),
+    displayName: asNonEmptyString(profile?.displayName),
+    bio: asNonEmptyString(profile?.bio),
+    avatarUrl: asNonEmptyString(profile?.avatarUrl),
+    bannerUrl: asNonEmptyString(profile?.bannerUrl),
+    websiteUrl: asNonEmptyString(profile?.websiteUrl),
+    ueVersions,
+    platforms,
+    githubLogin: asNonEmptyString(row.github_login),
+    isMaintainer: Boolean(row.is_maintainer),
+    updatedAt: asNonEmptyString(row.updated_at),
+  };
+}
+
+/**
+ * Handles `GET /api/members` returning active signed-in community members.
+ */
+export async function handleMembersRoute(request: Request, env: AuthEnv): Promise<Response> {
+  if (!isReadMethod(request)) {
+    return methodNotAllowed();
+  }
+
+  const { results } = await env.DB.prepare(
+    `SELECT
+       a.did AS did,
+       a.created_at AS created_at,
+       p.profile_json AS profile_json,
+       p.ue_version AS ue_version,
+       p.platforms_json AS platforms_json,
+       p.updated_at AS updated_at,
+       g.github_login AS github_login,
+       CASE WHEN rg.did IS NOT NULL THEN 1 ELSE 0 END AS is_maintainer,
+       (
+         SELECT s.handle
+         FROM oauth_sessions s
+         WHERE s.did = a.did
+         ORDER BY s.updated_at DESC
+         LIMIT 1
+       ) AS handle
+     FROM accounts a
+     LEFT JOIN profiles p ON p.author_did = a.did
+     LEFT JOIN github_links g ON g.author_did = a.did
+     LEFT JOIN role_grants rg ON rg.did = a.did AND rg.role = 'maintainer'
+     WHERE a.status = 'active'
+     ORDER BY COALESCE(p.updated_at, a.created_at) DESC
+     LIMIT ?`,
+  )
+    .bind(MAX_MEMBERS_LIMIT)
+    .all<RawMemberRow>();
+
+  const members = (results ?? []).map(mapMemberRow);
+
+  return json(
+    {
+      ok: true,
+      members,
+    },
+    { headers: { 'cache-control': 'no-store' } },
+  );
+}
