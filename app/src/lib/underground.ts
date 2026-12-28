@@ -38,6 +38,23 @@ function markdownToText(line: string): string {
     .trim();
 }
 
+/** Release notes markdown as plain lines: no markup, fences, HTML or blank lines. */
+export function releaseNotesToLines(notes: string): string[] {
+  return notes
+    .split(/\r?\n/)
+    .filter((line) => !/^\s*(```|~~~)/.test(line))
+    .map((line) =>
+      markdownToText(
+        line
+          .replace(/<[^>]+>/g, '')
+          .replace(/^\s*#{1,6}\s+/, '')
+          .replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '')
+          .replace(/`([^`]+)`/g, '$1'),
+      ),
+    )
+    .filter(Boolean);
+}
+
 export function parseReleasePleaseChangelog(markdown: string): ChangelogRelease[] {
   const releases: ChangelogRelease[] = [];
   let current: ChangelogRelease | null = null;
@@ -100,7 +117,11 @@ function resourceEntries(r: CatalogResource, base: string): UndergroundEntry[] {
       kind: 'release',
       kindLabel: UNDERGROUND_KIND_LABELS.release,
       title: `${r.name} ${release.tagName}`,
-      body: release.name && release.name !== release.tagName ? [release.name] : [],
+      body: release.notes
+        ? releaseNotesToLines(release.notes)
+        : release.name && release.name !== release.tagName
+          ? [release.name]
+          : [],
       at: release.publishedAt,
       by: ownerOf(r),
       href: release.url,
@@ -115,7 +136,7 @@ function resourceEntries(r: CatalogResource, base: string): UndergroundEntry[] {
       kind: 'update',
       kindLabel: UNDERGROUND_KIND_LABELS.update,
       title: r.name,
-      body: r.description ? [r.description] : [],
+      body: (r.recentCommits ?? []).map((c) => `${c.sha} ${c.headline}`),
       at: updatedAt,
       by: ownerOf(r),
       href: r.sourceType === 'github' ? `${r.subjectUrl}/commits` : r.subjectUrl,

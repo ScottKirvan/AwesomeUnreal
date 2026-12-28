@@ -188,6 +188,58 @@ describe('buildUndergroundEntries', () => {
   it('given a resource with no release, commit, push or review, then it adds no entries', () => {
     expect(entries.some((e) => e.title.includes('A Site'))).toBe(false);
   });
+
+  it('given a repo update with no recent commits, then the body is empty rather than the description', () => {
+    expect(entries.find((e) => e.kind === 'update' && e.title === 'Cool Plugin')?.body).toEqual([]);
+  });
+});
+
+describe('Underground bodies from enriched data', () => {
+  const enriched = resource({
+    name: 'Rich Plugin',
+    latestRelease: {
+      tagName: 'v3.1',
+      name: 'v3.1',
+      publishedAt: '2026-12-20T10:00:00Z',
+      url: 'https://github.com/owner/plugin/releases/tag/v3.1',
+      notes: [
+        '## v3.1',
+        '',
+        '- Fixed a [crash](https://github.com/owner/plugin/issues/9) on load',
+        '* **Added** UE 5.9 support',
+        '<img src="https://example.com/shot.png" alt="shot">',
+        '```',
+        'code sample',
+        '```',
+        'Docs: https://owner.github.io/plugin/',
+      ].join('\r\n'),
+    },
+    defaultBranchCommittedAt: '2026-12-25T08:30:00Z',
+    recentCommits: [
+      { sha: 'a1b2c3d', headline: 'Fix crash on load', committedAt: '2026-12-25T08:30:00Z', url: 'https://x/a1b2c3d' },
+      { sha: 'e4f5a6b', headline: 'Add UE 5.9 support', committedAt: '2026-12-24T08:30:00Z', url: 'https://x/e4f5a6b' },
+    ],
+  });
+  const [update, release] = buildUndergroundEntries({
+    resources: [enriched],
+    newsItems: [],
+    changelog: [],
+    base: '/app',
+  });
+
+  it('given a release with notes, then its body is the notes as plain text', () => {
+    expect(release.body).toEqual([
+      'v3.1',
+      'Fixed a crash on load',
+      'Added UE 5.9 support',
+      'code sample',
+      'Docs: https://owner.github.io/plugin/',
+    ]);
+  });
+
+  it('given recent commits, then a repo update lists what changed, newest first', () => {
+    expect(update.body).toEqual(['a1b2c3d Fix crash on load', 'e4f5a6b Add UE 5.9 support']);
+  });
 });
 
 describe('storedNewsItems', () => {
