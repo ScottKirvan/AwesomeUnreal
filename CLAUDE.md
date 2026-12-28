@@ -147,9 +147,9 @@ found. A commit or PR isn't finished until that check has run.
   are `worker/src/submissions.ts`, sharing `app/src/lib/submissionForm.ts` with the form.
   It needs the Worker secret `TURNSTILE_SECRET_KEY` and refuses every submission without
   it; locally, put Cloudflare's test site key and secret in `worker/.dev.vars`
-  (`cloudflare.md` §5). `worker/src/github.ts` reads GitHub with the submission GitHub
-  App when the optional secrets `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_PRIVATE_KEY` are
-  set, and without a token otherwise.
+  (`cloudflare.md` §5). `worker/src/github.ts` reads GitHub only with the submission GitHub
+  App: without the secrets `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_PRIVATE_KEY`, the
+  preview and intake refuse with 503 `not_configured` (locally, put them in `.dev.vars`).
 - **Deploy:** `.github/workflows/deploy.yml` enriches once (`enrich` job), then the
   `cloudflare` job builds `app/` and `docs/` into one Workers Static Assets directory,
   applies D1 migrations, loads the catalog and runs `wrangler deploy`. Push to `main`, the
