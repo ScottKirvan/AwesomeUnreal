@@ -1,4 +1,5 @@
 ---
+import HeartIcon from '../../components/HeartIcon.astro';
 import Layout from '../../layouts/Layout.astro';
 import { loadCatalog, loadReadmeHtml } from '../../lib/catalog.js';
 import { contributorsMaintainerFirst } from '../../lib/contributors.js';
@@ -198,7 +199,7 @@ const deployTarget = siteEnvironment();
                     class="btn"
                     title={`Sponsor via ${f.platform}`}
                   >
-                    ♥ {f.platform}
+                    <HeartIcon /> {f.platform}
                   </a>
                 ))}
               </div>
