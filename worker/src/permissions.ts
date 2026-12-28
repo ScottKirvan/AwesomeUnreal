@@ -70,6 +70,8 @@ export type Action =
   | 'maintainer:tier_1_tooling'
   | 'mod:appview'
   | 'review:delete'
+  | 'stack:delete'
+  | 'watch:delete'
   | 'editor:curate'
   | 'ops:petitions'
   | 'ops:backend'
@@ -158,6 +160,12 @@ const ACTION_POLICIES: Record<Action, ActionPolicy> = {
   },
   'review:delete': {
     authority: { roles: ['mod'], opsScope: 'mod', allowAuthorOwner: true, adminBypass: true },
+  },
+  'stack:delete': {
+    authority: { roles: ['mod'], opsScope: 'mod', allowAuthorOwner: true, adminBypass: true },
+  },
+  'watch:delete': {
+    authority: { allowAuthorOwner: true, adminBypass: false },
   },
   'editor:curate': {
     authority: { roles: ['editor'], opsScope: 'edit', adminBypass: true },
