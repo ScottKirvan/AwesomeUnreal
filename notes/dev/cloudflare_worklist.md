@@ -11,7 +11,7 @@
 - **CF hooks needed:**
   - [ ] Persist `status` (`approved` | `flagged` | `rejected`), multi-select `flags[]` (`external-service`, `commercial-plugin`, `proprietary-backend`, `royalty-eula`, `standalone`), `dependencyName`, `note`, and `fields` metadata overrides to D1 (`curation_overrides`).
   - [ ] Persist PR-style `timeline` events and reviewer comments to D1 (`curation_events`).
-  - [ ] Protect review/curation write endpoints (`/api/admin/curation/*`) with Cloudflare Access.
+  - [ ] Protect review/curation write endpoints (`/api/admin/curation/*`) with the site's permissions (`editor:curate`).
   - [ ] Replace `Clear Session` / `Copy All Drafts` / `Testing Data Only` banner in `app/src/pages/review.astro` with live D1 save status (and optional Data Fork PR sync).
   - [ ] Apply D1 `curation_overrides` in catalog queries (`app/src/lib/catalog.ts` equivalent in Worker) so `rejected` entries hide immediately and `fields` edits/warning banners go live without a full rebuild.
 
@@ -40,7 +40,7 @@
 
 - **Current state:** Static GitHub Actions enrichment (`app/scripts/enrich.ts`, `app/src/lib/githubEnricher.ts`) + `admin-refresh-btn` in `app/src/pages/resources/[id].astro` requiring a local GitHub PAT in `localStorage`.
 - **CF hooks needed:**
-  - [ ] Route single-resource re-enrichment (`#admin-refresh-btn`) through Worker + Cloudflare Access instead of a browser-stored GitHub PAT.
+  - [ ] Route single-resource re-enrichment (`#admin-refresh-btn`) through the Worker, controlled by the site's permissions, instead of a browser-stored GitHub PAT.
   - [ ] Store uploaded/cached resource & news thumbnails in R2 (`BUCKET`) instead of hotlinking external URLs.
   - [ ] Expose live `reviewSignals` and `stagingEntries` queue ingestion directly in D1 so new submissions appear in `/review/` immediately.
 
@@ -53,7 +53,7 @@
   - **Badges:** Stage 1 static evaluation (`maintainer`, `contributor`, `experimentalist`, `maven`) from `app/src/lib/badges.ts` and `app/public/badges/manifest.json`; `/admin/badges/` commits patch icons via a browser-stored GitHub PAT.
 - **CF hooks needed:**
   - [ ] Implement `GET /api/resources/:id` and `POST /api/reviews` in `worker/` backed by D1 `reviews` (`org.awesomeunreal.review`) so real user reviews replace the stub example reviews on `/resources/[id]/`.
-  - [ ] Store uploaded badge patch icons in R2 (`BUCKET`) and manifest overrides in D1/KV; protect `/admin/badges/` writes with Cloudflare Access instead of a browser-stored GitHub PAT.
+  - [ ] Store uploaded badge patch icons in R2 (`BUCKET`) and manifest overrides in D1/KV; protect `/admin/badges/` writes with the site's permissions instead of a browser-stored GitHub PAT.
   - [ ] Persist and award Stage 2 badges in D1 (`og`, `supporter`, `hunter-seeker`, `night-owl`, `early-bird`, `stalker`, `frequent-visitor`, and beta-review `experimentalist` triggers; see [`gamification.md`](gamification.md)).
   - [ ] Wire the 3-tier **Au Vetting** pipeline (`submitter → autoQA pass 1 → submitter diff → autoQA pass 2 code review → editor queue + blacklist + fork replacement rules`) and manual admin code-review triggers in `worker/` (see [`au_vetting.md`](au_vetting.md)).
 
