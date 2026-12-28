@@ -151,43 +151,6 @@ for (const slug of allDevSlugs) {
   });
 }
 
-members.unshift({
-  slug: 'fragmagnet',
-  handle: 'FragMagnet',
-  displayName: 'Scott Kirvan',
-  href: `${base}/preview/profile/`,
-  avatarUrl: 'https://github.com/ScottKirvan.png?size=160',
-  bio: 'Creator of Awesome Unreal & open-source Unreal Engine tooling.',
-  company: '',
-  location: '',
-  claimed: true,
-  sponsorable: false,
-  pluginCount: 0,
-  contributedCount: 0,
-  totalContributions: 0,
-  totalStars: 0,
-  popularScore: 0,
-  rank: 0,
-  latestPushedAt: Date.now(),
-  topPlugins: [],
-  earnedBadges: evaluateMemberBadges(
-    {
-      maintainedCount: 0,
-      contributedCount: 0,
-      totalStars: 0,
-      awardedIds: ['og'],
-    },
-    badgeManifest,
-  )
-    .filter((b) => b.earned)
-    .map((b) => ({
-      id: b.id,
-      name: b.name,
-      description: b.description,
-      iconUrl: getBadgeIconUrl(base, b.icon, badgeManifest.defaultIcon),
-    })),
-});
-
 members.sort((a, b) => b.popularScore - a.popularScore);
 members.forEach((m, idx) => {
   m.rank = idx + 1;

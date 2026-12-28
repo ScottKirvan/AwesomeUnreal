@@ -36,17 +36,6 @@ const moduleScopes = [
 const nodeMap = new Map<string, GalaxyNode>();
 const edges: GalaxyEdge[] = [];
 
-nodeMap.set('dev:fragmagnet', {
-  id: 'dev:fragmagnet',
-  label: 'Scott Kirvan (@FragMagnet)',
-  sublabel: 'Claimed Member',
-  kind: 'member',
-  href: `${base}/preview/profile/`,
-  weight: 10,
-  meta: 'Awesome Unreal creator',
-  searchText: 'scott kirvan fragmagnet claimed member',
-});
-
 for (const r of catalog.resources) {
   const pluginId = `plugin:${r.id}`;
   nodeMap.set(pluginId, {
