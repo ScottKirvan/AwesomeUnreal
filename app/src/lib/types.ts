@@ -146,6 +146,15 @@ export interface ReleaseInfo {
   name: string | null;
   publishedAt: string | null;
   url: string;
+  /** The release's notes as markdown, cut to RELEASE_NOTES_MAX_CHARS. */
+  notes?: string | null;
+}
+
+export interface RecentCommit {
+  sha: string;
+  headline: string;
+  committedAt: string;
+  url: string;
 }
 
 export interface AuthorSocialAccount {
@@ -186,6 +195,8 @@ export interface CatalogResource extends ParsedEntry {
   topics: string[];
   fundingLinks: FundingLink[];
   latestRelease?: ReleaseInfo | null;
+  /** Latest non-merge commits on the default branch, newest first. */
+  recentCommits?: RecentCommit[];
   memberProfile?: MemberProfile | null;
   contributors?: RepoContributor[];
   ueVersions: string[];

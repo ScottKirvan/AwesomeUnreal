@@ -8,6 +8,7 @@ import type {
   MemberProfile,
   ParsedEntry,
   RepoContributor,
+  RecentCommit,
   UpluginMeta,
 } from './types.js';
 import { deriveModuleScope, inferUeVersions, parseUpluginJson } from './uplugin.js';
@@ -115,7 +116,12 @@ query ($owner: String!, $name: String!) {
     openGraphImageUrl
     defaultBranchRef {
       target {
-        ... on Commit { committedDate }
+        ... on Commit {
+          committedDate
+          history(first: 10) {
+            nodes { abbreviatedOid messageHeadline committedDate url }
+          }
+        }
       }
     }
     latestRelease {
@@ -123,6 +129,7 @@ query ($owner: String!, $name: String!) {
       name
       publishedAt
       url
+      description
       releaseAssets(first: 20) {
         nodes { name }
       }
@@ -159,13 +166,24 @@ interface GraphQLRepoResponse {
       usesCustomOpenGraphImage?: boolean;
       openGraphImageUrl?: string | null;
       defaultBranchRef?: {
-        target?: { committedDate?: string | null };
+        target?: {
+          committedDate?: string | null;
+          history?: {
+            nodes?: Array<{
+              abbreviatedOid?: string;
+              messageHeadline?: string;
+              committedDate?: string;
+              url?: string;
+            } | null>;
+          } | null;
+        };
       } | null;
       latestRelease?: {
         tagName?: string;
         name?: string | null;
         publishedAt?: string | null;
         url?: string;
+        description?: string | null;
         releaseAssets?: {
           nodes?: Array<{ name?: string | null }>;
         } | null;
@@ -195,10 +213,29 @@ interface GraphQLRepoExtras {
   customImageUrl: string | null;
   defaultBranchCommittedAt: string | null;
   latestRelease: CatalogResource['latestRelease'];
+  recentCommits: RecentCommit[];
   releaseAssetNames: string[];
   memberProfile: MemberProfile | null;
   failure: EnrichFailure | null;
 }
+
+export const RELEASE_NOTES_MAX_CHARS = 3000;
+const RECENT_COMMITS_KEPT = 5;
+
+function emptyExtras(failure: EnrichFailure): GraphQLRepoExtras {
+  return {
+    links: [],
+    customImageUrl: null,
+    defaultBranchCommittedAt: null,
+    latestRelease: null,
+    recentCommits: [],
+    releaseAssetNames: [],
+    memberProfile: null,
+    failure,
+  };
+}
+
+const MERGE_COMMIT_RE = /^Merge (?:pull request|branch|remote-tracking branch)\b/;
 
 async function fetchGraphQLRepoExtras(
   owner: string,
@@ -222,34 +259,18 @@ async function fetchGraphQLRepoExtras(
       const failure = await describeFailedResponse(res, GRAPHQL_URL, 'graphql');
       // The REST call already proved the repo exists, so a 404 here is an endpoint error.
       if (failure.reason === 'not_found') failure.reason = 'error';
-      return {
-        links: [],
-        customImageUrl: null,
-        defaultBranchCommittedAt: null,
-        latestRelease: null,
-        releaseAssetNames: [],
-        memberProfile: null,
-        failure,
-      };
+      return emptyExtras(failure);
     }
     const payload = (await res.json()) as GraphQLRepoResponse;
     const rateLimitError = payload.errors?.find((e) => e.type === 'RATE_LIMITED');
     if (rateLimitError) {
-      return {
-        links: [],
-        customImageUrl: null,
-        defaultBranchCommittedAt: null,
-        latestRelease: null,
-        releaseAssetNames: [],
-        memberProfile: null,
-        failure: {
-          reason: 'rate_limited',
-          stage: 'graphql',
-          url: GRAPHQL_URL,
-          httpStatus: res.status,
-          detail: truncateDetail(rateLimitError.message ?? 'RATE_LIMITED'),
-        },
-      };
+      return emptyExtras({
+        reason: 'rate_limited',
+        stage: 'graphql',
+        url: GRAPHQL_URL,
+        httpStatus: res.status,
+        detail: truncateDetail(rateLimitError.message ?? 'RATE_LIMITED'),
+      });
     }
     const repoNode = payload.data?.repository;
     const links: FundingLink[] = (repoNode?.fundingLinks ?? [])
@@ -278,8 +299,17 @@ async function fetchGraphQLRepoExtras(
             name: rel.name ?? null,
             publishedAt: rel.publishedAt ?? null,
             url: rel.url,
+            notes: rel.description?.trim().slice(0, RELEASE_NOTES_MAX_CHARS) || null,
           }
         : null;
+    const recentCommits: RecentCommit[] = (repoNode?.defaultBranchRef?.target?.history?.nodes ?? [])
+      .filter(
+        (c): c is { abbreviatedOid: string; messageHeadline: string; committedDate: string; url: string } =>
+          Boolean(c?.abbreviatedOid && c.messageHeadline && c.committedDate && c.url),
+      )
+      .filter((c) => !MERGE_COMMIT_RE.test(c.messageHeadline))
+      .slice(0, RECENT_COMMITS_KEPT)
+      .map((c) => ({ sha: c.abbreviatedOid, headline: c.messageHeadline, committedAt: c.committedDate, url: c.url }));
     const ownerNode = repoNode?.owner;
     const memberProfile: MemberProfile | null = ownerNode?.login
       ? {
@@ -307,20 +337,13 @@ async function fetchGraphQLRepoExtras(
       customImageUrl,
       defaultBranchCommittedAt,
       latestRelease,
+      recentCommits,
       releaseAssetNames,
       memberProfile,
       failure: null,
     };
   } catch (err) {
-    return {
-      links: [],
-      customImageUrl: null,
-      defaultBranchCommittedAt: null,
-      latestRelease: null,
-      releaseAssetNames: [],
-      memberProfile: null,
-      failure: describeThrownError(err, GRAPHQL_URL, 'graphql'),
-    };
+    return emptyExtras(describeThrownError(err, GRAPHQL_URL, 'graphql'));
   }
 }
 
@@ -503,6 +526,7 @@ export async function enrichEntry(
   let customImageUrl: string | null = null;
   let defaultBranchCommittedAt: string | null = null;
   let latestRelease: CatalogResource['latestRelease'] = null;
+  let recentCommits: RecentCommit[] = [];
   let releaseAssetNames: string[] = [];
   let memberProfile: MemberProfile | null = null;
   if (options.token) {
@@ -510,6 +534,7 @@ export async function enrichEntry(
     customImageUrl = graphql.customImageUrl;
     defaultBranchCommittedAt = graphql.defaultBranchCommittedAt;
     latestRelease = graphql.latestRelease;
+    recentCommits = graphql.recentCommits;
     releaseAssetNames = graphql.releaseAssetNames;
     memberProfile = graphql.memberProfile;
     failure = graphql.failure;
@@ -580,6 +605,7 @@ export async function enrichEntry(
       ...repoMetadata,
       defaultBranchCommittedAt,
       latestRelease,
+      recentCommits,
       memberProfile,
       contributors,
       headSha,

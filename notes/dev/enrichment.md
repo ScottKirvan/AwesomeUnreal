@@ -61,7 +61,7 @@ is set. The field maps to the D1 `resources.enrichment_status` column in
   `graphql`) that decides this.
 - When only the GraphQL lookup fails, the fresh record is published with the
   GraphQL-derived data taken from the previous record, if there is one:
-  `defaultBranchCommittedAt`, `latestRelease`, `memberProfile` and `imageUrl` (the
+  `defaultBranchCommittedAt`, `latestRelease` (with its `notes`), `recentCommits`, `memberProfile` and `imageUrl` (the
   fresh README image when the previous record had none); `fundingLinks` unless a
   FUNDING.yml supplied fresh ones; and the previous `upluginMeta.hasPrebuiltBinaries`
   and `ueVersions`, merged into the fresh ones because release assets only add those
