@@ -82,9 +82,14 @@ test.afterEach(() => {
 });
 
 test.describe('given the service worker is active and the device is offline', () => {
-  test('then the home page loads from the precache', async ({ page, context }) => {
+  test('when the home page was opened before, then it loads from the cache it was saved to, not the precache', async ({
+    page,
+    context,
+  }) => {
     await page.goto(site.origin + base);
     await waitForActiveServiceWorker(page);
+    await page.goto(site.origin + base);
+    expect(await cachesHolding(page, site.origin + base)).toEqual({ precache: false, runtime: true });
     await context.setOffline(true);
 
     const response = await page.goto(site.origin + base);
@@ -129,16 +134,19 @@ test.describe('given the service worker is active and the device is offline', ()
 });
 
 test.describe('given the service worker is active and the browser is online', () => {
-  test('when the home page is opened again, then it is served from the precache', async ({ page }) => {
+  test('when the home page has changed on the server, then the new version is shown, not an older copy', async ({
+    page,
+  }) => {
     await page.goto(site.origin + base);
     await waitForActiveServiceWorker(page);
+    site.overrides.set('', '<!doctype html><title>Redeployed</title><p>redeployed-marker</p>');
     const requestsBefore = site.requests.length;
 
     const response = await page.goto(site.origin + base);
 
     expect(response?.status()).toBe(200);
-    expect(response?.fromServiceWorker()).toBe(true);
-    expect(site.requests.slice(requestsBefore)).not.toContain('');
+    expect(site.requests.slice(requestsBefore)).toContain('');
+    expect(await response?.text()).toContain('redeployed-marker');
   });
 
   for (const target of openedBefore) {
