@@ -187,15 +187,22 @@ const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
 const readJsonIfPresent = (file) => (file && existsSync(file) ? readJson(file) : null);
 
 /**
+ * Appends step outputs to $GITHUB_OUTPUT, one key=value line each. Every key and value is
+ * checked before anything is written, so a line break can't add outputs of its own and a
+ * refused call leaves the file as it was.
  * @param {string | undefined} file
  * @param {Record<string, string>} outputs
  */
-function writeOutputs(file, outputs) {
+export function writeOutputs(file, outputs) {
   if (!file) return;
-  for (const [key, value] of Object.entries(outputs)) {
-    if (/[\r\n]/.test(value)) throw new Error(`The ${key} output must be one line`);
-    appendFileSync(file, `${key}=${value}\n`);
+  const entries = Object.entries(outputs);
+  for (const [key, value] of entries) {
+    if (!/^[A-Za-z_][A-Za-z0-9_-]*$/.test(key)) throw new Error(`${JSON.stringify(key)} is not a valid output name`);
+    if (/[\r\n]/.test(value)) {
+      throw new Error(`The ${key} output must be one line: it holds a line break, which would add outputs of its own`);
+    }
   }
+  appendFileSync(file, entries.map(([key, value]) => `${key}=${value}\n`).join(''));
 }
 
 /** @param {string[]} argv */
