@@ -145,6 +145,14 @@ export function listedSubmissions(rows) {
   }));
 }
 
+// The blacklist (the author's decision): every submission an editor rejected, its reason,
+// and the upstream its own autoQA run recorded, if any. has_repository tells a run that
+// recorded no upstream (null) from one that recorded nothing.
+export const REJECTIONS_SQL =
+  "SELECT id, subject_url, status_detail, autoqa_json ->> '$.outcome.repository.forkParent' AS fork_parent, " +
+  "json_type(autoqa_json, '$.outcome.repository') IS NOT NULL AS has_repository " +
+  "FROM submissions WHERE status = 'unpublished' ORDER BY created_at, id";
+
 // The catalog's listings, for the fork rules, the category's slug and the duplicate check.
 export const LISTINGS_SQL =
   "SELECT id, subject_url, category, category_slug, category_group, category_group_slug, is_fork, is_archived, record_json ->> '$.forkParent' AS fork_parent " +

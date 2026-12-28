@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   BLACKLIST_NOT_CHECKED,
+  BLACKLIST_SOURCE,
+  blacklistMatches,
   decideAutoqa,
   forkDiverges,
   needsDivergenceCheck,
@@ -118,6 +120,25 @@ describe('pass 1 fork rules (au_vetting.md step 2)', () => {
   });
 });
 
+describe('blacklistMatches (rejected submissions, au_vetting.md step 4)', () => {
+  const rejected = (id: string, subjectUrl: string, forkParent: string | null | undefined = null) => ({ id, subjectUrl, reason: `why ${id}`, forkParent });
+  const relations = (subjectUrl: string, fork: Partial<CatalogResource>, rejections: ReturnType<typeof rejected>[]) =>
+    blacklistMatches(subjectUrl, { isFork: false, ...fork }, rejections).map((m) => [m.submissionId, m.relation]);
+
+  it.each([
+    ['the same repository', 'https://github.com/me/Plugin', {}, [rejected('a', 'https://github.com/me/Plugin')], [['a', 'same']]],
+    ['the same repository in another case', 'https://github.com/me/plugin', {}, [rejected('a', 'https://github.com/ME/Plugin')], [['a', 'same']]],
+    ['the repository it forks', 'https://github.com/me/Plugin', { isFork: true, forkParent: 'Up/Plugin' }, [rejected('a', 'https://github.com/up/plugin')], [['a', 'fork-of-rejected']]],
+    ['a fork of it', 'https://github.com/me/Plugin', {}, [rejected('a', 'https://github.com/fk/Plugin', 'ME/plugin')], [['a', 'upstream-of-rejected']]],
+    ['the same non-GitHub URL', 'https://example.com/tool', {}, [rejected('a', 'https://example.com/tool')], [['a', 'same']]],
+    ['an unrelated repository', 'https://github.com/me/Plugin', {}, [rejected('a', 'https://github.com/other/Plugin', 'other/base')], []],
+    ['a fork whose upstream is unknown', 'https://github.com/me/Plugin', {}, [rejected('a', 'https://github.com/fk/Plugin', undefined)], []],
+    ['a non-GitHub URL that differs only in path case', 'https://example.com/Tool', {}, [rejected('a', 'https://example.com/tool')], []],
+  ])('given a rejection of %s, then it matches as expected', (_case, url, fork, rejections, expected) => {
+    expect(relations(url, fork, rejections)).toEqual(expected);
+  });
+});
+
 describe('forkDiverges (GitHub compare API)', () => {
   const answers = (compare: unknown, status = 200) => {
     const calls: string[] = [];
@@ -168,7 +189,7 @@ const claim: ClaimedSubmission = {
 };
 
 function pass1(overrides: Partial<Pass1Result> = {}): Pass1Result {
-  return { record: record(), failure: null, rules: [], existingListingId: null, scanUrl: claim.subjectUrl, ...overrides };
+  return { record: record(), failure: null, rules: [], existingListingId: null, scanUrl: claim.subjectUrl, rejections: [], ...overrides };
 }
 
 const decide = (overrides: Partial<Parameters<typeof decideAutoqa>[0]> = {}) =>
@@ -187,7 +208,8 @@ describe('pass 2 and the verdict (au_vetting.md step 4)', () => {
       evaluatedAt: NOW.toISOString(),
       rules: [],
       safety: { verdict: 'safe', failedChecks: [], overallScore: 70, commitSha: 'abc', branch: 'main' },
-      blacklist: { checked: false, reason: BLACKLIST_NOT_CHECKED },
+      blacklist: { checked: true, against: BLACKLIST_SOURCE, rejectionsChecked: 0, matches: [] },
+      repository: { forkParent: null },
     });
   });
 
@@ -242,6 +264,17 @@ describe('pass 2 and the verdict (au_vetting.md step 4)', () => {
     expect(finding.message).toMatch(/restricted/);
     expect(leaky.buckets[0].findings[0].evidence).toBe('Source/Key.cpp:3');
     expect(redactCodeReview(leaky)).toEqual(decision.record.codeReview && { ...decision.record.codeReview, branch: undefined });
+  });
+
+  it('given pass 1 did not finish, then the outcome says the blacklist was not checked', () => {
+    expect(decide({ pass1: null }).record.outcome.blacklist).toEqual({ checked: false, reason: BLACKLIST_NOT_CHECKED });
+  });
+
+  it('given a matching rejection with no recorded reason, then it is held, saying so', () => {
+    const rejections = [{ id: 'old', subjectUrl: claim.subjectUrl, reason: null, forkParent: null }];
+    const decision = decide({ pass1: pass1({ rejections }) });
+    expect(decision.status).toBe('held');
+    expect(decision.detail).toBe(`An editor rejected this resource (submission old, ${claim.subjectUrl}): no reason was recorded.`);
   });
 
   it('validCodeReview accepts only a full report with a Safety bucket', () => {
