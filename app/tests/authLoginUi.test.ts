@@ -6,6 +6,7 @@ import {
   clearLegacyAuthState,
   consumeAuthErrorFromUrl,
   fetchCurrentUser,
+  forgetLegacyAdminPat,
   formatAuthTitle,
   hasSignedInHint,
   isModifiedClick,
@@ -235,5 +236,33 @@ describe('hasSignedInHint and consumeAuthErrorFromUrl', () => {
 
   it('clearLegacyAuthState safely handles null storage', () => {
     expect(() => clearLegacyAuthState(null)).not.toThrow();
+  });
+});
+
+describe('forgetLegacyAdminPat', () => {
+  it('given a browser holding the retired admin PAT, then only that key is removed', () => {
+    const store = new Map([
+      ['awesomeue_gh_pat', 'github_pat_old'],
+      ['awesomeue_avatar_url', 'https://a.png'],
+    ]);
+    const storage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    };
+    forgetLegacyAdminPat(storage);
+    expect([...store.keys()]).toEqual(['awesomeue_avatar_url']);
+  });
+
+  it('given storage that cannot be used, then it does not throw', () => {
+    const blocked = {
+      getItem: () => null,
+      setItem: () => {},
+      removeItem: () => {
+        throw new Error('blocked');
+      },
+    };
+    expect(() => forgetLegacyAdminPat(blocked)).not.toThrow();
+    expect(() => forgetLegacyAdminPat(null)).not.toThrow();
   });
 });

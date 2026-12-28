@@ -1,4 +1,4 @@
-import { clearAdminToken, type TokenStorage } from './adminToken.js';
+export type TokenStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 import {
   AUTH_ERROR_MESSAGES,
   type AuthErrorCode,
@@ -139,11 +139,21 @@ export function hasSignedInHint(cookieHeader: string): boolean {
     .some((part) => part.trim() === `${SIGNED_IN_COOKIE_NAME}=1`);
 }
 
+// The retired Stage 1 admin token. Browsers that saved one keep it until it is removed, so
+// every page removes it.
+export function forgetLegacyAdminPat(storage?: TokenStorage | null): void {
+  try {
+    storage?.removeItem('awesomeue_gh_pat');
+  } catch {
+    // Storage can be blocked; there is then nothing stored to remove.
+  }
+}
+
 /** Clear legacy Stage 1/2 localStorage auth keys so logout leaves the browser signed out. */
 export function clearLegacyAuthState(storage?: TokenStorage | null): void {
   if (!storage) return;
   try {
-    clearAdminToken(storage);
+    storage.removeItem('awesomeue_gh_pat');
     storage.removeItem('awesomeue_session');
     storage.removeItem('awesomeue_avatar_url');
   } catch {

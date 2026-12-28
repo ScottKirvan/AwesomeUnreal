@@ -553,7 +553,7 @@ For any agent implementing **Stage 2** before Stage 3 (`atproto` OAuth / Jetstre
      - the `atproto` write endpoints;
      - `GET /api/submissions/mine` and `GET /api/ratings-summary`.
    - **Not in Stage 2:** `GET /api/news` and the news feed. Stage 2 is core functionality on Cloudflare; the news feed comes after.
-   - **Temporary Stage 1 Admin PAT:** `app/src/pages/settings.astro` and the `Refresh Now (Admin)` button in `app/src/pages/resources/[id].astro` are replaced by `POST /api/admin/refresh`, behind the same site permissions, and then removed.
+   - **Temporary Stage 1 Admin PAT:** removed on 2026-12-28, before a replacement existed: the `/settings/` page and its PAT are gone, and the `Refresh Now (Admin)` and `Run Code Review (Admin)` buttons and the Badge Manager's Save to Repo stay hidden behind `__MISSING_ADMIN_GATE__` (`app/src/lib/adminGate.ts`). They are wired to `POST /api/admin/refresh`, behind the same site permissions, once it is built; until then a single plugin's refresh or code review is started from GitHub Actions (`deploy.yml` with `enrich_mode: single`, or `code-review.yml`).
 3. **Cutover from GitHub Pages:**
    - Stage 2 hosts the app and docs only on Cloudflare, at `https://awesomeunreal.scottkirvan.com` (app at `/`, docs at `/docs/`). `site`, `base` and every manifest path come from the one address in `site-address.mjs`.
    - **A clean break, by Scott's decision (pre-alpha):** the old addresses get no redirects and no replacement service worker, so there's nothing to maintain.

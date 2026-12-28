@@ -12,7 +12,7 @@ const manifest = loadBadgeManifest();
   description="Preview and swap icons for Awesome Unreal member badges."
 >
   <nav class="breadcrumb">
-    <a href={`${base}/settings/`}>← Settings</a>
+    <a href={`${base}/`}>← Home</a>
     <span>/</span>
     <span>Badge Manager</span>
   </nav>
@@ -23,7 +23,6 @@ const manifest = loadBadgeManifest();
         <h1>Badge Manager</h1>
       </div>
       <div class="head-actions">
-        <span id="pat-state-badge" class="badge">Checking admin mode…</span>
         <button type="button" id="download-manifest-btn" class="btn">
           Download manifest.json
         </button>
@@ -69,9 +68,6 @@ const manifest = loadBadgeManifest();
                 class="sr-only badge-file-input"
               />
             </label>
-            <button type="button" class="btn btn-primary badge-save-btn" disabled>
-              Save to Repo
-            </button>
             <button type="button" class="btn badge-reset-btn">
               Reset Default
             </button>
@@ -86,90 +82,10 @@ const manifest = loadBadgeManifest();
 <script id="badge-manifest-data" type="application/json" set:html={serializeJsonForScript(manifest)} />
 
 <script>
-  import { readAdminToken } from '../../lib/adminToken.js';
-
-  const REPO_OWNER = 'ScottKirvan';
-  const REPO_NAME = 'AwesomeUnreal';
-  const BADGES_DIR = 'app/public/badges';
-
-  const patBadge = document.getElementById('pat-state-badge') as HTMLSpanElement;
   const adminStatus = document.getElementById('admin-status') as HTMLParagraphElement;
   const downloadBtn = document.getElementById('download-manifest-btn') as HTMLButtonElement;
   const manifestDataEl = document.getElementById('badge-manifest-data');
   const manifest = manifestDataEl ? JSON.parse(manifestDataEl.textContent || '{}') : { badges: [] };
-
-  const token = readAdminToken(localStorage);
-  if (token) {
-    patBadge.className = 'badge badge-green';
-    patBadge.textContent = 'Admin PAT active';
-  } else {
-    patBadge.className = 'badge';
-    patBadge.textContent = 'Preview / Download only (no PAT)';
-  }
-
-  interface PendingUpload {
-    fileName: string;
-    base64: string;
-    dataUrl: string;
-  }
-  const pendingUploads = new Map<string, PendingUpload>();
-
-  function toBase64Bytes(bytes: Uint8Array): string {
-    let bin = '';
-    for (let i = 0; i < bytes.length; i += 1) {
-      bin += String.fromCharCode(bytes[i]);
-    }
-    return btoa(bin);
-  }
-
-  function toBase64Utf8(text: string): string {
-    return toBase64Bytes(new TextEncoder().encode(text));
-  }
-
-  async function githubGetSha(repoPath: string, pat: string): Promise<string | undefined> {
-    const res = await fetch(
-      `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/contents/${repoPath}`,
-      {
-        headers: {
-          Accept: 'application/vnd.github+json',
-          Authorization: `Bearer ${pat}`,
-        },
-      },
-    );
-    if (res.status === 404) return undefined;
-    if (!res.ok) throw new Error(`GitHub lookup failed (${res.status})`);
-    const data = (await res.json()) as { sha?: string };
-    return data.sha;
-  }
-
-  async function githubPutFile(
-    repoPath: string,
-    base64Content: string,
-    message: string,
-    pat: string,
-  ): Promise<void> {
-    const sha = await githubGetSha(repoPath, pat);
-    const res = await fetch(
-      `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/contents/${repoPath}`,
-      {
-        method: 'PUT',
-        headers: {
-          Accept: 'application/vnd.github+json',
-          Authorization: `Bearer ${pat}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          message,
-          content: base64Content,
-          sha,
-        }),
-      },
-    );
-    if (!res.ok) {
-      const errText = await res.text();
-      throw new Error(`GitHub commit failed (${res.status}): ${errText.slice(0, 140)}`);
-    }
-  }
 
   downloadBtn.addEventListener('click', () => {
     const blob = new Blob([JSON.stringify(manifest, null, 2) + '\n'], {
@@ -191,7 +107,6 @@ const manifest = loadBadgeManifest();
     const fileInput = cardEl.querySelector('.badge-file-input') as HTMLInputElement;
     const previewImg = cardEl.querySelector('.badge-preview-img') as HTMLImageElement;
     const fileMeta = cardEl.querySelector('.badge-file-meta code') as HTMLElement;
-    const saveBtn = cardEl.querySelector('.badge-save-btn') as HTMLButtonElement;
     const resetBtn = cardEl.querySelector('.badge-reset-btn') as HTMLButtonElement;
     const rowStatus = cardEl.querySelector('.row-status') as HTMLParagraphElement;
 
@@ -203,66 +118,30 @@ const manifest = loadBadgeManifest();
       const ext = extMatch ? extMatch[1] : 'svg';
       const targetName = `${badgeId}.${ext}`;
 
-      const buf = new Uint8Array(await file.arrayBuffer());
-      const base64 = toBase64Bytes(buf);
       const reader = new FileReader();
       reader.onload = () => {
         const dataUrl = String(reader.result || '');
         previewImg.src = dataUrl;
         fileMeta.textContent = targetName;
-        pendingUploads.set(badgeId, { fileName: targetName, base64, dataUrl });
         const entry = manifest.badges.find((x: { id: string }) => x.id === badgeId);
         if (entry) entry.icon = targetName;
-        saveBtn.disabled = !token;
-        rowStatus.textContent = token
-          ? `Staged ${targetName}. Click "Save to Repo" to commit.`
-          : `Previewing ${targetName}. Save an admin PAT in Settings to commit directly, or download manifest.json.`;
+        rowStatus.textContent = `Previewing ${targetName}. Download manifest.json to keep the change.`;
       };
       reader.readAsDataURL(file);
     });
 
     resetBtn.addEventListener('click', () => {
-      pendingUploads.delete(badgeId);
       const defaultFile = manifest.defaultIcon || 'default.svg';
       const entry = manifest.badges.find((x: { id: string }) => x.id === badgeId);
       if (entry) entry.icon = defaultFile;
       fileMeta.textContent = defaultFile;
       const baseUrl = import.meta.env.BASE_URL.replace(/\/+$/, '');
       previewImg.src = `${baseUrl}/badges/${defaultFile}`;
-      saveBtn.disabled = !token;
       rowStatus.textContent = `Reset to ${defaultFile}.`;
-    });
-
-    saveBtn.addEventListener('click', async () => {
-      if (!token) return;
-      saveBtn.disabled = true;
-      rowStatus.textContent = 'Committing to GitHub…';
-
-      try {
-        const pending = pendingUploads.get(badgeId);
-        if (pending) {
-          await githubPutFile(
-            `${BADGES_DIR}/${pending.fileName}`,
-            pending.base64,
-            `chore: update ${badgeId} badge icon`,
-            token,
-          );
-        }
-        await githubPutFile(
-          `${BADGES_DIR}/manifest.json`,
-          toBase64Utf8(JSON.stringify(manifest, null, 2) + '\n'),
-          `chore: update badge manifest for ${badgeId}`,
-          token,
-        );
-        pendingUploads.delete(badgeId);
-        rowStatus.textContent = 'Committed icon and manifest.json to main.';
-      } catch (err) {
-        rowStatus.textContent = err instanceof Error ? err.message : 'Failed to commit.';
-        saveBtn.disabled = false;
-      }
     });
   });
 </script>
+
 
 <style>
   .breadcrumb {

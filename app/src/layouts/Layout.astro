@@ -106,7 +106,6 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
               <a href={`${base}/network/`} class="dropdown-item">Au Universe</a>
               <a href={`${base}/review/`} class="dropdown-item">Review Queue</a>
               <a href={submitUrl} class="dropdown-item">Suggest New</a>
-              <a href={`${base}/settings/`} class="dropdown-item">Settings</a>
               <button id="auth-logout-btn" type="button" class="dropdown-item dropdown-item-btn" hidden>
                 Sign out
               </button>
@@ -389,7 +388,6 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
           <a href="https://github.com/ScottKirvan/AwesomeUnreal/releases" target="_blank" rel="noopener">What's New</a>
           <a href={`${base}/catalog.json`}>catalog.json</a>
           <a href={`${base}/llms.txt`}>llms.txt</a>
-          <a href={`${base}/settings/`}>Settings</a>
           <a href={docsHref('privacy')}>Privacy Policy</a>
           <a href="https://ko-fi.com/ScottKirvan" target="_blank" rel="noopener">Support</a>
         </nav>
@@ -414,11 +412,11 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
     </footer>
 
     <script>
-      import { readAdminToken } from '../lib/adminToken.js';
       import {
         buildOAuthLoginUrl,
         consumeAuthErrorFromUrl,
         fetchCurrentUser,
+        forgetLegacyAdminPat,
         formatAuthTitle,
         hasSignedInHint,
         isModifiedClick,
@@ -536,12 +534,10 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
         void performLogout(base, fetch, () => window.location.reload(), storage);
       });
 
-      function hasLegacySession(): boolean {
-        try {
-          return Boolean(readAdminToken(localStorage));
-        } catch {
-          return false;
-        }
+      try {
+        forgetLegacyAdminPat(localStorage);
+      } catch {
+        // localStorage itself can throw when storage is blocked.
       }
 
       const authError = consumeAuthErrorFromUrl(window.location.search);
@@ -558,14 +554,10 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
           if (me.authenticated) {
             const avatarUrl = me.avatarUrl || me.avatar || readStoredAvatarUrl();
             renderLoggedIn(formatAuthTitle(me), avatarUrl);
-          } else if (hasLegacySession()) {
-            renderLoggedIn('Profile', readStoredAvatarUrl());
           } else {
             renderLoggedOut();
           }
         });
-      } else if (hasLegacySession()) {
-        renderLoggedIn('Profile', readStoredAvatarUrl());
       } else {
         renderLoggedOut();
       }
