@@ -28,6 +28,7 @@
     "test/githubOAuth.test.ts",
     "test/membersApi.test.ts",
     "test/reviewsApi.test.ts",
-    "test/watchesStacksApi.test.ts"
+    "test/watchesStacksApi.test.ts",
+    "test/feedsWebhooksApi.test.ts"
   ]
 }

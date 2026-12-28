@@ -21,8 +21,13 @@ import {
   handleRatingsSummaryRoute,
   handleReviewsRoute,
 } from './reviews/routes.js';
+import { API_FEEDS_ROUTE, handleFeedsRoute } from './feeds/routes.js';
 import { API_STACKS_ROUTE, handleStacksRoute } from './stacks/routes.js';
 import { API_WATCH_ROUTE, handleWatchRoute } from './watch/routes.js';
+import {
+  API_DISCORD_WEBHOOKS_ROUTE,
+  handleDiscordWebhooksRoute,
+} from './webhooks/discordRoutes.js';
 import { IMAGE_ROUTE, imageFile, MAX_ID_LENGTH, resourceBody, resourceImagesBody } from './resources.js';
 import {
   type Outbound,
@@ -169,6 +174,8 @@ export async function handle(
     : pathname === API_RATINGS_SUMMARY_ROUTE ? (r: Request, e: AuthEnv) => handleRatingsSummaryRoute(r, e)
     : pathname === API_WATCH_ROUTE ? (r: Request, e: AuthEnv) => handleWatchRoute(r, e, outbound)
     : pathname === API_STACKS_ROUTE ? (r: Request, e: AuthEnv) => handleStacksRoute(r, e, outbound)
+    : pathname === API_FEEDS_ROUTE ? (r: Request, e: AuthEnv) => handleFeedsRoute(r, e, outbound)
+    : pathname === API_DISCORD_WEBHOOKS_ROUTE ? (r: Request, e: AuthEnv) => handleDiscordWebhooksRoute(r, e)
     : pathname === API_PROFILE_MEDIA_ROUTE ? (r: Request, e: AuthEnv) => handleProfileMediaUpload(r, e)
     : pathname.startsWith(PROFILE_MEDIA_SERVE_PREFIX) ? (r: Request, e: AuthEnv) => handleProfileMediaServe(r, e)
     : pathname === SUBMISSIONS_ROUTE ? (r: Request, e: Env) => submit(r, e, outbound)
