@@ -10,9 +10,12 @@ import {
   buildJournalLayout,
   CANDIDATE_NEWS_FEEDS,
   parseFeedXml,
+  parseGhostPosts,
   rankNewsItems,
+  rankNewsItemsWithReport,
   type NewsFeedSource,
 } from '../src/lib/newsIngestor.js';
+import type { NewsItem } from '../src/lib/news.js';
 
 const sampleRssFeed: NewsFeedSource = {
   id: 'sample-rss',
@@ -203,5 +206,133 @@ describe('Unreal forum news sources', () => {
     expect(new Set(forumFeeds.map((f) => f.name))).toEqual(new Set(['Epic Dev Forums']));
     const ids = CANDIDATE_NEWS_FEEDS.map((f) => f.id);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+const ghostFeed: NewsFeedSource = {
+  id: 'sample-ghost',
+  name: 'Sample Ghost',
+  url: 'https://example.com/ghost/api/content/posts/?key=k',
+  format: 'ghost',
+  section: 'industry',
+  sectionLabel: 'Industry & Press',
+  sourceWeight: 1.2,
+};
+
+describe('parseGhostPosts', () => {
+  const payload = JSON.stringify({
+    posts: [
+      {
+        title: 'Unreal Engine 5.9 is now available',
+        url: 'https://example.com/d/ue-5-9/',
+        published_at: '2026-12-13T09:00:00.000-08:00',
+        custom_excerpt: null,
+        excerpt: 'The <b>new</b> release brings Nanite foliage and more.',
+        feature_image: 'https://example.com/img.jpg',
+        authors: [{ name: 'Nick Pfisterer' }],
+      },
+      {
+        title: 'Custom excerpt wins',
+        url: 'https://example.com/d/custom/',
+        published_at: '2026-12-01T00:00:00.000Z',
+        custom_excerpt: 'Hand-written summary.',
+        excerpt: 'Auto excerpt.',
+        feature_image: 'javascript:alert(1)',
+        authors: [],
+      },
+      { title: 'Unsafe link', url: 'javascript:alert(1)', published_at: '2026-12-01T00:00:00Z' },
+      { title: '', url: 'https://example.com/d/untitled/', published_at: '2026-12-01T00:00:00Z' },
+    ],
+  });
+
+  it('given Ghost Content API posts, then it returns news items like the RSS parser does', () => {
+    const [first, second, ...rest] = parseGhostPosts(payload, ghostFeed);
+    expect(rest).toHaveLength(0);
+    expect(first).toMatchObject({
+      id: 'sample-ghost-0',
+      title: 'Unreal Engine 5.9 is now available.',
+      summary: 'The new release brings Nanite foliage and more.',
+      source: 'Sample Ghost',
+      author: 'Nick Pfisterer',
+      publishedAt: '2026-12-13',
+      url: 'https://example.com/d/ue-5-9/',
+      imageUrl: 'https://example.com/img.jpg',
+      section: 'industry',
+    });
+    expect(second).toMatchObject({ summary: 'Hand-written summary.', author: 'Sample Ghost' });
+    expect(second.imageUrl).toBeUndefined();
+  });
+
+  it('given a response that is not Ghost JSON, then it returns no items', () => {
+    expect(parseGhostPosts('<html>404</html>', ghostFeed)).toEqual([]);
+    expect(parseGhostPosts('{"errors":[{"message":"Unknown Content API Key"}]}', ghostFeed)).toEqual([]);
+  });
+});
+
+function newsItem(overrides: Partial<NewsItem>): NewsItem {
+  return {
+    id: 'x',
+    title: 'Title.',
+    summary: 'Summary.',
+    section: 'official',
+    sectionLabel: 'Official & Engine',
+    source: 'Source',
+    author: 'Author',
+    publishedAt: '2026-12-13',
+    url: 'https://example.com/x',
+    hearts: 20,
+    ...overrides,
+  };
+}
+
+describe('near-duplicate news across sources', () => {
+  const now = Date.parse('2026-12-20T00:00:00Z');
+
+  it('given the same story from two sources within days, then only the higher-ranked one is kept and the drop is reported', () => {
+    const epic = newsItem({
+      id: 'epic',
+      title: 'Unreal Engine 5.9 is now available.',
+      source: 'Unreal Engine News',
+      url: 'https://www.unrealengine.com/news/ue-5-9',
+      hearts: 40,
+    });
+    const us = newsItem({
+      id: 'us',
+      title: 'Unreal Engine 5.9 is now available!',
+      source: 'Unreal Source',
+      url: 'https://unrealsource.com/d/unreal-engine-5-9/',
+      publishedAt: '2026-12-14',
+      hearts: 20,
+    });
+    const { ranked, duplicates } = rankNewsItemsWithReport([us, epic], now);
+    expect(ranked.map((i) => i.id)).toEqual(['epic']);
+    expect(duplicates).toEqual([{ dropped: us, keptAs: epic }]);
+    expect(rankNewsItems([us, epic], now).map((i) => i.id)).toEqual(['epic']);
+  });
+
+  it('given similar titles published weeks apart, then both are kept', () => {
+    const a = newsItem({ id: 'a', title: 'A new batch of assets is free on Fab until December 1, 2026.', source: 'A', url: 'https://a.example/1', publishedAt: '2026-11-19' });
+    const b = newsItem({ id: 'b', title: 'A new batch of assets is free on Fab until December 15, 2026.', source: 'B', url: 'https://b.example/2', publishedAt: '2026-12-07' });
+    expect(rankNewsItemsWithReport([a, b], now).duplicates).toEqual([]);
+  });
+
+  it('given similar titles from the same source, then both are kept', () => {
+    const a = newsItem({ id: 'a', title: 'Unreal Engine 5.9 Preview 2 is now available.', url: 'https://a.example/p2' });
+    const b = newsItem({ id: 'b', title: 'Unreal Engine 5.9 Preview 3 is now available.', url: 'https://a.example/p3' });
+    expect(rankNewsItemsWithReport([a, b], now).duplicates).toEqual([]);
+  });
+
+  it('given unrelated titles from two sources on the same day, then both are kept', () => {
+    const a = newsItem({ id: 'a', title: 'Unreal Engine 5.9 is now available.', source: 'A', url: 'https://a.example/1' });
+    const b = newsItem({ id: 'b', title: 'Building a modular inventory system in C++.', source: 'B', url: 'https://b.example/1' });
+    expect(rankNewsItemsWithReport([a, b], now).duplicates).toEqual([]);
+  });
+});
+
+describe('Unreal Source news source', () => {
+  it('given the news sources, then Unreal Source is read through its Ghost Content API', () => {
+    const feed = CANDIDATE_NEWS_FEEDS.find((f) => f.id === 'unreal-source');
+    expect(feed).toMatchObject({ name: 'Unreal Source', format: 'ghost' });
+    expect(feed?.url.startsWith('https://unrealsource.com/ghost/api/content/posts/?key=')).toBe(true);
   });
 });
