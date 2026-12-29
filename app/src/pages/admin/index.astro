@@ -68,6 +68,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
         <h2>Editor Queue</h2>
         <p id="queue-summary" class="muted"></p>
         <p id="queue-status" class="status-msg" role="status" aria-live="polite"></p>
+        <button id="queue-sign-in" type="button" class="btn btn-primary" hidden>Sign in</button>
       </div>
 
       <ol id="queue-list" class="queue-list" aria-label="Submissions waiting for an editor"></ol>
@@ -214,6 +215,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   const list = document.getElementById('queue-list') as HTMLOListElement;
   const summary = document.getElementById('queue-summary') as HTMLParagraphElement;
   const statusEl = document.getElementById('queue-status') as HTMLParagraphElement;
+  const queueSignIn = document.getElementById('queue-sign-in') as HTMLButtonElement;
   const more = document.getElementById('queue-more') as HTMLButtonElement;
   const template = document.getElementById('queue-item-template') as HTMLTemplateElement;
 
@@ -461,10 +463,16 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     const answer = await request(`${ADMIN_QUEUE_ENDPOINT}?${new URLSearchParams({ offset: String(loaded), limit: String(QUEUE_LIMITS.defaultPage) })}`);
     more.disabled = false;
     if (answer.status !== 200) {
-      showStatus(statusEl, refusalMessage(answer.status, answer.body), answer.status === 401 ? 'info' : 'error');
+      const msg =
+        answer.status === 401 && loaded === 0
+          ? 'Sign in to use the editor queue.'
+          : refusalMessage(answer.status, answer.body);
+      showStatus(statusEl, msg, answer.status === 401 ? 'info' : 'error');
+      queueSignIn.hidden = !(answer.status === 401 && loaded === 0);
       more.hidden = true;
       return;
     }
+    queueSignIn.hidden = true;
     const page = answer.body as QueuePage;
     categories = page.categories;
     total = page.total;
@@ -768,24 +776,33 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     void loadModerationUsers(modSearchInput.value);
   });
 
-  signInBtn.addEventListener('click', () => {
+  function openLoginDialog() {
     const dialog = document.getElementById('login-dialog');
     if (dialog instanceof HTMLDialogElement) {
       dialog.showModal();
       (document.getElementById('login-handle-input') as HTMLInputElement | null)?.focus();
     }
-  });
+  }
+
+  signInBtn.addEventListener('click', openLoginDialog);
+  queueSignIn.addEventListener('click', openLoginDialog);
   more.addEventListener('click', loadQueue);
 
   void fetchCurrentUser(base).then((me) => {
     currentUser = me;
-    if (!me.authenticated) {
-      adminGateMsg.textContent = 'Sign in with Bluesky to access the Admin Dashboard.';
-      signInBtn.hidden = false;
+    if (me.authenticated && !hasStaffAccess(me)) {
+      adminGateMsg.textContent = 'This page requires Staff, Editor, Mod, or Admin permissions.';
       return;
     }
-    if (!hasStaffAccess(me)) {
-      adminGateMsg.textContent = 'This page requires Staff, Editor, Mod, or Admin permissions.';
+
+    if (!me.authenticated) {
+      adminGate.hidden = true;
+      dashboard.hidden = false;
+      quickLinks.hidden = true;
+      for (const btn of tabButtons) {
+        btn.hidden = true;
+      }
+      activateTab('queue');
       return;
     }
 
@@ -841,6 +858,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   .admin-quick-links[hidden],
   .admin-tab[hidden],
   #admin-sign-in[hidden],
+  #queue-sign-in[hidden],
   #queue-more[hidden] {
     display: none;
   }
