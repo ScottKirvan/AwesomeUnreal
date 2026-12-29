@@ -30,9 +30,16 @@ export function hasModAccess(user?: MeUser | null): boolean {
   return roles.includes('mod') || (roles.includes('ops') && opsScopesOf(user).includes('mod'));
 }
 
-/** Return true when the signed-in user has any staff capability (editor or mod). */
+/** Return true when the signed-in user has admin or `ops` + `petitions` scope access. */
+export function hasPetitionsAccess(user?: MeUser | null): boolean {
+  if (hasAdminAccess(user)) return true;
+  const roles = rolesOf(user);
+  return roles.includes('ops') && opsScopesOf(user).includes('petitions');
+}
+
+/** Return true when the signed-in user has any staff capability (editor, mod, or petitions). */
 export function hasStaffAccess(user?: MeUser | null): boolean {
-  return hasEditorAccess(user) || hasModAccess(user);
+  return hasEditorAccess(user) || hasModAccess(user) || hasPetitionsAccess(user);
 }
 
 /** Return true when admin/editor UI actions should be enabled for the given user. */

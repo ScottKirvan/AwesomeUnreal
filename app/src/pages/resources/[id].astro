@@ -90,6 +90,7 @@ const {
             )
           }
           <p class="lead">{resource.description || 'No description provided.'}</p>
+          <p id="author-meta-tagline" class="author-meta-tagline" hidden></p>
           <div class="badges">
             {resource.categoryGroup && resource.categoryGroupSlug && (
               <a
@@ -156,6 +157,16 @@ const {
         <div class="header-actions">
           <a href={resource.subjectUrl} target="_blank" rel="noopener" class="btn btn-primary">
             Open Repository ↗
+          </a>
+          <a
+            id="author-meta-docs-link"
+            href="#"
+            target="_blank"
+            rel="noopener"
+            class="btn"
+            hidden
+          >
+            Documentation ↗
           </a>
           <button
             id="watch-resource-btn"
@@ -496,10 +507,101 @@ const {
   }
 
   <section
+    id="maintainer-controls"
+    class="maintainer-controls-wrap"
+    data-resource-id={resource.id}
+    data-subject-url={resource.subjectUrl}
+    data-github-owner={resource.githubOwner ?? ''}
+    data-base={base}
+  >
+    <div id="maintainer-controls-panel" class="panel maintainer-panel" hidden>
+      <h2>Maintainer Controls</h2>
+      <p class="muted">Override public metadata for this listing.</p>
+      <form id="author-meta-form" class="maintainer-form">
+        <label class="maintainer-field">
+          <span>Tagline <span class="muted">(optional, max 300 chars)</span></span>
+          <input
+            id="author-meta-tagline-input"
+            name="tagline"
+            type="text"
+            maxlength="300"
+            placeholder="Short maintainer tagline"
+          />
+        </label>
+        <label class="maintainer-field">
+          <span>Documentation URL <span class="muted">(optional)</span></span>
+          <input
+            id="author-meta-docs-input"
+            name="docsUrl"
+            type="url"
+            placeholder="https://docs.example.com"
+          />
+        </label>
+        <label class="maintainer-field">
+          <span>UE Versions <span class="muted">(optional, comma-separated)</span></span>
+          <input
+            id="author-meta-ue-input"
+            name="ueVersions"
+            type="text"
+            placeholder="5.4, 5.5"
+          />
+        </label>
+        <div class="maintainer-form-actions">
+          <button id="author-meta-save-btn" type="submit" class="btn btn-primary">
+            Save Maintainer Overrides
+          </button>
+          <span id="author-meta-status" class="muted" role="status" aria-live="polite"></span>
+        </div>
+      </form>
+    </div>
+
+    <div id="petition-claim-panel" class="panel maintainer-panel" hidden>
+      <details id="petition-claim-details">
+        <summary>Claim or request update for this listing</summary>
+        <form id="petition-claim-form" class="maintainer-form">
+          <label class="maintainer-field">
+            <span>Petition Type</span>
+            <select id="petition-type-input" name="type" required>
+              <option value="org_claim">Organization Claim (org_claim)</option>
+              <option value="external_claim">External Maintainer Claim (external_claim)</option>
+              <option value="replacement_repo">Replacement Repository (replacement_repo)</option>
+            </select>
+          </label>
+          <label class="maintainer-field">
+            <span>GitHub Org ID <span class="muted">(required for org_claim)</span></span>
+            <input
+              id="petition-org-input"
+              name="githubOrgId"
+              type="text"
+              placeholder="e.g. EpicGames"
+            />
+          </label>
+          <label class="maintainer-field">
+            <span>Replacement Repo URL <span class="muted">(required for replacement_repo)</span></span>
+            <input
+              id="petition-repo-input"
+              name="replacementRepoUrl"
+              type="url"
+              placeholder="https://github.com/owner/repo"
+            />
+          </label>
+          <div class="maintainer-form-actions">
+            <button id="petition-submit-btn" type="submit" class="btn btn-primary">
+              Submit Petition
+            </button>
+            <span id="petition-status" class="muted" role="status" aria-live="polite"></span>
+          </div>
+        </form>
+      </details>
+    </div>
+  </section>
+
+  <section
     class="panel reviews-panel"
     id="community-reviews"
     data-resource-id={resource.id}
     data-subject-url={resource.subjectUrl}
+    data-github-owner={resource.githubOwner ?? ''}
     data-base={base}
   >
     <div class="reviews-head">
@@ -670,13 +772,20 @@ const {
 </Layout>
 
 <script>
-  import { adminActionsEnabled } from '../../lib/adminGate.js';
+  import { adminActionsEnabled, hasAdminAccess } from '../../lib/adminGate.js';
   import { fetchCurrentUser, normalizeBase, type MeResponse } from '../../lib/authLoginUi.js';
   import {
     fetchWatchStatus,
     unwatchResource,
     watchResource,
   } from '../../lib/communityCollections.js';
+  import {
+    fetchAuthorMeta,
+    saveAuthorMeta,
+    submitPetition,
+    type AuthorMetaEntry,
+    type PetitionType,
+  } from '../../lib/maintainerControls.js';
   import {
     deleteReview,
     fetchRatingsSummary,
@@ -1098,6 +1207,135 @@ const {
       }
 
       watchBtn.disabled = false;
+    });
+  }
+
+  // Stage 3 hydration: Public authorMeta overrides, Maintainer Controls, and Petition Claim form.
+  const maintainerRoot = document.getElementById('maintainer-controls');
+  if (maintainerRoot) {
+    const maintainerBase = normalizeBase(maintainerRoot.getAttribute('data-base') ?? '');
+    const maintainerResourceId = maintainerRoot.getAttribute('data-resource-id') ?? '';
+    const maintainerSubjectUrl = maintainerRoot.getAttribute('data-subject-url') ?? '';
+    const maintainerGithubOwner = (maintainerRoot.getAttribute('data-github-owner') ?? '').trim();
+
+    const authorTaglineEl = document.getElementById('author-meta-tagline') as HTMLParagraphElement | null;
+    const authorDocsLinkEl = document.getElementById('author-meta-docs-link') as HTMLAnchorElement | null;
+
+    const maintainerPanel = document.getElementById('maintainer-controls-panel');
+    const authorMetaForm = document.getElementById('author-meta-form') as HTMLFormElement | null;
+    const authorTaglineInput = document.getElementById('author-meta-tagline-input') as HTMLInputElement | null;
+    const authorDocsInput = document.getElementById('author-meta-docs-input') as HTMLInputElement | null;
+    const authorUeInput = document.getElementById('author-meta-ue-input') as HTMLInputElement | null;
+    const authorSaveBtn = document.getElementById('author-meta-save-btn') as HTMLButtonElement | null;
+    const authorStatusEl = document.getElementById('author-meta-status');
+
+    const petitionPanel = document.getElementById('petition-claim-panel');
+    const petitionForm = document.getElementById('petition-claim-form') as HTMLFormElement | null;
+    const petitionTypeInput = document.getElementById('petition-type-input') as HTMLSelectElement | null;
+    const petitionOrgInput = document.getElementById('petition-org-input') as HTMLInputElement | null;
+    const petitionRepoInput = document.getElementById('petition-repo-input') as HTMLInputElement | null;
+    const petitionSubmitBtn = document.getElementById('petition-submit-btn') as HTMLButtonElement | null;
+    const petitionStatusEl = document.getElementById('petition-status');
+
+    const applyAuthorMetaToDom = (meta: AuthorMetaEntry | null) => {
+      if (authorTaglineEl) {
+        const tagline = meta?.tagline?.trim() ?? '';
+        authorTaglineEl.textContent = tagline;
+        authorTaglineEl.hidden = !tagline;
+      }
+      if (authorDocsLinkEl) {
+        const docsUrl = meta?.docsUrl?.trim() ?? '';
+        if (docsUrl && (docsUrl.startsWith('https://') || docsUrl.startsWith('http://'))) {
+          authorDocsLinkEl.href = docsUrl;
+          authorDocsLinkEl.hidden = false;
+        } else {
+          authorDocsLinkEl.removeAttribute('href');
+          authorDocsLinkEl.hidden = true;
+        }
+      }
+      if (authorTaglineInput) authorTaglineInput.value = meta?.tagline ?? '';
+      if (authorDocsInput) authorDocsInput.value = meta?.docsUrl ?? '';
+      if (authorUeInput) authorUeInput.value = (meta?.ueVersions ?? []).join(', ');
+    };
+
+    void Promise.all([
+      maintainerSubjectUrl ? fetchAuthorMeta(maintainerBase, maintainerSubjectUrl) : Promise.resolve(null),
+      fetchCurrentUser(maintainerBase),
+    ]).then(([metaRes, me]) => {
+      if (metaRes && metaRes.ok) {
+        applyAuthorMetaToDom(metaRes.authorMeta);
+      }
+
+      if (!me.authenticated) return;
+
+      const userGithubLogin = me.githubLink?.githubLogin?.trim().toLowerCase() ?? '';
+      const isMatchingOwner = Boolean(
+        userGithubLogin && maintainerGithubOwner && userGithubLogin === maintainerGithubOwner.toLowerCase(),
+      );
+      const canMaintain = hasAdminAccess(me) || isMatchingOwner;
+
+      if (maintainerPanel) maintainerPanel.hidden = !canMaintain;
+      if (petitionPanel) petitionPanel.hidden = isMatchingOwner;
+    });
+
+    authorMetaForm?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!maintainerSubjectUrl || !authorSaveBtn) return;
+
+      const tagline = authorTaglineInput?.value.trim() ?? '';
+      const docsUrl = authorDocsInput?.value.trim() ?? '';
+      const ueVersions = (authorUeInput?.value ?? '')
+        .split(',')
+        .map((v) => v.trim())
+        .filter(Boolean);
+
+      authorSaveBtn.disabled = true;
+      if (authorStatusEl) authorStatusEl.textContent = 'Saving…';
+
+      const res = await saveAuthorMeta(maintainerBase, {
+        subjectUrl: maintainerSubjectUrl,
+        ...(tagline ? { tagline } : {}),
+        ...(docsUrl ? { docsUrl } : {}),
+        ...(ueVersions.length > 0 ? { ueVersions } : {}),
+      });
+
+      if (res.ok) {
+        applyAuthorMetaToDom(res.authorMeta);
+        if (authorStatusEl) authorStatusEl.textContent = 'Maintainer overrides saved.';
+      } else if (authorStatusEl) {
+        authorStatusEl.textContent = res.message;
+      }
+
+      authorSaveBtn.disabled = false;
+    });
+
+    petitionForm?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!maintainerResourceId || !petitionTypeInput || !petitionSubmitBtn) return;
+
+      const type = petitionTypeInput.value as PetitionType;
+      const githubOrgId = petitionOrgInput?.value.trim() ?? '';
+      const replacementRepoUrl = petitionRepoInput?.value.trim() ?? '';
+
+      petitionSubmitBtn.disabled = true;
+      if (petitionStatusEl) petitionStatusEl.textContent = 'Submitting…';
+
+      const res = await submitPetition(maintainerBase, {
+        itemId: maintainerResourceId,
+        type,
+        ...(githubOrgId ? { githubOrgId } : {}),
+        ...(replacementRepoUrl ? { replacementRepoUrl } : {}),
+      });
+
+      if (res.ok) {
+        if (petitionOrgInput) petitionOrgInput.value = '';
+        if (petitionRepoInput) petitionRepoInput.value = '';
+        if (petitionStatusEl) petitionStatusEl.textContent = 'Petition submitted for review.';
+      } else if (petitionStatusEl) {
+        petitionStatusEl.textContent = res.message;
+      }
+
+      petitionSubmitBtn.disabled = false;
     });
   }
 </script>
@@ -1776,5 +2014,64 @@ const {
   }
   .watch-status {
     font-size: 0.84rem;
+  }
+  .author-meta-tagline {
+    margin: 0.35rem 0 0.65rem;
+    font-size: 0.96rem;
+    color: var(--accent, #60a5fa);
+    font-weight: 500;
+  }
+  .author-meta-tagline[hidden],
+  .maintainer-panel[hidden] {
+    display: none;
+  }
+  .maintainer-controls-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+  }
+  .maintainer-controls-wrap:empty {
+    display: none;
+  }
+  .maintainer-panel h2 {
+    margin: 0 0 0.25rem;
+    font-size: 1.15rem;
+  }
+  .maintainer-panel summary {
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 0.95rem;
+  }
+  .maintainer-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-top: 0.75rem;
+    max-width: 600px;
+  }
+  .maintainer-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+  .maintainer-field input,
+  .maintainer-field select {
+    width: 100%;
+    padding: 0.55rem 0.75rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 0.9rem;
+    font-weight: 400;
+  }
+  .maintainer-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
   }
 </style>
