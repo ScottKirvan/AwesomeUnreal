@@ -68,11 +68,17 @@ describe('adminGate role helpers', () => {
   });
 
   it('does not grant editor or mod access to ops without matching scope', () => {
-    const user = { authenticated: true, roles: ['ops'], opsScopes: ['petitions'] };
-    expect(hasAdminAccess(user)).toBe(false);
-    expect(hasEditorAccess(user)).toBe(false);
-    expect(hasModAccess(user)).toBe(false);
-    expect(hasStaffAccess(user)).toBe(false);
+    const petitionsUser = { authenticated: true, roles: ['ops'], opsScopes: ['petitions'] };
+    expect(hasAdminAccess(petitionsUser)).toBe(false);
+    expect(hasEditorAccess(petitionsUser)).toBe(false);
+    expect(hasModAccess(petitionsUser)).toBe(false);
+    expect(hasStaffAccess(petitionsUser)).toBe(true);
+
+    const backendUser = { authenticated: true, roles: ['ops'], opsScopes: ['backend'] };
+    expect(hasAdminAccess(backendUser)).toBe(false);
+    expect(hasEditorAccess(backendUser)).toBe(false);
+    expect(hasModAccess(backendUser)).toBe(false);
+    expect(hasStaffAccess(backendUser)).toBe(false);
   });
 });
 

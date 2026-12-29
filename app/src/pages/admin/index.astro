@@ -60,6 +60,16 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
         >
           Moderation
         </button>
+        <button
+          type="button"
+          class="admin-tab"
+          role="tab"
+          aria-selected="false"
+          data-admin-tab="petitions"
+          hidden
+        >
+          Petitions
+        </button>
       </div>
     </header>
 
@@ -120,6 +130,19 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
         <div id="mod-user-list" class="admin-user-list"></div>
       </div>
     </section>
+
+    <section id="tab-panel-petitions" class="admin-panel" data-admin-panel="petitions" role="tabpanel" hidden>
+      <div class="panel admin-subpanel">
+        <div class="subpanel-head">
+          <div>
+            <h2>Petitions</h2>
+            <p class="muted">Review listing ownership claims and repository replacement requests.</p>
+          </div>
+        </div>
+        <p id="petitions-status" class="status-msg" role="status" aria-live="polite"></p>
+        <div id="petitions-list" class="admin-petitions-list"></div>
+      </div>
+    </section>
   </div>
 
   <template id="queue-item-template">
@@ -174,7 +197,19 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 </Layout>
 
 <script>
-  import { hasAdminAccess, hasEditorAccess, hasModAccess, hasStaffAccess } from '../../lib/adminGate.js';
+  import {
+    hasAdminAccess,
+    hasEditorAccess,
+    hasModAccess,
+    hasPetitionsAccess,
+    hasStaffAccess,
+  } from '../../lib/adminGate.js';
+  import {
+    fetchAdminPetitions,
+    resolveAdminPetition,
+    type AdminPetitionEntry,
+    type PetitionDecision,
+  } from '../../lib/maintainerControls.js';
   import {
     ASSIGNABLE_ROLES,
     fetchAdminUsers,
@@ -229,6 +264,9 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   const modStatus = document.getElementById('mod-status') as HTMLParagraphElement;
   const modUserList = document.getElementById('mod-user-list') as HTMLDivElement;
 
+  const petitionsStatus = document.getElementById('petitions-status') as HTMLParagraphElement;
+  const petitionsList = document.getElementById('petitions-list') as HTMLDivElement;
+
   const REASON_BADGES: Record<QueueReason, string> = {
     held: 'badge-amber',
     autoqa_failed: 'badge-red',
@@ -253,6 +291,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   let queueLoaded = false;
   let permLoaded = false;
   let modLoaded = false;
+  let petitionsLoaded = false;
 
   function showStatus(element: HTMLElement, text: string, kind: 'info' | 'error' | 'success') {
     element.textContent = text;
@@ -745,6 +784,116 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     showStatus(modStatus, users.length === 0 ? 'No matching users found.' : `Showing ${users.length} user(s).`, 'info');
   }
 
+  function renderPetitions(petitions: AdminPetitionEntry[]) {
+    petitionsList.replaceChildren();
+    for (const petition of petitions) {
+      const card = document.createElement('article');
+      card.className = 'admin-petition-card';
+
+      const head = document.createElement('div');
+      head.className = 'admin-petition-head';
+
+      const titleWrap = document.createElement('div');
+      const title = document.createElement('strong');
+      title.textContent = `${petition.type} · ${petition.itemId}`;
+      titleWrap.append(title);
+
+      const typeBadge = document.createElement('span');
+      typeBadge.className = 'badge badge-accent';
+      typeBadge.textContent = petition.type;
+      head.append(titleWrap, typeBadge);
+
+      const meta = document.createElement('dl');
+      meta.className = 'admin-petition-meta';
+
+      const addMetaRow = (label: string, value: string | null | undefined) => {
+        if (!value) return;
+        const dt = document.createElement('dt');
+        dt.textContent = label;
+        const dd = document.createElement('dd');
+        dd.textContent = value;
+        meta.append(dt, dd);
+      };
+
+      const requesterHandle = petition.requesterHandle
+        ? `@${petition.requesterHandle.replace(/^@/, '')}`
+        : null;
+      addMetaRow('Listing ID', petition.itemId);
+      addMetaRow('Requester Handle', requesterHandle);
+      addMetaRow('Requester DID', petition.requesterDid);
+      addMetaRow('GitHub Login', petition.requesterGitHubLogin ? `@${petition.requesterGitHubLogin}` : null);
+      addMetaRow('GitHub Org ID', petition.githubOrgId);
+      addMetaRow('Replacement Repo', petition.replacementRepoUrl);
+
+      const actions = document.createElement('div');
+      actions.className = 'admin-petition-actions';
+
+      const approveBtn = document.createElement('button');
+      approveBtn.type = 'button';
+      approveBtn.className = 'btn btn-primary btn-sm';
+      approveBtn.textContent = 'Approve';
+
+      const denyBtn = document.createElement('button');
+      denyBtn.type = 'button';
+      denyBtn.className = 'btn btn-danger btn-sm';
+      denyBtn.textContent = 'Deny';
+
+      const rowStatus = document.createElement('p');
+      rowStatus.className = 'status-msg row-status';
+      rowStatus.setAttribute('role', 'status');
+      rowStatus.setAttribute('aria-live', 'polite');
+
+      const handleDecision = async (decision: PetitionDecision) => {
+        approveBtn.disabled = true;
+        denyBtn.disabled = true;
+        showStatus(rowStatus, decision === 'approved' ? 'Approving…' : 'Denying…', 'info');
+
+        const res = await resolveAdminPetition(base, petition.id, decision);
+        if (!res.ok) {
+          showStatus(rowStatus, res.message, 'error');
+          approveBtn.disabled = false;
+          denyBtn.disabled = false;
+          return;
+        }
+
+        card.remove();
+        const remaining = petitionsList.children.length;
+        showStatus(
+          petitionsStatus,
+          remaining === 0
+            ? 'No pending petitions.'
+            : `Showing ${remaining} pending petition(s).`,
+          'success',
+        );
+      };
+
+      approveBtn.addEventListener('click', () => void handleDecision('approved'));
+      denyBtn.addEventListener('click', () => void handleDecision('denied'));
+
+      actions.append(approveBtn, denyBtn);
+      card.append(head, meta, actions, rowStatus);
+      petitionsList.append(card);
+    }
+  }
+
+  async function loadPetitions() {
+    petitionsLoaded = true;
+    showStatus(petitionsStatus, 'Loading pending petitions…', 'info');
+    const res = await fetchAdminPetitions(base, 'pending');
+    if (!res.ok) {
+      showStatus(petitionsStatus, res.message, 'error');
+      petitionsList.replaceChildren();
+      return;
+    }
+    const petitions = res.petitions ?? [];
+    renderPetitions(petitions);
+    showStatus(
+      petitionsStatus,
+      petitions.length === 0 ? 'No pending petitions.' : `Showing ${petitions.length} pending petition(s).`,
+      'info',
+    );
+  }
+
   function activateTab(tabName: string) {
     for (const btn of tabButtons) {
       const active = btn.dataset.adminTab === tabName;
@@ -757,6 +906,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     if (tabName === 'queue' && !queueLoaded) void loadQueue();
     if (tabName === 'permissions' && !permLoaded) void loadPermissionsUsers(permSearchInput.value);
     if (tabName === 'moderation' && !modLoaded) void loadModerationUsers(modSearchInput.value);
+    if (tabName === 'petitions' && !petitionsLoaded) void loadPetitions();
   }
 
   tabButtons.forEach((btn) => {
@@ -815,6 +965,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     const editorAccess = hasEditorAccess(me);
     const adminAccess = hasAdminAccess(me);
     const modAccess = hasModAccess(me);
+    const petitionsAccess = hasPetitionsAccess(me);
 
     quickLinks.hidden = !editorAccess;
 
@@ -822,6 +973,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
       queue: editorAccess,
       permissions: adminAccess,
       moderation: modAccess,
+      petitions: petitionsAccess,
     };
     for (const btn of tabButtons) {
       const name = btn.dataset.adminTab ?? '';
@@ -999,6 +1151,47 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   }
   :global(.row-status:empty) {
     display: none;
+  }
+  .admin-petitions-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    margin-top: 0.75rem;
+  }
+  :global(.admin-petition-card) {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1rem 1.15rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+  :global(.admin-petition-head) {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  :global(.admin-petition-meta) {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 0.2rem 1rem;
+    margin: 0;
+    font-size: 0.86rem;
+  }
+  :global(.admin-petition-meta dt) {
+    color: var(--text-muted);
+  }
+  :global(.admin-petition-meta dd) {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  :global(.admin-petition-actions) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
   }
   .queue-list {
     list-style: none;
