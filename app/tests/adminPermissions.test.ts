@@ -207,24 +207,37 @@ describe('UI RBAC gates and navigation markup', () => {
     const layout = read('src/layouts/Layout.astro');
     expect(layout).toContain('id="nav-staff-links" hidden');
     expect(layout).toContain('id="nav-members-link"');
+    expect(layout).toContain('>Members (admin)</a>');
     expect(layout).toContain('id="nav-admin-link"');
+    expect(layout).toContain('>Admin Dashboard (admin)</a>');
     expect(layout).toContain('id="nav-review-link"');
+    expect(layout).toContain('>Curation Queue (admin)</a>');
     expect(layout).toContain('id="nav-badges-link"');
+    expect(layout).toContain('>Badge Manager (admin)</a>');
     expect(layout).not.toContain('>Review Queue</a>');
     expect(layout).toContain('hasStaffAccess');
     expect(layout).toContain('hasEditorAccess');
 
     const indexPage = read('src/pages/index.astro');
     expect(indexPage).toContain('id="sidebar-members-link"');
+    expect(indexPage).toContain('<span>Members (admin)</span>');
     const networkPage = read('src/pages/network.astro');
     expect(networkPage).toContain('id="network-members-link"');
+    expect(networkPage).toContain('>Members (admin)</a>');
+
+    const profilePage = read('src/pages/profile.astro');
+    expect(profilePage).toContain('id="profile-staff-alerts" hidden');
+    expect(profilePage).toContain('Saved Feeds (admin)');
+    expect(profilePage).toContain('Discord Webhooks (admin)');
+    expect(profilePage).toContain('hasStaffAccess');
   });
 
-  it('/admin/, /members/, /review/, and /admin/badges/ gate their workspaces behind role checks', () => {
+  it('/admin/, /members/, /review/, and /admin/badges/ gate their workspaces behind role checks without (admin) suffixes', () => {
     const membersPage = read('src/pages/members.astro');
     expect(membersPage).toContain('id="members-workspace" class="members-page" data-base={base} hidden');
     expect(membersPage).toContain('hasStaffAccess(me)');
     expect(membersPage).toContain('This page requires Moderator, Editor, or Admin permissions.');
+    expect(membersPage).not.toContain('(admin)');
     const adminPage = read('src/pages/admin/index.astro');
     expect(adminPage).toContain('id="admin-dashboard" class="admin-dashboard" hidden');
     expect(adminPage).toContain('hasStaffAccess(me)');
@@ -232,6 +245,7 @@ describe('UI RBAC gates and navigation markup', () => {
     expect(adminPage).toContain('hasAdminAccess(me)');
     expect(adminPage).toContain('hasModAccess(me)');
     expect(adminPage).toContain('Sign in with Bluesky');
+    expect(adminPage).not.toContain('(admin)');
 
     const reviewPage = read('src/pages/review.astro');
     expect(reviewPage).toContain('id="review-workspace" class="review-shell" hidden');

@@ -82,7 +82,7 @@ describe('Saved Feeds & Discord Webhooks API (/api/feeds, /api/webhooks/discord)
     did: string;
     handle?: string;
     suspended?: boolean;
-    role?: 'mod' | 'admin';
+    role?: 'mod' | 'editor' | 'admin' | 'owner';
     displayName?: string;
     avatarUrl?: string;
     githubLogin?: string;
@@ -239,7 +239,7 @@ describe('Saved Feeds & Discord Webhooks API (/api/feeds, /api/webhooks/discord)
       expect(byOtherBody.feeds).toHaveLength(0);
     });
 
-    it('enforces auth, suspended check, 32 KB limit, lexicon validation, and creates PDS + D1 records on POST', async () => {
+    it('enforces auth, staff role, suspended check, 32 KB limit, lexicon validation, and creates PDS + D1 records on POST', async () => {
       const unauth = await handle(
         new Request(`${ORIGIN}/api/feeds`, {
           method: 'POST',
@@ -269,7 +269,24 @@ describe('Saved Feeds & Discord Webhooks API (/api/feeds, /api/webhooks/discord)
       expect(suspRes.status).toBe(403);
       expect(((await suspRes.json()) as { error: string }).error).toBe('account_suspended');
 
-      const alice = await seedUser({ did: 'did:plc:alice' });
+      const member = await seedUser({ did: 'did:plc:member', handle: 'member.bsky.social' });
+      const memberRes = await handle(
+        new Request(`${ORIGIN}/api/feeds`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            cookie: member.cookieHeader,
+          },
+          body: JSON.stringify({ name: 'Member Feed', query: { q: 'vr' } }),
+        }),
+        baseEnv,
+        makeCtx(),
+        dummyCache,
+      );
+      expect(memberRes.status).toBe(403);
+      expect(((await memberRes.json()) as { error: string }).error).toBe('forbidden');
+
+      const alice = await seedUser({ did: 'did:plc:alice', role: 'editor' });
 
       const oversizedRes = await handle(
         new Request(`${ORIGIN}/api/feeds`, {
@@ -357,19 +374,27 @@ describe('Saved Feeds & Discord Webhooks API (/api/feeds, /api/webhooks/discord)
       expect(pdsCalls[0].body.collection).toBe(LEXICON_NSIDS.feed);
     });
 
-    it('enforces RBAC on DELETE (owner deletes PDS + D1, mod deletes D1 only, other member 403)', async () => {
+    it('enforces staff RBAC on DELETE (staff owner deletes PDS + D1, other staff deletes D1 only, regular member 403)', async () => {
       const alice = await seedUser({ did: 'did:plc:alice' });
       const bob = await seedUser({ did: 'did:plc:bob', handle: 'bob.bsky.social' });
       const mod = await seedUser({ did: 'did:plc:mod', handle: 'mod.bsky.social', role: 'mod' });
+      const editor = await seedUser({
+        did: 'did:plc:editor',
+        handle: 'editor.bsky.social',
+        role: 'editor',
+      });
 
-      const feed1 = `at://did:plc:alice/${LEXICON_NSIDS.feed}/3kdel1`;
+      const feed1 = `at://did:plc:editor/${LEXICON_NSIDS.feed}/3kdel1`;
       const feed2 = `at://did:plc:alice/${LEXICON_NSIDS.feed}/3kdel2`;
-      for (const atUri of [feed1, feed2]) {
+      for (const [atUri, authorDid] of [
+        [feed1, 'did:plc:editor'],
+        [feed2, 'did:plc:alice'],
+      ]) {
         await baseEnv.DB.prepare(
           `INSERT INTO feeds (at_uri, author_did, name, description, query_json, created_at)
            VALUES (?, ?, ?, ?, ?, ?)`,
         )
-          .bind(atUri, 'did:plc:alice', 'Feed', null, '{}', new Date().toISOString())
+          .bind(atUri, authorDid, 'Feed', null, '{}', new Date().toISOString())
           .run();
       }
 
@@ -383,14 +408,26 @@ describe('Saved Feeds & Discord Webhooks API (/api/feeds, /api/webhooks/discord)
 
       const missing = await handle(
         new Request(
-          `${ORIGIN}/api/feeds?atUri=${encodeURIComponent('at://did:plc:alice/org.awesomeunreal.feed/missing')}`,
-          { method: 'DELETE', headers: { cookie: alice.cookieHeader } },
+          `${ORIGIN}/api/feeds?atUri=${encodeURIComponent('at://did:plc:editor/org.awesomeunreal.feed/missing')}`,
+          { method: 'DELETE', headers: { cookie: editor.cookieHeader } },
         ),
         baseEnv,
         makeCtx(),
         dummyCache,
       );
       expect(missing.status).toBe(404);
+
+      // Even if a regular member owns a seeded feed, they get 403 without staff authority.
+      const memberOwnForbidden = await handle(
+        new Request(`${ORIGIN}/api/feeds?atUri=${encodeURIComponent(feed2)}`, {
+          method: 'DELETE',
+          headers: { cookie: alice.cookieHeader },
+        }),
+        baseEnv,
+        makeCtx(),
+        dummyCache,
+      );
+      expect(memberOwnForbidden.status).toBe(403);
 
       const forbidden = await handle(
         new Request(`${ORIGIN}/api/feeds?atUri=${encodeURIComponent(feed1)}`, {
@@ -426,11 +463,11 @@ describe('Saved Feeds & Discord Webhooks API (/api/feeds, /api/webhooks/discord)
       expect(modDel.status).toBe(200);
       expect(pdsDeleteCalls).toHaveLength(0);
 
-      // Owner deletes feed1 -> calls PDS deleteRecord + deletes D1
+      // Staff owner (editor) deletes feed1 -> calls PDS deleteRecord + deletes D1
       const ownerDel = await handle(
         new Request(`${ORIGIN}/api/feeds?atUri=${encodeURIComponent(feed1)}`, {
           method: 'DELETE',
-          headers: { cookie: alice.cookieHeader },
+          headers: { cookie: editor.cookieHeader },
         }),
         baseEnv,
         makeCtx(),
@@ -446,7 +483,7 @@ describe('Saved Feeds & Discord Webhooks API (/api/feeds, /api/webhooks/discord)
   });
 
   describe('/api/webhooks/discord', () => {
-    it('requires auth on GET, masks webhook URLs, and isolates by owner', async () => {
+    it('requires auth and staff role on GET, masks webhook URLs, and isolates by owner', async () => {
       const unauth = await handle(
         new Request(`${ORIGIN}/api/webhooks/discord`),
         baseEnv,
@@ -455,8 +492,19 @@ describe('Saved Feeds & Discord Webhooks API (/api/feeds, /api/webhooks/discord)
       );
       expect(unauth.status).toBe(401);
 
-      const alice = await seedUser({ did: 'did:plc:alice' });
+      const alice = await seedUser({ did: 'did:plc:alice', role: 'editor' });
       const bob = await seedUser({ did: 'did:plc:bob', handle: 'bob.bsky.social' });
+
+      const memberGet = await handle(
+        new Request(`${ORIGIN}/api/webhooks/discord`, {
+          headers: { cookie: bob.cookieHeader },
+        }),
+        baseEnv,
+        makeCtx(),
+        dummyCache,
+      );
+      expect(memberGet.status).toBe(403);
+      expect(((await memberGet.json()) as { error: string }).error).toBe('forbidden');
 
       await baseEnv.DB.prepare(
         `INSERT INTO discord_webhooks (id, author_did, feed_at_uri, webhook_url, created_at)
@@ -514,7 +562,7 @@ describe('Saved Feeds & Discord Webhooks API (/api/feeds, /api/webhooks/discord)
       ]);
     });
 
-    it('validates webhook URL, feedAtUri, suspended status, and per-user cap on POST without touching PDS', async () => {
+    it('enforces staff role, validates webhook URL, feedAtUri, suspended status, and per-user cap on POST without touching PDS', async () => {
       const unauth = await handle(
         new Request(`${ORIGIN}/api/webhooks/discord`, {
           method: 'POST',
@@ -548,7 +596,26 @@ describe('Saved Feeds & Discord Webhooks API (/api/feeds, /api/webhooks/discord)
       expect(suspRes.status).toBe(403);
       expect(((await suspRes.json()) as { error: string }).error).toBe('account_suspended');
 
-      const alice = await seedUser({ did: 'did:plc:alice' });
+      const member = await seedUser({ did: 'did:plc:member', handle: 'member.bsky.social' });
+      const memberRes = await handle(
+        new Request(`${ORIGIN}/api/webhooks/discord`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            cookie: member.cookieHeader,
+          },
+          body: JSON.stringify({
+            webhookUrl: 'https://discord.com/api/webhooks/123456789/token1234',
+          }),
+        }),
+        baseEnv,
+        makeCtx(),
+        dummyCache,
+      );
+      expect(memberRes.status).toBe(403);
+      expect(((await memberRes.json()) as { error: string }).error).toBe('forbidden');
+
+      const alice = await seedUser({ did: 'did:plc:alice', role: 'mod' });
 
       const invalidUrls = [
         'http://discord.com/api/webhooks/123456789/token1234',
@@ -670,8 +737,8 @@ describe('Saved Feeds & Discord Webhooks API (/api/feeds, /api/webhooks/discord)
       expect(((await overLimit.json()) as { error: string }).error).toBe('limit_reached');
     });
 
-    it('enforces owner-only DELETE (even admin gets 403)', async () => {
-      const alice = await seedUser({ did: 'did:plc:alice' });
+    it('enforces staff + owner-only DELETE (even admin gets 403)', async () => {
+      const alice = await seedUser({ did: 'did:plc:alice', role: 'editor' });
       const bob = await seedUser({ did: 'did:plc:bob', handle: 'bob.bsky.social' });
       const admin = await seedUser({
         did: 'did:plc:admin',

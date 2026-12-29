@@ -71,6 +71,7 @@ export type Action =
   | 'mod:appview'
   | 'review:delete'
   | 'stack:delete'
+  | 'feed:create'
   | 'feed:delete'
   | 'watch:delete'
   | 'webhook:manage'
@@ -99,6 +100,7 @@ export interface PermissionDecision {
 interface AuthorityRule {
   roles?: readonly Role[];
   opsScope?: OpsScope;
+  opsScopes?: readonly OpsScope[];
   maintainerRoles?: readonly ItemMaintainerRole[];
   requiresMaintainerIfResourcePresent?: boolean;
   requiresGitHubOrgAdmin?: boolean;
@@ -169,14 +171,17 @@ const ACTION_POLICIES: Record<Action, ActionPolicy> = {
   'stack:delete': {
     authority: { roles: ['mod'], opsScope: 'mod', allowAuthorOwner: true, adminBypass: true },
   },
+  'feed:create': {
+    authority: { roles: ['mod', 'editor'], opsScopes: ['mod', 'edit'], adminBypass: true },
+  },
   'feed:delete': {
-    authority: { roles: ['mod'], opsScope: 'mod', allowAuthorOwner: true, adminBypass: true },
+    authority: { roles: ['mod', 'editor'], opsScopes: ['mod', 'edit'], adminBypass: true },
   },
   'watch:delete': {
     authority: { allowAuthorOwner: true, adminBypass: false },
   },
   'webhook:manage': {
-    authority: { allowAuthorOwner: true, adminBypass: false },
+    authority: { roles: ['mod', 'editor'], opsScopes: ['mod', 'edit'], adminBypass: true },
   },
   'webhook:delete': {
     authority: { allowAuthorOwner: true, adminBypass: false },
@@ -264,9 +269,9 @@ function checkAuthority(
 
   const matchesRole = rule.roles?.some((role) => hasRole(subject, role)) ?? false;
   const matchesOpsScope =
-    rule.opsScope !== undefined &&
     hasRole(subject, 'ops') &&
-    (subject.opsScopes?.includes(rule.opsScope) ?? false);
+    ((rule.opsScope !== undefined && (subject.opsScopes?.includes(rule.opsScope) ?? false)) ||
+      (rule.opsScopes?.some((scope) => subject.opsScopes?.includes(scope) ?? false) ?? false));
 
   if (!matchesRole && !matchesOpsScope) {
     return false;
