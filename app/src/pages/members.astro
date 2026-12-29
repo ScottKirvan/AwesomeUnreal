@@ -165,7 +165,13 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
   title="Members & Maintainers · Awesome Unreal"
   description="Browse claimed members and open-source Unreal Engine maintainers."
 >
-  <div class="members-page" data-base={base}>
+  <section id="members-gate" class="panel members-gate" role="status" aria-live="polite">
+    <h1>Members &amp; Maintainers</h1>
+    <p id="members-gate-msg" class="muted">Checking permissions…</p>
+    <button id="members-sign-in" type="button" class="btn btn-primary" hidden>Sign in with Bluesky</button>
+  </section>
+
+  <div id="members-workspace" class="members-page" data-base={base} hidden>
     <section class="members-hero-band" aria-label="Featured members and maintainers">
       <div class="members-subbar">
         <div class="members-kicker">MEMBERS &amp; MAINTAINERS</div>
@@ -381,7 +387,8 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
 </Layout>
 
 <script>
-  import { normalizeBase } from '../lib/authLoginUi.js';
+  import { hasStaffAccess } from '../lib/adminGate.js';
+  import { fetchCurrentUser, normalizeBase } from '../lib/authLoginUi.js';
   import {
     buildMemberProfileHref,
     type CommunityMemberEntry,
@@ -810,13 +817,58 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
   }
 
   const hydrationTimeout = window.setTimeout(clearHydrating, 600);
-  void hydrateCommunityMembers().finally(() => {
-    window.clearTimeout(hydrationTimeout);
-    clearHydrating();
+  const membersGate = document.getElementById('members-gate');
+  const membersGateMsg = document.getElementById('members-gate-msg');
+  const membersSignInBtn = document.getElementById('members-sign-in') as HTMLButtonElement | null;
+  const membersWorkspace = document.getElementById('members-workspace');
+
+  membersSignInBtn?.addEventListener('click', () => {
+    const dialog = document.getElementById('login-dialog');
+    if (dialog instanceof HTMLDialogElement) {
+      dialog.showModal();
+      (document.getElementById('login-handle-input') as HTMLInputElement | null)?.focus();
+    }
+  });
+
+  void fetchCurrentUser(normalizeBase(base)).then((me) => {
+    if (!me.authenticated) {
+      window.clearTimeout(hydrationTimeout);
+      if (membersGateMsg) membersGateMsg.textContent = 'Sign in with Bluesky to view the Members Directory.';
+      if (membersSignInBtn) membersSignInBtn.hidden = false;
+      return;
+    }
+    if (!hasStaffAccess(me)) {
+      window.clearTimeout(hydrationTimeout);
+      if (membersGateMsg) membersGateMsg.textContent = 'This page requires Moderator, Editor, or Admin permissions.';
+      return;
+    }
+    if (membersGate) membersGate.hidden = true;
+    if (membersWorkspace) membersWorkspace.hidden = false;
+    void hydrateCommunityMembers().finally(() => {
+      window.clearTimeout(hydrationTimeout);
+      clearHydrating();
+    });
   });
 </script>
 
 <style is:global>
+  .members-gate {
+    margin: 1.25rem 0;
+    padding: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+  .members-gate h1 {
+    margin: 0;
+    font-size: 1.35rem;
+  }
+  .members-gate[hidden],
+  .members-page[hidden],
+  #members-sign-in[hidden] {
+    display: none;
+  }
   .members-page {
     padding: 0.75rem 0 2.5rem;
   }

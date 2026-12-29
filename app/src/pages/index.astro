@@ -177,9 +177,11 @@ const searchableNewsItems = Array.from(newsItemMap.values());
         </a>
 
         <a
+          id="sidebar-members-link"
           href={`${base}/members/`}
           class="top-section-row"
           data-section="members"
+          hidden
         >
           <span class="tree-label">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -793,6 +795,8 @@ const searchableNewsItems = Array.from(newsItemMap.values());
   } from '../lib/sort.js';
   import { matchesCatalogQuery, normalizeCatalogQuery } from '../lib/catalogSearch.js';
   import { categoryFeedPath } from '../lib/generators.js';
+  import { hasStaffAccess } from '../lib/adminGate.js';
+  import { fetchCurrentUser, hasSignedInHint } from '../lib/authLoginUi.js';
   import {
     buildMemberProfileHref,
     fetchCommunityMembers,
@@ -1251,6 +1255,15 @@ const searchableNewsItems = Array.from(newsItemMap.values());
 
     card.appendChild(info);
     return card;
+  }
+
+  const sidebarMembersLink = document.getElementById('sidebar-members-link');
+  if (sidebarMembersLink && hasSignedInHint(document.cookie)) {
+    void fetchCurrentUser(base).then((me) => {
+      if (me.authenticated && hasStaffAccess(me)) {
+        sidebarMembersLink.hidden = false;
+      }
+    });
   }
 
   fetchCommunityMembers(base).then(async (liveMembers) => {
