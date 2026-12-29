@@ -81,6 +81,8 @@ export type Action =
   | 'ops:reports'
   | 'ops:user_edit'
   | 'ops:data_mgmt'
+  | 'ops:manage_scopes'
+  | 'mod:suspend_did'
   | 'admin:manage_roles'
   | 'owner:manage_admins'
   | 'owner:billing_org'
@@ -196,6 +198,12 @@ const ACTION_POLICIES: Record<Action, ActionPolicy> = {
   },
   'ops:data_mgmt': {
     authority: { opsScope: 'data_mgmt', adminBypass: true },
+  },
+  'ops:manage_scopes': {
+    authority: { adminBypass: true },
+  },
+  'mod:suspend_did': {
+    authority: { roles: ['mod'], opsScope: 'mod', adminBypass: true },
   },
   'admin:manage_roles': {
     authority: { adminBypass: true },

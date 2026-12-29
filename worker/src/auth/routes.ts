@@ -324,6 +324,7 @@ export async function handleApiMe(request: Request, env: AuthEnv): Promise<Respo
         pdsUrl: session.pdsUrl,
         githubLink: subject?.githubLink ?? null,
         roles: subject?.roles ?? [],
+        opsScopes: subject?.opsScopes ?? [],
       },
     },
     { headers: { 'cache-control': 'no-store' } },
