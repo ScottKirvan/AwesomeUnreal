@@ -62,9 +62,21 @@ function validateDiscordWebhookUrl(rawUrl: unknown): string | null {
 }
 
 async function handleGetDiscordWebhooks(request: Request, env: AuthEnv): Promise<Response> {
-  const session = await resolveSessionFromRequest(request, env.DB, env.SESSION_SECRET);
+  const session = await resolveSessionFromRequest(request, env.DB, env.SESSION_SECRET, {
+    allowSuspended: true,
+  });
   if (!session) {
     return apiError(401, 'unauthenticated', { message: 'Authentication required' });
+  }
+
+  const subject = await loadSubject(env.DB, session.did);
+  const decision = evaluatePermission(subject, 'webhook:manage');
+  if (!decision.allowed) {
+    return apiError(
+      403,
+      decision.reason === 'account_suspended' ? 'account_suspended' : 'forbidden',
+      { message: 'Account is not permitted to manage Discord webhooks' },
+    );
   }
 
   const { results } = await env.DB.prepare(
@@ -205,6 +217,14 @@ async function handleDeleteDiscordWebhook(request: Request, env: AuthEnv): Promi
   }
 
   const subject = await loadSubject(env.DB, session.did);
+  const staffDecision = evaluatePermission(subject, 'webhook:manage');
+  if (!staffDecision.allowed) {
+    return apiError(
+      403,
+      staffDecision.reason === 'account_suspended' ? 'account_suspended' : 'forbidden',
+      { message: 'Not permitted to delete this Discord webhook' },
+    );
+  }
   const decision = evaluatePermission(subject, 'webhook:delete', { authorDid: row.author_did });
   if (!decision.allowed) {
     return apiError(

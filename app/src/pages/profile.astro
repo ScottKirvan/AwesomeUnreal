@@ -134,7 +134,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
           id="tab-watchlist"
           hidden
         >
-          Watchlist, Feeds &amp; Alerts
+          Watchlist
         </button>
       </div>
     </section>
@@ -287,7 +287,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 
         <div class="tab-panel" data-panel="watchlist" role="tabpanel" aria-labelledby="tab-watchlist" hidden>
           <div class="panel-header">
-            <h2>Watchlist, Feeds &amp; Alerts</h2>
+            <h2>Watchlist</h2>
           </div>
 
           <section class="watchlist-section" aria-label="Watched Resources">
@@ -301,8 +301,9 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
             </div>
           </section>
 
-          <section class="watchlist-section" aria-label="Saved Feeds">
-            <h3 class="section-subtitle">Saved Feeds</h3>
+          <div id="profile-staff-alerts" hidden>
+            <section class="watchlist-section" aria-label="Saved Feeds">
+              <h3 class="section-subtitle">Saved Feeds (admin)</h3>
             <form id="new-feed-form" class="card collection-form">
               <h4 class="form-title">New Saved Feed</h4>
               <div class="form-grid">
@@ -333,8 +334,8 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
             </div>
           </section>
 
-          <section class="watchlist-section" aria-label="Discord Webhooks">
-            <h3 class="section-subtitle">Discord Webhooks</h3>
+            <section class="watchlist-section" aria-label="Discord Webhooks">
+              <h3 class="section-subtitle">Discord Webhooks (admin)</h3>
             <form id="new-webhook-form" class="card collection-form">
               <h4 class="form-title">Add Discord Webhook</h4>
               <div class="form-grid">
@@ -360,13 +361,14 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
               </div>
             </form>
             <div id="profile-webhooks-list" class="collection-list" hidden></div>
-            <div class="card empty-state-card" id="profile-webhooks-empty">
-              <p class="empty-title">No Discord webhooks configured</p>
-              <p class="muted-note">
-                Connect a Discord channel webhook to receive alerts for watched resources or saved feeds.
-              </p>
-            </div>
-          </section>
+              <div class="card empty-state-card" id="profile-webhooks-empty">
+                <p class="empty-title">No Discord webhooks configured</p>
+                <p class="muted-note">
+                  Connect a Discord channel webhook to receive alerts for watched resources or saved feeds.
+                </p>
+              </div>
+            </section>
+          </div>
         </div>
       </section>
     </div>
@@ -375,6 +377,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 </Layout>
 
 <script>
+  import { hasStaffAccess } from '../lib/adminGate.js';
   import { fetchCurrentUser, type MeResponse, normalizeBase } from '../lib/authLoginUi.js';
   import {
     createDiscordWebhook,
@@ -1039,24 +1042,26 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     }
   }
 
-  let watchlistFormsBound = false;
-  async function hydrateWatchlistAndAlerts(targetDid: string) {
+  let alertsFormsBound = false;
+  async function hydrateWatchlistAndAlerts(targetDid: string, canManageAlerts: boolean) {
     if (!targetDid) return;
 
     const refreshAll = async () => {
       const [watches, feeds, webhooks] = await Promise.all([
         fetchMyWatches(base),
-        fetchFeeds(base, targetDid),
-        fetchDiscordWebhooks(base),
+        canManageAlerts ? fetchFeeds(base, targetDid) : Promise.resolve([] as CommunityFeedItem[]),
+        canManageAlerts ? fetchDiscordWebhooks(base) : Promise.resolve([] as DiscordWebhookItem[]),
       ]);
-      const feedsByUri = new Map(feeds.map((f) => [f.atUri, f]));
       renderWatchesList(watches, refreshAll);
-      renderFeedsList(feeds, refreshAll);
-      renderWebhooksList(webhooks, feedsByUri, refreshAll);
+      if (canManageAlerts) {
+        const feedsByUri = new Map(feeds.map((f) => [f.atUri, f]));
+        renderFeedsList(feeds, refreshAll);
+        renderWebhooksList(webhooks, feedsByUri, refreshAll);
+      }
     };
 
-    if (!watchlistFormsBound) {
-      watchlistFormsBound = true;
+    if (canManageAlerts && !alertsFormsBound) {
+      alertsFormsBound = true;
       const feedForm = document.getElementById('new-feed-form') as HTMLFormElement | null;
       feedForm?.addEventListener('submit', async (event) => {
         event.preventDefault();
@@ -1142,6 +1147,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   async function hydrateProfile() {
     const targetDid = new URLSearchParams(window.location.search).get('did')?.trim() ?? '';
     const tabWatchlistBtn = document.getElementById('tab-watchlist');
+    const staffAlertsEl = document.getElementById('profile-staff-alerts');
 
     if (targetDid) {
       const [me, saved, bsky] = await Promise.all([
@@ -1154,8 +1160,10 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
       if (authEl) authEl.hidden = false;
 
       const isSelf = me.authenticated && me.did === targetDid;
+      const canManageAlerts = isSelf && hasStaffAccess(me);
       if (editProfileBtn) editProfileBtn.hidden = !isSelf;
       if (tabWatchlistBtn) tabWatchlistBtn.hidden = !isSelf;
+      if (staffAlertsEl) staffAlertsEl.hidden = !canManageAlerts;
 
       if (isSelf) {
         renderGitHubAndRoles(me);
@@ -1174,7 +1182,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
         hydrateStacks(targetDid, isSelf),
       ];
       if (isSelf) {
-        tasks.push(hydrateWatchlistAndAlerts(targetDid));
+        tasks.push(hydrateWatchlistAndAlerts(targetDid, canManageAlerts));
       }
       await Promise.all(tasks);
       return;
@@ -1188,9 +1196,11 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
       return;
     }
 
+    const canManageAlerts = hasStaffAccess(me);
     if (authEl) authEl.hidden = false;
     if (editProfileBtn) editProfileBtn.hidden = false;
     if (tabWatchlistBtn) tabWatchlistBtn.hidden = false;
+    if (staffAlertsEl) staffAlertsEl.hidden = !canManageAlerts;
 
     renderGitHubAndRoles(me);
     renderProfile(resolveProfileViewModel(me, null, null));
@@ -1200,7 +1210,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
       fetchSavedProfile(base),
       ownDid ? fetchPublicBskyProfile(ownDid) : Promise.resolve(null),
       ...(ownDid
-        ? [hydrateReviews(ownDid), hydrateStacks(ownDid, true), hydrateWatchlistAndAlerts(ownDid)]
+        ? [hydrateReviews(ownDid), hydrateStacks(ownDid, true), hydrateWatchlistAndAlerts(ownDid, canManageAlerts)]
         : []),
     ]);
     renderProfile(resolveProfileViewModel(me, saved, bsky));

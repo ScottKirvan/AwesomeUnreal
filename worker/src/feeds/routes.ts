@@ -165,12 +165,12 @@ async function handlePostFeed(
   }
 
   const subject = await loadSubject(env.DB, session.did);
-  const decision = evaluatePermission(subject, 'member:atproto_write');
+  const decision = evaluatePermission(subject, 'feed:create');
   if (!decision.allowed) {
     return apiError(
       403,
       decision.reason === 'account_suspended' ? 'account_suspended' : 'forbidden',
-      { message: 'Account is not permitted to write ATProto records' },
+      { message: 'Account is not permitted to create saved feeds' },
     );
   }
 
