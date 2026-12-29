@@ -24,6 +24,7 @@ import { apiError, json, readBody } from '../http.js';
 import { can } from '../permissions.js';
 import { subjectKey } from '../submissions.js';
 import { canStartDeploy, type DeployEnv, startDeploy } from './deploy.js';
+import { handleAdminPermissionsRoute, isAdminPermissionsRoute } from './permissionsRoutes.js';
 
 // The editor queue (cloudflare.md §3, "Admin Endpoints"; au_vetting.md step 6). Every admin
 // request is made by a signed-in account whose permissions allow editor:curate
@@ -349,11 +350,15 @@ function matchAdminRoute(pathname: string): AdminRoute | null {
 }
 
 // Every /api/admin/* request: the session and its permission, then the route, so nothing
-// about the API answers anyone but an editor.
+// about the API answers anyone but an editor (or permissions/moderation routes handled by
+// handleAdminPermissionsRoute).
 export async function handleAdminApi(request: Request, env: AdminEnv, outbound: Outbound, nowMs: number = Date.now()): Promise<Response> {
+  const url = new URL(request.url);
+  if (isAdminPermissionsRoute(url.pathname)) {
+    return handleAdminPermissionsRoute(request, env, nowMs);
+  }
   const editor = await editorOf(request, env);
   if (editor instanceof Response) return editor;
-  const url = new URL(request.url);
   const route = matchAdminRoute(url.pathname);
   if (!route) return apiError(404, 'not_found');
   if (route.kind === 'badId') return apiError(400, 'invalid_parameter', { parameter: 'id', message: 'The submission id is not valid.' });

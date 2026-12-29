@@ -437,6 +437,7 @@ describe('ATProto OAuth Worker routes and full login lifecycle', () => {
         pdsUrl: ALICE_PDS,
         githubLink: null,
         roles: [],
+        opsScopes: [],
       },
     });
 
