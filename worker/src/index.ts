@@ -1,4 +1,5 @@
 import { ADMIN_API_PREFIX, type AdminEnv, handleAdminApi } from './admin/routes.js';
+import { API_AUTHOR_META_ROUTE, handleAuthorMetaRoute } from './authorMeta/routes.js';
 import { API_GITHUB_LINK_ROUTE, handleGitHubLinkRoute } from './auth/githubOAuth.js';
 import { API_ME_ROUTE, type AuthEnv, handleApiMe, handleOAuthRoute } from './auth/routes.js';
 import { cachedForGeneration } from './cache.js';
@@ -22,6 +23,7 @@ import {
   handleReviewsRoute,
 } from './reviews/routes.js';
 import { API_FEEDS_ROUTE, handleFeedsRoute } from './feeds/routes.js';
+import { API_PETITIONS_ROUTE, handlePetitionsRoute } from './petitions/routes.js';
 import { API_STACKS_ROUTE, handleStacksRoute } from './stacks/routes.js';
 import { API_WATCH_ROUTE, handleWatchRoute } from './watch/routes.js';
 import {
@@ -170,6 +172,8 @@ export async function handle(
     : pathname === API_GITHUB_LINK_ROUTE ? (r: Request, e: AuthEnv) => handleGitHubLinkRoute(r, e)
     : pathname === API_MEMBERS_ROUTE ? (r: Request, e: AuthEnv) => handleMembersRoute(r, e)
     : pathname === API_PROFILE_ROUTE ? (r: Request, e: AuthEnv) => handleProfileRoute(r, e, outbound)
+    : pathname === API_AUTHOR_META_ROUTE ? (r: Request, e: AuthEnv) => handleAuthorMetaRoute(r, e, outbound)
+    : pathname === API_PETITIONS_ROUTE ? (r: Request, e: AuthEnv) => handlePetitionsRoute(r, e)
     : pathname === API_REVIEWS_ROUTE ? (r: Request, e: AuthEnv) => handleReviewsRoute(r, e, outbound)
     : pathname === API_RATINGS_SUMMARY_ROUTE ? (r: Request, e: AuthEnv) => handleRatingsSummaryRoute(r, e)
     : pathname === API_WATCH_ROUTE ? (r: Request, e: AuthEnv) => handleWatchRoute(r, e, outbound)
