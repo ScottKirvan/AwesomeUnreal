@@ -102,10 +102,10 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
               <a href={`${base}/`} class="dropdown-item">Home</a>
               <a href={`${base}/news/`} class="dropdown-item">News</a>
               <a href={`${base}/underground/`} class="dropdown-item">Underground</a>
-              <a href={`${base}/members/`} class="dropdown-item">Members</a>
               <a href={`${base}/network/`} class="dropdown-item">Au Universe</a>
               <a href={submitUrl} class="dropdown-item">Suggest New</a>
               <div id="nav-staff-links" hidden>
+                <a id="nav-members-link" href={`${base}/members/`} class="dropdown-item" hidden>Members</a>
                 <a id="nav-admin-link" href={`${base}/admin/`} class="dropdown-item" hidden>Admin Dashboard</a>
                 <a id="nav-review-link" href={`${base}/review/`} class="dropdown-item" hidden>Curation Queue</a>
                 <a id="nav-badges-link" href={`${base}/admin/badges/`} class="dropdown-item" hidden>Badge Manager</a>
@@ -432,6 +432,7 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
       const authLink = document.getElementById('auth-nav-link');
       const logoutBtn = document.getElementById('auth-logout-btn') as HTMLButtonElement | null;
       const navStaffLinks = document.getElementById('nav-staff-links');
+      const navMembersLink = document.getElementById('nav-members-link');
       const navAdminLink = document.getElementById('nav-admin-link');
       const navReviewLink = document.getElementById('nav-review-link');
       const navBadgesLink = document.getElementById('nav-badges-link');
@@ -464,6 +465,7 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
         const staffAccess = hasStaffAccess(user);
         const editorAccess = hasEditorAccess(user);
         if (navStaffLinks) navStaffLinks.hidden = !staffAccess;
+        if (navMembersLink) navMembersLink.hidden = !staffAccess;
         if (navAdminLink) navAdminLink.hidden = !staffAccess;
         if (navReviewLink) navReviewLink.hidden = !editorAccess;
         if (navBadgesLink) navBadgesLink.hidden = !editorAccess;

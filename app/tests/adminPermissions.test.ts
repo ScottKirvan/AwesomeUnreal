@@ -206,15 +206,25 @@ describe('UI RBAC gates and navigation markup', () => {
   it('Layout.astro hides staff/admin/review/badges links inside #nav-staff-links', () => {
     const layout = read('src/layouts/Layout.astro');
     expect(layout).toContain('id="nav-staff-links" hidden');
+    expect(layout).toContain('id="nav-members-link"');
     expect(layout).toContain('id="nav-admin-link"');
     expect(layout).toContain('id="nav-review-link"');
     expect(layout).toContain('id="nav-badges-link"');
     expect(layout).not.toContain('>Review Queue</a>');
     expect(layout).toContain('hasStaffAccess');
     expect(layout).toContain('hasEditorAccess');
+
+    const indexPage = read('src/pages/index.astro');
+    expect(indexPage).toContain('id="sidebar-members-link"');
+    const networkPage = read('src/pages/network.astro');
+    expect(networkPage).toContain('id="network-members-link"');
   });
 
-  it('/admin/, /review/, and /admin/badges/ gate their workspaces behind role checks', () => {
+  it('/admin/, /members/, /review/, and /admin/badges/ gate their workspaces behind role checks', () => {
+    const membersPage = read('src/pages/members.astro');
+    expect(membersPage).toContain('id="members-workspace" class="members-page" data-base={base} hidden');
+    expect(membersPage).toContain('hasStaffAccess(me)');
+    expect(membersPage).toContain('This page requires Moderator, Editor, or Admin permissions.');
     const adminPage = read('src/pages/admin/index.astro');
     expect(adminPage).toContain('id="admin-dashboard" class="admin-dashboard" hidden');
     expect(adminPage).toContain('hasStaffAccess(me)');
