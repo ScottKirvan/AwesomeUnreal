@@ -17,7 +17,14 @@ const manifest = loadBadgeManifest();
     <span>Badge Manager</span>
   </nav>
 
-  <section class="panel admin-badges-head">
+  <section id="badges-gate" class="panel gate-panel" role="status" aria-live="polite">
+    <h1>Badge Manager</h1>
+    <p id="badges-gate-msg" class="muted">Checking permissions…</p>
+    <button id="badges-sign-in-btn" type="button" class="btn btn-primary" hidden>Sign in with Bluesky</button>
+  </section>
+
+  <div id="badges-workspace" hidden>
+    <section class="panel admin-badges-head">
     <div class="head-row">
       <div>
         <h1>Badge Manager</h1>
@@ -81,12 +88,48 @@ const manifest = loadBadgeManifest();
       ))
     }
   </section>
+  </div>
 </Layout>
 
 <script id="badge-manifest-data" type="application/json" set:html={serializeJsonForScript(manifest)} />
 
 <script>
-  import { adminActionsEnabled } from '../../lib/adminGate.js';
+  import { adminActionsEnabled, hasEditorAccess } from '../../lib/adminGate.js';
+  import { fetchCurrentUser, normalizeBase } from '../../lib/authLoginUi.js';
+
+  const badgesGate = document.getElementById('badges-gate') as HTMLElement | null;
+  const badgesGateMsg = document.getElementById('badges-gate-msg') as HTMLParagraphElement | null;
+  const badgesSignInBtn = document.getElementById('badges-sign-in-btn') as HTMLButtonElement | null;
+  const badgesWorkspace = document.getElementById('badges-workspace') as HTMLElement | null;
+
+  badgesSignInBtn?.addEventListener('click', () => {
+    const dialog = document.getElementById('login-dialog');
+    if (dialog instanceof HTMLDialogElement) {
+      dialog.showModal();
+      (document.getElementById('login-handle-input') as HTMLInputElement | null)?.focus();
+    }
+  });
+
+  const base = normalizeBase(import.meta.env.BASE_URL ?? '');
+  void fetchCurrentUser(base).then((me) => {
+    if (!me.authenticated) {
+      if (badgesGateMsg) badgesGateMsg.textContent = 'Sign in with Bluesky to access Badge Manager.';
+      if (badgesSignInBtn) badgesSignInBtn.hidden = false;
+      return;
+    }
+    if (!hasEditorAccess(me)) {
+      if (badgesGateMsg) badgesGateMsg.textContent = 'This page requires Editor or Admin permissions.';
+      return;
+    }
+    if (badgesGate) badgesGate.hidden = true;
+    if (badgesWorkspace) badgesWorkspace.hidden = false;
+
+    if (adminActionsEnabled(me)) {
+      document.querySelectorAll<HTMLButtonElement>('.badge-save-btn').forEach((btn) => {
+        btn.hidden = false;
+      });
+    }
+  });
 
   const adminStatus = document.getElementById('admin-status') as HTMLParagraphElement;
   const downloadBtn = document.getElementById('download-manifest-btn') as HTMLButtonElement;
@@ -106,12 +149,7 @@ const manifest = loadBadgeManifest();
     adminStatus.textContent = 'Downloaded updated manifest.json.';
   });
 
-  // __MISSING_ADMIN_GATE__: Save to Repo stays hidden and unwired until the permissions matrix exists.
-  if (adminActionsEnabled()) {
-    document.querySelectorAll<HTMLButtonElement>('.badge-save-btn').forEach((btn) => {
-      btn.hidden = false;
-    });
-  }
+  // Gated above once fetchCurrentUser resolves and adminActionsEnabled(me) is true.
 
   document.querySelectorAll('.badge-admin-card').forEach((cardEl) => {
     const badgeId = cardEl.getAttribute('data-badge-id');
@@ -157,6 +195,21 @@ const manifest = loadBadgeManifest();
 
 
 <style>
+  .gate-panel {
+    margin-bottom: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+  .gate-panel h1 {
+    margin: 0;
+    font-size: 1.45rem;
+  }
+  .gate-panel[hidden],
+  #badges-workspace[hidden] {
+    display: none;
+  }
   .breadcrumb {
     display: flex;
     gap: 0.5rem;

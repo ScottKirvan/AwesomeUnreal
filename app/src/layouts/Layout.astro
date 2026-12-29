@@ -104,8 +104,12 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
               <a href={`${base}/underground/`} class="dropdown-item">Underground</a>
               <a href={`${base}/members/`} class="dropdown-item">Members</a>
               <a href={`${base}/network/`} class="dropdown-item">Au Universe</a>
-              <a href={`${base}/review/`} class="dropdown-item">Review Queue</a>
               <a href={submitUrl} class="dropdown-item">Suggest New</a>
+              <div id="nav-staff-links" hidden>
+                <a id="nav-admin-link" href={`${base}/admin/`} class="dropdown-item" hidden>Admin Dashboard</a>
+                <a id="nav-review-link" href={`${base}/review/`} class="dropdown-item" hidden>Curation Queue</a>
+                <a id="nav-badges-link" href={`${base}/admin/badges/`} class="dropdown-item" hidden>Badge Manager</a>
+              </div>
               <button id="auth-logout-btn" type="button" class="dropdown-item dropdown-item-btn" hidden>
                 Sign out
               </button>
@@ -412,6 +416,7 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
     </footer>
 
     <script>
+      import { hasEditorAccess, hasStaffAccess } from '../lib/adminGate.js';
       import {
         buildOAuthLoginUrl,
         consumeAuthErrorFromUrl,
@@ -421,10 +426,15 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
         isModifiedClick,
         normalizeBase,
         performLogout,
+        type MeUser,
       } from '../lib/authLoginUi.js';
 
       const authLink = document.getElementById('auth-nav-link');
       const logoutBtn = document.getElementById('auth-logout-btn') as HTMLButtonElement | null;
+      const navStaffLinks = document.getElementById('nav-staff-links');
+      const navAdminLink = document.getElementById('nav-admin-link');
+      const navReviewLink = document.getElementById('nav-review-link');
+      const navBadgesLink = document.getElementById('nav-badges-link');
       const loginDialog = document.getElementById('login-dialog');
       const loginForm = document.getElementById('login-form') as HTMLFormElement | null;
       const handleInput = document.getElementById('login-handle-input') as HTMLInputElement | null;
@@ -450,8 +460,18 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
         }
       }
 
+      function updateStaffNav(user: MeUser | null) {
+        const staffAccess = hasStaffAccess(user);
+        const editorAccess = hasEditorAccess(user);
+        if (navStaffLinks) navStaffLinks.hidden = !staffAccess;
+        if (navAdminLink) navAdminLink.hidden = !staffAccess;
+        if (navReviewLink) navReviewLink.hidden = !editorAccess;
+        if (navBadgesLink) navBadgesLink.hidden = !editorAccess;
+      }
+
       function renderLoggedOut() {
         isAuthenticated = false;
+        updateStaffNav(null);
         if (authLink) {
           authLink.classList.remove('nav-avatar-link');
           authLink.setAttribute('href', `${base}/profile/`);
@@ -548,6 +568,7 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
           if (me.authenticated) {
             const avatarUrl = me.avatarUrl || me.avatar || readStoredAvatarUrl();
             renderLoggedIn(formatAuthTitle(me), avatarUrl);
+            updateStaffNav(me);
           } else {
             renderLoggedOut();
           }
