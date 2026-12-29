@@ -22,6 +22,7 @@ import { loadSubject } from '../auth/subject.js';
 import type { Outbound } from '../github.js';
 import { apiError, json, readBody } from '../http.js';
 import { can } from '../permissions.js';
+import { ADMIN_PETITIONS_PREFIX, handleAdminPetitionsRoute } from '../petitions/routes.js';
 import { subjectKey } from '../submissions.js';
 import { canStartDeploy, type DeployEnv, startDeploy } from './deploy.js';
 import { handleAdminPermissionsRoute, isAdminPermissionsRoute } from './permissionsRoutes.js';
@@ -356,6 +357,9 @@ export async function handleAdminApi(request: Request, env: AdminEnv, outbound: 
   const url = new URL(request.url);
   if (isAdminPermissionsRoute(url.pathname)) {
     return handleAdminPermissionsRoute(request, env, nowMs);
+  }
+  if (url.pathname === ADMIN_PETITIONS_PREFIX || url.pathname.startsWith(`${ADMIN_PETITIONS_PREFIX}/`)) {
+    return handleAdminPetitionsRoute(request, env, nowMs);
   }
   const editor = await editorOf(request, env);
   if (editor instanceof Response) return editor;

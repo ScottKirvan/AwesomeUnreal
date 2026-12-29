@@ -30,6 +30,7 @@
     "test/reviewsApi.test.ts",
     "test/watchesStacksApi.test.ts",
     "test/feedsWebhooksApi.test.ts",
-    "test/adminPermissionsApi.test.ts"
+    "test/adminPermissionsApi.test.ts",
+    "test/authorMetaPetitionsApi.test.ts"
   ]
 }
