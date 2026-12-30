@@ -1,30 +1,15 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import type {
-  CatalogResource,
-  CurationDependencyKind,
-  CurationOverride,
-  ParsedEntry,
-} from './types.js';
+import type { CatalogResource, CurationDependencyKind, CurationOverride } from './types.js';
 import { normalizeUeVersions } from './uplugin.js';
-import { makeResourceId, normalizeSubjectUrl, parseGitHubRepo } from './url.js';
-
-export interface StagingEntryInput {
-  subjectUrl: string;
-  name: string;
-  category: string;
-  categorySlug: string;
-  description: string;
-}
 
 export interface CurationData {
-  stagingEntries: StagingEntryInput[];
   overrides: Record<string, CurationOverride>;
 }
 
-const EMPTY_CURATION: CurationData = { stagingEntries: [], overrides: {} };
+const EMPTY_CURATION: CurationData = { overrides: {} };
 
-/** Load curated staging entries and human review overrides from src/data/curation.json, or from filePath. */
+/** Load human review overrides from src/data/curation.json, or from filePath. */
 export function loadCurationData(filePath?: string): CurationData {
   const candidates = filePath
     ? [filePath]
@@ -33,34 +18,12 @@ export function loadCurationData(filePath?: string): CurationData {
     if (!existsSync(candidate)) continue;
     try {
       const parsed = JSON.parse(readFileSync(candidate, 'utf8')) as Partial<CurationData>;
-      return {
-        stagingEntries: Array.isArray(parsed.stagingEntries) ? parsed.stagingEntries : [],
-        overrides: parsed.overrides && typeof parsed.overrides === 'object' ? parsed.overrides : {},
-      };
+      return { overrides: parsed.overrides && typeof parsed.overrides === 'object' ? parsed.overrides : {} };
     } catch {
       return EMPTY_CURATION;
     }
   }
   return EMPTY_CURATION;
-}
-
-/** Convert stagingEntries into ParsedEntry objects marked with isStaging=true. */
-export function buildStagingParsedEntries(curation: CurationData): ParsedEntry[] {
-  return curation.stagingEntries.map((item) => {
-    const subjectUrl = normalizeSubjectUrl(item.subjectUrl);
-    const gh = parseGitHubRepo(subjectUrl);
-    return {
-      id: makeResourceId(subjectUrl, item.name),
-      subjectUrl,
-      name: item.name,
-      category: item.category,
-      categorySlug: item.categorySlug,
-      description: item.description,
-      sourceType: gh ? 'github' : 'external',
-      ...(gh ? { githubOwner: gh.owner, githubRepo: gh.repo } : {}),
-      isStaging: true,
-    };
-  });
 }
 
 /** Look up a human curation override by resource id or lowercase owner/repo key. */
