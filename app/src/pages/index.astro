@@ -11,6 +11,7 @@ import {
   buildCodeReviewStandouts,
   buildHomeRows,
   buildUndergroundSpotlight,
+  groupBentoColumns,
 } from '../lib/homeFeed.js';
 import { loadNewsJournal } from '../lib/news.js';
 import { sortUeVersionsDesc } from '../lib/sort.js';
@@ -214,9 +215,17 @@ const moduleScopes = [
               )}
             </div>
             <div class={`feed-strip feed-strip--${row.layout}`}>
-              {row.items.map((item) => (
-                <FeedCard item={item} layout={row.layout} />
-              ))}
+              {row.layout === 'mixed-bento'
+                ? groupBentoColumns(row.items).map((col) => (
+                    <div class={`bento-col bento-col--${col.variant}`}>
+                      {col.items.map((item) => (
+                        <FeedCard item={item} layout={row.layout} />
+                      ))}
+                    </div>
+                  ))
+                : row.items.map((item) => (
+                    <FeedCard item={item} layout={row.layout} />
+                  ))}
               {row.actionHref && row.actionLabel && (
                 <a href={row.actionHref} class="strip-end-card">
                   <span class="strip-end-icon" aria-hidden="true">
@@ -235,9 +244,6 @@ const moduleScopes = [
 
         {(standouts.length > 0 || undergroundSpotlight) && (
           <section class="feed-row-section underground-picks-section" data-row-id="underground-picks">
-            <div class="row-head">
-              <h2>Underground &amp; Code-Reviewed Picks</h2>
-            </div>
             <div class="underground-picks-grid">
               <div class="picks-panel">
                 <h3 class="picks-panel-title">Code Review Standouts</h3>
@@ -1247,6 +1253,12 @@ const moduleScopes = [
           card.hidden = !show;
           if (show) visibleCount += 1;
         });
+        sec.querySelectorAll<HTMLElement>('.bento-col').forEach((col) => {
+          const hasVisible = Array.from(col.querySelectorAll<HTMLElement>('.feed-card')).some(
+            (c) => !c.hidden,
+          );
+          col.hidden = !hasVisible;
+        });
         sec.hidden = visibleCount === 0;
       });
     }
@@ -1976,27 +1988,44 @@ const moduleScopes = [
     border-radius: 999px;
   }
   .feed-strip--mixed-bento {
-    display: grid;
-    grid-auto-flow: column;
-    grid-template-rows: repeat(2, minmax(0, auto));
-    grid-auto-columns: 300px;
-    gap: 1rem;
+    display: flex;
+    align-items: stretch;
+    gap: 0.9rem;
     overflow-x: auto;
     padding-bottom: 0.65rem;
     scroll-snap-type: x proximity;
     scrollbar-width: thin;
     scrollbar-color: var(--border) transparent;
   }
+  .bento-col {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    scroll-snap-align: start;
+  }
+  .bento-col[hidden] {
+    display: none;
+  }
+  .bento-col--wide {
+    flex: 0 0 520px;
+  }
+  .bento-col--narrow {
+    flex: 0 0 310px;
+  }
   .feed-strip--mixed-bento .feed-card {
-    flex: none;
+    flex: 0 0 auto;
     width: 100%;
-    height: 100%;
+    padding: 0.75rem 0.85rem;
+    gap: 0.45rem;
   }
   .feed-strip--mixed-bento .feed-card--wide {
-    grid-column: span 2;
+    flex: 0 0 auto;
+  }
+  .feed-strip--mixed-bento .feed-card--review .feed-card-excerpt {
+    -webkit-line-clamp: 2;
   }
   .feed-strip--mixed-bento .strip-end-card {
-    grid-row: 1 / -1;
+    flex: 0 0 180px;
     min-width: 180px;
   }
   .feed-card {
@@ -2113,10 +2142,13 @@ const moduleScopes = [
     flex-direction: row;
     align-items: stretch;
     gap: 0.85rem;
+    max-height: 160px;
+    flex: 0 0 auto;
   }
   .wide-news-thumb {
     flex: 0 0 42%;
     min-width: 160px;
+    max-height: 150px;
     border-radius: 8px;
     overflow: hidden;
     border: 1px solid var(--border);
@@ -2178,8 +2210,36 @@ const moduleScopes = [
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  .feed-strip--creators-row .feed-card--creator,
   .feed-card--creator {
-    flex: 0 0 280px;
+    flex: 0 0 340px;
+    padding: 0.7rem 0.9rem;
+    gap: 0.4rem;
+  }
+  .feed-card--creator .feed-card-top {
+    position: absolute;
+    top: 0.55rem;
+    right: 0.55rem;
+    left: auto;
+    z-index: 6;
+    min-height: 0;
+    pointer-events: none;
+  }
+  .feed-card--creator .feed-card-author {
+    display: none;
+  }
+  .feed-card--creator .feed-card-hover-actions {
+    background: rgba(15, 17, 23, 0.72);
+    backdrop-filter: blur(6px);
+    padding: 0.22rem;
+    border-radius: 10px;
+  }
+  .feed-card-body--creator {
+    gap: 0.35rem;
+    flex: 0 0 auto;
+  }
+  .feed-card--creator .feed-card-bottom {
+    padding-top: 0.35rem;
   }
   .creator-head {
     display: flex;
@@ -2717,14 +2777,18 @@ const moduleScopes = [
     .rail-toggle-btn {
       width: auto;
     }
-    .feed-strip--mixed-bento {
-      grid-auto-columns: 280px;
+    .bento-col--wide {
+      flex: 0 0 300px;
+    }
+    .bento-col--narrow {
+      flex: 0 0 270px;
     }
     .feed-card--wide {
       flex: 0 0 300px;
     }
     .feed-card-body--wide-news {
       flex-direction: column;
+      max-height: none;
     }
     .underground-picks-grid {
       grid-template-columns: 1fr;
