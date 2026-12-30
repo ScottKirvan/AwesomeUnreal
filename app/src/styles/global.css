@@ -47,6 +47,10 @@ a:hover {
   padding: 0 1.5rem;
 }
 
+.star-gold {
+  color: #fbbf24;
+}
+
 .site-header {
   position: sticky;
   top: 0;
