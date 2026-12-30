@@ -146,7 +146,7 @@ describe('engagementClient', () => {
 describe('FeedCard and index.astro engagement wiring', () => {
   it('exposes data-engagement-key and .impressions-count on FeedCard.astro', () => {
     const cardSource = readFileSync(path.join(appRoot, 'src/components/FeedCard.astro'), 'utf8');
-    expect(cardSource).toContain('data-engagement-key={item.subjectUrl || item.id}');
+    expect(cardSource).toContain('data-engagement-key={isUndergroundHeadlines ? undefined : item.subjectUrl || item.id}');
     expect(cardSource).toContain('<span class="impressions-count">{item.stats.impressions}</span>');
   });
 

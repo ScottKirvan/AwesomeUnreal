@@ -9,6 +9,7 @@ const { item } = Astro.props;
 const visibleTags = item.tags.slice(0, 3);
 const extraTagCount = Math.max(0, item.tags.length - visibleTags.length);
 const primaryTag = visibleTags[0] ?? 'unreal';
+const isUndergroundHeadlines = Boolean(item.undergroundHeadlines);
 ---
 
 <article
@@ -19,7 +20,7 @@ const primaryTag = visibleTags[0] ?? 'unreal';
   data-detail-href={item.detailHref}
   data-external-url={item.externalUrl ?? item.detailHref}
   data-subject-url={item.subjectUrl ?? ''}
-  data-engagement-key={item.subjectUrl || item.id}
+  data-engagement-key={isUndergroundHeadlines ? undefined : item.subjectUrl || item.id}
   data-reason={item.reason}
   data-author={item.authorName}
   data-primary-tag={primaryTag}
@@ -30,7 +31,7 @@ const primaryTag = visibleTags[0] ?? 'unreal';
         <img src={item.authorAvatarUrl} alt={item.authorName} width="28" height="28" loading="lazy" />
       ) : (
         <span class="author-monogram" aria-hidden="true">
-          {item.authorName.slice(0, 1).toUpperCase()}
+          {item.authorName === 'Au' ? 'Au' : item.authorName.slice(0, 1).toUpperCase()}
         </span>
       )}
       <span class="author-label">{item.authorHandle || item.authorName}</span>
@@ -90,92 +91,109 @@ const primaryTag = visibleTags[0] ?? 'unreal';
     </div>
   </div>
 
-  <a href={item.detailHref} class="feed-card-body">
-    <div class="feed-card-badges">
-      {item.kind === 'underground' && <span class="badge badge-accent">UE Underground</span>}
-      {item.kind === 'resource' && (
-        <span class="badge badge-accent">
-          {item.resourceType === 'plugin' ? 'Plugin' : 'Resource'}
-        </span>
-      )}
-      {item.kind === 'quiet-gem' && <span class="badge badge-accent">Quiet Gem</span>}
-      {item.kind === 'news' && <span class="badge badge-accent">News</span>}
-      {item.kind === 'review' && <span class="badge badge-accent">Review</span>}
-      {item.kind === 'stack' && <span class="badge badge-accent">Stack</span>}
-      {item.kind === 'creator' && <span class="badge badge-accent">Creator</span>}
-      {item.kind === 'review' && item.rating && (
-        <span class="badge badge-green">{'★'.repeat(item.rating)}</span>
-      )}
-      {item.compatStatus && (
-        <span class={`badge ${item.compatStatus === 'works' ? 'badge-green' : 'badge-amber'}`}>
-          {item.compatStatus}
-        </span>
-      )}
-      {typeof item.score === 'number' && <span class="badge badge-green">{item.score}/100</span>}
-    </div>
-
-    <h3 class="feed-card-title">{item.title}</h3>
-    {item.excerpt && <p class="feed-card-excerpt">{item.excerpt}</p>}
-
-    <div class="feed-card-tags">
-      {visibleTags.map((t) => (
-        <span class="tag-chip">#{t}</span>
-      ))}
-      {extraTagCount > 0 && <span class="tag-chip">+{extraTagCount}</span>}
-    </div>
-
-    <div class="feed-card-meta">{item.metaText}</div>
-
-    {item.collageImages && item.collageImages.length > 0 ? (
-      <div class="feed-card-collage">
-        {item.collageImages.slice(0, 3).map((src) => (
-          <img src={src} alt="" loading="lazy" />
-        ))}
+  {isUndergroundHeadlines ? (
+    <div class="feed-card-body">
+      <div class="feed-card-badges">
+        {item.kind === 'underground' && <span class="badge badge-accent">UE Underground</span>}
       </div>
-    ) : (
-      item.imageUrl && (
-        <div class="feed-card-thumb">
-          <img src={item.imageUrl} alt={item.title} loading="lazy" />
+      <ul class="ug-card-headlines">
+        {item.undergroundHeadlines!.map((h) => (
+          <li>
+            <a href={h.href}>{h.title}</a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  ) : (
+    <a href={item.detailHref} class="feed-card-body">
+      <div class="feed-card-badges">
+        {item.kind === 'underground' && <span class="badge badge-accent">UE Underground</span>}
+        {item.kind === 'resource' && (
+          <span class="badge badge-accent">
+            {item.resourceType === 'plugin' ? 'Plugin' : 'Resource'}
+          </span>
+        )}
+        {item.kind === 'quiet-gem' && <span class="badge badge-accent">Quiet Gem</span>}
+        {item.kind === 'news' && <span class="badge badge-accent">News</span>}
+        {item.kind === 'review' && <span class="badge badge-accent">Review</span>}
+        {item.kind === 'stack' && <span class="badge badge-accent">Stack</span>}
+        {item.kind === 'creator' && <span class="badge badge-accent">Creator</span>}
+        {item.kind === 'review' && item.rating && (
+          <span class="badge badge-green">{'★'.repeat(item.rating)}</span>
+        )}
+        {item.compatStatus && (
+          <span class={`badge ${item.compatStatus === 'works' ? 'badge-green' : 'badge-amber'}`}>
+            {item.compatStatus}
+          </span>
+        )}
+        {typeof item.score === 'number' && <span class="badge badge-green">{item.score}/100</span>}
+      </div>
+
+      <h3 class="feed-card-title">{item.title}</h3>
+      {item.excerpt && <p class="feed-card-excerpt">{item.excerpt}</p>}
+
+      <div class="feed-card-tags">
+        {visibleTags.map((t) => (
+          <span class="tag-chip">#{t}</span>
+        ))}
+        {extraTagCount > 0 && <span class="tag-chip">+{extraTagCount}</span>}
+      </div>
+
+      <div class="feed-card-meta">{item.metaText}</div>
+
+      {item.collageImages && item.collageImages.length > 0 ? (
+        <div class="feed-card-collage">
+          {item.collageImages.slice(0, 3).map((src) => (
+            <img src={src} alt="" loading="lazy" />
+          ))}
         </div>
-      )
-    )}
-  </a>
-
-  <div class="feed-card-bottom">
-    <button type="button" class="bottom-action upvote-btn" aria-pressed="false" title="Upvote">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M9 18v-6H5l7-7 7 7h-4v6H9z"></path>
-      </svg>
-      <span class="upvote-count">{item.stats.upvotes}</span>
-    </button>
-
-    <a href={item.detailHref} class="bottom-action" title="Comments & details">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-      </svg>
-      <span class="comments-count">{item.stats.comments}</span>
+      ) : (
+        item.imageUrl && (
+          <div class="feed-card-thumb">
+            <img src={item.imageUrl} alt={item.title} loading="lazy" />
+          </div>
+        )
+      )}
     </a>
+  )}
 
-    <button type="button" class="bottom-action downvote-btn" aria-pressed="false" title="Downvote">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M15 6v6h4l-7 7-7-7h4V6h6z"></path>
-      </svg>
-    </button>
+  {!isUndergroundHeadlines && (
+    <div class="feed-card-bottom">
+      <button type="button" class="bottom-action upvote-btn" aria-pressed="false" title="Upvote">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M9 18v-6H5l7-7 7 7h-4v6H9z"></path>
+        </svg>
+        <span class="upvote-count">{item.stats.upvotes}</span>
+      </button>
 
-    <button type="button" class="bottom-action copy-link-btn" title="Copy link">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
-        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
-      </svg>
-    </button>
+      <a href={item.detailHref} class="bottom-action" title="Comments & details">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+        </svg>
+        <span class="comments-count">{item.stats.comments}</span>
+      </a>
 
-    <span class="impressions" title="Impressions">
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <line x1="18" y1="20" x2="18" y2="10"></line>
-        <line x1="12" y1="20" x2="12" y2="4"></line>
-        <line x1="6" y1="20" x2="6" y2="14"></line>
-      </svg>
-      <span class="impressions-count">{item.stats.impressions}</span>
-    </span>
-  </div>
+      <button type="button" class="bottom-action downvote-btn" aria-pressed="false" title="Downvote">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M15 6v6h4l-7 7-7-7h4V6h6z"></path>
+        </svg>
+      </button>
+
+      <button type="button" class="bottom-action copy-link-btn" title="Copy link">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+        </svg>
+      </button>
+
+      <span class="impressions" title="Impressions">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="20" x2="18" y2="10"></line>
+          <line x1="12" y1="20" x2="12" y2="4"></line>
+          <line x1="6" y1="20" x2="6" y2="14"></line>
+        </svg>
+        <span class="impressions-count">{item.stats.impressions}</span>
+      </span>
+    </div>
+  )}
 </article>
