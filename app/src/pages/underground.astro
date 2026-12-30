@@ -2,8 +2,10 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import Layout from '../layouts/Layout.astro';
+import YouTubeIcon from '../components/YouTubeIcon.astro';
 import { loadCatalog } from '../lib/catalog.js';
 import { loadNewsJournal } from '../lib/news.js';
+import { isYouTubeUrl } from '../lib/url.js';
 import {
   UNDERGROUND_KIND_LABELS,
   buildUndergroundEntries,
@@ -63,6 +65,7 @@ const isExternal = (href: string) => /^https?:\/\//i.test(href);
                 href={e.href}
                 {...(isExternal(e.href) ? { target: '_blank', rel: 'noopener' } : {})}
               >
+                {isYouTubeUrl(e.href) && <><YouTubeIcon />{' '}</>}
                 {e.title}
               </a>
             </h2>

@@ -1,8 +1,17 @@
 ---
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import pkg from '../../package.json';
 import { loadCatalog } from '../lib/catalog.js';
 import { buildSiteCredits } from '../lib/credits.js';
+import { loadNewsJournal } from '../lib/news.js';
 import { docsHref } from '../lib/siteAddress.js';
+import {
+  buildUndergroundEntries,
+  parseReleasePleaseChangelog,
+  storedNewsItems,
+  undergroundAnchorId,
+} from '../lib/underground.js';
 import { siteEnvironment } from '../../../site-address.mjs';
 import { webAnalyticsLoader } from '../../../web-analytics.mjs';
 import '../styles/global.css';
@@ -22,6 +31,16 @@ const analyticsLoader = webAnalyticsLoader(siteEnvironment());
 const creditGroups = buildSiteCredits(base);
 const submitUrl = `${base}/submit/`;
 const catalog = loadCatalog();
+const changelogPath = path.resolve(process.cwd(), '../notes/CHANGELOG.md');
+const changelog = existsSync(changelogPath)
+  ? parseReleasePleaseChangelog(readFileSync(changelogPath, 'utf8'))
+  : [];
+const tickerEntries = buildUndergroundEntries({
+  resources: catalog.resources,
+  newsItems: storedNewsItems(loadNewsJournal()),
+  changelog,
+  base,
+}).slice(0, 12);
 const lastUpdated = new Date(catalog.generatedAt).toLocaleDateString('en-US', {
   year: 'numeric',
   month: 'long',
@@ -133,6 +152,35 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
         </form>
       </div>
     </header>
+    {
+      tickerEntries.length > 0 && (
+        <div class="ug-ticker" aria-label="Underground updates">
+          <div class="container ug-ticker-inner">
+            <a href={`${base}/underground/`} class="ug-ticker-badge">
+              UNDERGROUND
+            </a>
+            <div class="ug-ticker-viewport">
+              <div class="ug-ticker-track">
+                {[0, 1].map((pass) => (
+                  <div class="ug-ticker-group" aria-hidden={pass === 1 ? 'true' : undefined}>
+                    {tickerEntries.map((entry) => (
+                      <a
+                        href={`${base}/underground/#${undergroundAnchorId(entry.id)}`}
+                        class="ug-ticker-item"
+                        tabindex={pass === 1 ? -1 : undefined}
+                      >
+                        <span class="ug-ticker-kind">{entry.kindLabel}</span>
+                        <span class="ug-ticker-title">{entry.title}</span>
+                      </a>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )
+    }
     <script is:inline>
       (() => {
         try {

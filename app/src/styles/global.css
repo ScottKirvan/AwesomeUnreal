@@ -41,9 +41,10 @@ a:hover {
 }
 
 .container {
-  max-width: 1280px;
+  width: 100%;
+  max-width: none;
   margin: 0 auto;
-  padding: 0 1.25rem;
+  padding: 0 1.5rem;
 }
 
 .site-header {
@@ -53,6 +54,108 @@ a:hover {
   background: rgba(15, 17, 23, 0.9);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border);
+}
+
+.ug-ticker {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  font-size: 0.8rem;
+  line-height: 1.25;
+}
+
+.ug-ticker-inner {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 34px;
+  overflow: hidden;
+}
+
+.ug-ticker-badge {
+  flex-shrink: 0;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid rgba(59, 130, 246, 0.28);
+  border-radius: 999px;
+  padding: 0.18rem 0.55rem;
+  white-space: nowrap;
+}
+
+.ug-ticker-badge:hover {
+  text-decoration: none;
+  background: rgba(59, 130, 246, 0.22);
+}
+
+.ug-ticker-viewport {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  mask-image: linear-gradient(to right, transparent, #000 16px, #000 calc(100% - 16px), transparent);
+}
+
+.ug-ticker-track {
+  display: flex;
+  width: max-content;
+  animation: ug-ticker-scroll 55s linear infinite;
+}
+
+.ug-ticker:hover .ug-ticker-track,
+.ug-ticker:focus-within .ug-ticker-track {
+  animation-play-state: paused;
+}
+
+.ug-ticker-group {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  padding-right: 1.5rem;
+}
+
+.ug-ticker-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.ug-ticker-item:hover {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.ug-ticker-kind {
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 0.72rem;
+}
+
+.ug-ticker-title {
+  max-width: 34ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@keyframes ug-ticker-scroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ug-ticker-track {
+    animation: none;
+  }
+  .ug-ticker-viewport {
+    overflow-x: auto;
+    mask-image: none;
+  }
 }
 
 .header-inner {

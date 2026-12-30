@@ -1,7 +1,9 @@
 ---
 import HeartIcon from '../components/HeartIcon.astro';
+import YouTubeIcon from '../components/YouTubeIcon.astro';
 import Layout from '../layouts/Layout.astro';
 import { formatNewsDate, loadNewsJournal } from '../lib/news.js';
+import { isYouTubeUrl } from '../lib/url.js';
 
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 const journal = loadNewsJournal();
@@ -67,6 +69,7 @@ const {
           <div class="news-eyebrow">{NEWS_LEAD.sectionLabel}</div>
           <h1 class="news-lead-title">
             <a href={NEWS_LEAD.url} target="_blank" rel="noopener">
+              {isYouTubeUrl(NEWS_LEAD.url) && <><YouTubeIcon size={18} />{' '}</>}
               {NEWS_LEAD.title}
             </a>
           </h1>
@@ -122,6 +125,7 @@ const {
                 rel="noopener"
                 class="news-inline-title"
               >
+                {isYouTubeUrl(item.url) && <><YouTubeIcon />{' '}</>}
                 {item.title}
               </a>{' '}
               <span class="news-editorial-copy">{item.summary}</span>
@@ -170,6 +174,7 @@ const {
           <span>{NEWS_QUOTE.sectionLabel}</span>
           <span aria-hidden="true">·</span>
           <a href={NEWS_QUOTE.url} target="_blank" rel="noopener">
+            {isYouTubeUrl(NEWS_QUOTE.url) && <><YouTubeIcon />{' '}</>}
             {NEWS_QUOTE.articleTitle}
           </a>
         </div>
@@ -228,6 +233,7 @@ const {
                   rel="noopener"
                   class="news-inline-title"
                 >
+                  {isYouTubeUrl(item.url) && <><YouTubeIcon />{' '}</>}
                   {item.title}
                 </a>{' '}
                 <span class="news-editorial-copy">{item.summary}</span>
@@ -284,6 +290,7 @@ const {
                   rel="noopener"
                   class="news-inline-title"
                 >
+                  {isYouTubeUrl(item.url) && <><YouTubeIcon />{' '}</>}
                   {item.title}
                 </a>{' '}
                 <span class="news-editorial-copy">{item.summary}</span>
@@ -316,6 +323,7 @@ const {
                         rel="noopener"
                         class="news-inline-title"
                       >
+                        {isYouTubeUrl(item.url) && <><YouTubeIcon />{' '}</>}
                         {item.title}
                       </a>
                     )}{' '}

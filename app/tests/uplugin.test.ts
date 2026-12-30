@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   deriveModuleScope,
@@ -119,5 +121,13 @@ describe('inferUeVersions', () => {
       '4.27',
       'UE5',
     ]);
+  });
+});
+
+describe('resource detail .uplugin Inspector panel', () => {
+  it('omits the .uplugin Inspector section when resource.upluginMeta is absent', () => {
+    const page = readFileSync(path.resolve(process.cwd(), 'src/pages/resources/[id].astro'), 'utf8');
+    expect(page).toMatch(/resource\.upluginMeta\s*&&\s*\(\s*<section class="panel">\s*<h2>\.uplugin Inspector<\/h2>/s);
+    expect(page).not.toContain('No <code>.uplugin</code> manifest detected');
   });
 });
