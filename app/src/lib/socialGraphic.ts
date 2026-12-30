@@ -44,12 +44,12 @@ interface PaletteSpec {
 }
 
 const COLOR_PRESETS: Record<SocialGraphicColor, PaletteSpec> = {
-  indigo: { hue: 228, saturation: 28, lightness: 17, defaultPattern: 'grid' },
-  teal: { hue: 178, saturation: 26, lightness: 16, defaultPattern: 'circuit' },
-  amber: { hue: 34, saturation: 26, lightness: 16, defaultPattern: 'hex' },
-  emerald: { hue: 154, saturation: 24, lightness: 16, defaultPattern: 'waves' },
-  crimson: { hue: 346, saturation: 25, lightness: 16, defaultPattern: 'hex' },
-  slate: { hue: 215, saturation: 18, lightness: 16, defaultPattern: 'grid' },
+  indigo: { hue: 226, saturation: 20, lightness: 25, defaultPattern: 'grid' },
+  teal: { hue: 184, saturation: 20, lightness: 24, defaultPattern: 'circuit' },
+  amber: { hue: 32, saturation: 20, lightness: 23, defaultPattern: 'hex' },
+  emerald: { hue: 158, saturation: 19, lightness: 23, defaultPattern: 'waves' },
+  crimson: { hue: 344, saturation: 19, lightness: 24, defaultPattern: 'hex' },
+  slate: { hue: 218, saturation: 16, lightness: 24, defaultPattern: 'grid' },
 };
 
 const CATEGORY_GROUP_PALETTES: Record<string, PaletteSpec> = {
@@ -210,22 +210,31 @@ function buildPatternLayer(
 }
 
 function buildSilhouettes(hue: number, sat: number, hash: number): string {
-  const s1 = hsl(hue + 4, sat + 5, 32);
-  const s2 = hsl(hue - 6, sat + 2, 28);
-  const cx1 = 150 + (hash % 90);
-  const cy1 = 140 + ((hash >> 3) % 70);
-  const cx2 = 1040 + ((hash >> 6) % 90);
-  const cy2 = 460 + ((hash >> 9) % 70);
-  const rot = (hash % 5) * 9 - 18;
+  const s1 = hsl(hue + 2, sat + 4, 48);
+  const s2 = hsl(hue - 4, sat + 2, 58);
+  const lx1 = -40 + (hash % 40);
+  const ly1 = 360 + ((hash >> 3) % 45);
+  const rx1 = 980 + ((hash >> 5) % 40);
+  const ry1 = -35 + ((hash >> 7) % 35);
+  const rx2 = 1010 + ((hash >> 9) % 35);
+  const ry2 = 330 + ((hash >> 11) % 35);
 
   return [
-    `<g fill="${s1}" fill-opacity="0.24">`,
-    `  <circle cx="${cx1}" cy="${cy1}" r="145" />`,
-    `  <rect x="${cx2 - 130}" y="${cy2 - 130}" width="260" height="260" rx="44" transform="rotate(${rot} ${cx2} ${cy2})" />`,
+    `<g fill="${s1}" fill-opacity="0.16">`,
+    `  <rect x="${lx1}" y="${ly1}" width="240" height="240" rx="28" />`,
+    `  <rect x="${lx1 + 120}" y="${ly1 + 80}" width="150" height="150" rx="22" />`,
+    `  <rect x="${rx1}" y="${ry1}" width="220" height="220" rx="26" />`,
+    `  <rect x="${rx2}" y="${ry2}" width="210" height="210" rx="24" />`,
     `</g>`,
-    `<g fill="none" stroke="${s2}" stroke-width="28" stroke-opacity="0.22">`,
-    `  <circle cx="${1060 - (hash % 80)}" cy="${130 + ((hash >> 4) % 50)}" r="110" />`,
-    `  <rect x="${120 + ((hash >> 5) % 60)}" y="${410 + ((hash >> 7) % 40)}" width="180" height="180" rx="32" />`,
+    `<g fill="none" stroke="${s2}" stroke-width="1.5" stroke-opacity="0.22">`,
+    `  <line x1="70" y1="340" x2="70" y2="620" stroke-dasharray="4 6" />`,
+    `  <line x1="30" y1="530" x2="360" y2="530" stroke-dasharray="4 6" />`,
+    `  <line x1="940" y1="110" x2="1240" y2="110" />`,
+    `  <line x1="1060" y1="20" x2="1060" y2="290" stroke-dasharray="4 6" />`,
+    `  <circle cx="940" cy="110" r="7" />`,
+    `  <circle cx="1140" cy="110" r="10" />`,
+    `  <circle cx="1060" cy="480" r="8" />`,
+    `  <circle cx="1210" cy="540" r="78" />`,
     `</g>`,
   ].join('\n');
 }
@@ -235,32 +244,14 @@ export function generateSocialGraphicSvg(options: SocialGraphicOptions): string 
   const pattern = resolvePattern(options, palette);
   const hash = hashString(options.id || options.name || 'awesome-unreal');
 
-  const hueShift = (hash % 21) - 10;
+  const hueShift = (hash % 15) - 7;
   const hue = ((palette.hue + hueShift) % 360 + 360) % 360;
   const sat = palette.saturation;
   const baseLight = palette.lightness;
 
-  // 4x2 tonal patchwork grid (each tile 320x320)
-  const tileWidth = SOCIAL_GRAPHIC_WIDTH / 4;
-  const tileHeight = SOCIAL_GRAPHIC_HEIGHT / 2;
-  const lightnessOffsets = [-4, 1, -2, 3, 2, -3, 4, -1];
-  const tiles: string[] = [];
-
-  for (let row = 0; row < 2; row += 1) {
-    for (let col = 0; col < 4; col += 1) {
-      const idx = row * 4 + col;
-      const hashOffset = (((hash >> (idx * 3)) & 3) - 1) * 1.5;
-      const step = lightnessOffsets[(idx + (hash % 8)) % lightnessOffsets.length];
-      const tileColor = hsl(
-        hue + ((idx % 2 === 0 ? 1 : -1) * ((hash >> idx) & 1) * 3),
-        sat + ((idx % 3) - 1) * 2,
-        baseLight + step + hashOffset,
-      );
-      tiles.push(
-        `<rect x="${col * tileWidth}" y="${row * tileHeight}" width="${tileWidth}" height="${tileHeight}" fill="${tileColor}" />`,
-      );
-    }
-  }
+  const bgTop = hsl(hue, sat, baseLight + 3);
+  const bgBottom = hsl(hue + 4, sat + 2, baseLight - 4);
+  const gradId = `sg-bg-${hash.toString(36)}`;
 
   const patternLayer = buildPatternLayer(pattern, hue, sat, hash);
   const silhouettesLayer = buildSilhouettes(hue, sat, hash);
@@ -270,7 +261,7 @@ export function generateSocialGraphicSvg(options: SocialGraphicOptions): string 
   const pillX = (SOCIAL_GRAPHIC_WIDTH - pillTextWidth) / 2;
 
   const { lines, fontSize } = wrapTitleLines(options.name);
-  const titleStartY = lines.length === 1 ? 352 : 326;
+  const titleStartY = lines.length === 1 ? 348 : 322;
   const lineHeight = Math.round(fontSize * 1.24);
   const titleElements = lines
     .map((line, i) => {
@@ -279,26 +270,29 @@ export function generateSocialGraphicSvg(options: SocialGraphicOptions): string 
     })
     .join('\n  ');
 
-  const accentBarColor = hsl(hue, sat + 14, 58);
+  const accentBarColor = hsl(hue, sat + 16, 62);
 
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SOCIAL_GRAPHIC_WIDTH} ${SOCIAL_GRAPHIC_HEIGHT}" width="${SOCIAL_GRAPHIC_WIDTH}" height="${SOCIAL_GRAPHIC_HEIGHT}" role="img" aria-label="${escapeXml(options.name)}">`,
-    `  <g id="patchwork-grid">`,
-    `    ${tiles.join('\n    ')}`,
+    `  <defs>`,
+    `    <linearGradient id="${gradId}" x1="0%" y1="0%" x2="100%" y2="100%">`,
+    `      <stop offset="0%" stop-color="${bgTop}" />`,
+    `      <stop offset="100%" stop-color="${bgBottom}" />`,
+    `    </linearGradient>`,
+    `  </defs>`,
+    `  <rect x="0" y="0" width="${SOCIAL_GRAPHIC_WIDTH}" height="${SOCIAL_GRAPHIC_HEIGHT}" fill="url(#${gradId})" />`,
+    `  <g id="pattern-${pattern}" opacity="0.55">`,
+    `    ${patternLayer}`,
     `  </g>`,
     `  <g id="silhouettes">`,
     `    ${silhouettesLayer}`,
     `  </g>`,
-    `  <g id="pattern-${pattern}">`,
-    `    ${patternLayer}`,
-    `  </g>`,
-    `  <rect x="0" y="0" width="${SOCIAL_GRAPHIC_WIDTH}" height="${SOCIAL_GRAPHIC_HEIGHT}" fill="rgba(11, 14, 20, 0.28)" />`,
     `  <g id="category-pill">`,
-    `    <rect x="${pillX}" y="220" width="${pillTextWidth}" height="38" rx="19" fill="rgba(15, 23, 42, 0.56)" stroke="rgba(248, 250, 252, 0.22)" stroke-width="1.5" />`,
-    `    <text x="640" y="244" text-anchor="middle" fill="#e2e8f0" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="14" font-weight="600" letter-spacing="0.08em">${safeCategory}</text>`,
+    `    <rect x="${pillX}" y="220" width="${pillTextWidth}" height="36" rx="18" fill="rgba(15, 23, 42, 0.34)" stroke="rgba(248, 250, 252, 0.2)" stroke-width="1" />`,
+    `    <text x="640" y="243" text-anchor="middle" fill="#e2e8f0" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="13" font-weight="600" letter-spacing="0.08em">${safeCategory}</text>`,
     `  </g>`,
     `  ${titleElements}`,
-    `  <rect x="596" y="${titleStartY + lines.length * lineHeight - 10}" width="88" height="4" rx="2" fill="${accentBarColor}" opacity="0.85" />`,
+    `  <rect x="604" y="${titleStartY + lines.length * lineHeight - 10}" width="72" height="3" rx="1.5" fill="${accentBarColor}" opacity="0.75" />`,
     `</svg>`,
   ].join('\n');
 }

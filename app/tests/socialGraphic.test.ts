@@ -29,7 +29,8 @@ describe('socialGraphic', () => {
     expect(svg).toContain('fill="#f8fafc"');
     expect(svg).toContain('ABILITY SYSTEM');
     expect(svg).toContain('Gameplay Ability Helpers');
-    expect(svg).toContain('id="patchwork-grid"');
+    expect(svg).toContain('<linearGradient id="sg-bg-');
+    expect(svg).toContain('id="silhouettes"');
   });
 
   it('escapes XML special characters in plugin names, categories, and data URIs', () => {
