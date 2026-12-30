@@ -31,8 +31,7 @@ describe('code-review.yml workflow', () => {
     const wfPath = path.resolve(process.cwd(), '../.github/workflows/code-review.yml');
     const yamlText = readFileSync(wfPath, 'utf8');
     expect(yamlText).toContain('workflow_dispatch:');
-    expect(yamlText).toContain('repository_dispatch:');
-    expect(yamlText).toContain('autoqa-code-review');
+    expect(yamlText).not.toContain('repository_dispatch:');
     expect(yamlText).toContain('ScottKirvan/AwesomeUnreal-CodeReview/.github/workflows/vet.yml@v1.1.1');
     expect(yamlText).toContain('code-review-report');
     expect(yamlText).toContain('gitleaks-secrets');
