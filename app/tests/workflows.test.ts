@@ -1153,3 +1153,19 @@ describe('given every workflow step that runs the autoQA script', () => {
     expect(runs.filter((run) => !run.installedFirst).map((run) => run.where)).toEqual([]);
   });
 });
+
+describe('given the release notes footer in release.yml and pre-release-staging.yml', () => {
+  const footers = ['release.yml', 'pre-release-staging.yml'].map((file) => ({
+    file,
+    text: readFileSync(path.join(workflowsDir, file), 'utf8'),
+  }));
+
+  it("then the User Guide link is production's docs address from site-address.mjs", async () => {
+    const { siteAddress } = await import('../../site-address.mjs');
+    for (const { file, text } of footers) expect(text, file).toContain(`[User Guide](${siteAddress('production').docsUrl})`);
+  });
+
+  it('then no workflow links to the retired GitHub Pages site', () => {
+    for (const { file, text } of footers) expect(text, file).not.toContain('.github.io');
+  });
+});
