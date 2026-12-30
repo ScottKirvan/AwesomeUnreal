@@ -387,17 +387,25 @@ describe('astro page wiring', () => {
     expect(detailSource).toContain('login-dialog');
   });
 
-  it('profile.astro wires reviews, stacks, and watchlist/feeds/discord tabs', () => {
+  it('profile.astro and memberProfileClient.ts wire reviews, stacks, maintained, and watchlist/feeds/discord sections', () => {
     const profileSource = readFileSync(
       resolve(process.cwd(), 'src/pages/profile.astro'),
       'utf8',
     );
-    expect(profileSource).toContain('data-tab="watchlist"');
-    expect(profileSource).toContain('data-panel="watchlist"');
-    expect(profileSource).toContain('/api/reviews?authorDid=');
-    expect(profileSource).toContain('fetchStacks');
-    expect(profileSource).toContain('createStack');
-    expect(profileSource).toContain('deleteStack');
+    const clientSource = readFileSync(
+      resolve(process.cwd(), 'src/lib/memberProfileClient.ts'),
+      'utf8',
+    );
+    const mpvSource = readFileSync(
+      resolve(process.cwd(), 'src/components/MemberProfileView.astro'),
+      'utf8',
+    );
+    expect(profileSource).toContain('data-account-view="watchlist"');
+    expect(profileSource).toContain('data-account-view="resources"');
+    expect(clientSource).toContain('/api/reviews?authorDid=');
+    expect(clientSource).toContain('fetchStacks');
+    expect(clientSource).toContain('createStack');
+    expect(clientSource).toContain('deleteStack');
     expect(profileSource).toContain('fetchMyWatches');
     expect(profileSource).toContain('fetchFeeds');
     expect(profileSource).toContain('createFeed');
@@ -406,7 +414,7 @@ describe('astro page wiring', () => {
     expect(profileSource).toContain('createDiscordWebhook');
     expect(profileSource).toContain('deleteDiscordWebhook');
     expect(profileSource).toContain('fetchMaintainedPlugins');
-    expect(profileSource).toContain('id="profile-plugins-list"');
+    expect(mpvSource).toContain('id="mpv-plugins-grid"');
     expect(profileSource).toContain('All Watched Resources');
   });
 

@@ -512,9 +512,19 @@ export interface MaintainedPluginSummary {
   name: string;
   description: string;
   category: string;
+  categorySlug: string;
   githubStars: number;
+  githubForks: number;
   ueVersions: string[];
+  topics: string[];
   subjectUrl: string;
+  imageUrl?: string | null;
+  latestReleaseTag?: string | null;
+  lastPushedAt?: string | null;
+  isArchived?: boolean;
+  sourceType?: string;
+  moduleType?: string;
+  license?: string | null;
 }
 
 /**
@@ -544,16 +554,42 @@ export async function fetchMaintainedPlugins(
       const id = typeof r.id === 'string' ? r.id : '';
       const name = typeof r.name === 'string' ? r.name : '';
       if (!id || !name) continue;
+      const latestRelease =
+        r.latestRelease && typeof r.latestRelease === 'object'
+          ? (r.latestRelease as Record<string, unknown>)
+          : null;
+      const latestReleaseTag =
+        typeof latestRelease?.tagName === 'string' && latestRelease.tagName.trim()
+          ? latestRelease.tagName.trim()
+          : null;
+      const committedAt =
+        typeof r.defaultBranchCommittedAt === 'string' && r.defaultBranchCommittedAt.trim()
+          ? r.defaultBranchCommittedAt.trim()
+          : null;
+      const pushedAt =
+        typeof r.lastPushedAt === 'string' && r.lastPushedAt.trim() ? r.lastPushedAt.trim() : null;
       matched.push({
         id,
         name,
         description: typeof r.description === 'string' ? r.description : '',
         category: typeof r.category === 'string' ? r.category : '',
+        categorySlug: typeof r.categorySlug === 'string' ? r.categorySlug : '',
         githubStars: typeof r.githubStars === 'number' ? r.githubStars : 0,
+        githubForks: typeof r.githubForks === 'number' ? r.githubForks : 0,
         ueVersions: Array.isArray(r.ueVersions)
           ? r.ueVersions.filter((v): v is string => typeof v === 'string')
           : [],
+        topics: Array.isArray(r.topics)
+          ? r.topics.filter((t): t is string => typeof t === 'string')
+          : [],
         subjectUrl: typeof r.subjectUrl === 'string' ? r.subjectUrl : '',
+        imageUrl: typeof r.imageUrl === 'string' && r.imageUrl.trim() ? r.imageUrl.trim() : null,
+        latestReleaseTag,
+        lastPushedAt: committedAt ?? pushedAt,
+        isArchived: Boolean(r.isArchived),
+        sourceType: typeof r.sourceType === 'string' ? r.sourceType : undefined,
+        moduleType: typeof r.moduleType === 'string' ? r.moduleType : undefined,
+        license: typeof r.license === 'string' && r.license.trim() ? r.license.trim() : null,
       });
     }
     return matched.sort((a, b) => b.githubStars - a.githubStars);
