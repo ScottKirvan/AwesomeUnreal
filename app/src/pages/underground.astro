@@ -147,7 +147,9 @@ const isExternal = (href: string) => /^https?:\/\//i.test(href);
     if (!target || !target.classList.contains('ug-entry')) return;
     target.hidden = false;
     setEntryExpanded(target, true);
-    target.scrollIntoView({ block: 'start' });
+    requestAnimationFrame(() => {
+      target.scrollIntoView({ block: 'start' });
+    });
   }
 
   expandFromHash();
@@ -201,6 +203,9 @@ const isExternal = (href: string) => /^https?:\/\//i.test(href);
     display: flex;
     flex-direction: column;
     gap: 0.45rem;
+  }
+  .ug-entry {
+    scroll-margin-top: 5.5rem;
   }
   .ug-bar {
     margin: 0;
