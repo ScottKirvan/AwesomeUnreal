@@ -1,6 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import {
+  addHiddenFeedEntry,
+  parseHiddenFeedEntries,
+  removeHiddenFeedEntry,
+} from '../src/lib/hiddenFeed.js';
 import { buildHomeRows, pickQuietGems } from '../src/lib/homeFeed.js';
 import { loadNewsJournal } from '../src/lib/news.js';
 import type { CatalogOutput, CatalogResource } from '../src/lib/types.js';
@@ -89,6 +94,75 @@ describe('homeFeed & FeedCard', () => {
     expect(card).toContain('impressions');
     expect(card).toContain('href={item.detailHref} class="open-pill"');
     expect(card).not.toContain('target="_blank"');
+    expect(card).toContain('UE Underground');
+    expect(card).toContain("item.resourceType === 'plugin' ? 'Plugin' : 'Resource'");
+    expect(card).toContain('data-menu-action="toggle-pin"');
+  });
+
+  it('places UE Underground in the top 6 spotlight slots and supports pinning to #1', () => {
+    const catalog: CatalogOutput = {
+      generatedAt: '2026-12-24T00:00:00Z',
+      sourceRepo: 'ScottKirvan/awesome-unreal',
+      totalCount: 2,
+      categories: [{ name: 'Utilities', slug: 'utilities', count: 2 }],
+      resources: [
+        makeResource({ id: 'p1', name: 'TopPlugin', githubStars: 500, categoryGroupSlug: 'plugins' }),
+        makeResource({
+          id: 'r1',
+          name: 'TopResource',
+          githubStars: 200,
+          categoryGroupSlug: 'tools-and-integrations',
+          upluginMeta: undefined,
+        }),
+      ],
+    };
+    const news = loadNewsJournal();
+    const undergroundEntries = [
+      {
+        id: 'site:v1',
+        kind: 'site' as const,
+        kindLabel: 'Site Update',
+        title: 'AwesomeUnreal v1.2.0',
+        body: [],
+        at: '2026-12-29',
+        by: 'AwesomeUnreal',
+        href: '/underground/',
+        links: [],
+      },
+    ];
+
+    const unpinned = buildHomeRows(catalog, news, '', { undergroundEntries });
+    const spotlightUnpinned = unpinned[0].items;
+    const ugIndex = spotlightUnpinned.findIndex((i) => i.kind === 'underground');
+    expect(ugIndex).toBeGreaterThanOrEqual(0);
+    expect(ugIndex).toBeLessThan(6);
+    expect(spotlightUnpinned[0].resourceType).toBe('plugin');
+    expect(spotlightUnpinned[2].resourceType).toBe('resource');
+
+    const pinned = buildHomeRows(catalog, news, '', {
+      undergroundEntries,
+      pinUndergroundFirst: true,
+    });
+    expect(pinned[0].items[0].kind).toBe('underground');
+  });
+
+  it('persists and removes hidden feed entries for the Hidden menu page', () => {
+    const empty = parseHiddenFeedEntries('not-json');
+    expect(empty).toEqual([]);
+
+    const added = addHiddenFeedEntry([], {
+      id: 'ue-underground-top',
+      title: 'UE Underground',
+      kind: 'underground',
+      detailHref: '/underground/',
+      authorName: 'AwesomeUnreal',
+      hiddenAt: '2026-12-30T00:00:00Z',
+    });
+    expect(added).toHaveLength(1);
+    expect(removeHiddenFeedEntry(added, 'ue-underground-top')).toEqual([]);
+
+    const layout = readFileSync(resolve(import.meta.dirname, '../src/layouts/Layout.astro'), 'utf8');
+    expect(layout).toContain('href={`${base}/hidden/`}');
   });
 
   it('splits Full Catalog into Plugins and Resources in the collapsible icon ribbon', () => {

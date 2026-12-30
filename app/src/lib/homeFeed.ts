@@ -3,8 +3,16 @@ import type { NewsJournalData } from './newsIngestor.js';
 import { buildExampleReviews } from './reviews.js';
 import { sortUeVersionsDesc } from './sort.js';
 import type { CatalogOutput, CatalogResource } from './types.js';
+import type { UndergroundEntry } from './underground.js';
 
-export type FeedCardKind = 'resource' | 'news' | 'review' | 'quiet-gem' | 'stack' | 'creator';
+export type FeedCardKind =
+  | 'resource'
+  | 'news'
+  | 'review'
+  | 'quiet-gem'
+  | 'stack'
+  | 'creator'
+  | 'underground';
 export type HomeRowLayout = 'poster-row' | 'mixed-bento' | 'stacks-row' | 'creators-row';
 export type HomeRowAudience = 'all' | 'signed-in' | 'signed-out';
 
@@ -17,6 +25,7 @@ export interface FeedCardStats {
 export interface FeedCardItem {
   id: string;
   kind: FeedCardKind;
+  resourceType?: 'plugin' | 'resource';
   title: string;
   excerpt?: string;
   detailHref: string;
@@ -50,6 +59,8 @@ export interface HomeRowConfig {
 export interface HomeFeedOptions {
   rowOrder?: string[];
   signedIn?: boolean;
+  undergroundEntries?: UndergroundEntry[];
+  pinUndergroundFirst?: boolean;
 }
 
 function formatImpressions(n: number): string {
@@ -107,9 +118,13 @@ function resourceToCard(
   const dateLabel = shortDate(r.defaultBranchCommittedAt || r.lastPushedAt);
   const relLabel = r.latestRelease?.tagName ? ` · ${r.latestRelease.tagName}` : '';
 
+  const resourceType: 'plugin' | 'resource' =
+    r.categoryGroupSlug === 'plugins' || Boolean(r.upluginMeta) ? 'plugin' : 'resource';
+
   return {
     id: `${kind}-${r.id}`,
     kind,
+    resourceType,
     title: r.name,
     excerpt: r.description,
     detailHref: `${base}/resources/${r.id}/`,
@@ -153,6 +168,33 @@ function newsToCard(item: NewsItem, base: string, span: 'wide' | 'normal' = 'nor
   };
 }
 
+function buildUndergroundCard(entries: UndergroundEntry[], base: string): FeedCardItem {
+  const top = entries.slice(0, 3);
+  const kindLabels = Array.from(new Set(top.map((e) => e.kindLabel))).slice(0, 2);
+  const excerpt =
+    top.length > 0
+      ? top.map((e) => e.title).join(' · ')
+      : 'Latest site updates, plugin releases, repo updates, code reviews, and news.';
+
+  return {
+    id: 'ue-underground-top',
+    kind: 'underground',
+    title: 'UE Underground',
+    excerpt,
+    detailHref: `${base}/underground/`,
+    authorName: 'AwesomeUnreal',
+    authorHandle: '@ueunderground.bsky.social',
+    tags: ['UE Underground', ...kindLabels],
+    metaText: top[0] ? `${shortDate(top[0].at)} · ${entries.length} dispatches` : 'Underground feed',
+    stats: {
+      upvotes: Math.max(12, entries.length),
+      comments: entries.length,
+      impressions: formatImpressions(Math.max(420, entries.length * 85)),
+    },
+    reason: 'Top dispatches from Unreal Underground',
+  };
+}
+
 export function buildHomeRows(
   catalog: CatalogOutput,
   news: NewsJournalData,
@@ -162,7 +204,7 @@ export function buildHomeRows(
   const cleanBase = base.replace(/\/+$/, '');
   const active = catalog.resources.filter((r) => !r.isArchived);
 
-  const spotlight = active
+  const spotlightBase = active
     .slice()
     .sort((a, b) => {
       const sA = a.githubStars + (a.imageUrl ? 350 : 0) + (a.latestRelease ? 150 : 0);
@@ -171,6 +213,13 @@ export function buildHomeRows(
     })
     .slice(0, 8)
     .map((r) => resourceToCard(r, cleanBase, 'resource', 'Trending in Awesome Unreal'));
+
+  const undergroundCard = buildUndergroundCard(options.undergroundEntries ?? [], cleanBase);
+  const spotlight = options.pinUndergroundFirst
+    ? [undergroundCard, ...spotlightBase.slice(0, 7)]
+    : spotlightBase.length > 0
+      ? [spotlightBase[0], undergroundCard, ...spotlightBase.slice(1, 7)]
+      : [undergroundCard];
 
   const quietGems = pickQuietGems(active, 2).map((r) =>
     resourceToCard(
