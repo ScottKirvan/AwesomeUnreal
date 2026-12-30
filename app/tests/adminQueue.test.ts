@@ -3,10 +3,14 @@ import {
   adminSubmissionUrl,
   canAccept,
   canReject,
+  canUndoReject,
   deployMessage,
+  isQueueView,
   parseRejectReason,
   parseSubmissionEdit,
+  QUEUE_VIEWS,
   REJECT_REASON_LIMIT,
+  rejectedFrom,
 } from '../src/lib/adminQueue.js';
 import { SUBMISSION_LIMITS } from '../src/lib/submissionForm.js';
 
@@ -93,5 +97,31 @@ describe('given a submission id', () => {
   it('then its admin URLs encode it', () => {
     expect(adminSubmissionUrl('a/b')).toBe('/api/admin/submissions/a%2Fb');
     expect(adminSubmissionUrl('x', 'accept')).toBe('/api/admin/submissions/x/accept');
+  });
+});
+
+describe('given a rejected submission', () => {
+  it('then only an unpublished one has a rejection to undo', () => {
+    expect(canUndoReject('unpublished')).toBe(true);
+    for (const status of ['received', 'autoqa', 'held', 'autoqa_failed', 'published', 'merged']) expect(canUndoReject(status)).toBe(false);
+  });
+
+  it("then the status it goes back to is the one its rejection's audit record names, and nothing else", () => {
+    expect(rejectedFrom({ from: { status: 'held', statusDetail: null }, to: { status: 'unpublished' } })).toBe('held');
+    for (const detail of [null, {}, { from: {} }, { from: { status: 7 } }, { from: { status: 'unpublished' } }, 'held']) {
+      expect(rejectedFrom(detail)).toBeNull();
+    }
+  });
+
+  it('then its undo URL is the undo-reject action', () => {
+    expect(adminSubmissionUrl('a/b', 'undo-reject')).toBe('/api/admin/submissions/a%2Fb/undo-reject');
+  });
+});
+
+describe('given the queue views', () => {
+  it('then only needs_action and rejected are views', () => {
+    expect(QUEUE_VIEWS).toEqual(['needs_action', 'rejected']);
+    expect(isQueueView('rejected')).toBe(true);
+    expect(isQueueView('everything')).toBe(false);
   });
 });

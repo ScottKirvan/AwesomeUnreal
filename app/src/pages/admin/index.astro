@@ -76,6 +76,10 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     <section id="tab-panel-queue" class="admin-panel" data-admin-panel="queue" role="tabpanel" hidden>
       <div class="queue-head">
         <h2>Editor Queue</h2>
+        <div class="queue-views" role="group" aria-label="Which submissions">
+          <button type="button" class="queue-view" data-queue-view="needs_action" aria-pressed="true">Needs action</button>
+          <button type="button" class="queue-view" data-queue-view="rejected" aria-pressed="false">Rejected</button>
+        </div>
         <p id="queue-summary" class="muted"></p>
         <p id="queue-status" class="status-msg" role="status" aria-live="polite"></p>
         <button id="queue-sign-in" type="button" class="btn btn-primary" hidden>Sign in</button>
@@ -191,6 +195,14 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
           <label>Reason for rejecting <input name="reason" type="text" maxlength={REJECT_REASON_LIMIT} required autocomplete="off" /></label>
           <button type="submit" class="btn reject-btn">Reject</button>
         </form>
+        <div class="undo-reject">
+          <button type="button" class="btn undo-btn">Undo rejection</button>
+          <div class="undo-confirm" hidden>
+            <p class="undo-question"></p>
+            <button type="button" class="btn btn-primary undo-confirm-btn">Undo the rejection</button>
+            <button type="button" class="btn undo-cancel-btn">Cancel</button>
+          </div>
+        </div>
       </div>
       <p class="item-status status-msg" role="status" aria-live="polite"></p>
     </li>
@@ -226,12 +238,15 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     adminSubmissionUrl,
     canAccept,
     canReject,
+    canUndoReject,
     deployMessage,
     QUEUE_LIMITS,
     QUEUE_REASON_LABELS,
     type QueuePage,
     type QueueReason,
     type QueueSubmission,
+    type QueueView,
+    rejectedFrom,
   } from '../../lib/adminQueue.js';
   import { fetchCurrentUser, normalizeBase, type MeUser } from '../../lib/authLoginUi.js';
   import { joinLines, lengthProblem, SUBMISSION_LIMITS, characterCount } from '../../lib/submissionForm.js';
@@ -254,6 +269,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   const queueSignIn = document.getElementById('queue-sign-in') as HTMLButtonElement;
   const more = document.getElementById('queue-more') as HTMLButtonElement;
   const template = document.getElementById('queue-item-template') as HTMLTemplateElement;
+  const viewButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-queue-view]'));
 
   const permSearchForm = document.getElementById('perm-search-form') as HTMLFormElement;
   const permSearchInput = document.getElementById('perm-search-input') as HTMLInputElement;
@@ -274,6 +290,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     autoqa_failed: 'badge-red',
     pending: 'badge-accent',
     typed_name: 'badge-amber',
+    rejected: 'badge-red',
   };
   const NAME_SOURCES: Record<string, string> = {
     github: 'GitHub',
@@ -283,6 +300,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   const ACTION_LABELS: Record<string, string> = {
     submission_accept: 'Accepted',
     submission_reject: 'Rejected',
+    submission_undo_reject: 'Rejection undone',
     submission_edit: 'Edited',
   };
 
@@ -291,6 +309,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   let loaded = 0;
   let total = 0;
   let queueLoaded = false;
+  let view: QueueView = 'needs_action';
   let permLoaded = false;
   let modLoaded = false;
   let petitionsLoaded = false;
@@ -351,14 +370,16 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   }
 
   function historyLine(entry: QueueSubmission['history'][number]): string {
-    const detail = entry.detail as { reason?: string; changes?: Record<string, unknown>; confirmed?: string } | null;
+    const detail = entry.detail as { reason?: string; changes?: Record<string, unknown>; confirmed?: string; to?: { status?: string } } | null;
     const extra = detail?.reason
       ? `: ${detail.reason}`
       : detail?.changes
         ? ` ${Object.keys(detail.changes).join(', ')}`
         : detail?.confirmed
           ? ' (kept as it was)'
-          : '';
+          : entry.action === 'submission_undo_reject' && detail?.to?.status
+            ? ` (back to ${detail.to.status})`
+            : '';
     return `${ACTION_LABELS[entry.action] ?? entry.action}${extra}, by ${entry.actorHandle ?? entry.actorDid} on ${when(entry.createdAt)}`;
   }
 
@@ -386,7 +407,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     text(node, '.fact-created', when(item.createdAt));
     text(node, '.fact-updated', when(item.updatedAt));
 
-    text(node, '.autoqa-detail', item.statusDetail ?? '');
+    text(node, '.autoqa-detail', item.status === 'unpublished' && item.statusDetail ? `Rejected: ${item.statusDetail}` : (item.statusDetail ?? ''));
     const rules = node.querySelector('.autoqa-rules') as HTMLUListElement;
     rules.replaceChildren(
       ...(item.autoqa?.rules ?? []).map((rule) => {
@@ -428,6 +449,12 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 
     (node.querySelector('.accept-btn') as HTMLButtonElement).hidden = !inQueue || !canAccept(item.status);
     (node.querySelector('.reject-form') as HTMLFormElement).hidden = !canReject(item.status);
+    (node.querySelector('.undo-reject') as HTMLElement).hidden = !canUndoReject(item.status);
+    (node.querySelector('.undo-confirm') as HTMLElement).hidden = true;
+    (node.querySelector('.undo-btn') as HTMLButtonElement).hidden = false;
+    const latestRejection = [...item.history].reverse().find((entry) => entry.action === 'submission_reject');
+    const restored = latestRejection ? rejectedFrom(latestRejection.detail) : null;
+    text(node, '.undo-question', `Undo this rejection? It goes back to ${restored ?? 'the status it had before'}.`);
     node.dataset.inQueue = String(inQueue);
   }
 
@@ -458,7 +485,12 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     }
     const result = answer.body as ActionResult;
     fill(node, result.submission, result.inQueue);
-    const left = result.inQueue ? '' : ' It has left the queue.';
+    const left =
+      view === 'needs_action'
+        ? result.inQueue ? '' : ' It has left the queue.'
+        : canUndoReject(result.submission.status) ? ''
+        : result.inQueue ? ' It is back in the editor queue.'
+        : ' It is no longer rejected.';
     showStatus(status, `${deployMessage(result.deploy)}${left}`, 'success');
   }
 
@@ -478,6 +510,19 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
         return;
       }
       act(node, adminSubmissionUrl(id(), 'reject'), { method: 'POST', body: JSON.stringify({ reason: reason.value }) });
+    });
+
+    const undoButton = node.querySelector('.undo-btn') as HTMLButtonElement;
+    const undoConfirm = node.querySelector('.undo-confirm') as HTMLElement;
+    const askUndo = (asking: boolean) => {
+      undoConfirm.hidden = !asking;
+      undoButton.hidden = asking;
+    };
+    undoButton.addEventListener('click', () => askUndo(true));
+    node.querySelector('.undo-cancel-btn')!.addEventListener('click', () => askUndo(false));
+    node.querySelector('.undo-confirm-btn')!.addEventListener('click', () => {
+      askUndo(false);
+      act(node, adminSubmissionUrl(id(), 'undo-reject'), { method: 'POST', body: '{}' });
     });
 
     const editForm = node.querySelector('.edit-form') as HTMLFormElement;
@@ -501,7 +546,9 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   async function loadQueue() {
     queueLoaded = true;
     more.disabled = true;
-    const answer = await request(`${ADMIN_QUEUE_ENDPOINT}?${new URLSearchParams({ offset: String(loaded), limit: String(QUEUE_LIMITS.defaultPage) })}`);
+    const requested = view;
+    const answer = await request(`${ADMIN_QUEUE_ENDPOINT}?${new URLSearchParams({ view, offset: String(loaded), limit: String(QUEUE_LIMITS.defaultPage) })}`);
+    if (requested !== view) return;
     more.disabled = false;
     if (answer.status !== 200) {
       const msg =
@@ -519,9 +566,9 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     total = page.total;
     list.append(...page.submissions.map(renderQueueItem));
     loaded += page.submissions.length;
-    summary.textContent = `${total} waiting · signed in as ${page.editor.handle ?? page.editor.did}`;
+    summary.textContent = `${total} ${view === 'rejected' ? 'rejected' : 'waiting'} · signed in as ${page.editor.handle ?? page.editor.did}`;
     const notes = [
-      total === 0 ? 'Nothing is waiting for an editor.' : '',
+      total === 0 ? (view === 'rejected' ? 'Nothing has been rejected.' : 'Nothing is waiting for an editor.') : '',
       page.deploys ? '' : 'This site cannot start a deploy itself: changes are saved at once and show on the site at the next deploy.',
     ];
     showStatus(statusEl, notes.filter(Boolean).join(' '), 'info');
@@ -960,6 +1007,19 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   signInBtn.addEventListener('click', openLoginDialog);
   queueSignIn.addEventListener('click', openLoginDialog);
   more.addEventListener('click', loadQueue);
+  for (const button of viewButtons) {
+    button.addEventListener('click', () => {
+      const next = button.dataset.queueView as QueueView;
+      if (next === view) return;
+      view = next;
+      for (const other of viewButtons) other.setAttribute('aria-pressed', String(other === button));
+      list.replaceChildren();
+      summary.textContent = '';
+      loaded = 0;
+      total = 0;
+      void loadQueue();
+    });
+  }
 
   void fetchCurrentUser(base).then((me) => {
     currentUser = me;
@@ -1351,8 +1411,40 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     flex: 1 1 14rem;
   }
   .reject-form[hidden],
-  .accept-btn[hidden] {
+  .accept-btn[hidden],
+  .undo-reject[hidden],
+  .undo-btn[hidden],
+  .undo-confirm[hidden] {
     display: none;
+  }
+  .undo-confirm {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+  }
+  .undo-question {
+    margin: 0;
+  }
+  .queue-views {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin: 0.25rem 0 0.5rem;
+  }
+  .queue-view {
+    padding: 0.35rem 0.75rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .queue-view[aria-pressed='true'] {
+    color: var(--text);
+    background: var(--bg);
   }
   .actions {
     display: flex;
