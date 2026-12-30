@@ -246,7 +246,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     type QueueReason,
     type QueueSubmission,
     type QueueView,
-    rejectedFrom,
+    undoTarget,
   } from '../../lib/adminQueue.js';
   import { fetchCurrentUser, normalizeBase, type MeUser } from '../../lib/authLoginUi.js';
   import { joinLines, lengthProblem, SUBMISSION_LIMITS, characterCount } from '../../lib/submissionForm.js';
@@ -453,7 +453,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     (node.querySelector('.undo-confirm') as HTMLElement).hidden = true;
     (node.querySelector('.undo-btn') as HTMLButtonElement).hidden = false;
     const latestRejection = [...item.history].reverse().find((entry) => entry.action === 'submission_reject');
-    const restored = latestRejection ? rejectedFrom(latestRejection.detail) : null;
+    const restored = latestRejection ? undoTarget(latestRejection.detail) : null;
     text(node, '.undo-question', `Undo this rejection? It goes back to ${restored ?? 'the status it had before'}.`);
     node.dataset.inQueue = String(inQueue);
   }

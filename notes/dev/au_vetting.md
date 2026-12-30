@@ -45,7 +45,7 @@ Three-tier vetting workflow for Stage 2 (`worker/` + Cloudflare D1) and manual a
    - Editor has full edit access over all autoQA fields and reviews submitter diffs.
    - **Accept:** Remains/becomes published.
    - **Reject:** Unpublishes the item and records it in the **blacklist** with a reason: the submission's `status` becomes `unpublished` and the reason goes in `status_detail`.
-   - **Undo a rejection** (asked for by the author): the submission returns to the status it had just before the rejection, with its `status_detail` and `resource_id`, so it leaves the blacklist and is queued or listed again as it was.
+   - **Undo a rejection** (asked for by the author): the submission returns to the status it had just before the rejection, with its `status_detail` and `resource_id`, so it leaves the blacklist and is queued or listed again as it was. One rejected while autoQA was vetting it goes back to `received`, for autoQA to vet again.
    - Admins can also trigger a manual code review run on demand.
    - **As built** (`cloudflare.md` §3, "Editor queue") `[Proposed — unconfirmed]`:
      - Site permissions decide who is an editor (the author's decision): a signed-in account whose roles allow `editor:curate` (`editor`, `ops` with the `edit` scope, `admin` or `owner`), all with the same powers in the queue. Each change is recorded in `admin_actions` with the editor's DID and handle.
