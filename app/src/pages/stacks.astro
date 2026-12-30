@@ -1,23 +1,81 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import { loadCatalog } from '../lib/catalog.js';
-import { buildHomeRows } from '../lib/homeFeed.js';
-import { loadNewsJournal } from '../lib/news.js';
+import { socialGraphicDataUri } from '../lib/socialGraphic.js';
 import { normalizeSubjectUrl } from '../lib/subjectUrl.js';
 import { serializeJsonForScript } from '../lib/jsonScript.js';
+import { sortUeVersionsDesc } from '../lib/sort.js';
+import type { CommunityStackItem } from '../lib/communityCollections.js';
 
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 const catalog = loadCatalog();
-const news = loadNewsJournal();
-const rows = buildHomeRows(catalog, news, base);
-const seededStacks = rows.find((r) => r.id === 'stacks')?.items ?? [];
+const active = catalog.resources.filter((r) => !r.isArchived);
+
+const pickStack = (re: RegExp) => {
+  const matched = active.filter((r) => re.test(`${r.category} ${r.name} ${r.description}`));
+  return (matched.length > 0 ? matched : active).slice(0, 5);
+};
+
+const seededDefs = [
+  {
+    id: 'stack-gameplay',
+    name: 'UE5 Gameplay & AI Starter',
+    description: 'Core gameplay, ability system, dialogue, and AI behavior plugins.',
+    authorHandle: 'scottkirvan.com',
+    items: pickStack(/ability|gameplay|ai|dialogue|movement/i),
+  },
+  {
+    id: 'stack-multiplayer',
+    name: 'Multiplayer & Backend Kit',
+    description: 'Networking, dedicated sessions, REST/WebSocket bridges, and online services.',
+    authorHandle: 'sandboxen.bsky.social',
+    items: pickStack(/network|online|session|http|rest|socket/i),
+  },
+  {
+    id: 'stack-automation',
+    name: 'AI Agents & Editor Automation',
+    description: 'MCP servers, editor scripting, and workflow automation plugins.',
+    authorHandle: 'ueunderground.bsky.social',
+    items: pickStack(/mcp|ai|editor|automation|script/i),
+  },
+];
+
+const seededStacks: CommunityStackItem[] = seededDefs.map((s) => {
+  const topUe = s.items.flatMap((x) => sortUeVersionsDesc(x.ueVersions))[0];
+  return {
+    atUri: s.id,
+    rkey: s.id,
+    authorDid: '',
+    authorHandle: s.authorHandle,
+    authorDisplayName: s.authorHandle,
+    name: s.name,
+    description: s.description,
+    targetUeVersion: topUe,
+    isPublic: true,
+    items: s.items.map((x) => ({ subjectUrl: x.subjectUrl })),
+    createdAt: new Date().toISOString(),
+  };
+});
+
 const resourceByUrl = Object.fromEntries(
   catalog.resources.map((r) => [
     normalizeSubjectUrl(r.subjectUrl),
     {
       id: r.id,
       name: r.name,
+      description: r.description,
       category: r.category,
+      githubOwner: r.githubOwner || '',
+      githubStars: r.githubStars ?? 0,
+      ueVersions: sortUeVersionsDesc(r.ueVersions).slice(0, 3),
+      imageUrl:
+        r.imageUrl ||
+        socialGraphicDataUri({
+          id: r.id,
+          name: r.name,
+          category: r.category,
+          categoryGroupSlug: r.categoryGroupSlug,
+        }),
       href: `${base}/resources/${r.id}/`,
     },
   ]),
@@ -26,113 +84,470 @@ const resourceByUrl = Object.fromEntries(
 
 <Layout title="Project Stacks — Awesome Unreal" description="Community-curated Unreal Engine plugin stacks.">
   <div class="stacks-page" data-base={base}>
-    <div class="stacks-head">
-      <div>
-        <h1>Project Stacks</h1>
+    <section id="stacks-index-view" class="stacks-index-view">
+      <div class="stacks-head">
+        <div>
+          <h1>Project Stacks</h1>
+          <p class="stacks-sub">Curated lists of Unreal Engine plugins, tools, and resources.</p>
+        </div>
+        <a href={`${base}/profile/?view=stacks`} class="btn btn-primary">+ New / Manage My Stacks</a>
       </div>
-      <a href={`${base}/profile/?view=stacks`} class="btn btn-primary">Manage My Stacks</a>
-    </div>
 
-    <div id="stacks-list" class="stacks-grid">
-      {
-        seededStacks.map((s) => (
-          <article id={s.id} class="card stack-card">
-            <div class="stack-card-head">
-              <h2>{s.title}</h2>
-              <span class="badge">{s.metaText}</span>
+      <div id="stacks-list" class="stacks-index-grid">
+        {
+          seededStacks.map((s) => {
+            const images = s.items
+              .slice(0, 5)
+              .map((item) => resourceByUrl[normalizeSubjectUrl(item.subjectUrl)]?.imageUrl);
+            return (
+              <article class="stack-poster-card">
+                <a href={`${base}/stacks/?stack=${encodeURIComponent(s.atUri)}`} class="stack-strip-link">
+                  <div class="stack-poster-strip">
+                    {[0, 1, 2, 3, 4].map((slot) => (
+                      <div class="stack-poster-slot">
+                        {images[slot] && <img src={images[slot]} alt="" loading="lazy" />}
+                      </div>
+                    ))}
+                  </div>
+                  <h2 class="stack-poster-title">{s.name}</h2>
+                </a>
+                <div class="stack-poster-meta">
+                  <span class="stack-owner">@{s.authorHandle}</span>
+                  <span>·</span>
+                  <span>{s.items.length} item{s.items.length === 1 ? '' : 's'}</span>
+                  {s.targetUeVersion && <span class="badge">UE {s.targetUeVersion}+</span>}
+                </div>
+                {s.description && <p class="stack-poster-desc">{s.description}</p>}
+              </article>
+            );
+          })
+        }
+      </div>
+    </section>
+
+    <section id="stack-detail-view" class="stack-detail-view" hidden>
+      <div class="stack-detail-crumb">
+        <a href={`${base}/stacks/`} id="stack-back-link">&larr; All Project Stacks</a>
+      </div>
+
+      <div class="stack-detail-layout">
+        <div class="stack-detail-main">
+          <header class="stack-detail-header">
+            <div class="stack-detail-byline">
+              <span>Stack by <strong id="stack-detail-owner">@community</strong></span>
+              <span id="stack-detail-date" class="muted"></span>
+              <span id="stack-detail-vis" class="badge" hidden>Private</span>
+              <span id="stack-detail-ue" class="badge" hidden></span>
             </div>
-            {s.excerpt && <p class="stack-desc">{s.excerpt}</p>}
-            <p class="stack-curator">Curated by {s.authorHandle || s.authorName}</p>
-          </article>
-        ))
-      }
-    </div>
+            <h1 id="stack-detail-title">Stack</h1>
+            <p id="stack-detail-desc" class="stack-detail-desc" hidden></p>
+          </header>
+
+          <div id="stack-detail-cards" class="stack-full-cards-grid"></div>
+        </div>
+
+        <aside class="stack-actions-sidebar" aria-label="Stack actions">
+          <div class="stack-action-group">
+            <button id="stack-clone-btn" type="button" class="stack-action-btn">Clone this stack</button>
+            <button id="stack-vis-btn" type="button" class="stack-action-btn" hidden>Make private</button>
+            <button id="stack-export-btn" type="button" class="stack-action-btn">Export JSON</button>
+            <button id="stack-share-btn" type="button" class="stack-action-btn">Share link</button>
+            <button id="stack-delete-btn" type="button" class="stack-action-btn stack-action-danger" hidden>
+              Delete this stack
+            </button>
+          </div>
+          <p id="stack-action-status" class="stack-action-status" role="status" aria-live="polite"></p>
+          <div class="stack-progress-card">
+            <div class="stack-progress-row">
+              <span>Items in stack</span>
+              <strong id="stack-detail-count">0</strong>
+            </div>
+            <div class="stack-progress-bar">
+              <span id="stack-progress-fill" style="width: 100%"></span>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
   </div>
 </Layout>
 
 <script id="stacks-catalog-map" type="application/json" set:html={serializeJsonForScript(resourceByUrl)} />
+<script id="stacks-seeded-data" type="application/json" set:html={serializeJsonForScript(seededStacks)} />
 
 <script>
-  import { fetchStacks } from '../lib/communityCollections.js';
+  import {
+    createStack,
+    deleteStack,
+    fetchStacks,
+    updateStackVisibility,
+    type CommunityStackItem,
+  } from '../lib/communityCollections.js';
+  import { fetchCurrentUser } from '../lib/authLoginUi.js';
   import { normalizeSubjectUrl } from '../lib/subjectUrl.js';
+
+  interface CatalogCardInfo {
+    id: string;
+    name: string;
+    description: string;
+    category: string;
+    githubOwner: string;
+    githubStars: number;
+    ueVersions: string[];
+    imageUrl: string;
+    href: string;
+  }
 
   (async function initStacksPage() {
     const pageEl = document.querySelector<HTMLElement>('.stacks-page');
     const base = (pageEl?.getAttribute('data-base') ?? '').replace(/\/+$/, '');
+    const indexView = document.getElementById('stacks-index-view');
+    const detailView = document.getElementById('stack-detail-view');
     const listEl = document.getElementById('stacks-list');
-    const mapScript = document.getElementById('stacks-catalog-map');
-    let resourceMap: Record<string, { id: string; name: string; category: string; href: string }> = {};
+
+    let resourceMap: Record<string, CatalogCardInfo> = {};
+    let seededStacks: CommunityStackItem[] = [];
     try {
-      resourceMap = JSON.parse(mapScript?.textContent || '{}');
+      resourceMap = JSON.parse(document.getElementById('stacks-catalog-map')?.textContent || '{}');
     } catch {
       resourceMap = {};
     }
+    try {
+      seededStacks = JSON.parse(document.getElementById('stacks-seeded-data')?.textContent || '[]');
+    } catch {
+      seededStacks = [];
+    }
 
-    const stacks = await fetchStacks(base);
-    if (!listEl || stacks.length === 0) return;
+    const params = new URLSearchParams(window.location.search);
+    const requestedStack =
+      params.get('stack') || decodeURIComponent(window.location.hash.replace(/^#/, ''));
 
-    listEl.replaceChildren();
-    for (const stack of stacks) {
-      const card = document.createElement('article');
-      card.id = stack.atUri;
-      card.className = 'card stack-card';
+    const [liveStacks, session] = await Promise.all([
+      fetchStacks(base, undefined, fetch, { includePrivate: Boolean(requestedStack) }).catch(
+        () => [] as CommunityStackItem[],
+      ),
+      fetchCurrentUser(base).catch(() => null),
+    ]);
 
-      const head = document.createElement('div');
-      head.className = 'stack-card-head';
-      const title = document.createElement('h2');
-      title.textContent = stack.name;
-      const count = document.createElement('span');
-      count.className = 'badge';
-      count.textContent = `${stack.items.length} plugin${stack.items.length === 1 ? '' : 's'}${stack.targetUeVersion ? ` · UE ${stack.targetUeVersion}` : ''}`;
-      head.append(title, count);
+    const allStacks = liveStacks.length > 0 ? liveStacks : seededStacks;
+    // Also keep seeded stacks searchable if someone linked to a seeded id while live stacks exist
+    const combinedByUri = new Map<string, CommunityStackItem>();
+    for (const s of allStacks) combinedByUri.set(s.atUri, s);
+    for (const s of seededStacks) {
+      if (!combinedByUri.has(s.atUri)) combinedByUri.set(s.atUri, s);
+    }
 
-      card.appendChild(head);
-
-      if (stack.description) {
-        const desc = document.createElement('p');
-        desc.className = 'stack-desc';
-        desc.textContent = stack.description;
-        card.appendChild(desc);
+    function makePosterStrip(stack: CommunityStackItem): HTMLElement {
+      const strip = document.createElement('div');
+      strip.className = 'stack-poster-strip';
+      for (let i = 0; i < 5; i += 1) {
+        const slot = document.createElement('div');
+        slot.className = 'stack-poster-slot';
+        const item = stack.items[i];
+        if (item) {
+          const match = resourceMap[normalizeSubjectUrl(item.subjectUrl)];
+          if (match?.imageUrl) {
+            const img = document.createElement('img');
+            img.src = match.imageUrl;
+            img.alt = '';
+            img.loading = 'lazy';
+            slot.appendChild(img);
+          }
+        }
+        strip.appendChild(slot);
       }
+      return strip;
+    }
 
-      const itemsUl = document.createElement('ul');
-      itemsUl.className = 'stack-items-list';
-      for (const item of stack.items) {
-        const li = document.createElement('li');
-        const normalized = normalizeSubjectUrl(item.subjectUrl);
-        const match = resourceMap[normalized];
+    function renderIndex(stacks: CommunityStackItem[]) {
+      if (!listEl || stacks.length === 0) return;
+      listEl.replaceChildren();
+      for (const stack of stacks) {
+        const card = document.createElement('article');
+        card.className = 'stack-poster-card';
+
         const link = document.createElement('a');
-        link.href = match ? match.href : item.subjectUrl;
-        if (!match) {
-          link.target = '_blank';
-          link.rel = 'noopener';
+        link.href = `${base}/stacks/?stack=${encodeURIComponent(stack.atUri)}`;
+        link.className = 'stack-strip-link';
+        link.appendChild(makePosterStrip(stack));
+
+        const title = document.createElement('h2');
+        title.className = 'stack-poster-title';
+        title.textContent = stack.name;
+        link.appendChild(title);
+        card.appendChild(link);
+
+        const meta = document.createElement('div');
+        meta.className = 'stack-poster-meta';
+        const owner = document.createElement('span');
+        owner.className = 'stack-owner';
+        const handle = stack.authorHandle
+          ? `@${stack.authorHandle.replace(/^@/, '')}`
+          : stack.authorDisplayName || 'Community';
+        owner.textContent = handle;
+        const dot = document.createElement('span');
+        dot.textContent = '·';
+        const count = document.createElement('span');
+        count.textContent = `${stack.items.length} item${stack.items.length === 1 ? '' : 's'}`;
+        meta.append(owner, dot, count);
+        if (stack.targetUeVersion) {
+          const ue = document.createElement('span');
+          ue.className = 'badge';
+          ue.textContent = `UE ${stack.targetUeVersion}+`;
+          meta.appendChild(ue);
         }
-        link.textContent = match ? match.name : item.subjectUrl;
-        li.appendChild(link);
-        if (item.note) {
-          const note = document.createElement('span');
-          note.className = 'stack-item-note';
-          note.textContent = ` — ${item.note}`;
-          li.appendChild(note);
+        card.appendChild(meta);
+
+        if (stack.description) {
+          const desc = document.createElement('p');
+          desc.className = 'stack-poster-desc';
+          desc.textContent = stack.description;
+          card.appendChild(desc);
         }
-        itemsUl.appendChild(li);
+
+        listEl.appendChild(card);
       }
-      card.appendChild(itemsUl);
-
-      const curator = document.createElement('p');
-      curator.className = 'stack-curator';
-      const handle = stack.authorHandle ? `@${stack.authorHandle.replace(/^@/, '')}` : stack.authorDisplayName || 'Community';
-      curator.textContent = `Curated by ${handle}`;
-      card.appendChild(curator);
-
-      listEl.appendChild(card);
     }
 
-    const hash = decodeURIComponent(window.location.hash.replace(/^#/, ''));
-    if (hash) {
-      const target = document.getElementById(hash);
-      target?.scrollIntoView({ block: 'start' });
+    function renderDetail(stack: CommunityStackItem) {
+      if (!indexView || !detailView) return;
+      indexView.hidden = true;
+      detailView.hidden = false;
+
+      const ownerEl = document.getElementById('stack-detail-owner');
+      const dateEl = document.getElementById('stack-detail-date');
+      const visEl = document.getElementById('stack-detail-vis');
+      const ueEl = document.getElementById('stack-detail-ue');
+      const titleEl = document.getElementById('stack-detail-title');
+      const descEl = document.getElementById('stack-detail-desc');
+      const countEl = document.getElementById('stack-detail-count');
+      const cardsEl = document.getElementById('stack-detail-cards');
+      const statusEl = document.getElementById('stack-action-status');
+      const cloneBtn = document.getElementById('stack-clone-btn') as HTMLButtonElement | null;
+      const visBtn = document.getElementById('stack-vis-btn') as HTMLButtonElement | null;
+      const delBtn = document.getElementById('stack-delete-btn') as HTMLButtonElement | null;
+      const exportBtn = document.getElementById('stack-export-btn') as HTMLButtonElement | null;
+      const shareBtn = document.getElementById('stack-share-btn') as HTMLButtonElement | null;
+
+      const handle = stack.authorHandle
+        ? `@${stack.authorHandle.replace(/^@/, '')}`
+        : stack.authorDisplayName || 'Community';
+      if (ownerEl) ownerEl.textContent = handle;
+      if (dateEl && stack.createdAt) {
+        dateEl.textContent = `Updated ${new Date(stack.createdAt).toLocaleDateString('en-US', { dateStyle: 'medium' })}`;
+      }
+      if (visEl) visEl.hidden = stack.isPublic !== false;
+      if (ueEl) {
+        ueEl.hidden = !stack.targetUeVersion;
+        if (stack.targetUeVersion) ueEl.textContent = `UE ${stack.targetUeVersion}+`;
+      }
+      if (titleEl) titleEl.textContent = stack.name;
+      if (descEl) {
+        descEl.hidden = !stack.description;
+        descEl.textContent = stack.description ?? '';
+      }
+      if (countEl) countEl.textContent = String(stack.items.length);
+
+      if (cardsEl) {
+        cardsEl.replaceChildren();
+        for (const item of stack.items) {
+          const match = resourceMap[normalizeSubjectUrl(item.subjectUrl)];
+          const card = document.createElement('article');
+          card.className = 'card stack-item-full-card';
+
+          const href = match ? match.href : item.subjectUrl;
+          const mediaLink = document.createElement('a');
+          mediaLink.href = href;
+          mediaLink.className = 'stack-item-media-link';
+          if (!match) {
+            mediaLink.target = '_blank';
+            mediaLink.rel = 'noopener';
+          }
+
+          if (match?.imageUrl) {
+            const img = document.createElement('img');
+            img.src = match.imageUrl;
+            img.alt = match.name;
+            img.className = 'stack-item-social-img';
+            img.loading = 'lazy';
+            mediaLink.appendChild(img);
+          } else {
+            const placeholder = document.createElement('div');
+            placeholder.className = 'stack-item-social-fallback';
+            placeholder.textContent = match ? match.name : item.subjectUrl;
+            mediaLink.appendChild(placeholder);
+          }
+          card.appendChild(mediaLink);
+
+          const body = document.createElement('div');
+          body.className = 'stack-item-full-body';
+
+          const badges = document.createElement('div');
+          badges.className = 'stack-item-badges';
+          if (match?.category) {
+            const cat = document.createElement('span');
+            cat.className = 'badge';
+            cat.textContent = match.category;
+            badges.appendChild(cat);
+          }
+          for (const ue of match?.ueVersions ?? []) {
+            const ueBadge = document.createElement('span');
+            ueBadge.className = 'badge';
+            ueBadge.textContent = `UE ${ue}`;
+            badges.appendChild(ueBadge);
+          }
+          if (match && match.githubStars > 0) {
+            const stars = document.createElement('span');
+            stars.className = 'stack-item-stars';
+            const starIcon = document.createElement('span');
+            starIcon.className = 'star-gold';
+            starIcon.textContent = '★';
+            stars.append(starIcon, ` ${match.githubStars.toLocaleString()}`);
+            badges.appendChild(stars);
+          }
+          if (badges.childElementCount > 0) body.appendChild(badges);
+
+          const heading = document.createElement('h2');
+          heading.className = 'stack-item-title';
+          const titleLink = document.createElement('a');
+          titleLink.href = href;
+          if (!match) {
+            titleLink.target = '_blank';
+            titleLink.rel = 'noopener';
+          }
+          titleLink.textContent = match ? match.name : item.subjectUrl;
+          heading.appendChild(titleLink);
+          body.appendChild(heading);
+
+          if (match?.description) {
+            const desc = document.createElement('p');
+            desc.className = 'stack-item-desc';
+            desc.textContent = match.description;
+            body.appendChild(desc);
+          }
+
+          if (item.note) {
+            const note = document.createElement('p');
+            note.className = 'stack-item-curator-note';
+            note.textContent = `Note: ${item.note}`;
+            body.appendChild(note);
+          }
+
+          const footer = document.createElement('div');
+          footer.className = 'stack-item-footer';
+          const ownerSpan = document.createElement('span');
+          ownerSpan.className = 'muted';
+          ownerSpan.textContent = match?.githubOwner ? `@${match.githubOwner}` : 'External link';
+          const openLink = document.createElement('a');
+          openLink.href = href;
+          openLink.className = 'stack-item-open';
+          if (!match) {
+            openLink.target = '_blank';
+            openLink.rel = 'noopener';
+          }
+          openLink.textContent = match ? 'View Listing →' : 'Open Link ↗';
+          footer.append(ownerSpan, openLink);
+          body.appendChild(footer);
+
+          card.appendChild(body);
+          cardsEl.appendChild(card);
+        }
+      }
+
+      const isOwner = Boolean(session?.authenticated && stack.authorDid && session.did === stack.authorDid);
+      let isPublic = stack.isPublic !== false;
+
+      if (visBtn) {
+        visBtn.hidden = !isOwner;
+        visBtn.textContent = isPublic ? 'Make this stack private' : 'Make this stack public';
+        visBtn.onclick = async () => {
+          visBtn.disabled = true;
+          const nextPublic = !isPublic;
+          const res = await updateStackVisibility(base, stack.atUri, nextPublic);
+          visBtn.disabled = false;
+          if (res.ok) {
+            isPublic = nextPublic;
+            visBtn.textContent = isPublic ? 'Make this stack private' : 'Make this stack public';
+            if (visEl) visEl.hidden = isPublic;
+            if (statusEl) statusEl.textContent = isPublic ? 'Stack is now public.' : 'Stack is now private.';
+          } else if (statusEl) {
+            statusEl.textContent = res.message || 'Could not update visibility.';
+          }
+        };
+      }
+
+      if (delBtn) {
+        delBtn.hidden = !isOwner;
+        delBtn.onclick = async () => {
+          delBtn.disabled = true;
+          const res = await deleteStack(base, stack.atUri);
+          if (res.ok) {
+            window.location.assign(`${base}/stacks/`);
+          } else {
+            delBtn.disabled = false;
+            if (statusEl) statusEl.textContent = res.message || 'Could not delete stack.';
+          }
+        };
+      }
+
+      if (cloneBtn) {
+        cloneBtn.onclick = async () => {
+          if (!session?.authenticated) {
+            if (statusEl) statusEl.textContent = 'Sign in to clone this stack.';
+            return;
+          }
+          cloneBtn.disabled = true;
+          if (statusEl) statusEl.textContent = 'Cloning stack…';
+          const res = await createStack(base, {
+            name: `${stack.name} (Copy)`,
+            ...(stack.description ? { description: stack.description } : {}),
+            ...(stack.targetUeVersion ? { targetUeVersion: stack.targetUeVersion } : {}),
+            isPublic: false,
+            items: stack.items,
+          });
+          cloneBtn.disabled = false;
+          if (res.ok) {
+            window.location.assign(`${base}/stacks/?stack=${encodeURIComponent(res.atUri)}`);
+          } else if (statusEl) {
+            statusEl.textContent = res.message || 'Could not clone stack.';
+          }
+        };
+      }
+
+      if (exportBtn) {
+        exportBtn.onclick = () => {
+          const blob = new Blob([JSON.stringify(stack, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `${stack.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'stack'}.json`;
+          a.click();
+          URL.revokeObjectURL(url);
+        };
+      }
+
+      if (shareBtn) {
+        shareBtn.onclick = async () => {
+          const shareUrl = `${window.location.origin}${base}/stacks/?stack=${encodeURIComponent(stack.atUri)}`;
+          try {
+            await navigator.clipboard.writeText(shareUrl);
+            if (statusEl) statusEl.textContent = 'Link copied to clipboard.';
+          } catch {
+            if (statusEl) statusEl.textContent = shareUrl;
+          }
+        };
+      }
     }
+
+    if (requestedStack) {
+      const target = combinedByUri.get(requestedStack);
+      if (target) {
+        renderDetail(target);
+        return;
+      }
+    }
+
+    renderIndex(allStacks);
   })();
 </script>
 
@@ -152,49 +567,298 @@ const resourceByUrl = Object.fromEntries(
   }
   .stacks-head h1 {
     margin: 0;
-    font-size: 1.5rem;
+    font-size: 1.65rem;
   }
-  .stacks-grid {
+  .stacks-sub {
+    margin: 0.25rem 0 0;
+    color: var(--text-muted);
+    font-size: 0.92rem;
+  }
+  .stacks-index-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-    gap: 1rem;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+    gap: 1.35rem;
+    margin-top: 0.5rem;
   }
-  .stack-card {
+  :global(.stack-poster-card) {
     display: flex;
     flex-direction: column;
-    gap: 0.65rem;
-    scroll-margin-top: 5.5rem;
+    gap: 0.45rem;
   }
-  .stack-card-head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 0.6rem;
-  }
-  .stack-card-head h2 {
-    margin: 0;
-    font-size: 1.05rem;
-  }
-  .stack-desc {
-    margin: 0;
-    font-size: 0.88rem;
-    color: var(--text-muted);
-  }
-  .stack-items-list {
-    margin: 0;
-    padding-left: 1.15rem;
+  :global(.stack-strip-link) {
     display: flex;
     flex-direction: column;
-    gap: 0.3rem;
-    font-size: 0.88rem;
+    gap: 0.55rem;
+    color: var(--text);
+    text-decoration: none;
   }
-  .stack-item-note {
-    color: var(--text-muted);
-    font-size: 0.82rem;
+  :global(.stack-strip-link:hover) {
+    text-decoration: none;
   }
-  .stack-curator {
-    margin: auto 0 0;
+  :global(.stack-strip-link:hover .stack-poster-title) {
+    color: var(--accent);
+  }
+  :global(.stack-poster-strip) {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2px;
+    height: 112px;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    transition: border-color 0.15s ease;
+  }
+  :global(.stack-strip-link:hover .stack-poster-strip) {
+    border-color: var(--accent);
+  }
+  :global(.stack-poster-slot) {
+    background: #0d1017;
+    overflow: hidden;
+    position: relative;
+  }
+  :global(.stack-poster-slot img) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  :global(.stack-poster-title) {
+    margin: 0;
+    font-size: 1.02rem;
+    font-weight: 700;
+    line-height: 1.3;
+  }
+  :global(.stack-poster-meta) {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem;
     font-size: 0.8rem;
     color: var(--text-muted);
+  }
+  :global(.stack-owner) {
+    color: var(--text);
+    font-weight: 600;
+  }
+  :global(.stack-poster-desc) {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    line-height: 1.4;
+  }
+  .stack-detail-crumb a {
+    font-size: 0.88rem;
+    color: var(--text-muted);
+    text-decoration: none;
+  }
+  .stack-detail-crumb a:hover {
+    color: var(--accent);
+  }
+  .stack-detail-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 260px;
+    gap: 1.75rem;
+    align-items: start;
+    margin-top: 0.85rem;
+  }
+  .stack-detail-header {
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 1rem;
+    margin-bottom: 1.25rem;
+  }
+  .stack-detail-byline {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    font-size: 0.86rem;
+    color: var(--text-muted);
+    margin-bottom: 0.45rem;
+  }
+  .stack-detail-header h1 {
+    margin: 0;
+    font-size: 1.8rem;
+  }
+  .stack-detail-desc {
+    margin: 0.5rem 0 0;
+    color: var(--text-muted);
+    font-size: 0.96rem;
+    line-height: 1.5;
+  }
+  .stack-full-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+    gap: 1.15rem;
+  }
+  :global(.stack-item-full-card) {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 0;
+  }
+  :global(.stack-item-media-link) {
+    display: block;
+    aspect-ratio: 2 / 1;
+    background: #0d1017;
+    border-bottom: 1px solid var(--border);
+    overflow: hidden;
+  }
+  :global(.stack-item-social-img) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  :global(.stack-item-social-fallback) {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    color: var(--text-muted);
+    font-weight: 600;
+    text-align: center;
+  }
+  :global(.stack-item-full-body) {
+    padding: 0.95rem 1rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    flex: 1;
+  }
+  :global(.stack-item-badges) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+  }
+  :global(.stack-item-stars) {
+    margin-left: auto;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+  }
+  :global(.stack-item-title) {
+    margin: 0;
+    font-size: 1.05rem;
+    line-height: 1.3;
+  }
+  :global(.stack-item-title a) {
+    color: var(--text);
+    text-decoration: none;
+  }
+  :global(.stack-item-title a:hover) {
+    color: var(--accent);
+  }
+  :global(.stack-item-desc) {
+    margin: 0;
+    font-size: 0.86rem;
+    color: var(--text-muted);
+    line-height: 1.45;
+  }
+  :global(.stack-item-curator-note) {
+    margin: 0;
+    padding: 0.45rem 0.65rem;
+    border-left: 2px solid var(--accent);
+    background: var(--surface-2);
+    border-radius: 4px;
+    font-size: 0.82rem;
+    color: var(--text);
+  }
+  :global(.stack-item-footer) {
+    margin-top: auto;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.82rem;
+  }
+  :global(.stack-item-open) {
+    color: var(--accent);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .stack-actions-sidebar {
+    position: sticky;
+    top: 4.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+  }
+  .stack-action-group {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    background: var(--surface);
+  }
+  .stack-action-btn {
+    padding: 0.68rem 0.9rem;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 0.86rem;
+    font-weight: 600;
+    text-align: center;
+    cursor: pointer;
+  }
+  .stack-action-btn:last-child {
+    border-bottom: 0;
+  }
+  .stack-action-btn:hover {
+    background: var(--surface-2);
+  }
+  .stack-action-danger {
+    color: #f87171;
+  }
+  .stack-action-status {
+    margin: 0;
+    font-size: 0.82rem;
+    color: var(--text-muted);
+    min-height: 1.1em;
+  }
+  .stack-progress-card {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    padding: 0.85rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+  .stack-progress-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    font-size: 0.84rem;
+    color: var(--text-muted);
+  }
+  .stack-progress-row strong {
+    font-size: 1.25rem;
+    color: var(--text);
+  }
+  .stack-progress-bar {
+    height: 4px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    overflow: hidden;
+  }
+  .stack-progress-bar span {
+    display: block;
+    height: 100%;
+    background: #38bdf8;
+  }
+  @media (max-width: 900px) {
+    .stack-detail-layout {
+      grid-template-columns: 1fr;
+    }
+    .stack-actions-sidebar {
+      position: static;
+    }
   }
 </style>

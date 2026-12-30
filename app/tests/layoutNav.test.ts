@@ -55,6 +55,14 @@ describe('header navigation and site footer', () => {
     const stacks = readFileSync(path.resolve(process.cwd(), 'src/pages/stacks.astro'), 'utf8');
     expect(stacks).toContain('href={`${base}/profile/?view=stacks`}');
     expect(stacks).toContain('fetchStacks');
+    expect(stacks).toContain('stack-poster-strip');
+    expect(stacks).toContain('stack-item-full-card');
+    expect(stacks).toContain('stack-item-social-img');
+    expect(stacks).toContain('stack-clone-btn');
+    expect(stacks).toContain('stack-vis-btn');
+    expect(stacks).toContain('stack-export-btn');
+    expect(stacks).toContain('stack-share-btn');
+    expect(stacks).toContain('stack-delete-btn');
   });
 
   it('keeps the left side ribbon in Layout.astro for non-account pages and hides it on account routes', () => {

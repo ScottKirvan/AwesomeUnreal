@@ -548,7 +548,7 @@ export function buildHomeRows(
 
   const pickStack = (re: RegExp) => {
     const matched = active.filter((r) => re.test(`${r.category} ${r.name} ${r.description}`));
-    return (matched.length > 0 ? matched : active).slice(0, 3);
+    return (matched.length > 0 ? matched : active).slice(0, 5);
   };
 
   const stackDefs = [
@@ -579,7 +579,7 @@ export function buildHomeRows(
       kind: 'stack',
       title: s.title,
       excerpt: s.items.map((x) => x.name).join(' · '),
-      detailHref: `${cleanBase}/stacks/#${encodeURIComponent(s.id)}`,
+      detailHref: `${cleanBase}/stacks/?stack=${encodeURIComponent(s.id)}`,
       authorName: s.curator,
       authorHandle: s.curator,
       tags: ['Project Stack', `${s.items.length} plugins`, ...(topUe ? [`UE ${topUe}+`] : [])],

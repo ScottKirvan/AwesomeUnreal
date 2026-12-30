@@ -1706,7 +1706,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
           `${stack.items.length} plugin${stack.items.length === 1 ? '' : 's'}`,
           ...(stack.targetUeVersion ? [`UE ${stack.targetUeVersion}`] : []),
         ];
-        const detailHref = `${base}/stacks/#${encodeURIComponent(stack.atUri)}`;
+        const detailHref = `${base}/stacks/?stack=${encodeURIComponent(stack.atUri)}`;
 
         const article = document.createElement('article');
         article.className = 'feed-card feed-card--stack';
