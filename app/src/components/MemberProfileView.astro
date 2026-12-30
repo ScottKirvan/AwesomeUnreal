@@ -188,6 +188,18 @@ const resolvedAvatar =
             <span><HeartIcon /> {f.platform}</span>
           </a>
         ))}
+
+        {owner && (
+          <button
+            type="button"
+            class="social-pill"
+            data-add-to-stack
+            data-subject-url={`https://awesomeunreal.scottkirvan.com/members/${owner.toLowerCase()}/`}
+            data-title={displayName || `@${owner}`}
+          >
+            <span>+ Add to Stack</span>
+          </button>
+        )}
       </div>
     </div>
 

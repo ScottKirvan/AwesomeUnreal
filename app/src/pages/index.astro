@@ -2140,6 +2140,16 @@ const searchableNewsItems = Array.from(newsItemMap.values());
         closeAllMenus();
         if (action === 'why') {
           showToast(card.getAttribute('data-reason') || 'Recommended from the catalog');
+        } else if (action === 'add-to-stack') {
+          const title = card.getAttribute('data-title') || 'Item';
+          const detailHref = card.getAttribute('data-detail-href') || '';
+          const subjectUrl =
+            card.getAttribute('data-subject-url') ||
+            card.getAttribute('data-external-url') ||
+            (detailHref ? `${window.location.origin}${detailHref}` : '');
+          if (subjectUrl) {
+            window.dispatchEvent(new CustomEvent('au:add-to-stack', { detail: { title, subjectUrl } }));
+          }
         } else if (action === 'hide') {
           const id = card.getAttribute('data-card-id') || '';
           const title = card.getAttribute('data-title') || id || 'Feed item';
