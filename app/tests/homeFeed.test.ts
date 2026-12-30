@@ -162,7 +162,14 @@ describe('homeFeed & FeedCard', () => {
     expect(removeHiddenFeedEntry(added, 'ue-underground-top')).toEqual([]);
 
     const layout = readFileSync(resolve(import.meta.dirname, '../src/layouts/Layout.astro'), 'utf8');
-    expect(layout).toContain('href={`${base}/hidden/`}');
+    expect(layout).not.toContain('href={`${base}/hidden/`}');
+
+    const profile = readFileSync(resolve(import.meta.dirname, '../src/pages/profile.astro'), 'utf8');
+    expect(profile).toContain('href={`${base}/hidden/`}');
+
+    const hiddenPage = readFileSync(resolve(import.meta.dirname, '../src/pages/hidden.astro'), 'utf8');
+    expect(hiddenPage).not.toContain('Back to Home');
+    expect(hiddenPage).not.toMatch(/feed items/i);
   });
 
   it('splits Full Catalog into Plugins and Resources in the collapsible icon ribbon', () => {
