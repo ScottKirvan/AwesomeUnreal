@@ -26,7 +26,7 @@ Awesome Unreal is an independent, community-maintained Unreal Engine catalog and
 
 ## Analytics
 
-- We use [Cloudflare Web Analytics](https://www.cloudflare.com/web-analytics/) to understand how the site is used: pages viewed, referring sites and page-load performance. Cloudflare says its beacon sets no cookies and stores nothing in your browser, discards your IP address at the nearest Cloudflare data center, and doesn't log query strings. It only runs on awesomeunreal.scottkirvan.com.
+- We use [Cloudflare Web Analytics](https://www.cloudflare.com/web-analytics/) to understand how the site is used: pages viewed, referring sites and page-load performance. Cloudflare says its beacon sets no cookies and stores nothing in your browser, discards your IP address at the nearest Cloudflare data center, and doesn't log query strings. It only runs on the live site, not on test or preview copies of it.
 - We may add our own measurements of how the site is used, such as searches and which resources are opened, to improve its recommendations. This page will say so when we do.
 - We do not run ad trackers or sell user data.
 
