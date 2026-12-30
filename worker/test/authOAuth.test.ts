@@ -441,6 +441,40 @@ describe('ATProto OAuth Worker routes and full login lifecycle', () => {
       },
     });
 
+    // 4b. Authenticated /api/me includes saved displayName and avatarUrl from profiles
+    await env.DB.prepare(
+      `INSERT INTO profiles (author_did, profile_json, updated_at) VALUES (?, ?, ?)`,
+    )
+      .bind(
+        ALICE_DID,
+        JSON.stringify({
+          displayName: 'Alice Unreal',
+          avatarUrl: 'https://cdn.example.com/alice-avatar.png',
+        }),
+        Date.now(),
+      )
+      .run();
+    const meWithProfile = await handle(
+      new Request('https://awesomeunreal.scottkirvan.com/api/me', { headers: { cookie: cookiePair } }),
+      env,
+      makeCtx(),
+      {} as Cache,
+    );
+    expect(meWithProfile.status).toBe(200);
+    expect(await meWithProfile.json()).toEqual({
+      authenticated: true,
+      user: {
+        did: ALICE_DID,
+        handle: ALICE_HANDLE,
+        pdsUrl: ALICE_PDS,
+        displayName: 'Alice Unreal',
+        avatarUrl: 'https://cdn.example.com/alice-avatar.png',
+        githubLink: null,
+        roles: [],
+        opsScopes: [],
+      },
+    });
+
     // 5. POST /oauth/logout deletes D1 session and clears cookie
     const logoutRes = await handle(
       new Request('https://awesomeunreal.scottkirvan.com/oauth/logout', {
