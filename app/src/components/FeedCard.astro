@@ -101,6 +101,7 @@ const primaryTag = visibleTags[0] ?? 'unreal';
       {item.kind === 'news' && <span class="badge badge-accent">News</span>}
       {item.kind === 'review' && <span class="badge badge-accent">Review</span>}
       {item.kind === 'stack' && <span class="badge badge-accent">Stack</span>}
+      {item.kind === 'creator' && <span class="badge badge-accent">Creator</span>}
       {item.kind === 'review' && item.rating && (
         <span class="badge badge-green">{'★'.repeat(item.rating)}</span>
       )}

@@ -6,7 +6,12 @@ import {
   parseHiddenFeedEntries,
   removeHiddenFeedEntry,
 } from '../src/lib/hiddenFeed.js';
-import { buildHomeRows, pickQuietGems } from '../src/lib/homeFeed.js';
+import {
+  buildHomeRows,
+  pickActiveCreators,
+  pickCodeReviewStandouts,
+  pickQuietGems,
+} from '../src/lib/homeFeed.js';
 import { loadNewsJournal } from '../src/lib/news.js';
 import type { CatalogOutput, CatalogResource } from '../src/lib/types.js';
 
@@ -72,12 +77,24 @@ describe('homeFeed & FeedCard', () => {
     const news = loadNewsJournal();
 
     const defaultRows = buildHomeRows(catalog, news, '');
-    expect(defaultRows.map((r) => r.id)).toEqual(['spotlight', 'mixed-feed', 'stacks']);
+    expect(defaultRows.map((r) => r.id)).toEqual([
+      'spotlight',
+      'mixed-feed',
+      'stacks',
+      'creators',
+      'underground-picks',
+    ]);
 
     const reordered = buildHomeRows(catalog, news, '', {
-      rowOrder: ['stacks', 'mixed-feed', 'spotlight'],
+      rowOrder: ['stacks', 'mixed-feed', 'spotlight', 'underground-picks', 'creators'],
     });
-    expect(reordered.map((r) => r.id)).toEqual(['stacks', 'mixed-feed', 'spotlight']);
+    expect(reordered.map((r) => r.id)).toEqual([
+      'stacks',
+      'mixed-feed',
+      'spotlight',
+      'underground-picks',
+      'creators',
+    ]);
   });
 
   it('renders FeedCard with top hover menu and bottom engagement bar', () => {
@@ -97,6 +114,8 @@ describe('homeFeed & FeedCard', () => {
     expect(card).toContain('UE Underground');
     expect(card).toContain("item.resourceType === 'plugin' ? 'Plugin' : 'Resource'");
     expect(card).toContain('data-menu-action="toggle-pin"');
+    expect(card).toContain("item.kind === 'creator'");
+    expect(card).toContain('>Creator<');
   });
 
   it('places UE Underground in the top 6 spotlight slots and supports pinning to #1', () => {
@@ -182,5 +201,105 @@ describe('homeFeed & FeedCard', () => {
     expect(home).toContain('fetchMyWatches');
     expect(home).toContain('fetchStacks');
     expect(home).toContain('/api/ratings-summary');
+    expect(home).toContain('data-feed-filter="creator"');
+    expect(home).toContain('data-feed-filter="underground"');
+    expect(home).toContain('.feed-strip--creators-row');
+    expect(home).toContain('.feed-strip--underground-picks');
+  });
+
+  it('derives Active Creators & Maintainers row sorted by stars and plugin count', () => {
+    const resources: CatalogResource[] = [
+      makeResource({ id: 'a1', name: 'AlphaOne', githubOwner: 'AliceDev', githubStars: 120 }),
+      makeResource({ id: 'a2', name: 'AlphaTwo', githubOwner: 'AliceDev', githubStars: 80 }),
+      makeResource({ id: 'b1', name: 'BetaTop', githubOwner: 'BobDev', githubStars: 300 }),
+      makeResource({
+        id: 'arch',
+        name: 'ArchivedPlugin',
+        githubOwner: 'GhostDev',
+        githubStars: 999,
+        isArchived: true,
+      }),
+    ];
+
+    const creators = pickActiveCreators(resources, '/base');
+    expect(creators.map((c) => c.authorHandle)).toEqual(['@BobDev', '@AliceDev']);
+    expect(creators[0].kind).toBe('creator');
+    expect(creators[0].detailHref).toBe('/base/members/bobdev/');
+    expect(creators[0].metaText).toBe('Top: BetaTop');
+    expect(creators[1].detailHref).toBe('/base/members/alicedev/');
+    expect(creators[1].metaText).toBe('Top: AlphaOne');
+
+    const catalog: CatalogOutput = {
+      generatedAt: '2026-12-30T00:00:00Z',
+      sourceRepo: 'ScottKirvan/awesome-unreal',
+      totalCount: resources.length,
+      categories: [{ name: 'Utilities', slug: 'utilities', count: resources.length }],
+      resources,
+    };
+    const row = buildHomeRows(catalog, loadNewsJournal(), '/base').find((r) => r.id === 'creators');
+    expect(row?.layout).toBe('creators-row');
+    expect(row?.actionLabel).toBe('All Creators →');
+    expect(row?.actionHref).toBe('/base/members/');
+    expect(row?.items).toHaveLength(2);
+  });
+
+  it('builds Underground & Code-Reviewed Picks row with full-score standouts and underground entries', () => {
+    const resources: CatalogResource[] = [
+      makeResource({
+        id: 's1',
+        name: 'StandoutLow',
+        categoryGroupSlug: 'plugins',
+        moduleType: 'runtime',
+        license: 'MIT',
+        codeReview: { scope: 'full', evaluatedAt: '2026-12-20T00:00:00Z', overallScore: 84, buckets: [] },
+      }),
+      makeResource({
+        id: 's2',
+        name: 'StandoutHigh',
+        categoryGroupSlug: 'plugins',
+        moduleType: 'editor',
+        license: 'Apache-2.0',
+        codeReview: { scope: 'full', evaluatedAt: '2026-12-21T00:00:00Z', overallScore: 95, buckets: [] },
+      }),
+      makeResource({
+        id: 'tree-only',
+        name: 'TreeOnly',
+        categoryGroupSlug: 'plugins',
+        codeReview: { scope: 'tree', evaluatedAt: '2026-12-21T00:00:00Z', overallScore: 99, buckets: [] },
+      }),
+    ];
+
+    const standouts = pickCodeReviewStandouts(resources);
+    expect(standouts.map((r) => r.name)).toEqual(['StandoutHigh', 'StandoutLow']);
+
+    const catalog: CatalogOutput = {
+      generatedAt: '2026-12-30T00:00:00Z',
+      sourceRepo: 'ScottKirvan/awesome-unreal',
+      totalCount: resources.length,
+      categories: [{ name: 'Utilities', slug: 'utilities', count: resources.length }],
+      resources,
+    };
+    const undergroundEntries = [
+      {
+        id: 'release:v1',
+        kind: 'release' as const,
+        kindLabel: 'Plugin Release',
+        title: 'VoxelCore 2.0',
+        body: ['Major Nanite update.'],
+        at: '2026-12-29',
+        by: 'AwesomeUnreal',
+        href: '/underground/',
+        links: [],
+      },
+    ];
+
+    const row = buildHomeRows(catalog, loadNewsJournal(), '/base', { undergroundEntries }).find(
+      (r) => r.id === 'underground-picks',
+    );
+    expect(row?.layout).toBe('underground-picks');
+    expect(row?.actionLabel).toBe('Explore Underground →');
+    expect(row?.actionHref).toBe('/base/underground/');
+    expect(row?.items.some((i) => i.kind === 'resource' && i.resourceType === 'plugin' && i.score === 95)).toBe(true);
+    expect(row?.items.some((i) => i.kind === 'underground' && i.detailHref === '/base/underground/')).toBe(true);
   });
 });
