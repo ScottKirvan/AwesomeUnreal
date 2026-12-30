@@ -16,7 +16,13 @@ const rows = buildHomeRows(catalog, news, base);
     <aside class="left-rail" aria-label="Discover navigation">
       <nav class="rail-nav">
         <a href={`${base}/preview/home/`} class="rail-link is-active">Home Feed</a>
-        <a href={`${base}/`} class="rail-link">Full Catalog</a>
+        <a href={`${base}/?categoryGroup=plugins`} class="rail-link">Plugins</a>
+        <a
+          href={`${base}/?categoryGroup=tools-and-integrations,templates-and-sample-projects,assets-and-media,documentation-and-learning`}
+          class="rail-link"
+        >
+          Resources
+        </a>
         <a href={`${base}/news/`} class="rail-link">Unreal News</a>
         <a href={`${base}/preview/dashboard/`} class="rail-link">Project Stacks</a>
         <a href={`${base}/preview/review/`} class="rail-link">Reviews</a>
