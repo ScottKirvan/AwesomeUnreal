@@ -1,14 +1,31 @@
 ---
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import Layout from '../layouts/Layout.astro';
 import FeedCard from '../components/FeedCard.astro';
 import { loadCatalog } from '../lib/catalog.js';
 import { buildHomeRows } from '../lib/homeFeed.js';
 import { loadNewsJournal } from '../lib/news.js';
+import {
+  buildUndergroundEntries,
+  parseReleasePleaseChangelog,
+  storedNewsItems,
+} from '../lib/underground.js';
 
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 const catalog = loadCatalog();
 const news = loadNewsJournal();
-const rows = buildHomeRows(catalog, news, base);
+const changelogPath = path.resolve(process.cwd(), '../notes/CHANGELOG.md');
+const changelog = existsSync(changelogPath)
+  ? parseReleasePleaseChangelog(readFileSync(changelogPath, 'utf8'))
+  : [];
+const undergroundEntries = buildUndergroundEntries({
+  resources: catalog.resources,
+  newsItems: storedNewsItems(news),
+  changelog,
+  base,
+});
+const rows = buildHomeRows(catalog, news, base, { undergroundEntries });
 ---
 
 <Layout title="Awesome Unreal — Discovery Feed">
@@ -187,6 +204,13 @@ const rows = buildHomeRows(catalog, news, base);
     unwatchResource,
     watchResource,
   } from '../lib/communityCollections.js';
+  import {
+    addHiddenFeedEntry,
+    isUndergroundPinned,
+    readHiddenFeedEntries,
+    setUndergroundPinned,
+    writeHiddenFeedEntries,
+  } from '../lib/hiddenFeed.js';
   import { normalizeSubjectUrl } from '../lib/subjectUrl.js';
 
   (function initHomeFeed() {
@@ -454,6 +478,40 @@ const rows = buildHomeRows(catalog, news, base);
       });
     }
 
+    // Restore persisted hidden cards and UE Underground #1 pin state
+    function applyPersistedHidden() {
+      const hiddenIds = new Set(readHiddenFeedEntries().map((e) => e.id));
+      document.querySelectorAll<HTMLElement>('.feed-card').forEach((card) => {
+        const id = card.getAttribute('data-card-id') || '';
+        if (id && hiddenIds.has(id)) {
+          card.classList.add('is-hidden-by-user');
+        }
+      });
+      applyTabFilter();
+    }
+
+    function applyUndergroundPinState(pinned: boolean) {
+      const strip = document.querySelector<HTMLElement>('section[data-row-id="spotlight"] .feed-strip');
+      const ugCard = strip?.querySelector<HTMLElement>('.feed-card[data-card-kind="underground"]');
+      if (!strip || !ugCard) return;
+      const cards = Array.from(strip.querySelectorAll<HTMLElement>('.feed-card'));
+      if (pinned) {
+        if (cards[0] !== ugCard) strip.insertBefore(ugCard, cards[0]);
+      } else {
+        const others = cards.filter((c) => c !== ugCard);
+        if (others.length > 0 && others[0].nextElementSibling !== ugCard) {
+          strip.insertBefore(ugCard, others[0].nextElementSibling);
+        }
+      }
+      const pinBtn = ugCard.querySelector<HTMLButtonElement>('[data-menu-action="toggle-pin"]');
+      if (pinBtn) {
+        pinBtn.textContent = pinned ? 'Unpin from #1' : 'Pin to #1';
+      }
+    }
+
+    applyUndergroundPinState(isUndergroundPinned());
+    applyPersistedHidden();
+
     void hydrateWatches();
     void hydrateStacks();
     void hydrateRatingsSummaries();
@@ -548,10 +606,31 @@ const rows = buildHomeRows(catalog, news, base);
         if (action === 'why') {
           showToast(card.getAttribute('data-reason') || 'Recommended from the catalog');
         } else if (action === 'hide') {
+          const id = card.getAttribute('data-card-id') || '';
+          const title = card.getAttribute('data-title') || id || 'Feed item';
+          const kind = card.getAttribute('data-card-kind') || 'item';
+          const detailHref = card.getAttribute('data-detail-href') || `${base}/`;
+          const authorName = card.getAttribute('data-author') || '';
+          if (id) {
+            writeHiddenFeedEntries(
+              addHiddenFeedEntry(readHiddenFeedEntries(), {
+                id,
+                title,
+                kind,
+                detailHref,
+                authorName,
+              }),
+            );
+          }
           card.classList.add('is-hidden-by-user');
           card.hidden = true;
           applyTabFilter();
-          showToast('Hidden from feed');
+          showToast('Hidden from feed (view in menu → Hidden)');
+        } else if (action === 'toggle-pin') {
+          const nextPinned = !isUndergroundPinned();
+          setUndergroundPinned(nextPinned);
+          applyUndergroundPinState(nextPinned);
+          showToast(nextPinned ? 'UE Underground pinned to #1' : 'UE Underground unpinned from #1');
         } else if (action === 'share') {
           const href = card.getAttribute('data-detail-href') || window.location.href;
           const fullUrl = new URL(href, window.location.origin).href;

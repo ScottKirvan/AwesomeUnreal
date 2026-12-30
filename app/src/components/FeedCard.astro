@@ -15,6 +15,7 @@ const primaryTag = visibleTags[0] ?? 'unreal';
   class={`feed-card feed-card--${item.kind} ${item.span === 'wide' ? 'feed-card--wide' : ''}`}
   data-card-id={item.id}
   data-card-kind={item.kind}
+  data-title={item.title}
   data-detail-href={item.detailHref}
   data-external-url={item.externalUrl ?? item.detailHref}
   data-subject-url={item.subjectUrl ?? ''}
@@ -67,6 +68,9 @@ const primaryTag = visibleTags[0] ?? 'unreal';
           <button type="button" role="menuitem" data-menu-action="share">Share via…</button>
           <button type="button" role="menuitem" data-menu-action="why">Why am I seeing this?</button>
           <button type="button" role="menuitem" data-menu-action="hide">Hide</button>
+          {item.kind === 'underground' && (
+            <button type="button" role="menuitem" data-menu-action="toggle-pin">Pin to #1</button>
+          )}
           <button type="button" role="menuitem" data-menu-action="report">Report</button>
           <button type="button" role="menuitem" data-menu-action="downvote">Downvote</button>
           <button type="button" role="menuitem" data-menu-action="bookmark">Read it later</button>
@@ -87,8 +91,16 @@ const primaryTag = visibleTags[0] ?? 'unreal';
 
   <a href={item.detailHref} class="feed-card-body">
     <div class="feed-card-badges">
+      {item.kind === 'underground' && <span class="badge badge-accent">UE Underground</span>}
+      {item.kind === 'resource' && (
+        <span class="badge badge-accent">
+          {item.resourceType === 'plugin' ? 'Plugin' : 'Resource'}
+        </span>
+      )}
       {item.kind === 'quiet-gem' && <span class="badge badge-accent">Quiet Gem</span>}
       {item.kind === 'news' && <span class="badge badge-accent">News</span>}
+      {item.kind === 'review' && <span class="badge badge-accent">Review</span>}
+      {item.kind === 'stack' && <span class="badge badge-accent">Stack</span>}
       {item.kind === 'review' && item.rating && (
         <span class="badge badge-green">{'★'.repeat(item.rating)}</span>
       )}
