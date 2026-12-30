@@ -1,5 +1,7 @@
 ---
 import HeartIcon from './HeartIcon.astro';
+import { siteEnvironment } from '../../../site-address.mjs';
+import { siteAddress } from '../../../site-address.mjs';
 import { loadCatalog } from '../lib/catalog.js';
 import { serializeJsonForScript } from '../lib/jsonScript.js';
 import { sortUeVersionsDesc } from '../lib/sort.js';
@@ -35,6 +37,7 @@ const {
 } = Astro.props;
 
 const cleanBase = base.replace(/\/+$/, '');
+const siteOrigin = siteAddress(siteEnvironment()).origin;
 const mpvResourceMap = Object.fromEntries(
   loadCatalog().resources.map((r) => [
     normalizeSubjectUrl(r.subjectUrl),
@@ -194,7 +197,7 @@ const resolvedAvatar =
             type="button"
             class="social-pill"
             data-add-to-stack
-            data-subject-url={`https://awesomeunreal.scottkirvan.com/members/${owner.toLowerCase()}/`}
+            data-subject-url={`${siteOrigin}/members/${owner.toLowerCase()}/`}
             data-title={displayName || `@${owner}`}
           >
             <span>+ Add to Stack</span>
