@@ -150,7 +150,8 @@ found. A commit or PR isn't finished until that check has run.
   (`cloudflare.md` §5). `worker/src/github.ts` reads GitHub only with the submission GitHub
   App: without the secrets `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_PRIVATE_KEY`, the
   preview and intake refuse with 503 `not_configured` (locally, put them in `.dev.vars`).
-- **autoQA:** `.github/workflows/autoqa.yml` (hourly schedule for production, or by hand)
+- **autoQA:** `.github/workflows/autoqa.yml` (started by intake through the refresh GitHub App
+  (`worker/src/workflows.ts`), with an hourly schedule for production as the backstop, or by hand)
   vets one `received` submission per run: claim, pass 1 (the app's enrichment and the fork
   rules), the reusable scanner, then the verdict (`published`, `held` or `autoqa_failed`)
   in D1, starting a deploy when published. The steps are `npm run autoqa -- claim | pass1 |

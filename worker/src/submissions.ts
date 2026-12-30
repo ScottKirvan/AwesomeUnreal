@@ -11,6 +11,7 @@ import { normalizeSubjectUrl } from '../../app/src/lib/subjectUrl.js';
 import { siteAddress } from '../../site-address.mjs';
 import { configuredApp, type GitHubApp, type Outbound, readRepository } from './github.js';
 import { apiError, isReadMethod, json, methodNotAllowed, readBody } from './http.js';
+import { startWorkflow, type WorkflowEnv } from './workflows.js';
 
 export type { Outbound } from './github.js';
 
@@ -41,7 +42,10 @@ export const subjectKey = (sql: string) => `CASE WHEN ${sql} LIKE 'https://githu
 
 // The secrets are optional so a deploy without them still succeeds. Without the Turnstile
 // secret it refuses submissions; without the GitHub App's, it reads GitHub without a token.
-export type SubmissionEnv = Env & { TURNSTILE_SECRET_KEY?: string; GITHUB_APP_CLIENT_ID?: string; GITHUB_APP_PRIVATE_KEY?: string };
+export type SubmissionEnv = Env &
+  WorkflowEnv & { TURNSTILE_SECRET_KEY?: string; GITHUB_APP_CLIENT_ID?: string; GITHUB_APP_PRIVATE_KEY?: string };
+
+export const AUTOQA_WORKFLOW = 'autoqa.yml';
 
 interface Submission {
   // Null for a GitHub repository, whose name the Worker takes from GitHub.
@@ -219,7 +223,7 @@ export function submissionConfig(env: SubmissionEnv): Response {
 
 // POST /api/submissions. IP addresses are used for the rate limit and siteverify only:
 // never stored, logged or echoed.
-export async function submit(request: Request, env: SubmissionEnv, outbound: Outbound): Promise<Response> {
+export async function submit(request: Request, env: SubmissionEnv, outbound: Outbound, ctx?: ExecutionContext): Promise<Response> {
   if (request.method !== 'POST') {
     const response = apiError(405, 'method_not_allowed');
     response.headers.set('allow', 'POST');
@@ -283,5 +287,8 @@ export async function submit(request: Request, env: SubmissionEnv, outbound: Out
     }
     throw error;
   }
+  // autoQA vets the oldest waiting submission, so it isn't told which one. Its hourly
+  // schedule picks this one up if the dispatch can't be sent.
+  ctx?.waitUntil(startWorkflow(env, outbound, AUTOQA_WORKFLOW, { deploy_target: env.SITE_ENV }));
   return json({ id, status: 'received' }, { status: 201, headers: { 'cache-control': 'no-store' } });
 }

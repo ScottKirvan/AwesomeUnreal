@@ -182,7 +182,7 @@ export async function handle(
     : pathname === API_DISCORD_WEBHOOKS_ROUTE ? (r: Request, e: AuthEnv) => handleDiscordWebhooksRoute(r, e)
     : pathname === API_PROFILE_MEDIA_ROUTE ? (r: Request, e: AuthEnv) => handleProfileMediaUpload(r, e)
     : pathname.startsWith(PROFILE_MEDIA_SERVE_PREFIX) ? (r: Request, e: AuthEnv) => handleProfileMediaServe(r, e)
-    : pathname === SUBMISSIONS_ROUTE ? (r: Request, e: Env) => submit(r, e, outbound)
+    : pathname === SUBMISSIONS_ROUTE ? (r: Request, e: Env, c: ExecutionContext) => submit(r, e, outbound, c)
     : pathname === SUBMISSION_PREVIEW_ROUTE ? (r: Request, e: Env) => preview(r, e, outbound)
     : pathname.startsWith(ADMIN_API_PREFIX) ? (r: Request, e: AdminEnv) => handleAdminApi(r, e, outbound)
     : pathname.startsWith('/api/') ? api

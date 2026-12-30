@@ -57,6 +57,7 @@ function network(
   repositories: Parameters<typeof githubStub>[0]['repositories'] = ROPE_ON_GITHUB,
 ) {
   const github = githubStub({ publicKey: APP_KEY.publicKey, repositories });
+  const refresh = githubStub({ publicKey: REFRESH_KEY.publicKey, clientId: REFRESH_CLIENT_ID, installationRepo: 'ScottKirvan/AwesomeUnreal' });
   const calls: Call[] = [];
   const siteverify = vi.fn((form: URLSearchParams): Response | Promise<Response> => {
     const secret = form.get('secret');
@@ -71,17 +72,31 @@ function network(
   const outbound: Outbound = async (url, init) => {
     calls.push({ url, init });
     if (url === SITEVERIFY_URL) return siteverify(init.body as URLSearchParams);
-    if (url.startsWith(`${GITHUB_API}/`)) return github.outbound(url, init);
+    if (url.startsWith(`${GITHUB_API}/`)) return (forRefreshApp(url, init) ? refresh : github).outbound(url, init);
     const page = pages[url];
     return page ? page() : new Response('<html>a plugin</html>', { status: 200 });
   };
-  return { outbound, calls, siteverify, github: github.requests };
+  return { outbound, calls, siteverify, github: github.requests, refresh: refresh.requests };
+}
+
+// The refresh App is installed on this repository and asks for a token scoped to it; the
+// submission App's requests go to the Data Fork.
+function forRefreshApp(url: string, init: RequestInit): boolean {
+  const path = url.slice(GITHUB_API.length);
+  if (path.startsWith('/repos/ScottKirvan/AwesomeUnreal/')) return true;
+  if (!path.endsWith('/access_tokens')) return false;
+  const body = init.body ? (JSON.parse(String(init.body)) as { repositories?: string[] }) : {};
+  return body.repositories?.includes('AwesomeUnreal') ?? false;
 }
 
 const WITH_APP = { GITHUB_APP_CLIENT_ID: CLIENT_ID, GITHUB_APP_PRIVATE_KEY: APP_KEY.privateKey };
+const REFRESH_CLIENT_ID = 'Iv23liRefreshAppTest';
+const REFRESH_KEY = appKey();
+const WITH_REFRESH_APP = { GITHUB_REFRESH_APP_CLIENT_ID: REFRESH_CLIENT_ID, GITHUB_REFRESH_APP_PRIVATE_KEY: REFRESH_KEY.privateKey };
 
-function context(): ExecutionContext {
-  return { waitUntil: () => {}, passThroughOnException: () => {}, props: {} } as unknown as ExecutionContext;
+// Collects work handed to waitUntil, so a test can wait for what runs after the response.
+function context(pending: Promise<unknown>[] = []): ExecutionContext {
+  return { waitUntil: (work: Promise<unknown>) => pending.push(work), passThroughOnException: () => {}, props: {} } as unknown as ExecutionContext;
 }
 
 function post(body: unknown, headers: Record<string, string> = {}): Request {
@@ -109,7 +124,13 @@ describe('given POST /api/submissions on local D1, with the network stubbed', ()
 
   async function submit(
     body: unknown,
-    options: { secret?: string | null; net?: ReturnType<typeof network>; headers?: Record<string, string>; app?: boolean } = {},
+    options: {
+      secret?: string | null;
+      net?: ReturnType<typeof network>;
+      headers?: Record<string, string>;
+      app?: boolean;
+      env?: Partial<SubmissionEnv>;
+    } = {},
   ) {
     const net = options.net ?? network();
     const secret = options.secret === undefined ? PASSING_SECRET : options.secret;
@@ -117,8 +138,11 @@ describe('given POST /api/submissions on local D1, with the network stubbed', ()
       ...env,
       ...(secret === null ? { TURNSTILE_SECRET_KEY: undefined } : { TURNSTILE_SECRET_KEY: secret }),
       ...(options.app === false ? {} : WITH_APP),
+      ...options.env,
     };
-    const response = await handle(post(body, options.headers), testEnv, context(), {} as Cache, net.outbound);
+    const pending: Promise<unknown>[] = [];
+    const response = await handle(post(body, options.headers), testEnv, context(pending), {} as Cache, net.outbound);
+    await Promise.all(pending);
     return { response, body: (await response.json()) as Record<string, unknown>, net };
   }
 
@@ -533,6 +557,58 @@ describe('given POST /api/submissions on local D1, with the network stubbed', ()
       expect(response.status).toBe(403);
       expect(body).toMatchObject({ error: 'turnstile_failed', message: expect.stringMatching(/not completed on this site/) });
       expect(await rows()).toEqual([]);
+    });
+  });
+
+  describe('when a submission is accepted, autoQA is started at once', () => {
+    const autoqaDispatches = (net: ReturnType<typeof network>) =>
+      net.refresh.filter((r) => r.method === 'POST' && r.path === '/repos/ScottKirvan/AwesomeUnreal/actions/workflows/autoqa.yml/dispatches');
+
+    it('then, with the refresh App, production starts autoqa.yml from main for production', async () => {
+      const { response, net } = await submit(valid(), { env: WITH_REFRESH_APP });
+
+      expect(response.status).toBe(201);
+      expect(autoqaDispatches(net).map((r) => [r.authorization, r.body])).toEqual([
+        [`Bearer ${INSTALLATION_TOKEN}`, { ref: 'main', inputs: { deploy_target: 'production' } }],
+      ]);
+    });
+
+    it('then staging starts it from the branch it was deployed from, for staging', async () => {
+      const { net } = await submit(valid(), { env: { ...WITH_REFRESH_APP, SITE_ENV: 'staging', DEPLOY_REF: 'feat/x' } as Partial<SubmissionEnv> });
+
+      expect(autoqaDispatches(net).map((r) => r.body)).toEqual([{ ref: 'feat/x', inputs: { deploy_target: 'staging' } }]);
+    });
+
+    it('then staging without its deploy branch starts nothing', async () => {
+      const { response, net } = await submit(valid(), { env: { ...WITH_REFRESH_APP, SITE_ENV: 'staging' } as Partial<SubmissionEnv> });
+
+      expect(response.status).toBe(201);
+      expect(net.refresh).toEqual([]);
+    });
+
+    it('then, without the refresh App, nothing is started and the submission is still recorded', async () => {
+      const { response, net } = await submit(valid());
+
+      expect(response.status).toBe(201);
+      expect(net.refresh).toEqual([]);
+      expect(await rows()).toHaveLength(1);
+    });
+
+    it('then, when GitHub refuses the dispatch, the submission is still recorded as received', async () => {
+      const net = network();
+      const failing = { ...net, outbound: (async (url, init) => (url.endsWith('/autoqa.yml/dispatches') ? new Response('boom', { status: 500 }) : net.outbound(url, init))) as Outbound };
+
+      const { response } = await submit(valid(), { net: failing, env: WITH_REFRESH_APP });
+
+      expect(response.status).toBe(201);
+      expect((await rows()).map((r) => r.status)).toEqual(['received']);
+    });
+
+    it('then a refused submission starts nothing', async () => {
+      const { response, net } = await submit(valid({ url: LISTED_URL }), { env: WITH_REFRESH_APP });
+
+      expect(response.status).toBe(409);
+      expect(net.refresh).toEqual([]);
     });
   });
 
