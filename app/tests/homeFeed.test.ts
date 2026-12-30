@@ -160,6 +160,7 @@ describe('homeFeed & FeedCard', () => {
     expect(undergroundPage).toContain("setAttribute('aria-expanded', String(expand))");
     expect(undergroundPage).toContain("expand ? 'less' : 'more…'");
     expect(undergroundPage).toContain('scrollIntoView');
+    expect(undergroundPage).toContain('scroll-margin-top');
   });
 
   it('places UE Underground in the top 6 spotlight slots and supports pinning to #1', () => {
