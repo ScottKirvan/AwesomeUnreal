@@ -99,6 +99,8 @@ describe('homeFeed & FeedCard', () => {
     expect(home).not.toContain('Full Catalog');
     expect(home).toContain('id="rail-toggle-btn"');
     expect(home).toContain('rail-popout');
+    expect(home).toContain('feed-strip');
+    expect(home).toContain('strip-end-card');
     expect(home).toContain('?categoryGroup=plugins');
     expect(home).toContain(
       '?categoryGroup=tools-and-integrations,templates-and-sample-projects,assets-and-media,documentation-and-learning',

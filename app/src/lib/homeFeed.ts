@@ -167,7 +167,7 @@ export function buildHomeRows(
       const sB = b.githubStars + (b.imageUrl ? 350 : 0) + (b.latestRelease ? 150 : 0);
       return sB - sA || activityMs(b) - activityMs(a);
     })
-    .slice(0, 4)
+    .slice(0, 8)
     .map((r) => resourceToCard(r, cleanBase, 'resource', 'Trending in Awesome Unreal'));
 
   const quietGems = pickQuietGems(active, 2).map((r) =>
