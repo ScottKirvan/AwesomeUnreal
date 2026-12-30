@@ -20,15 +20,28 @@ interface Props {
   title: string;
   description?: string;
   ogImage?: string;
+  showLeftRibbon?: boolean;
 }
+
+const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
+const pathname = Astro.url.pathname;
+const normalizedPath = base && pathname.startsWith(base) ? pathname.slice(base.length) || '/' : pathname;
+const isAccountPage = /^\/(?:profile(?:\/|$)|hidden(?:\/|$))/i.test(normalizedPath);
 
 const {
   title,
   description = 'Independent open-source Unreal Engine plugins, tools, and resources.',
   ogImage,
+  showLeftRibbon = !isAccountPage,
 } = Astro.props;
 
-const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
+const isHomePath = normalizedPath === '/' || normalizedPath === '/index.html';
+const isNewsPath = normalizedPath.startsWith('/news');
+const isStacksPath = normalizedPath.startsWith('/stacks');
+const isReviewPath = normalizedPath.startsWith('/review');
+const isNetworkPath = normalizedPath.startsWith('/network');
+const isUndergroundPath = normalizedPath.startsWith('/underground');
+const isSubmitPath = normalizedPath.startsWith('/submit');
 const analyticsLoader = webAnalyticsLoader(siteEnvironment());
 const creditGroups = buildSiteCredits(base);
 const submitUrl = `${base}/submit/`;
@@ -212,9 +225,139 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
       })();
     </script>
 
-    <main class="container">
-      <slot />
-    </main>
+    {
+      showLeftRibbon ? (
+        <div class="container page-with-rail">
+          <aside id="hub-left-rail" class="left-rail" aria-label="Site navigation">
+            <button
+              id="rail-toggle-btn"
+              type="button"
+              class="rail-toggle-btn"
+              aria-label="Expand navigation sidebar"
+              aria-expanded="false"
+              title="Expand sidebar"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                <line x1="9" y1="3" x2="9" y2="21"></line>
+              </svg>
+              <span class="rail-popout">
+                <strong>Navigation</strong>
+              </span>
+            </button>
+
+            <nav class="rail-nav">
+              <a href={`${base}/`} class={`rail-link${isHomePath ? ' is-active' : ''}`} aria-label="Home" data-rail-view="home">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                  <polyline points="9 22 9 12 15 12 15 22"></polyline>
+                </svg>
+                <span class="rail-popout">
+                  <strong>Home</strong>
+                </span>
+              </a>
+
+              <a href={`${base}/?categoryGroup=plugins`} class="rail-link" aria-label="Plugins" data-rail-view="plugins">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect width="7" height="7" x="14" y="3" rx="1"></rect>
+                  <path d="M10 21V8a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5a1 1 0 0 0-1-1H3"></path>
+                </svg>
+                <span class="rail-popout">
+                  <strong>Plugins</strong>
+                </span>
+              </a>
+
+              <a
+                href={`${base}/?categoryGroup=tools-and-integrations,templates-and-sample-projects,assets-and-media,documentation-and-learning`}
+                class="rail-link"
+                aria-label="Resources"
+                data-rail-view="resources"
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+                  <polyline points="2 17 12 22 22 17"></polyline>
+                  <polyline points="2 12 12 17 22 12"></polyline>
+                </svg>
+                <span class="rail-popout">
+                  <strong>Resources</strong>
+                </span>
+              </a>
+
+              <a href={`${base}/news/`} class={`rail-link${isNewsPath ? ' is-active' : ''}`} aria-label="Unreal News">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"></path>
+                  <path d="M18 14h-8"></path>
+                  <path d="M15 18h-5"></path>
+                  <path d="M10 6h8v4h-8V6Z"></path>
+                </svg>
+                <span class="rail-popout">
+                  <strong>Unreal News</strong>
+                </span>
+              </a>
+
+              <a href={`${base}/stacks/`} class={`rail-link${isStacksPath ? ' is-active' : ''}`} aria-label="Project Stacks">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+                </svg>
+                <span class="rail-popout">
+                  <strong>Project Stacks</strong>
+                </span>
+              </a>
+
+              <a href={`${base}/review/`} class={`rail-link${isReviewPath ? ' is-active' : ''}`} aria-label="Reviews">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+                </svg>
+                <span class="rail-popout">
+                  <strong>Reviews</strong>
+                </span>
+              </a>
+
+              <a href={`${base}/network/`} class={`rail-link${isNetworkPath ? ' is-active' : ''}`} aria-label="Network Graph">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="18" cy="5" r="3"></circle>
+                  <circle cx="6" cy="12" r="3"></circle>
+                  <circle cx="18" cy="19" r="3"></circle>
+                  <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+                  <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+                </svg>
+                <span class="rail-popout">
+                  <strong>Network Graph</strong>
+                </span>
+              </a>
+
+              <a href={`${base}/underground/`} class={`rail-link${isUndergroundPath ? ' is-active' : ''}`} aria-label="Underground">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10"></circle>
+                  <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
+                </svg>
+                <span class="rail-popout">
+                  <strong>Underground</strong>
+                </span>
+              </a>
+
+              <a href={`${base}/submit/`} class={`rail-link rail-cta${isSubmitPath ? ' is-active' : ''}`} aria-label="Submit Resource">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10"></circle>
+                  <line x1="12" y1="8" x2="12" y2="16"></line>
+                  <line x1="8" y1="12" x2="16" y2="12"></line>
+                </svg>
+                <span class="rail-popout">
+                  <strong>Submit Resource</strong>
+                </span>
+              </a>
+            </nav>
+          </aside>
+          <main class="page-main">
+            <slot />
+          </main>
+        </div>
+      ) : (
+        <main class="container">
+          <slot />
+        </main>
+      )
+    }
 
     <dialog id="about-dialog" class="about-dialog" aria-labelledby="about-title">
       <div class="about-dialog-body">
@@ -785,6 +928,15 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
           // Browsers don't reliably check for a new service worker on every load, so a deploy
           // could stay unseen. A failed check (offline, say) is retried on the next load.
           navigator.serviceWorker.ready.then((registration) => registration.update().catch(() => {}));
+        });
+      }
+
+      const leftRail = document.getElementById('hub-left-rail');
+      const railToggleBtn = document.getElementById('rail-toggle-btn');
+      if (leftRail && railToggleBtn) {
+        railToggleBtn.addEventListener('click', () => {
+          const expanded = leftRail.classList.toggle('is-expanded');
+          railToggleBtn.setAttribute('aria-expanded', String(expanded));
         });
       }
     </script>
