@@ -84,10 +84,18 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
         </div>
 
         <form id="plugin-edit-form" class="card edit-form-card" hidden>
-          <h1 id="plugin-edit-heading" class="edit-heading">Edit listing</h1>
+          <div class="edit-header-row">
+            <div>
+              <h1 id="plugin-edit-heading" class="edit-heading">Edit listing</h1>
+              <p id="plugin-edit-meta" class="muted-note"></p>
+            </div>
+            <a id="edit-view-listing-link" href={`${base}/`} class="btn btn-secondary btn-sm">
+              View listing
+            </a>
+          </div>
 
           <div class="form-field">
-            <label for="edit-tagline" class="field-label">Tagline</label>
+            <label for="edit-tagline" class="field-label">Displayed Summary / Tagline</label>
             <input
               id="edit-tagline"
               type="text"
@@ -95,6 +103,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
               maxlength="120"
               placeholder="Short one-line summary for your listing"
             />
+            <span class="field-hint">Shown as the lead summary on your listing page and cards (defaults to repository description).</span>
           </div>
 
           <div class="form-field">
@@ -235,6 +244,11 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     const colorSelect = document.getElementById('edit-graphic-color') as HTMLSelectElement | null;
     const patternSelect = document.getElementById('edit-graphic-pattern') as HTMLSelectElement | null;
     if (colorSelect) {
+      colorSelect.replaceChildren();
+      const autoOpt = document.createElement('option');
+      autoOpt.value = '';
+      autoOpt.textContent = 'Auto (category default)';
+      colorSelect.appendChild(autoOpt);
       for (const c of SOCIAL_GRAPHIC_COLORS) {
         const opt = document.createElement('option');
         opt.value = c;
@@ -244,6 +258,11 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
       colorSelect.addEventListener('change', updatePreview);
     }
     if (patternSelect) {
+      patternSelect.replaceChildren();
+      const autoOpt = document.createElement('option');
+      autoOpt.value = '';
+      autoOpt.textContent = 'Auto (category default)';
+      patternSelect.appendChild(autoOpt);
       for (const p of SOCIAL_GRAPHIC_PATTERNS) {
         const opt = document.createElement('option');
         opt.value = p;
@@ -360,9 +379,28 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 
     const headingEl = document.getElementById('plugin-edit-heading');
     if (headingEl) headingEl.textContent = `Edit ${resourceName}`;
+    const metaInfoEl = document.getElementById('plugin-edit-meta');
+    if (metaInfoEl) {
+      metaInfoEl.textContent = `${resourceCategory} · ${resourceSubjectUrl.replace(/^https?:\/\//i, '')}`;
+    }
+    const viewListingEl = document.getElementById('edit-view-listing-link') as HTMLAnchorElement | null;
+    if (viewListingEl) viewListingEl.href = `${base}/resources/${encodeURIComponent(id)}/`;
 
     populateSelectOptions();
     if (formEl) formEl.hidden = false;
+
+    const taglineInput = document.getElementById('edit-tagline') as HTMLInputElement | null;
+    const docsInput = document.getElementById('edit-docs-url') as HTMLInputElement | null;
+    const socialUrlInput = document.getElementById('edit-social-image-url') as HTMLInputElement | null;
+    const colorSelect = document.getElementById('edit-graphic-color') as HTMLSelectElement | null;
+    const patternSelect = document.getElementById('edit-graphic-pattern') as HTMLSelectElement | null;
+
+    if (taglineInput && typeof resource.description === 'string') {
+      taglineInput.value = resource.description.slice(0, 120);
+    }
+    if (socialUrlInput && typeof resource.imageUrl === 'string') {
+      socialUrlInput.value = resource.imageUrl;
+    }
 
     const defaultUe = Array.isArray(resource.ueVersions)
       ? resource.ueVersions.filter((v): v is string => typeof v === 'string')
@@ -374,11 +412,6 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     try {
       const metaRes = await fetchAuthorMeta(base, resourceSubjectUrl);
       const meta = metaRes.ok ? metaRes.authorMeta : null;
-      const taglineInput = document.getElementById('edit-tagline') as HTMLInputElement | null;
-      const docsInput = document.getElementById('edit-docs-url') as HTMLInputElement | null;
-      const socialUrlInput = document.getElementById('edit-social-image-url') as HTMLInputElement | null;
-      const colorSelect = document.getElementById('edit-graphic-color') as HTMLSelectElement | null;
-      const patternSelect = document.getElementById('edit-graphic-pattern') as HTMLSelectElement | null;
 
       if (taglineInput && meta?.tagline) taglineInput.value = meta.tagline;
       if (docsInput && meta?.docsUrl) docsInput.value = meta.docsUrl;
@@ -411,6 +444,8 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     gap: 1.5rem;
     position: sticky;
     top: 5rem;
+    max-height: calc(100vh - 104px);
+    overflow-y: auto;
     padding: 0.75rem 0;
   }
 
@@ -472,6 +507,25 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     display: flex;
     flex-direction: column;
     gap: 1.25rem;
+    padding: 1.35rem 1.5rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .state-card {
+    padding: 1.35rem 1.5rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .edit-header-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid var(--border);
   }
   .edit-form-card[hidden],
   .state-card[hidden] {
