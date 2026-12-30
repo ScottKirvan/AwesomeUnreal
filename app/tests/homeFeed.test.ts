@@ -423,6 +423,14 @@ describe('homeFeed & FeedCard', () => {
     expect(home).not.toContain('window.location.replace(`${base}/preview/home/');
     expect(home).toContain('id="home-catalog-panel"');
     expect(home).toContain('id="home-catalog-grid"');
+    expect(home).toContain('id="maintainer-results"');
+    expect(home).toContain('id="maintainer-grid"');
+    expect(home).toContain('id="news-results"');
+    expect(home).toContain('class="news-search-grid"');
+    expect(home).toContain('id="catalog-resources-heading"');
+    expect(home).toContain('fetchCommunityMembers');
+    expect(home).toContain('resolveMissingMemberProfiles');
+    expect(home).toContain('appendUniqueTokens');
     expect(home).toContain('id="catalog-filters-btn"');
     expect(home).toContain('id="catalog-filters-count"');
     expect(home).toContain('id="catalog-filter-dialog"');

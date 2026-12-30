@@ -90,3 +90,16 @@ export async function resolveMissingMemberProfiles(
 
   return members;
 }
+
+/**
+ * Append unique whitespace-separated tokens to an existing token string.
+ */
+export function appendUniqueTokens(existing: string | undefined, tokens: string[]): string {
+  const parts = (existing ?? '').split(/\s+/).filter(Boolean);
+  for (const token of tokens) {
+    if (token && !parts.includes(token)) {
+      parts.push(token);
+    }
+  }
+  return parts.join(' ');
+}
