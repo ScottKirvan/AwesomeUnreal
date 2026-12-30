@@ -282,5 +282,5 @@ jobs:
         run: |
           for id in $NEW_PLUGIN_IDS; do
             echo "Dispatching code-review.yml for new plugin: $id"
-            gh workflow run code-review.yml --ref main -f target="$id"
+            gh workflow run code-review.yml --repo "${{ github.repository }}" --ref main -f target="$id"
           done
