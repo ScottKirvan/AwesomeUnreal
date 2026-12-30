@@ -1,7 +1,12 @@
 ---
 import Layout from '../../../layouts/Layout.astro';
+import { loadCatalog } from '../../../lib/catalog.js';
+import { groupCategories } from '../../../lib/categories.js';
 
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
+const categoryNames = groupCategories(loadCatalog().categories)
+  .flatMap((g) => g.categories.map((c) => c.name))
+  .sort((a, b) => a.localeCompare(b));
 ---
 
 <Layout
@@ -95,15 +100,26 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
           </div>
 
           <div class="form-field">
-            <label for="edit-tagline" class="field-label">Displayed Summary / Tagline</label>
-            <input
+            <label for="edit-category" class="field-label">Category</label>
+            <select id="edit-category" class="text-input">
+              <option value="">Default (repository category)</option>
+              {categoryNames.map((cat) => (
+                <option value={cat}>{cat}</option>
+              ))}
+            </select>
+            <span class="field-hint">Category determines which section and default category graphic is used when no custom social image is set.</span>
+          </div>
+
+          <div class="form-field">
+            <label for="edit-tagline" class="field-label">Description / Summary</label>
+            <textarea
               id="edit-tagline"
-              type="text"
-              class="text-input"
-              maxlength="120"
-              placeholder="Short one-line summary for your listing"
-            />
-            <span class="field-hint">Shown as the lead summary on your listing page and cards (defaults to repository description).</span>
+              class="text-input textarea-input"
+              rows="4"
+              maxlength="500"
+              placeholder="Describe what this plugin or tool does for Unreal Engine developers…"
+            ></textarea>
+            <span class="field-hint">Multiline summary displayed on your listing page and cards (defaults to repository description).</span>
           </div>
 
           <div class="form-field">
@@ -123,6 +139,11 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
           </div>
 
           <div class="form-field">
+            <span class="field-label">Target Platforms</span>
+            <div id="edit-platforms" class="ue-versions-grid"></div>
+          </div>
+
+          <div class="form-field">
             <label for="edit-social-image-url" class="field-label">Custom Social Image URL</label>
             <input
               id="edit-social-image-url"
@@ -131,29 +152,20 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
               maxlength="512"
               placeholder="https://example.com/social-banner.png"
             />
-            <span class="field-hint">Recommended size: 1280×640px</span>
+            <span class="field-hint">Recommended size: 1280×640px (2:1). Leave blank to use the category default.</span>
           </div>
 
           <div class="form-field">
-            <span class="field-label">Social Graphic Preset</span>
-            <div class="graphic-controls-row">
-              <label class="select-group">
-                <span class="muted-note">Color</span>
-                <select id="edit-graphic-color" class="text-input"></select>
-              </label>
-              <label class="select-group">
-                <span class="muted-note">Pattern</span>
-                <select id="edit-graphic-pattern" class="text-input"></select>
-              </label>
-            </div>
-            <div class="social-graphic-preview-wrap">
-              <img
-                id="edit-social-graphic-preview"
-                class="social-graphic-preview"
-                alt="Social graphic preview"
-                width="640"
-                height="320"
-              />
+            <span class="field-label">Support &amp; Funding Links</span>
+            <label class="checkbox-inline">
+              <input id="edit-hide-support" type="checkbox" />
+              <span>Hide all support links on this listing</span>
+            </label>
+            <div id="edit-support-links-list" class="support-links-edit-list"></div>
+            <div>
+              <button id="edit-add-support-btn" type="button" class="btn btn-secondary btn-sm">
+                + Add support link
+              </button>
             </div>
           </div>
 
@@ -176,15 +188,8 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 
 <script>
   import { fetchCurrentUser, normalizeBase, performLogout } from '../../../lib/authLoginUi.js';
-  import { fetchAuthorMeta, saveAuthorMeta } from '../../../lib/maintainerControls.js';
+  import { fetchAuthorMeta, saveAuthorMeta, type SupportLinkOverride } from '../../../lib/maintainerControls.js';
   import { UE_VERSIONS } from '../../../lib/profilePage.js';
-  import {
-    SOCIAL_GRAPHIC_COLORS,
-    SOCIAL_GRAPHIC_PATTERNS,
-    socialGraphicDataUri,
-    type SocialGraphicColor,
-    type SocialGraphicPattern,
-  } from '../../../lib/socialGraphic.js';
 
   const shell = document.querySelector('.account-shell');
   const base = normalizeBase(shell?.getAttribute('data-base') ?? import.meta.env.BASE_URL ?? '');
@@ -196,11 +201,12 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   const signInBtn = document.getElementById('plugin-edit-signin-btn');
   const logoutBtn = document.getElementById('account-logout-btn');
 
+  const PLATFORM_OPTIONS = ['Win64', 'Linux', 'Mac', 'Android', 'IOS'] as const;
+
   let resourceId = '';
   let resourceSubjectUrl = '';
   let resourceName = '';
   let resourceCategory = '';
-  let resourceCategoryGroupSlug = '';
 
   signInBtn?.addEventListener('click', () => {
     const loginDialog = document.getElementById('login-dialog');
@@ -214,65 +220,6 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   logoutBtn?.addEventListener('click', () => {
     void performLogout(base, fetch, () => window.location.assign(`${base}/profile/`));
   });
-
-  function updatePreview() {
-    const previewImg = document.getElementById('edit-social-graphic-preview') as HTMLImageElement | null;
-    const customUrlInput = document.getElementById('edit-social-image-url') as HTMLInputElement | null;
-    const colorSelect = document.getElementById('edit-graphic-color') as HTMLSelectElement | null;
-    const patternSelect = document.getElementById('edit-graphic-pattern') as HTMLSelectElement | null;
-    if (!previewImg) return;
-
-    const customUrl = customUrlInput?.value.trim();
-    if (customUrl) {
-      previewImg.src = customUrl;
-      return;
-    }
-
-    const color = (colorSelect?.value || undefined) as SocialGraphicColor | undefined;
-    const pattern = (patternSelect?.value || undefined) as SocialGraphicPattern | undefined;
-    previewImg.src = socialGraphicDataUri({
-      id: resourceId || 'plugin',
-      name: resourceName || 'Plugin',
-      category: resourceCategory || 'Plugins',
-      categoryGroupSlug: resourceCategoryGroupSlug || 'plugins',
-      color: color ?? null,
-      pattern: pattern ?? null,
-    });
-  }
-
-  function populateSelectOptions() {
-    const colorSelect = document.getElementById('edit-graphic-color') as HTMLSelectElement | null;
-    const patternSelect = document.getElementById('edit-graphic-pattern') as HTMLSelectElement | null;
-    if (colorSelect) {
-      colorSelect.replaceChildren();
-      const autoOpt = document.createElement('option');
-      autoOpt.value = '';
-      autoOpt.textContent = 'Auto (category default)';
-      colorSelect.appendChild(autoOpt);
-      for (const c of SOCIAL_GRAPHIC_COLORS) {
-        const opt = document.createElement('option');
-        opt.value = c;
-        opt.textContent = c.charAt(0).toUpperCase() + c.slice(1);
-        colorSelect.appendChild(opt);
-      }
-      colorSelect.addEventListener('change', updatePreview);
-    }
-    if (patternSelect) {
-      patternSelect.replaceChildren();
-      const autoOpt = document.createElement('option');
-      autoOpt.value = '';
-      autoOpt.textContent = 'Auto (category default)';
-      patternSelect.appendChild(autoOpt);
-      for (const p of SOCIAL_GRAPHIC_PATTERNS) {
-        const opt = document.createElement('option');
-        opt.value = p;
-        opt.textContent = p.charAt(0).toUpperCase() + p.slice(1);
-        patternSelect.appendChild(opt);
-      }
-      patternSelect.addEventListener('change', updatePreview);
-    }
-    document.getElementById('edit-social-image-url')?.addEventListener('input', updatePreview);
-  }
 
   function renderUeCheckboxes(selected: string[]) {
     const container = document.getElementById('edit-ue-versions');
@@ -294,28 +241,105 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     }
   }
 
+  function renderPlatformCheckboxes(selected: string[]) {
+    const container = document.getElementById('edit-platforms');
+    if (!container) return;
+    container.replaceChildren();
+    const selectedSet = new Set(selected);
+    for (const plat of PLATFORM_OPTIONS) {
+      const label = document.createElement('label');
+      label.className = 'ue-check-pill';
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.name = 'platform';
+      input.value = plat;
+      input.checked = selectedSet.has(plat);
+      const span = document.createElement('span');
+      span.textContent = plat;
+      label.append(input, span);
+      container.appendChild(label);
+    }
+  }
+
+  function appendSupportLinkRow(link?: Partial<SupportLinkOverride>) {
+    const listEl = document.getElementById('edit-support-links-list');
+    if (!listEl) return;
+    const row = document.createElement('div');
+    row.className = 'support-link-row';
+
+    const platformInput = document.createElement('input');
+    platformInput.type = 'text';
+    platformInput.className = 'text-input support-platform-input';
+    platformInput.maxLength = 40;
+    platformInput.placeholder = 'Platform (e.g. github, ko-fi)';
+    platformInput.value = link?.platform ?? '';
+
+    const urlInput = document.createElement('input');
+    urlInput.type = 'url';
+    urlInput.className = 'text-input support-url-input';
+    urlInput.maxLength = 512;
+    urlInput.placeholder = 'https://...';
+    urlInput.value = link?.url ?? '';
+
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.className = 'btn btn-secondary btn-sm';
+    removeBtn.textContent = 'Remove';
+    removeBtn.addEventListener('click', () => row.remove());
+
+    row.append(platformInput, urlInput, removeBtn);
+    listEl.appendChild(row);
+  }
+
+  function renderSupportLinks(links: SupportLinkOverride[]) {
+    const listEl = document.getElementById('edit-support-links-list');
+    if (!listEl) return;
+    listEl.replaceChildren();
+    for (const link of links) appendSupportLinkRow(link);
+  }
+
+  document.getElementById('edit-add-support-btn')?.addEventListener('click', () => {
+    appendSupportLinkRow();
+  });
+
   formEl?.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (!resourceSubjectUrl) return;
     const feedbackEl = document.getElementById('plugin-edit-feedback');
-    const taglineInput = document.getElementById('edit-tagline') as HTMLInputElement | null;
+    const categorySelect = document.getElementById('edit-category') as HTMLSelectElement | null;
+    const taglineInput = document.getElementById('edit-tagline') as HTMLTextAreaElement | null;
     const docsInput = document.getElementById('edit-docs-url') as HTMLInputElement | null;
     const socialUrlInput = document.getElementById('edit-social-image-url') as HTMLInputElement | null;
-    const colorSelect = document.getElementById('edit-graphic-color') as HTMLSelectElement | null;
-    const patternSelect = document.getElementById('edit-graphic-pattern') as HTMLSelectElement | null;
+    const hideSupportInput = document.getElementById('edit-hide-support') as HTMLInputElement | null;
 
     const ueVersions = Array.from(
       document.querySelectorAll<HTMLInputElement>('input[name="ue-version"]:checked'),
     ).map((el) => el.value);
 
+    const platforms = Array.from(
+      document.querySelectorAll<HTMLInputElement>('input[name="platform"]:checked'),
+    ).map((el) => el.value);
+
+    const supportLinks: SupportLinkOverride[] = Array.from(
+      document.querySelectorAll<HTMLElement>('.support-link-row'),
+    )
+      .map((row) => {
+        const platform = row.querySelector<HTMLInputElement>('.support-platform-input')?.value.trim() ?? '';
+        const url = row.querySelector<HTMLInputElement>('.support-url-input')?.value.trim() ?? '';
+        return { platform, url };
+      })
+      .filter((s) => Boolean(s.platform && s.url));
+
     const payload = {
       subjectUrl: resourceSubjectUrl,
+      ...(categorySelect?.value ? { category: categorySelect.value } : {}),
       ...(taglineInput?.value.trim() ? { tagline: taglineInput.value.trim() } : {}),
       ...(docsInput?.value.trim() ? { docsUrl: docsInput.value.trim() } : {}),
       ...(ueVersions.length > 0 ? { ueVersions } : {}),
+      ...(platforms.length > 0 ? { platforms } : {}),
+      ...(hideSupportInput?.checked ? { hideSupportLinks: true } : {}),
+      ...(supportLinks.length > 0 ? { supportLinks } : {}),
       ...(socialUrlInput?.value.trim() ? { socialImageUrl: socialUrlInput.value.trim() } : {}),
-      ...(colorSelect?.value ? { socialGraphicColor: colorSelect.value } : {}),
-      ...(patternSelect?.value ? { socialGraphicPattern: patternSelect.value } : {}),
     };
 
     if (feedbackEl) feedbackEl.textContent = 'Saving…';
@@ -374,8 +398,6 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     resourceSubjectUrl = resource.subjectUrl;
     resourceName = typeof resource.name === 'string' ? resource.name : id;
     resourceCategory = typeof resource.category === 'string' ? resource.category : 'Plugins';
-    resourceCategoryGroupSlug =
-      typeof resource.categoryGroupSlug === 'string' ? resource.categoryGroupSlug : 'plugins';
 
     const headingEl = document.getElementById('plugin-edit-heading');
     if (headingEl) headingEl.textContent = `Edit ${resourceName}`;
@@ -386,17 +408,17 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     const viewListingEl = document.getElementById('edit-view-listing-link') as HTMLAnchorElement | null;
     if (viewListingEl) viewListingEl.href = `${base}/resources/${encodeURIComponent(id)}/`;
 
-    populateSelectOptions();
     if (formEl) formEl.hidden = false;
 
-    const taglineInput = document.getElementById('edit-tagline') as HTMLInputElement | null;
+    const categorySelect = document.getElementById('edit-category') as HTMLSelectElement | null;
+    const taglineInput = document.getElementById('edit-tagline') as HTMLTextAreaElement | null;
     const docsInput = document.getElementById('edit-docs-url') as HTMLInputElement | null;
     const socialUrlInput = document.getElementById('edit-social-image-url') as HTMLInputElement | null;
-    const colorSelect = document.getElementById('edit-graphic-color') as HTMLSelectElement | null;
-    const patternSelect = document.getElementById('edit-graphic-pattern') as HTMLSelectElement | null;
+    const hideSupportInput = document.getElementById('edit-hide-support') as HTMLInputElement | null;
 
+    if (categorySelect && resourceCategory) categorySelect.value = resourceCategory;
     if (taglineInput && typeof resource.description === 'string') {
-      taglineInput.value = resource.description.slice(0, 120);
+      taglineInput.value = resource.description.slice(0, 500);
     }
     if (socialUrlInput && typeof resource.imageUrl === 'string') {
       socialUrlInput.value = resource.imageUrl;
@@ -405,21 +427,29 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     const defaultUe = Array.isArray(resource.ueVersions)
       ? resource.ueVersions.filter((v): v is string => typeof v === 'string')
       : [];
+    const defaultSupport = Array.isArray(resource.fundingLinks)
+      ? (resource.fundingLinks as Array<{ platform?: string; url?: string }>)
+          .filter((f): f is SupportLinkOverride => Boolean(f.platform && f.url))
+      : [];
 
     renderUeCheckboxes(defaultUe);
-    updatePreview();
+    renderPlatformCheckboxes([]);
+    renderSupportLinks(defaultSupport);
 
     try {
       const metaRes = await fetchAuthorMeta(base, resourceSubjectUrl);
       const meta = metaRes.ok ? metaRes.authorMeta : null;
 
+      if (categorySelect && meta?.category) categorySelect.value = meta.category;
       if (taglineInput && meta?.tagline) taglineInput.value = meta.tagline;
       if (docsInput && meta?.docsUrl) docsInput.value = meta.docsUrl;
       if (socialUrlInput && meta?.socialImageUrl) socialUrlInput.value = meta.socialImageUrl;
-      if (colorSelect && meta?.socialGraphicColor) colorSelect.value = meta.socialGraphicColor;
-      if (patternSelect && meta?.socialGraphicPattern) patternSelect.value = meta.socialGraphicPattern;
+      if (hideSupportInput && typeof meta?.hideSupportLinks === 'boolean') {
+        hideSupportInput.checked = meta.hideSupportLinks;
+      }
       if (meta?.ueVersions) renderUeCheckboxes(meta.ueVersions);
-      updatePreview();
+      if (meta?.platforms) renderPlatformCheckboxes(meta.platforms);
+      if (meta?.supportLinks) renderSupportLinks(meta.supportLinks);
     } catch {
       // Keep default resource values when authorMeta fails to load
     }
@@ -431,13 +461,18 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 <style>
   .account-shell {
     display: grid;
-    grid-template-columns: 220px minmax(0, 1fr);
-    gap: 2rem;
+    grid-template-columns: 196px minmax(0, 1fr);
+    gap: 1.25rem;
     align-items: start;
-    padding-top: 1.5rem;
   }
 
   .account-nav {
+    position: sticky;
+    top: 61px;
+    align-self: start;
+    height: calc(100dvh - 120px);
+    max-height: calc(100dvh - 120px);
+    overflow-y: auto;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -446,23 +481,34 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     top: 5rem;
     max-height: calc(100dvh - 120px);
     overflow-y: auto;
-    padding: 0.75rem 0;
+    padding: 0.75rem 0.65rem;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    box-sizing: border-box;
   }
 
   .account-nav-title {
     font-size: 0.72rem;
-    font-weight: 700;
+    font-weight: 400;
     text-transform: uppercase;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.05em;
     color: var(--text-muted);
-    padding: 0.65rem 0.75rem 0.35rem;
+    margin: 0.25rem 0 0.2rem;
+    padding: 0 0.55rem;
   }
 
-  .account-nav-list,
+  .account-nav-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+
   .account-nav-bottom {
     display: flex;
     flex-direction: column;
-    gap: 0.2rem;
+    gap: 0.15rem;
+    padding-top: 0.6rem;
+    border-top: 1px solid var(--border);
   }
 
   .account-nav-item {
@@ -561,6 +607,35 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     background: var(--bg);
     color: var(--text);
     font-size: 0.92rem;
+    font-family: inherit;
+  }
+
+  .textarea-input {
+    resize: vertical;
+    min-height: 96px;
+    line-height: 1.5;
+  }
+
+  .checkbox-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.88rem;
+    color: var(--text);
+    cursor: pointer;
+  }
+
+  .support-links-edit-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  :global(.support-link-row) {
+    display: grid;
+    grid-template-columns: 160px minmax(0, 1fr) auto;
+    gap: 0.5rem;
+    align-items: center;
   }
 
   .ue-versions-grid {

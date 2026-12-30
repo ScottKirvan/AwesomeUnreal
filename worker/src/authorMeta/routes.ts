@@ -9,7 +9,7 @@ import { loadItemMaintainers, loadSubject } from '../auth/subject.js';
 import { apiError, isReadMethod, json, readBody } from '../http.js';
 import { LEXICON_NSIDS } from '../lexicons/namespace.js';
 import { normalizeSubjectUrl } from '../lexicons/subjectUrl.js';
-import type { AuthorMetaRecord } from '../lexicons/types.js';
+import type { AuthorMetaRecord, AuthorMetaSupportLink } from '../lexicons/types.js';
 import { validateRecord } from '../lexicons/validate.js';
 import { evaluatePermission } from '../permissions.js';
 import type { Outbound } from '../submissions.js';
@@ -23,8 +23,12 @@ interface RawAuthorMetaRow {
   subject_url: string;
   author_did: string;
   tagline: string | null;
+  category: string | null;
   docs_url: string | null;
   ue_versions_json: string | null;
+  platforms_json: string | null;
+  hide_support_links: number | null;
+  support_links_json: string | null;
   social_image_url: string | null;
   social_graphic_color: string | null;
   social_graphic_pattern: string | null;
@@ -40,12 +44,29 @@ export interface AuthorMetaResponseEntry extends AuthorMetaRecord {
   authorDid: string;
 }
 
-function parseUeVersions(raw: string | null): string[] | undefined {
+function parseStringArray(raw: string | null): string[] | undefined {
   if (!raw) return undefined;
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return undefined;
     return parsed.filter((item): item is string => typeof item === 'string');
+  } catch {
+    return undefined;
+  }
+}
+
+function parseSupportLinks(raw: string | null): AuthorMetaSupportLink[] | undefined {
+  if (!raw) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return undefined;
+    return parsed.filter(
+      (item): item is AuthorMetaSupportLink =>
+        Boolean(item) &&
+        typeof item === 'object' &&
+        typeof (item as Record<string, unknown>).platform === 'string' &&
+        typeof (item as Record<string, unknown>).url === 'string',
+    );
   } catch {
     return undefined;
   }
@@ -75,7 +96,8 @@ async function handleGetAuthorMeta(request: Request, env: AuthEnv): Promise<Resp
   }
 
   const row = await env.DB.prepare(
-    `SELECT am.subject_url, am.author_did, am.tagline, am.docs_url, am.ue_versions_json,
+    `SELECT am.subject_url, am.author_did, am.tagline, am.category, am.docs_url, am.ue_versions_json,
+            am.platforms_json, am.hide_support_links, am.support_links_json,
             am.social_image_url, am.social_graphic_color, am.social_graphic_pattern, am.updated_at
      FROM author_meta am
      JOIN accounts a ON a.did = am.author_did
@@ -88,13 +110,19 @@ async function handleGetAuthorMeta(request: Request, env: AuthEnv): Promise<Resp
     return json({ ok: true, authorMeta: null }, { headers: NO_STORE });
   }
 
-  const ueVersions = parseUeVersions(row.ue_versions_json);
+  const ueVersions = parseStringArray(row.ue_versions_json);
+  const platforms = parseStringArray(row.platforms_json);
+  const supportLinks = parseSupportLinks(row.support_links_json);
   const authorMeta: AuthorMetaResponseEntry = {
     subjectUrl: row.subject_url,
     authorDid: row.author_did,
     ...(row.tagline !== null ? { tagline: row.tagline } : {}),
+    ...(row.category !== null ? { category: row.category } : {}),
     ...(row.docs_url !== null ? { docsUrl: row.docs_url } : {}),
     ...(ueVersions !== undefined ? { ueVersions } : {}),
+    ...(platforms !== undefined ? { platforms } : {}),
+    ...(row.hide_support_links === 1 ? { hideSupportLinks: true } : {}),
+    ...(supportLinks !== undefined ? { supportLinks } : {}),
     ...(row.social_image_url !== null ? { socialImageUrl: row.social_image_url } : {}),
     ...(row.social_graphic_color !== null ? { socialGraphicColor: row.social_graphic_color } : {}),
     ...(row.social_graphic_pattern !== null ? { socialGraphicPattern: row.social_graphic_pattern } : {}),
@@ -233,15 +261,20 @@ async function handlePutAuthorMeta(
 
   await env.DB.prepare(
     `INSERT INTO author_meta (
-       subject_url, author_did, tagline, docs_url, ue_versions_json,
+       subject_url, author_did, tagline, category, docs_url, ue_versions_json,
+       platforms_json, hide_support_links, support_links_json,
        social_image_url, social_graphic_color, social_graphic_pattern, updated_at
      )
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(subject_url) DO UPDATE SET
        author_did = excluded.author_did,
        tagline = excluded.tagline,
+       category = excluded.category,
        docs_url = excluded.docs_url,
        ue_versions_json = excluded.ue_versions_json,
+       platforms_json = excluded.platforms_json,
+       hide_support_links = excluded.hide_support_links,
+       support_links_json = excluded.support_links_json,
        social_image_url = excluded.social_image_url,
        social_graphic_color = excluded.social_graphic_color,
        social_graphic_pattern = excluded.social_graphic_pattern,
@@ -251,8 +284,12 @@ async function handlePutAuthorMeta(
       subjectUrl,
       session.did,
       authorMeta.tagline ?? null,
+      authorMeta.category ?? null,
       authorMeta.docsUrl ?? null,
       authorMeta.ueVersions ? JSON.stringify(authorMeta.ueVersions) : null,
+      authorMeta.platforms ? JSON.stringify(authorMeta.platforms) : null,
+      authorMeta.hideSupportLinks ? 1 : 0,
+      authorMeta.supportLinks ? JSON.stringify(authorMeta.supportLinks) : null,
       authorMeta.socialImageUrl ?? null,
       authorMeta.socialGraphicColor ?? null,
       authorMeta.socialGraphicPattern ?? null,
