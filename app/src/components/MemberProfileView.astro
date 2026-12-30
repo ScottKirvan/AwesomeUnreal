@@ -273,6 +273,10 @@ const resolvedAvatar =
           <span class="snapshot-label">Target Platforms</span>
           <div class="chip-row" id="mpv-platform-chips"></div>
         </div>
+        <div class="snapshot-group" id="mpv-tech-stack-group" hidden>
+          <span class="snapshot-label">Tech Stack</span>
+          <div class="chip-row" id="mpv-tech-stack-chips"></div>
+        </div>
         <div class="snapshot-group" id="mpv-topics-group" hidden={allTopics.length === 0}>
           <span class="snapshot-label">Topics</span>
           <div class="chip-row" id="mpv-topic-chips">
@@ -423,36 +427,6 @@ const resolvedAvatar =
         <div class="panel-header">
           <h2>Project Stacks</h2>
         </div>
-        <form id="mpv-new-stack-form" class="card collection-form" hidden>
-          <h3 class="form-title">New Stack</h3>
-          <div class="form-grid">
-            <label class="form-field">
-              <span>Stack Name *</span>
-              <input type="text" id="mpv-stack-name-input" required maxlength="100" placeholder="e.g. Multiplayer RPG Kit" />
-            </label>
-            <label class="form-field">
-              <span>Target UE Version</span>
-              <input type="text" id="mpv-stack-ue-input" maxlength="20" placeholder="e.g. 5.5" />
-            </label>
-          </div>
-          <label class="form-field">
-            <span>Description</span>
-            <input type="text" id="mpv-stack-desc-input" maxlength="500" placeholder="Optional summary of this plugin bundle" />
-          </label>
-          <label class="form-field">
-            <span>Resource URLs (one per line) *</span>
-            <textarea
-              id="mpv-stack-items-input"
-              rows="3"
-              required
-              placeholder="https://github.com/org/plugin-a&#10;https://github.com/org/plugin-b"
-            ></textarea>
-          </label>
-          <div class="form-actions">
-            <button type="submit" class="btn btn-primary" id="mpv-stack-submit-btn">Create Stack</button>
-            <span id="mpv-stack-form-status" class="form-status" role="status" aria-live="polite"></span>
-          </div>
-        </form>
         <div id="mpv-stacks-list" class="collection-list"></div>
       </section>
 

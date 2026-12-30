@@ -672,5 +672,144 @@ describe('Watchlist & Project Stacks API (/api/watch, /api/stacks)', () => {
       );
       expect(await finalList.json()).toEqual({ ok: true, stacks: [] });
     });
+
+    it('supports private stacks, includePrivate=1 for the owner only, and PATCH /api/stacks visibility toggle', async () => {
+      const alice = await seedUser({ did: 'did:plc:alice-vis', handle: 'alice-vis.bsky.social' });
+      const bob = await seedUser({ did: 'did:plc:bob-vis', handle: 'bob-vis.bsky.social' });
+
+      let createCalls = 0;
+      const outbound: Outbound = async (url, init) => {
+        if (url === `${TEST_PDS}/xrpc/com.atproto.repo.createRecord`) {
+          createCalls += 1;
+          const body = JSON.parse(String(init?.body)) as { repo: string };
+          return new Response(
+            JSON.stringify({
+              uri: `at://${body.repo}/${LEXICON_NSIDS.stack}/3kvis${createCalls}`,
+              cid: `bafyvis${createCalls}`,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        throw new Error(`Unexpected outbound URL: ${url}`);
+      };
+
+      // Alice creates one public stack and one private stack
+      const pubRes = await handle(
+        new Request(`${ORIGIN}/api/stacks`, {
+          method: 'POST',
+          headers: { cookie: alice.cookieHeader, 'content-type': 'application/json' },
+          body: JSON.stringify({
+            name: 'Public Stack',
+            isPublic: true,
+            items: [{ subjectUrl: 'https://github.com/EpicGames/UnrealEngine' }],
+          }),
+        }),
+        baseEnv,
+        makeCtx(),
+        dummyCache,
+        outbound,
+      );
+      expect(pubRes.status).toBe(201);
+      const pubBody = (await pubRes.json()) as { atUri: string; stack: { isPublic: boolean } };
+      expect(pubBody.stack.isPublic).toBe(true);
+
+      const privRes = await handle(
+        new Request(`${ORIGIN}/api/stacks`, {
+          method: 'POST',
+          headers: { cookie: alice.cookieHeader, 'content-type': 'application/json' },
+          body: JSON.stringify({
+            name: 'Secret Stack',
+            isPublic: false,
+            items: [{ subjectUrl: 'https://github.com/SomeOrg/PrivatePlugin' }],
+          }),
+        }),
+        baseEnv,
+        makeCtx(),
+        dummyCache,
+        outbound,
+      );
+      expect(privRes.status).toBe(201);
+      const privBody = (await privRes.json()) as { atUri: string; stack: { isPublic: boolean } };
+      expect(privBody.stack.isPublic).toBe(false);
+
+      // Public GET /api/stacks only returns the public stack
+      const anonList = await handle(
+        new Request(`${ORIGIN}/api/stacks?authorDid=${encodeURIComponent(alice.did)}`),
+        baseEnv,
+        makeCtx(),
+        dummyCache,
+      );
+      expect(anonList.status).toBe(200);
+      const anonBody = (await anonList.json()) as { stacks: Array<{ name: string; isPublic: boolean }> };
+      expect(anonBody.stacks.map((s) => s.name)).toEqual(['Public Stack']);
+      expect(anonBody.stacks[0].isPublic).toBe(true);
+
+      // Bob passing includePrivate=1 still only sees Alice's public stack
+      const bobList = await handle(
+        new Request(
+          `${ORIGIN}/api/stacks?authorDid=${encodeURIComponent(alice.did)}&includePrivate=1`,
+          { headers: { cookie: bob.cookieHeader } },
+        ),
+        baseEnv,
+        makeCtx(),
+        dummyCache,
+      );
+      expect(bobList.status).toBe(200);
+      const bobBody = (await bobList.json()) as { stacks: Array<{ name: string }> };
+      expect(bobBody.stacks.map((s) => s.name)).toEqual(['Public Stack']);
+
+      // Alice passing includePrivate=1 sees both her public and private stacks
+      const aliceList = await handle(
+        new Request(
+          `${ORIGIN}/api/stacks?authorDid=${encodeURIComponent(alice.did)}&includePrivate=1`,
+          { headers: { cookie: alice.cookieHeader } },
+        ),
+        baseEnv,
+        makeCtx(),
+        dummyCache,
+      );
+      expect(aliceList.status).toBe(200);
+      const aliceBody = (await aliceList.json()) as {
+        stacks: Array<{ name: string; isPublic: boolean }>;
+      };
+      expect(aliceBody.stacks).toHaveLength(2);
+      expect(aliceBody.stacks.find((s) => s.name === 'Secret Stack')?.isPublic).toBe(false);
+
+      // Bob cannot PATCH Alice's stack -> 403
+      const bobPatch = await handle(
+        new Request(`${ORIGIN}/api/stacks`, {
+          method: 'PATCH',
+          headers: { cookie: bob.cookieHeader, 'content-type': 'application/json' },
+          body: JSON.stringify({ atUri: privBody.atUri, isPublic: true }),
+        }),
+        baseEnv,
+        makeCtx(),
+        dummyCache,
+      );
+      expect(bobPatch.status).toBe(403);
+
+      // Alice toggles Secret Stack to public -> now visible on public GET /api/stacks
+      const alicePatch = await handle(
+        new Request(`${ORIGIN}/api/stacks`, {
+          method: 'PATCH',
+          headers: { cookie: alice.cookieHeader, 'content-type': 'application/json' },
+          body: JSON.stringify({ atUri: privBody.atUri, isPublic: true }),
+        }),
+        baseEnv,
+        makeCtx(),
+        dummyCache,
+      );
+      expect(alicePatch.status).toBe(200);
+      expect(await alicePatch.json()).toEqual({ ok: true, atUri: privBody.atUri, isPublic: true });
+
+      const afterPatchList = await handle(
+        new Request(`${ORIGIN}/api/stacks?authorDid=${encodeURIComponent(alice.did)}`),
+        baseEnv,
+        makeCtx(),
+        dummyCache,
+      );
+      const afterPatchBody = (await afterPatchList.json()) as { stacks: Array<{ name: string }> };
+      expect(afterPatchBody.stacks).toHaveLength(2);
+    });
   });
 });

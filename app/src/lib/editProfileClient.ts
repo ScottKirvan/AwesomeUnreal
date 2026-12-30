@@ -4,6 +4,8 @@ import {
   compressImageFile,
   fetchSavedProfile,
   getGitHubRedirectStatus,
+  MAX_TECH_STACK_TAG_LENGTH,
+  MAX_TECH_STACK_TAGS,
   PROFILE_LINK_PLATFORMS,
   type ProfileLink,
   type ProfileLinkPlatform,
@@ -39,6 +41,9 @@ export async function mountEditProfileForm(options: MountEditProfileOptions): Pr
   const editStatusEl = document.getElementById('edit-profile-status');
   const editLinksList = document.getElementById('edit-links-list');
   const editAddLinkBtn = document.getElementById('edit-add-link-btn') as HTMLButtonElement | null;
+  const techStackChipsEl = document.getElementById('edit-tech-stack-chips');
+  const techStackInput = document.getElementById('edit-tech-stack-input') as HTMLInputElement | null;
+  const techStackAddBtn = document.getElementById('edit-tech-stack-add-btn') as HTMLButtonElement | null;
 
   const avatarFileInput = document.getElementById('edit-avatar-file') as HTMLInputElement | null;
   const avatarUrlInput = document.getElementById('edit-avatar-url') as HTMLInputElement | null;
@@ -105,6 +110,59 @@ export async function mountEditProfileForm(options: MountEditProfileOptions): Pr
     }
     if (placeholder) {
       placeholder.hidden = valid;
+    }
+  }
+
+  let techStackTags: string[] = [];
+
+  function renderTechStackChips() {
+    if (!techStackChipsEl) return;
+    techStackChipsEl.replaceChildren();
+    techStackChipsEl.hidden = techStackTags.length === 0;
+    for (const tag of techStackTags) {
+      const chip = document.createElement('span');
+      chip.className = 'tech-stack-chip';
+      const text = document.createElement('span');
+      text.textContent = tag;
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'tech-stack-chip-remove';
+      removeBtn.setAttribute('aria-label', `Remove ${tag}`);
+      removeBtn.textContent = '×';
+      removeBtn.addEventListener('click', () => {
+        techStackTags = techStackTags.filter((t) => t !== tag);
+        renderTechStackChips();
+      });
+      chip.append(text, removeBtn);
+      techStackChipsEl.appendChild(chip);
+    }
+    if (techStackAddBtn) {
+      techStackAddBtn.disabled = techStackTags.length >= MAX_TECH_STACK_TAGS;
+    }
+  }
+
+  function addTechStackFromInput() {
+    if (!techStackInput) return;
+    const raw = techStackInput.value;
+    if (!raw.trim()) {
+      techStackInput.value = '';
+      return;
+    }
+    const parts = raw
+      .split(',')
+      .map((s) => s.trim().slice(0, MAX_TECH_STACK_TAG_LENGTH))
+      .filter(Boolean);
+    let changed = false;
+    for (const part of parts) {
+      if (techStackTags.length >= MAX_TECH_STACK_TAGS) break;
+      if (!techStackTags.includes(part)) {
+        techStackTags.push(part);
+        changed = true;
+      }
+    }
+    techStackInput.value = '';
+    if (changed) {
+      renderTechStackChips();
     }
   }
 
@@ -244,6 +302,18 @@ export async function mountEditProfileForm(options: MountEditProfileOptions): Pr
       appendLinkRow();
     });
 
+    techStackAddBtn?.addEventListener('click', () => {
+      addTechStackFromInput();
+      techStackInput?.focus();
+    });
+
+    techStackInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ',') {
+        e.preventDefault();
+        addTechStackFromInput();
+      }
+    });
+
     githubUnlinkBtn?.addEventListener('click', async () => {
       githubUnlinkBtn.disabled = true;
       setEditStatus('Unlinking GitHub account…', 'info');
@@ -308,6 +378,8 @@ export async function mountEditProfileForm(options: MountEditProfileOptions): Pr
         }
       }
 
+      addTechStackFromInput();
+
       const payload: SavedProfileData = {
         profileSource,
         ...(displayName ? { displayName } : {}),
@@ -315,6 +387,7 @@ export async function mountEditProfileForm(options: MountEditProfileOptions): Pr
         ...(websiteUrl ? { websiteUrl } : {}),
         ...(ueVersions.length > 0 ? { ueVersions, ueVersion: ueVersions[0] } : {}),
         ...(platforms.length > 0 ? { platforms } : {}),
+        ...(techStackTags.length > 0 ? { techStack: [...techStackTags] } : {}),
         ...(links.length > 0 ? { links } : {}),
         ...(avatarUrl ? { avatarUrl } : {}),
         ...(bannerUrl ? { bannerUrl } : {}),
@@ -398,4 +471,7 @@ export async function mountEditProfileForm(options: MountEditProfileOptions): Pr
     }
     updateAddLinkButtonState();
   }
+
+  techStackTags = [...initial.techStack];
+  renderTechStackChips();
 }

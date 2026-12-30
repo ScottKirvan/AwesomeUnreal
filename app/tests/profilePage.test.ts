@@ -10,6 +10,7 @@ import {
   getGitHubRedirectStatus,
   getInitials,
   resolveProfileViewModel,
+  sanitizeTechStack,
   type SavedProfileData,
   saveProfile,
   UE_PLATFORMS,
@@ -208,6 +209,7 @@ describe('profilePage helpers', () => {
       ueVersion: '',
       ueVersions: [],
       platforms: [],
+      techStack: [],
       profileSource: null,
     });
   });
@@ -305,6 +307,7 @@ describe('profilePage helpers', () => {
       websiteUrl: '',
       ueVersions: [],
       platforms: [],
+      techStack: [],
       links: [],
     });
 
@@ -317,6 +320,7 @@ describe('profilePage helpers', () => {
         bannerUrl: 'https://example.com/custom-banner.webp',
         ueVersions: ['5.7', '5.5'],
         platforms: ['Win64', 'Mac'],
+        techStack: ['C++', 'GAS', 'C++', '  Niagara  '],
         websiteUrl: 'https://alice.dev',
         links: [{ platform: 'github', url: 'https://github.com/alice' }],
       },
@@ -331,8 +335,38 @@ describe('profilePage helpers', () => {
       websiteUrl: 'https://alice.dev',
       ueVersions: ['5.7', '5.5'],
       platforms: ['Win64', 'Mac'],
+      techStack: ['C++', 'GAS', 'Niagara'],
       links: [{ platform: 'github', url: 'https://github.com/alice' }],
     });
+  });
+
+  it('sanitizeTechStack trims, deduplicates, and caps at 20 tags of max 64 chars', () => {
+    const raw = [
+      '  C++  ',
+      '',
+      'GAS',
+      'C++',
+      'A'.repeat(80),
+      ...Array.from({ length: 25 }, (_, i) => `Tag-${i}`),
+    ];
+    const result = sanitizeTechStack(raw);
+    expect(result).toHaveLength(20);
+    expect(result[0]).toBe('C++');
+    expect(result[1]).toBe('GAS');
+    expect(result[2]).toBe('A'.repeat(64));
+  });
+
+  it('profile.astro includes My Stacks view and MemberProfileView.astro has no owner-only stack form', () => {
+    const profileHtml = readProfilePage();
+    expect(profileHtml).toContain('data-view="stacks"');
+    expect(profileHtml).toContain('data-account-view="stacks"');
+    expect(profileHtml).toContain('id="my-stacks-form"');
+    const mpvHtml = readFileSync(
+      path.resolve(process.cwd(), 'src/components/MemberProfileView.astro'),
+      'utf8',
+    );
+    expect(mpvHtml).not.toContain('mpv-new-stack-form');
+    expect(mpvHtml).toContain('id="mpv-tech-stack-group"');
   });
 });
 

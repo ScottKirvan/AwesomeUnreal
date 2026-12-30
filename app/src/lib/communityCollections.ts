@@ -30,6 +30,7 @@ export interface CommunityStackItem {
   description: string | null;
   targetUeVersion: string | null;
   items: StackItem[];
+  isPublic?: boolean;
   createdAt: string;
 }
 
@@ -38,6 +39,7 @@ export interface CreateStackPayload {
   description?: string;
   targetUeVersion?: string;
   items: StackItem[];
+  isPublic?: boolean;
 }
 
 export type FeedModuleType = 'runtime' | 'editor' | 'all';
@@ -256,10 +258,14 @@ export async function fetchStacks(
   base: string,
   authorDid?: string,
   fetchFn: typeof fetch = fetch,
+  options?: { includePrivate?: boolean },
 ): Promise<CommunityStackItem[]> {
   try {
     const prefix = normalizeBase(base);
-    const qs = authorDid?.trim() ? `?authorDid=${encodeURIComponent(authorDid.trim())}` : '';
+    const params = new URLSearchParams();
+    if (authorDid?.trim()) params.set('authorDid', authorDid.trim());
+    if (options?.includePrivate) params.set('includePrivate', '1');
+    const qs = params.toString() ? `?${params.toString()}` : '';
     const res = await fetchFn(`${prefix}/api/stacks${qs}`, {
       credentials: 'same-origin',
       headers: { Accept: 'application/json' },
@@ -302,6 +308,40 @@ export async function createStack(
       status: 0,
       error: 'network_error',
       message: 'Network error while creating project stack.',
+    };
+  }
+}
+
+/**
+ * Updates stack visibility (`isPublic`) via `PATCH /api/stacks`.
+ */
+export async function updateStackVisibility(
+  base: string,
+  atUri: string,
+  isPublic: boolean,
+  fetchFn: typeof fetch = fetch,
+): Promise<StackMutationResult> {
+  try {
+    const res = await fetchFn(`${normalizeBase(base)}/api/stacks`, {
+      method: 'PATCH',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({ atUri, isPublic }),
+    });
+    if (!res.ok) {
+      const err = await parseErrorResponse(res, 'Failed to update stack visibility.');
+      return { ok: false, ...err };
+    }
+    return { ok: true, atUri };
+  } catch {
+    return {
+      ok: false,
+      status: 0,
+      error: 'network_error',
+      message: 'Network error while updating stack visibility.',
     };
   }
 }

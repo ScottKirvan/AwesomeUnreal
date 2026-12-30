@@ -69,6 +69,9 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
             >
               Resources &amp; Plugins
             </button>
+            <button type="button" class="account-nav-item" data-view="stacks">
+              My Stacks
+            </button>
             <button type="button" class="account-nav-item" data-view="watchlist">
               Watchlist
             </button>
@@ -144,6 +147,73 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
             <p class="muted-note" style="margin-top: 1rem;">
               Profile details, linked GitHub account, and ATProto defaults can be managed in
               <button type="button" class="inline-link-btn" data-jump-view="edit">Edit Profile</button>.
+            </p>
+          </div>
+        </div>
+
+        <!-- My Stacks view -->
+        <div class="account-view" data-account-view="stacks" hidden>
+          <div class="panel-header">
+            <h2>My Stacks</h2>
+            <span class="muted-note">Create and manage public or private project stacks</span>
+          </div>
+
+          <form id="my-stacks-form" class="card collection-form">
+            <h3 class="form-title">New Stack</h3>
+            <div class="form-grid">
+              <label class="form-field">
+                <span>Stack Name *</span>
+                <input
+                  type="text"
+                  id="my-stack-name-input"
+                  required
+                  maxlength="100"
+                  placeholder="e.g. Multiplayer RPG Kit"
+                />
+              </label>
+              <label class="form-field">
+                <span>Target UE Version</span>
+                <input
+                  type="text"
+                  id="my-stack-ue-input"
+                  maxlength="20"
+                  placeholder="e.g. 5.5"
+                />
+              </label>
+            </div>
+            <label class="form-field">
+              <span>Description</span>
+              <input
+                type="text"
+                id="my-stack-desc-input"
+                maxlength="500"
+                placeholder="Optional summary of this plugin bundle"
+              />
+            </label>
+            <label class="form-field">
+              <span>Resource URLs (one per line) *</span>
+              <textarea
+                id="my-stack-items-input"
+                rows="3"
+                required
+                placeholder="https://github.com/org/plugin-a&#10;https://github.com/org/plugin-b"
+              ></textarea>
+            </label>
+            <label class="form-checkbox-field">
+              <input type="checkbox" id="my-stack-public-input" checked />
+              <span>Publicly visible on my profile</span>
+            </label>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary" id="my-stack-submit-btn">Create Stack</button>
+              <span id="my-stack-form-status" class="form-status" role="status" aria-live="polite"></span>
+            </div>
+          </form>
+
+          <div id="my-stacks-list" class="collection-list" hidden></div>
+          <div class="card empty-state-card" id="my-stacks-empty">
+            <p class="empty-title">No project stacks yet</p>
+            <p class="muted-note">
+              Create a stack above to group plugins for a project—keep it private or share it publicly.
             </p>
           </div>
         </div>
@@ -263,6 +333,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
         const view =
           reqView === 'edit' ||
           reqView === 'resources' ||
+          reqView === 'stacks' ||
           reqView === 'watchlist' ||
           reqView === 'settings'
             ? reqView
@@ -289,14 +360,19 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   import {
     createDiscordWebhook,
     createFeed,
+    createStack,
     deleteDiscordWebhook,
     deleteFeed,
+    deleteStack,
     fetchDiscordWebhooks,
     fetchFeeds,
     fetchMaintainedPlugins,
     fetchMyWatches,
+    fetchStacks,
     unwatchResource,
+    updateStackVisibility,
     type CommunityFeedItem,
+    type CommunityStackItem,
     type DiscordWebhookItem,
     type MaintainedPluginSummary,
     type WatchItem,
@@ -328,7 +404,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   const navResourcesItem = document.getElementById('nav-item-resources');
   const accountLogoutBtn = document.getElementById('account-logout-btn') as HTMLButtonElement | null;
 
-  type AccountView = 'public' | 'edit' | 'resources' | 'watchlist' | 'settings';
+  type AccountView = 'public' | 'edit' | 'resources' | 'stacks' | 'watchlist' | 'settings';
 
   function setAccountView(view: AccountView, updateUrl = true) {
     const navButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.account-nav-item[data-view]'));
@@ -673,6 +749,186 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     }
   }
 
+  let myStacksFormBound = false;
+  function renderMyStacksList(
+    stacks: CommunityStackItem[],
+    onRefresh: () => Promise<void>,
+  ) {
+    const listEl = document.getElementById('my-stacks-list');
+    const emptyEl = document.getElementById('my-stacks-empty');
+    if (!listEl || !emptyEl) return;
+
+    listEl.replaceChildren();
+    if (stacks.length === 0) {
+      listEl.hidden = true;
+      emptyEl.hidden = false;
+      return;
+    }
+
+    emptyEl.hidden = true;
+    listEl.hidden = false;
+
+    for (const stack of stacks) {
+      const card = document.createElement('article');
+      card.className = 'card collection-card';
+
+      const head = document.createElement('div');
+      head.className = 'collection-card-head';
+
+      const titleGroup = document.createElement('div');
+      titleGroup.className = 'collection-card-title-group';
+      const title = document.createElement('strong');
+      title.className = 'collection-card-title';
+      title.textContent = stack.name;
+      titleGroup.appendChild(title);
+
+      const isPublic = stack.isPublic !== false;
+      const visBadge = document.createElement('span');
+      visBadge.className = isPublic
+        ? 'collection-badge collection-badge-green'
+        : 'collection-badge stack-badge-private';
+      visBadge.textContent = isPublic ? 'Public' : 'Private';
+      titleGroup.appendChild(visBadge);
+
+      if (stack.targetUeVersion) {
+        const ueBadge = document.createElement('span');
+        ueBadge.className = 'collection-badge';
+        ueBadge.textContent = `UE ${stack.targetUeVersion}`;
+        titleGroup.appendChild(ueBadge);
+      }
+      head.appendChild(titleGroup);
+
+      const actions = document.createElement('div');
+      actions.className = 'collection-card-actions';
+      const dateStr = formatShortDate(stack.createdAt);
+      if (dateStr) {
+        const dateEl = document.createElement('span');
+        dateEl.className = 'collection-date';
+        dateEl.textContent = dateStr;
+        actions.appendChild(dateEl);
+      }
+
+      const toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.className = 'stack-visibility-btn';
+      toggleBtn.textContent = isPublic ? 'Make Private' : 'Make Public';
+      toggleBtn.addEventListener('click', async () => {
+        toggleBtn.disabled = true;
+        const result = await updateStackVisibility(base, stack.atUri, !isPublic);
+        if (result.ok) {
+          await onRefresh();
+        } else {
+          toggleBtn.disabled = false;
+        }
+      });
+      actions.appendChild(toggleBtn);
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'collection-delete-btn';
+      delBtn.textContent = 'Delete';
+      delBtn.addEventListener('click', async () => {
+        delBtn.disabled = true;
+        delBtn.textContent = 'Deleting…';
+        const result = await deleteStack(base, stack.atUri);
+        if (result.ok) {
+          await onRefresh();
+        } else {
+          delBtn.disabled = false;
+          delBtn.textContent = 'Delete';
+        }
+      });
+      actions.appendChild(delBtn);
+
+      head.appendChild(actions);
+      card.appendChild(head);
+
+      if (stack.description) {
+        const desc = document.createElement('p');
+        desc.className = 'collection-body';
+        desc.textContent = stack.description;
+        card.appendChild(desc);
+      }
+
+      const itemsList = document.createElement('ul');
+      itemsList.className = 'collection-sublist';
+      for (const item of stack.items) {
+        const li = document.createElement('li');
+        li.appendChild(createSubjectLink(item.subjectUrl));
+        itemsList.appendChild(li);
+      }
+      card.appendChild(itemsList);
+      listEl.appendChild(card);
+    }
+  }
+
+  async function hydrateMyStacks(targetDid: string) {
+    if (!targetDid) return;
+
+    const refreshAll = async () => {
+      const [stacks] = await Promise.all([
+        fetchStacks(base, targetDid, fetch, { includePrivate: true }),
+        hydrateMemberStacks(base, targetDid),
+      ]);
+      renderMyStacksList(stacks, refreshAll);
+    };
+
+    const stacksForm = document.getElementById('my-stacks-form') as HTMLFormElement | null;
+    if (stacksForm && !myStacksFormBound) {
+      myStacksFormBound = true;
+      stacksForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const nameInput = document.getElementById('my-stack-name-input') as HTMLInputElement | null;
+        const ueInput = document.getElementById('my-stack-ue-input') as HTMLInputElement | null;
+        const descInput = document.getElementById('my-stack-desc-input') as HTMLInputElement | null;
+        const itemsInput = document.getElementById('my-stack-items-input') as HTMLTextAreaElement | null;
+        const publicInput = document.getElementById('my-stack-public-input') as HTMLInputElement | null;
+        const submitBtn = document.getElementById('my-stack-submit-btn') as HTMLButtonElement | null;
+        const statusEl = document.getElementById('my-stack-form-status');
+
+        const name = nameInput?.value.trim() ?? '';
+        const targetUeVersion = ueInput?.value.trim() ?? '';
+        const description = descInput?.value.trim() ?? '';
+        const isPublic = publicInput ? publicInput.checked : true;
+        const items = (itemsInput?.value ?? '')
+          .split(/\r?\n/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+
+        if (!name || items.length === 0) {
+          if (statusEl) statusEl.textContent = 'Stack name and at least one resource URL are required.';
+          return;
+        }
+
+        if (submitBtn) submitBtn.disabled = true;
+        if (statusEl) statusEl.textContent = 'Creating stack…';
+
+        try {
+          const result = await createStack(base, {
+            name,
+            ...(description ? { description } : {}),
+            ...(targetUeVersion ? { targetUeVersion } : {}),
+            isPublic,
+            items: items.map((subjectUrl) => ({ subjectUrl })),
+          });
+          if (!result.ok) {
+            if (statusEl) statusEl.textContent = result.message || result.error || 'Failed to create stack.';
+            return;
+          }
+          stacksForm.reset();
+          if (publicInput) publicInput.checked = true;
+          if (statusEl) statusEl.textContent = 'Stack created!';
+          await refreshAll();
+        } finally {
+          if (submitBtn) submitBtn.disabled = false;
+        }
+      });
+    }
+
+    const stacks = await fetchStacks(base, targetDid, fetch, { includePrivate: true });
+    renderMyStacksList(stacks, refreshAll);
+  }
+
   let alertsFormsBound = false;
   async function hydrateWatchlistAndAlerts(targetDid: string, canManageAlerts: boolean) {
     if (!targetDid) return;
@@ -797,6 +1053,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     const initialView: AccountView =
       requestedView === 'edit' ||
       requestedView === 'resources' ||
+      requestedView === 'stacks' ||
       requestedView === 'watchlist' ||
       requestedView === 'settings'
         ? requestedView
@@ -861,7 +1118,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
       const [plugins] = await Promise.all([
         fetchMaintainedPlugins(base, targetGitHubLogin),
         hydrateMemberReviews(base, targetDid),
-        hydrateMemberStacks(base, targetDid, isSelf),
+        hydrateMemberStacks(base, targetDid),
       ]);
       renderMaintainedPluginsGrid(base, plugins);
 
@@ -871,7 +1128,10 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
         if (navResourcesItem) navResourcesItem.hidden = !isMaintainer;
         renderMaintainerResourcesList(plugins);
         await initSelfShell(me, saved);
-        await hydrateWatchlistAndAlerts(targetDid, hasStaffAccess(me));
+        await Promise.all([
+          hydrateMyStacks(targetDid),
+          hydrateWatchlistAndAlerts(targetDid, hasStaffAccess(me)),
+        ]);
       }
       return;
     }
@@ -899,7 +1159,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
       ...(ownDid
         ? [
             hydrateMemberReviews(base, ownDid),
-            hydrateMemberStacks(base, ownDid, true),
+            hydrateMemberStacks(base, ownDid),
           ]
         : []),
     ]);
@@ -914,7 +1174,10 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 
     await initSelfShell(me, saved);
     if (ownDid) {
-      await hydrateWatchlistAndAlerts(ownDid, hasStaffAccess(me));
+      await Promise.all([
+        hydrateMyStacks(ownDid),
+        hydrateWatchlistAndAlerts(ownDid, hasStaffAccess(me)),
+      ]);
     }
   }
 
@@ -1263,7 +1526,8 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   }
 
   .form-field input,
-  .form-field select {
+  .form-field select,
+  .form-field textarea {
     padding: 0.5rem 0.65rem;
     border-radius: 6px;
     border: 1px solid var(--border);
@@ -1271,6 +1535,37 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     color: var(--text);
     font: inherit;
     font-size: 0.9rem;
+  }
+
+  .form-checkbox-field {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.88rem;
+    color: var(--text);
+    cursor: pointer;
+  }
+
+  :global(.stack-badge-private) {
+    border-color: rgba(245, 158, 11, 0.35);
+    color: #fcd34d;
+    background: rgba(245, 158, 11, 0.1);
+  }
+
+  :global(.stack-visibility-btn) {
+    padding: 0.25rem 0.6rem;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 0.78rem;
+    cursor: pointer;
+  }
+
+  :global(.stack-visibility-btn:hover) {
+    color: var(--text);
+    border-color: var(--text-muted);
   }
 
   .form-actions {

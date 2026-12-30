@@ -1,7 +1,5 @@
 import { normalizeBase, type MeResponse } from './authLoginUi.js';
 import {
-  createStack,
-  deleteStack,
   fetchMaintainedPlugins,
   fetchStacks,
   type CommunityStackItem,
@@ -157,12 +155,30 @@ export function renderMemberProfileViewModel(
     if (platformsGroup) platformsGroup.hidden = model.platforms.length === 0;
   }
 
+  const techStackGroup = document.getElementById('mpv-tech-stack-group');
+  const techStackChips = document.getElementById('mpv-tech-stack-chips');
+  const topicsGroup = document.getElementById('mpv-topics-group');
+  if (techStackChips) {
+    techStackChips.replaceChildren();
+    for (const tag of model.techStack) {
+      const a = document.createElement('a');
+      a.href = `${normalizeBase(base)}/?q=${encodeURIComponent(tag)}`;
+      a.className = 'chip chip-teal';
+      a.textContent = tag;
+      techStackChips.appendChild(a);
+    }
+    if (techStackGroup) techStackGroup.hidden = model.techStack.length === 0;
+  }
+  if (topicsGroup && model.techStack.length > 0) {
+    topicsGroup.hidden = true;
+  }
+
   if (techCard) {
     const hasUe = ueGroup ? !ueGroup.hidden : false;
     const hasPlatforms = platformsGroup ? !platformsGroup.hidden : false;
-    const topicsGroup = document.getElementById('mpv-topics-group');
+    const hasTechStack = techStackGroup ? !techStackGroup.hidden : false;
     const hasTopics = topicsGroup ? !topicsGroup.hidden : false;
-    techCard.hidden = !(hasUe || hasPlatforms || hasTopics);
+    techCard.hidden = !(hasUe || hasPlatforms || hasTechStack || hasTopics);
   }
 }
 
@@ -340,11 +356,13 @@ export function renderMaintainedPluginsGrid(base: string, plugins: MaintainedPlu
     grid.appendChild(card);
   }
 
-  // Merge topics into Tech Stack & Focus
+  // Merge topics into Tech Stack & Focus (only as fallback when custom techStack tags aren't set)
+  const techStackGroup = document.getElementById('mpv-tech-stack-group');
+  const hasCustomTechStack = techStackGroup ? !techStackGroup.hidden : false;
   const topicsGroup = document.getElementById('mpv-topics-group');
   const topicChips = document.getElementById('mpv-topic-chips');
   const allTopics = Array.from(new Set(plugins.flatMap((p) => p.topics ?? []))).slice(0, 12);
-  if (topicChips && allTopics.length > 0) {
+  if (!hasCustomTechStack && topicChips && allTopics.length > 0) {
     topicChips.replaceChildren();
     for (const t of allTopics) {
       const a = document.createElement('a');
@@ -356,6 +374,8 @@ export function renderMaintainedPluginsGrid(base: string, plugins: MaintainedPlu
     if (topicsGroup) topicsGroup.hidden = false;
     const techCard = document.getElementById('mpv-tech-card');
     if (techCard) techCard.hidden = false;
+  } else if (hasCustomTechStack && topicsGroup) {
+    topicsGroup.hidden = true;
   }
 
   updateEmptyPublicCard();
@@ -442,71 +462,25 @@ export async function hydrateMemberReviews(base: string, targetDid: string) {
   }
 }
 
-export async function hydrateMemberStacks(base: string, targetDid: string, isSelf: boolean) {
+export async function hydrateMemberStacks(base: string, targetDid: string) {
   const section = document.getElementById('mpv-stacks-section');
   const listEl = document.getElementById('mpv-stacks-list');
-  const formEl = document.getElementById('mpv-new-stack-form') as HTMLFormElement | null;
-  if (formEl) formEl.hidden = !isSelf;
-
-  if (isSelf && formEl && !formEl.dataset.wired) {
-    formEl.dataset.wired = 'true';
-    const statusEl = document.getElementById('mpv-stack-form-status');
-    const submitBtn = document.getElementById('mpv-stack-submit-btn') as HTMLButtonElement | null;
-    formEl.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const nameInput = document.getElementById('mpv-stack-name-input') as HTMLInputElement | null;
-      const ueInput = document.getElementById('mpv-stack-ue-input') as HTMLInputElement | null;
-      const descInput = document.getElementById('mpv-stack-desc-input') as HTMLInputElement | null;
-      const itemsInput = document.getElementById('mpv-stack-items-input') as HTMLTextAreaElement | null;
-
-      const name = nameInput?.value.trim() ?? '';
-      const targetUeVersion = ueInput?.value.trim() ?? '';
-      const description = descInput?.value.trim() ?? '';
-      const items = (itemsInput?.value ?? '')
-        .split(/\r?\n/)
-        .map((s) => s.trim())
-        .filter(Boolean);
-
-      if (!name || items.length === 0) {
-        if (statusEl) statusEl.textContent = 'Stack name and at least one resource URL are required.';
-        return;
-      }
-
-      if (submitBtn) submitBtn.disabled = true;
-      if (statusEl) statusEl.textContent = 'Creating stack…';
-      try {
-        const res = await createStack(base, {
-          name,
-          ...(description ? { description } : {}),
-          ...(targetUeVersion ? { targetUeVersion } : {}),
-          items: items.map((subjectUrl) => ({ subjectUrl })),
-        });
-        if (!res.ok) {
-          if (statusEl) statusEl.textContent = res.message || res.error || 'Failed to create project stack.';
-          return;
-        }
-        formEl.reset();
-        if (statusEl) statusEl.textContent = 'Stack created.';
-        await hydrateMemberStacks(base, targetDid, isSelf);
-      } finally {
-        if (submitBtn) submitBtn.disabled = false;
-      }
-    });
-  }
 
   if (!targetDid) {
     setText('mpv-stat-stacks', '0');
-    if (section) section.hidden = !isSelf;
+    if (section) section.hidden = true;
     updateEmptyPublicCard();
     return;
   }
 
-  const stacks: CommunityStackItem[] = await fetchStacks(base, targetDid);
+  const stacks: CommunityStackItem[] = (await fetchStacks(base, targetDid)).filter(
+    (s) => s.isPublic !== false,
+  );
   setText('mpv-stat-stacks', String(stacks.length));
   if (!section || !listEl) return;
 
   listEl.replaceChildren();
-  if (stacks.length === 0 && !isSelf) {
+  if (stacks.length === 0) {
     section.hidden = true;
     updateEmptyPublicCard();
     return;
@@ -542,22 +516,6 @@ export async function hydrateMemberStacks(base: string, targetDid: string, isSel
       dateEl.className = 'collection-date';
       dateEl.textContent = dateStr;
       actions.appendChild(dateEl);
-    }
-    if (isSelf) {
-      const delBtn = document.createElement('button');
-      delBtn.type = 'button';
-      delBtn.className = 'collection-delete-btn';
-      delBtn.textContent = 'Delete';
-      delBtn.addEventListener('click', async () => {
-        delBtn.disabled = true;
-        const result = await deleteStack(base, stack.atUri);
-        if (result.ok) {
-          await hydrateMemberStacks(base, targetDid, isSelf);
-        } else {
-          delBtn.disabled = false;
-        }
-      });
-      actions.appendChild(delBtn);
     }
     head.appendChild(actions);
     card.appendChild(head);
@@ -614,6 +572,6 @@ export async function hydrateClaimedMemberOnOwnerPage(base: string, githubOwner:
 
   await Promise.all([
     hydrateMemberReviews(base, claimed.did),
-    hydrateMemberStacks(base, claimed.did, false),
+    hydrateMemberStacks(base, claimed.did),
   ]);
 }

@@ -75,6 +75,14 @@
               "maxLength": 64
             }
           },
+          "techStack": {
+            "type": "array",
+            "maxLength": 20,
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
           "updatedAt": {
             "type": "string",
             "format": "datetime"

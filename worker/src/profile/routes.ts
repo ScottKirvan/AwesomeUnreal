@@ -98,9 +98,20 @@ async function handlePutProfile(
 
   const updatedAt = new Date().toISOString();
   const inputObj = parsed as Record<string, unknown>;
+  const normalizedTechStack = Array.isArray(inputObj.techStack)
+    ? Array.from(
+        new Set(
+          inputObj.techStack
+            .filter((item): item is string => typeof item === 'string')
+            .map((item) => item.trim())
+            .filter(Boolean),
+        ),
+      )
+    : inputObj.techStack;
   const collection = buildNsid('profile');
   const payload = {
     ...inputObj,
+    ...(normalizedTechStack !== undefined ? { techStack: normalizedTechStack } : {}),
     $type: inputObj.$type ?? collection,
     updatedAt,
   };
