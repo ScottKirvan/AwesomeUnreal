@@ -44,6 +44,12 @@ describe('header navigation and site footer', () => {
     expect(menu).toContain('<a href={`${base}/underground/`} class="dropdown-item">Underground</a>');
   });
 
+  it('renders the Underground ticker bar linking entries to /underground/#ug-...', () => {
+    const layout = layoutSource();
+    expect(layout).toContain('class="ug-ticker"');
+    expect(layout).toContain('`${base}/underground/#${undergroundAnchorId(entry.id)}`');
+  });
+
   it('given the site footer, then it has the brand, tagline, link row and attribution', () => {
     const footer = section(layoutSource(), '<footer class="site-footer">', '</footer>');
     expect(footer).toContain('class="footer-brand"');

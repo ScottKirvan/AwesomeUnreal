@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { makeResourceId, normalizeSubjectUrl, parseGitHubRepo, slugify } from '../src/lib/url.js';
+import { isYouTubeUrl, makeResourceId, normalizeSubjectUrl, parseGitHubRepo, slugify } from '../src/lib/url.js';
 
 describe('normalizeSubjectUrl', () => {
   it('normalizes GitHub URLs to lowercase https without trailing slash, .git, query, or hash', () => {
@@ -45,5 +45,26 @@ describe('slugify & makeResourceId', () => {
     const id2 = makeResourceId('https://github.com/Foo/Bar', 'Bar');
     expect(id1).toBe(id2);
     expect(id1).toMatch(/^foo-bar-[0-9a-f]{6}$/);
+  });
+});
+
+describe('isYouTubeUrl', () => {
+  it('matches YouTube watch, shortlink, shorts, live, and embed video URLs', () => {
+    expect(isYouTubeUrl('https://www.youtube.com/watch?v=nPr1zaww7RE')).toBe(true);
+    expect(isYouTubeUrl('https://m.youtube.com/watch?v=nPr1zaww7RE&t=12s')).toBe(true);
+    expect(isYouTubeUrl('https://youtu.be/nPr1zaww7RE')).toBe(true);
+    expect(isYouTubeUrl('https://www.youtube.com/shorts/7Ko3zXYA9T0')).toBe(true);
+    expect(isYouTubeUrl('https://youtube.com/live/l0O31HLOTM0')).toBe(true);
+    expect(isYouTubeUrl('https://www.youtube-nocookie.com/embed/nPr1zaww7RE')).toBe(true);
+  });
+
+  it('rejects non-video YouTube URLs, other hosts, and invalid inputs', () => {
+    expect(isYouTubeUrl('https://www.youtube.com/@UnrealEngine')).toBe(false);
+    expect(isYouTubeUrl('https://www.youtube.com/watch')).toBe(false);
+    expect(isYouTubeUrl('https://youtu.be/')).toBe(false);
+    expect(isYouTubeUrl('https://github.com/ScottKirvan/AwesomeUnreal')).toBe(false);
+    expect(isYouTubeUrl('javascript:alert(1)')).toBe(false);
+    expect(isYouTubeUrl('')).toBe(false);
+    expect(isYouTubeUrl(null)).toBe(false);
   });
 });

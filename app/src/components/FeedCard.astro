@@ -1,5 +1,7 @@
 ---
+import YouTubeIcon from './YouTubeIcon.astro';
 import type { FeedCardItem, HomeRowLayout } from '../lib/homeFeed.js';
+import { isYouTubeUrl } from '../lib/url.js';
 
 interface Props {
   item: FeedCardItem;
@@ -19,6 +21,8 @@ const isWideNews = item.kind === 'news' && item.span === 'wide';
 const isBentoReview = layout === 'mixed-bento' && item.kind === 'review';
 const isBentoCompactNews = layout === 'mixed-bento' && item.kind === 'news' && item.span !== 'wide';
 const isSponsor = item.tags.includes('Sponsor');
+const hasYouTubeVideo =
+  (item.kind === 'news' || item.kind === 'underground') && isYouTubeUrl(item.externalUrl);
 const cardClasses = [
   'feed-card',
   `feed-card--${item.kind}`,
@@ -143,7 +147,7 @@ const cardClasses = [
         </div>
       </div>
 
-      <h3 class="feed-card-title">{item.title}</h3>
+      <h3 class="feed-card-title">{hasYouTubeVideo && <><YouTubeIcon />{' '}</>}{item.title}</h3>
 
       <div class="feed-card-badges">
         <span class="badge badge-accent">
@@ -163,7 +167,7 @@ const cardClasses = [
         )}
       </div>
 
-      <h3 class="feed-card-title">{item.title}</h3>
+      <h3 class="feed-card-title">{hasYouTubeVideo && <><YouTubeIcon />{' '}</>}{item.title}</h3>
 
       <div class="stack-curator">
         <span class="stack-curator-label">by curator:</span>
@@ -190,7 +194,7 @@ const cardClasses = [
           </span>
         )}
         <div class="creator-identity">
-          <h3 class="feed-card-title">{item.title}</h3>
+          <h3 class="feed-card-title">{hasYouTubeVideo && <><YouTubeIcon />{' '}</>}{item.title}</h3>
           {item.authorHandle && <span class="creator-handle">{item.authorHandle}</span>}
         </div>
       </div>
@@ -214,7 +218,7 @@ const cardClasses = [
           <span class="badge badge-accent">News</span>
           {visibleTags[0] && <span class="tag-chip">{visibleTags[0]}</span>}
         </div>
-        <h3 class="feed-card-title">{item.title}</h3>
+        <h3 class="feed-card-title">{hasYouTubeVideo && <><YouTubeIcon />{' '}</>}{item.title}</h3>
         {item.excerpt && <p class="feed-card-excerpt">{item.excerpt}</p>}
         <div class="feed-card-meta">{item.metaText}</div>
       </div>
@@ -231,7 +235,7 @@ const cardClasses = [
         )}
       </div>
       <div class="bento-strip-content">
-        <h3 class="feed-card-title">{item.title}</h3>
+        <h3 class="feed-card-title">{hasYouTubeVideo && <><YouTubeIcon />{' '}</>}{item.title}</h3>
         <div class="feed-card-badges">
           {item.rating && <span class="badge badge-stars">{'★'.repeat(item.rating)}</span>}
           {item.compatStatus && (
@@ -254,7 +258,7 @@ const cardClasses = [
         <div class="feed-card-badges">
           <span class="badge badge-accent">{visibleTags[0] || 'News'}</span>
         </div>
-        <h3 class="feed-card-title">{item.title}</h3>
+        <h3 class="feed-card-title">{hasYouTubeVideo && <><YouTubeIcon />{' '}</>}{item.title}</h3>
         <div class="feed-card-meta">{item.authorName} · {item.metaText}</div>
       </div>
     </a>
@@ -281,7 +285,7 @@ const cardClasses = [
         {typeof item.score === 'number' && <span class="badge badge-green">{item.score}/100</span>}
       </div>
 
-      <h3 class="feed-card-title">{item.title}</h3>
+      <h3 class="feed-card-title">{hasYouTubeVideo && <><YouTubeIcon />{' '}</>}{item.title}</h3>
       {item.excerpt && <p class="feed-card-excerpt">{item.excerpt}</p>}
 
       <div class="feed-card-tags">

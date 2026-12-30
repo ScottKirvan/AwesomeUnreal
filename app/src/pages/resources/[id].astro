@@ -299,10 +299,10 @@ const {
   }
 
   <div class="detail-grid">
-    <section class="panel">
-      <h2>.uplugin Inspector</h2>
-      {
-        resource.upluginMeta ? (
+    {
+      resource.upluginMeta && (
+        <section class="panel">
+          <h2>.uplugin Inspector</h2>
           <dl class="meta-list">
             <div>
               <dt>File</dt>
@@ -395,11 +395,9 @@ const {
               </div>
             )}
           </dl>
-        ) : (
-          <p class="muted">No <code>.uplugin</code> manifest detected in this repository.</p>
-        )
-      }
-    </section>
+        </section>
+      )
+    }
 
     {codeReview && (
       <section class="panel">

@@ -7,4 +7,9 @@ describe('global.css [hidden] rule', () => {
     const css = readFileSync(path.resolve(process.cwd(), 'src/styles/global.css'), 'utf8');
     expect(css).toMatch(/\[hidden\]\s*\{[^}]*display:\s*none\s*!important/s);
   });
+
+  it('uses a full-width .container without a max-width cap', () => {
+    const css = readFileSync(path.resolve(process.cwd(), 'src/styles/global.css'), 'utf8');
+    expect(css).toMatch(/\.container\s*\{[^}]*width:\s*100%[^}]*max-width:\s*none/s);
+  });
 });

@@ -4,18 +4,24 @@ import { siteAddress, siteEnvironment } from '../../site-address.mjs'
 import { webAnalyticsLoader } from '../../web-analytics.mjs'
 
 const environment = siteEnvironment()
+const docsBase = siteAddress(environment).docsBase
 const analyticsLoader = webAnalyticsLoader(environment)
 
 export default defineConfig({
   title: "AwesomeUnreal",
   description: "TODO - Replace with your project description.",
-  base: siteAddress(environment).docsBase,
+  base: docsBase,
+  appearance: 'dark',
   buildEnd: (siteConfig) => writeBuildEnvironment(siteConfig.outDir, environment),
-  head: analyticsLoader ? [['script', {}, `addEventListener('DOMContentLoaded', () => {\n${analyticsLoader}\n})`]] : [],
+  head: [
+    ['link', { rel: 'icon', type: 'image/svg+xml', href: `${docsBase}icon.svg` }],
+    ...(analyticsLoader ? [['script', {}, `addEventListener('DOMContentLoaded', () => {\n${analyticsLoader}\n})`] as [string, Record<string, string>, string]] : []),
+  ],
   markdown: {
     externalLinks: { target: '_blank', rel: 'noopener' }
   },
   themeConfig: {
+    logo: '/icon.svg',
     nav: [
       { text: 'Home', link: '/' },
       { text: 'Docs', link: '/universe' },
