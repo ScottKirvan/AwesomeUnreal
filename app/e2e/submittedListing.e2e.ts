@@ -29,7 +29,7 @@ test('given the built catalog, then it holds the published submission, marked as
 });
 
 test('given the catalog page, then the published submission has a card with the Staging badge', async ({ page }) => {
-  await page.goto(`${site.origin}${base}`);
+  await page.goto(`${site.origin}${base}preview/home/`);
   const card = page.locator(`#card-grid .card:has(a.card-title[href$="/resources/${submitted!.id}/"])`);
   await expect(card).toBeVisible();
   await expect(card.locator('.badge', { hasText: 'Staging' })).toBeVisible();
