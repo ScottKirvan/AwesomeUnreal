@@ -291,7 +291,7 @@ describe('deleteReview', () => {
 });
 
 describe('resources/[id].astro Stage 3 review wiring', () => {
-  it('wires Stage 3 review attributes, form elements, helpers, and global scoped CSS', () => {
+  it('wires Stage 3 review attributes, Write a review link, periodic-table chit, helpers, and global scoped CSS', () => {
     const astroSource = readFileSync(
       resolve(process.cwd(), 'src/pages/resources/[id].astro'),
       'utf8',
@@ -300,14 +300,32 @@ describe('resources/[id].astro Stage 3 review wiring', () => {
     expect(astroSource).toContain('data-subject-url={resource.subjectUrl}');
     expect(astroSource).toContain('data-base={base}');
     expect(astroSource).toContain('id="reviews-summary-badge"');
-    expect(astroSource).toContain('id="reviews-signin-btn"');
-    expect(astroSource).toContain('Sign in with Bluesky to write a review');
-    expect(astroSource).toContain('id="reviews-form"');
+    expect(astroSource).toContain('id="write-review-link"');
+    expect(astroSource).toContain('Write a review');
+    expect(astroSource).toContain('/write-review/?id=${encodeURIComponent(resource.id)}&subjectUrl=${encodeURIComponent(resource.subjectUrl)}');
+    expect(astroSource).not.toContain('id="reviews-form"');
+    expect(astroSource).toContain('class="cr-periodic-chit"');
+    expect(astroSource).toContain('/code-review/${resource.id}/');
     expect(astroSource).toContain('fetchResourceReviews');
     expect(astroSource).toContain('fetchRatingsSummary');
-    expect(astroSource).toContain('submitReview');
     expect(astroSource).toContain('deleteReview');
     expect(astroSource).toContain(':global(.review-card)');
     expect(astroSource).not.toContain('/api/resources/${encodeURIComponent');
+  });
+
+  it('write-review.astro prefills from query params, submits via submitReview, and links back to #community-reviews', () => {
+    const writeReviewSource = readFileSync(
+      resolve(process.cwd(), 'src/pages/write-review.astro'),
+      'utf8',
+    );
+
+    expect(writeReviewSource).toContain('id="reviews-signin-btn"');
+    expect(writeReviewSource).toContain('id="reviews-form"');
+    expect(writeReviewSource).toContain('URLSearchParams');
+    expect(writeReviewSource).toContain("params.get('id')");
+    expect(writeReviewSource).toContain("params.get('subjectUrl')");
+    expect(writeReviewSource).toContain("params.get('name')");
+    expect(writeReviewSource).toContain('submitReview');
+    expect(writeReviewSource).toContain('#community-reviews');
   });
 });

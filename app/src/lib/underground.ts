@@ -159,8 +159,8 @@ function resourceEntries(r: CatalogResource, base: string): UndergroundEntry[] {
         : [],
       at: review.evaluatedAt,
       by: 'AwesomeUnreal',
-      href: page.href,
-      links: [],
+      href: `${base}/code-review/${r.id}/`,
+      links: [page],
     });
   }
   return entries;

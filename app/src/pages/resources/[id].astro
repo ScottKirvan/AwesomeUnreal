@@ -3,10 +3,14 @@ import HeartIcon from '../../components/HeartIcon.astro';
 import Layout from '../../layouts/Layout.astro';
 import { loadCatalog, loadReadmeHtml } from '../../lib/catalog.js';
 import { contributorsMaintainerFirst } from '../../lib/contributors.js';
-import { formatCodeReviewMeta, scoreColor } from '../../lib/codeReview.js';
+import {
+  codeReviewGrade,
+  overallCodeReviewScore,
+  pluginInitials,
+  scoreColor,
+} from '../../lib/codeReview.js';
 import { getCurationFlags } from '../../lib/curation.js';
 import { buildExampleReviews } from '../../lib/reviews.js';
-import { docsHref } from '../../lib/siteAddress.js';
 import { siteEnvironment } from '../../../../site-address.mjs';
 import { activeTimeframe, sortUeVersionsDesc } from '../../lib/sort.js';
 import type { CatalogResource } from '../../lib/types.js';
@@ -32,6 +36,10 @@ const deployTarget = siteEnvironment();
 const readmeHtml = loadReadmeHtml(resource.readmeHtmlPath);
 const exampleReviews = buildExampleReviews(resource);
 const codeReview = resource.codeReview?.scope === 'full' ? resource.codeReview : null;
+const codeReviewScore = codeReview ? overallCodeReviewScore(codeReview) : null;
+const codeReviewLetter = codeReviewScore !== null ? codeReviewGrade(codeReviewScore) : null;
+const codeReviewSymbol = codeReview ? pluginInitials(resource.name) : null;
+const codeReviewColor = codeReviewScore !== null ? scoreColor(codeReviewScore) : null;
 const {
   people: contributorChips,
   bots: botContributors,
@@ -176,6 +184,21 @@ const {
         </div>
 
         <div class="header-actions">
+          {
+            codeReview && codeReviewScore !== null && codeReviewLetter && codeReviewSymbol && codeReviewColor && (
+              <a
+                href={`${base}/code-review/${resource.id}/`}
+                class="cr-periodic-chit"
+                style={`border-color: ${codeReviewColor};`}
+                title={`Code Review: Grade ${codeReviewLetter} (${codeReviewScore}/100) — click for full breakdown and .uplugin summary`}
+                aria-label={`Code Review Grade ${codeReviewLetter}, ${codeReviewScore} out of 100. View full code review details.`}
+              >
+                <span class="cr-chit-grade" style={`color: ${codeReviewColor};`}>{codeReviewLetter}</span>
+                <span class="cr-chit-symbol">{codeReviewSymbol}</span>
+                <span class="cr-chit-score" style={`color: ${codeReviewColor};`}>{codeReviewScore}/100</span>
+              </a>
+            )
+          }
           <a href={resource.subjectUrl} target="_blank" rel="noopener" class="btn btn-primary">
             Open Repository ↗
           </a>
@@ -318,174 +341,6 @@ const {
       );
     })()
   }
-
-  <div class="detail-grid">
-    {
-      resource.upluginMeta && (
-        <section class="panel">
-          <h2>.uplugin Inspector</h2>
-          <dl class="meta-list">
-            <div>
-              <dt>File</dt>
-              <dd>
-                <code>{resource.upluginMeta.upluginPath}</code>
-              </dd>
-            </div>
-            {resource.upluginMeta.versionName && (
-              <div>
-                <dt>Version</dt>
-                <dd>{resource.upluginMeta.versionName}</dd>
-              </div>
-            )}
-            {resource.upluginMeta.createdBy && (
-              <div>
-                <dt>Author</dt>
-                <dd>
-                  {resource.upluginMeta.createdByUrl ? (
-                    <a
-                      href={resource.upluginMeta.createdByUrl}
-                      target="_blank"
-                      rel="noopener"
-                    >
-                      {resource.upluginMeta.createdBy}
-                    </a>
-                  ) : (
-                    resource.upluginMeta.createdBy
-                  )}
-                </dd>
-              </div>
-            )}
-            {resource.upluginMeta.category && (
-              <div>
-                <dt>UE Category</dt>
-                <dd>{resource.upluginMeta.category}</dd>
-              </div>
-            )}
-            {resource.upluginMeta.engineVersion && (
-              <div>
-                <dt>EngineVersion</dt>
-                <dd>{resource.upluginMeta.engineVersion}</dd>
-              </div>
-            )}
-            {resource.upluginMeta.supportedTargetPlatforms.length > 0 && (
-              <div>
-                <dt>Platforms</dt>
-                <dd>{resource.upluginMeta.supportedTargetPlatforms.join(', ')}</dd>
-              </div>
-            )}
-            <div>
-              <dt>Modules</dt>
-              <dd>
-                {resource.upluginMeta.modules.length > 0
-                  ? resource.upluginMeta.modules.map((m) => `${m.name} (${m.type})`).join(', ')
-                  : 'None declared'}
-              </dd>
-            </div>
-            <div>
-              <dt>Required Plugins</dt>
-              <dd>
-                {resource.upluginMeta.plugins.length > 0
-                  ? resource.upluginMeta.plugins.join(', ')
-                  : 'None'}
-              </dd>
-            </div>
-            <div>
-              <dt>Prebuilt Binaries</dt>
-              <dd>{resource.upluginMeta.hasPrebuiltBinaries ? 'Yes (detected)' : 'No'}</dd>
-            </div>
-            {(resource.upluginMeta.docsUrl || resource.upluginMeta.supportUrl || resource.upluginMeta.fabUrl) && (
-              <div>
-                <dt>Links</dt>
-                <dd class="uplugin-links">
-                  {resource.upluginMeta.docsUrl && (
-                    <a href={resource.upluginMeta.docsUrl} target="_blank" rel="noopener">
-                      Docs ↗
-                    </a>
-                  )}
-                  {resource.upluginMeta.supportUrl && (
-                    <a href={resource.upluginMeta.supportUrl} target="_blank" rel="noopener">
-                      Support ↗
-                    </a>
-                  )}
-                  {resource.upluginMeta.fabUrl && (
-                    <a href={resource.upluginMeta.fabUrl} target="_blank" rel="noopener">
-                      Fab ↗
-                    </a>
-                  )}
-                </dd>
-              </div>
-            )}
-          </dl>
-        </section>
-      )
-    }
-
-    {codeReview && (
-      <section class="panel">
-        <div class="cr-head">
-          <h2>Code Review</h2>
-          <div class="cr-head-right">
-            <span
-              class="cr-overall-pill"
-              style={`color: ${scoreColor(codeReview.overallScore ?? Math.round(codeReview.buckets.reduce((s, b) => s + b.score, 0) / codeReview.buckets.length))};`}
-            >
-              Overall {codeReview.overallScore ?? Math.round(codeReview.buckets.reduce((s, b) => s + b.score, 0) / codeReview.buckets.length)}/100
-            </span>
-            <a href={`${base}/resources/${resource.id}/code-review/`} class="badge badge-green badge-link">
-              Full Code Review
-            </a>
-          </div>
-        </div>
-        {
-          codeReview.slopWarning?.detected && (
-            <div class="cr-slop-warning" role="alert">
-              <span class="badge badge-amber">{codeReview.slopWarning.label}</span>
-              <p class="cr-slop-summary">
-                {codeReview.slopWarning.summary}{' '}
-                <a
-                  href={docsHref('code-review.html#how-the-review-works')}
-                  target="_blank"
-                  rel="noopener"
-                  class="small-link"
-                >
-                  How this works ↗
-                </a>
-              </p>
-            </div>
-          )
-        }
-        <div class="cr-bars" aria-label="Code review score breakdown">
-          {
-            codeReview.buckets.map((b) => (
-              <a
-                href={`${base}/resources/${resource.id}/code-review/#code-review-summary-${b.id}`}
-                class="cr-bar-link"
-                data-cr-bucket={b.id}
-                title={`Click to view ${b.label} findings (${b.score}/100)`}
-              >
-                <div class="cr-bar-top">
-                  <span class="cr-bar-label">{b.label}</span>
-                  <span class="cr-bar-value" style={`color: ${scoreColor(b.score)};`}>
-                    {b.score}/100
-                  </span>
-                </div>
-                <div class="cr-bar-track" role="progressbar" aria-valuenow={b.score} aria-valuemin={0} aria-valuemax={100}>
-                  <div
-                    class="cr-bar-fill"
-                    style={`width: ${b.score}%; background: ${scoreColor(b.score)};`}
-                  />
-                </div>
-              </a>
-            ))
-          }
-        </div>
-        <p class="muted cr-sha">
-          {formatCodeReviewMeta(codeReview, resource.aiReviewSummary.commitSha)}
-        </p>
-      </section>
-    )}
-  </div>
-
 
   {
     showContributorsCard && (
@@ -632,91 +487,14 @@ const {
     </div>
 
     <div id="reviews-write-area" class="reviews-write-area">
-      <div id="reviews-signin-prompt" class="reviews-signin-prompt">
-        <button type="button" id="reviews-signin-btn" class="btn btn-primary">
-          Sign in with Bluesky to write a review
-        </button>
-      </div>
-
-      <form id="reviews-form" class="review-form" hidden>
-        <div class="review-form-row">
-          <label class="review-field">
-            <span>Rating <span class="muted">(optional)</span></span>
-            <select id="review-rating-input" name="rating">
-              <option value="">No rating (optional)</option>
-              <option value="5">★★★★★ (5)</option>
-              <option value="4">★★★★☆ (4)</option>
-              <option value="3">★★★☆☆ (3)</option>
-              <option value="2">★★☆☆☆ (2)</option>
-              <option value="1">★☆☆☆☆ (1)</option>
-            </select>
-          </label>
-          <label class="review-field review-field-grow">
-            <span>Title <span class="muted">(optional)</span></span>
-            <input
-              id="review-title-input"
-              name="title"
-              type="text"
-              maxlength="100"
-              placeholder="Short summary (optional)"
-            />
-          </label>
-        </div>
-
-        <label class="review-field">
-          <span>Review</span>
-          <textarea
-            id="review-body-input"
-            name="body"
-            rows="3"
-            maxlength="3000"
-            placeholder="Share your experience, setup notes, or gotchas…"
-          ></textarea>
-        </label>
-
-        <details class="review-compat-details">
-          <summary>UE Compatibility Report (optional)</summary>
-          <div class="review-compat-grid">
-            <label class="review-field">
-              <span>UE Version <span class="muted">(optional)</span></span>
-              <input
-                id="review-ue-version-input"
-                name="ueVersion"
-                type="text"
-                maxlength="32"
-                placeholder="e.g. 5.5"
-              />
-            </label>
-            <label class="review-field">
-              <span>Compatibility <span class="muted">(optional)</span></span>
-              <select id="review-compat-status-input" name="compatStatus">
-                <option value="">None (optional)</option>
-                <option value="works">works</option>
-                <option value="needs-patch">needs-patch</option>
-                <option value="broken">broken</option>
-              </select>
-            </label>
-            <label class="review-field">
-              <span>Platform <span class="muted">(optional)</span></span>
-              <select id="review-platform-input" name="platform">
-                <option value="">None (optional)</option>
-                <option value="Win64">Win64</option>
-                <option value="Linux">Linux</option>
-                <option value="Mac">Mac</option>
-                <option value="Android">Android</option>
-                <option value="IOS">IOS</option>
-              </select>
-            </label>
-          </div>
-        </details>
-
-        <div class="review-form-actions">
-          <button type="submit" id="review-submit-btn" class="btn btn-primary">
-            Post Review
-          </button>
-          <span id="review-form-status" class="review-form-status muted" aria-live="polite"></span>
-        </div>
-      </form>
+      <a
+        id="write-review-link"
+        href={`${base}/write-review/?id=${encodeURIComponent(resource.id)}&subjectUrl=${encodeURIComponent(resource.subjectUrl)}&name=${encodeURIComponent(resource.name)}`}
+        class="btn btn-primary"
+      >
+        Write a review
+      </a>
+      <span id="review-form-status" class="review-form-status muted" aria-live="polite"></span>
     </div>
 
     <p id="reviews-example-note" class="reviews-example-note">
@@ -809,12 +587,8 @@ const {
     deleteReview,
     fetchRatingsSummary,
     fetchResourceReviews,
-    submitReview,
     type CommunityReviewItem,
     type RatingSummaryItem,
-    type ReviewCompatStatus,
-    type SubmitReviewPayload,
-    type UePlatform,
   } from '../../lib/reviews.js';
 
   const backLink = document.getElementById('back-to-catalog') as HTMLAnchorElement | null;
@@ -875,32 +649,11 @@ const {
   const reviewsExampleBadge = document.getElementById('reviews-example-badge');
   const reviewsExampleNote = document.getElementById('reviews-example-note');
   const reviewsSummaryBadge = document.getElementById('reviews-summary-badge');
-  const reviewsSigninPrompt = document.getElementById('reviews-signin-prompt');
-  const reviewsSigninBtn = document.getElementById('reviews-signin-btn');
-  const reviewsForm = document.getElementById('reviews-form') as HTMLFormElement | null;
-  const reviewRatingInput = document.getElementById('review-rating-input') as HTMLSelectElement | null;
-  const reviewTitleInput = document.getElementById('review-title-input') as HTMLInputElement | null;
-  const reviewBodyInput = document.getElementById('review-body-input') as HTMLTextAreaElement | null;
-  const reviewUeVersionInput = document.getElementById('review-ue-version-input') as HTMLInputElement | null;
-  const reviewCompatStatusInput = document.getElementById('review-compat-status-input') as HTMLSelectElement | null;
-  const reviewPlatformInput = document.getElementById('review-platform-input') as HTMLSelectElement | null;
-  const reviewSubmitBtn = document.getElementById('review-submit-btn') as HTMLButtonElement | null;
   const reviewFormStatus = document.getElementById('review-form-status');
 
   const reviewsSubjectUrl = reviewsSection?.getAttribute('data-subject-url') ?? '';
   const reviewsBase = normalizeBase(reviewsSection?.getAttribute('data-base') ?? '');
   const initialExampleReviewsHtml = reviewsList?.innerHTML ?? '';
-
-  reviewsSigninBtn?.addEventListener('click', () => {
-    const loginDialog = document.getElementById('login-dialog');
-    if (loginDialog instanceof HTMLDialogElement) {
-      loginDialog.showModal();
-      const handleInput = document.getElementById('login-handle-input');
-      if (handleInput instanceof HTMLInputElement) {
-        handleInput.focus();
-      }
-    }
-  });
 
   function renderSummaryBadge(summary: RatingSummaryItem | null) {
     if (!reviewsSummaryBadge) return;
@@ -1083,68 +836,9 @@ const {
         fetchRatingsSummary(reviewsBase, reviewsSubjectUrl),
       ]);
       currentMe = me;
-      if (reviewsSigninPrompt) reviewsSigninPrompt.hidden = Boolean(me.authenticated);
-      if (reviewsForm) reviewsForm.hidden = !me.authenticated;
       renderSummaryBadge(summary);
       renderReviewsList(realReviews, currentMe, refreshReviewsAndSummary);
     })();
-
-    reviewsForm?.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      if (!reviewFormStatus || !reviewSubmitBtn) return;
-
-      const ratingRaw = reviewRatingInput?.value.trim() ?? '';
-      const rating = ratingRaw ? Number(ratingRaw) : undefined;
-      const title = reviewTitleInput?.value.trim() ?? '';
-      const body = reviewBodyInput?.value.trim() ?? '';
-      const ueVersion = reviewUeVersionInput?.value.trim() ?? '';
-      const compatStatus = (reviewCompatStatusInput?.value.trim() ?? '') as ReviewCompatStatus | '';
-      const platform = (reviewPlatformInput?.value.trim() ?? '') as UePlatform | '';
-
-      if ((ueVersion || compatStatus || platform) && (!ueVersion || !compatStatus)) {
-        reviewFormStatus.textContent =
-          'Please provide both UE Version and Compatibility when adding a compatibility report.';
-        return;
-      }
-
-      if (!rating && !title && !body && !ueVersion) {
-        reviewFormStatus.textContent =
-          'Please add a rating, review text, or compatibility report before submitting.';
-        return;
-      }
-
-      const payload: SubmitReviewPayload = {
-        subjectUrl: reviewsSubjectUrl,
-        ...(rating !== undefined ? { rating } : {}),
-        ...(title ? { title } : {}),
-        ...(body ? { body } : {}),
-        ...(ueVersion && compatStatus
-          ? {
-              compatibility: {
-                ueVersion,
-                status: compatStatus,
-                ...(platform ? { platform } : {}),
-              },
-            }
-          : {}),
-      };
-
-      reviewSubmitBtn.disabled = true;
-      reviewFormStatus.textContent = 'Submitting…';
-
-      const result = await submitReview(reviewsBase, payload);
-      reviewSubmitBtn.disabled = false;
-
-      if (!result.ok) {
-        reviewFormStatus.textContent =
-          result.message || result.error || 'Failed to submit review.';
-        return;
-      }
-
-      reviewsForm.reset();
-      reviewFormStatus.textContent = 'Review posted!';
-      await refreshReviewsAndSummary();
-    });
   }
 
   // __MISSING_ADMIN_GATE__: the admin controls stay hidden and unwired until the permissions
@@ -1573,6 +1267,43 @@ const {
     flex-direction: column;
     align-items: flex-end;
     gap: 0.45rem;
+  }
+  .cr-periodic-chit {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    width: 68px;
+    height: 72px;
+    padding: 0.35rem 0.4rem;
+    border: 2px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+    text-decoration: none;
+    color: inherit;
+    line-height: 1;
+    transition: transform 0.12s ease, box-shadow 0.12s ease;
+  }
+  .cr-periodic-chit:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    text-decoration: none;
+  }
+  .cr-chit-grade {
+    align-self: flex-start;
+    font-size: 0.72rem;
+    font-weight: 800;
+  }
+  .cr-chit-symbol {
+    font-size: 1.45rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--text);
+  }
+  .cr-chit-score {
+    font-size: 0.7rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
   }
   .funding-links {
     display: flex;
