@@ -777,6 +777,10 @@ describe('given the Worker test harness with the DB binding', () => {
         ['social_image_url', 'TEXT', 0, null, 0],
         ['social_graphic_color', 'TEXT', 0, null, 0],
         ['social_graphic_pattern', 'TEXT', 0, null, 0],
+        ['category', 'TEXT', 0, null, 0],
+        ['platforms_json', 'TEXT', 0, null, 0],
+        ['hide_support_links', 'INTEGER', 1, '0', 0],
+        ['support_links_json', 'TEXT', 0, null, 0],
       ]);
       expect(await tableInfo('role_grants')).toEqual([
         ['did', 'TEXT', 1, null, 1],
