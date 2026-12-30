@@ -455,7 +455,9 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
           reqView === 'edit' ||
           reqView === 'resources' ||
           reqView === 'stacks' ||
+          reqView === 'bookmarks' ||
           reqView === 'watchlist' ||
+          reqView === 'activity' ||
           reqView === 'settings'
             ? reqView
             : 'public';

@@ -465,7 +465,7 @@ export function buildHomeRows(
       ? [spotlightBase[0], undergroundCard, ...spotlightBase.slice(1, 7)]
       : [undergroundCard];
 
-  const quietGems = pickQuietGems(active, 2).map((r) =>
+  const quietGems = pickQuietGems(active, 4).map((r) =>
     resourceToCard(
       r,
       cleanBase,
@@ -477,7 +477,7 @@ export function buildHomeRows(
   const reviewCards: FeedCardItem[] = active
     .slice()
     .sort((a, b) => b.githubStars - a.githubStars)
-    .slice(0, 3)
+    .slice(0, 6)
     .flatMap((r) =>
       buildExampleReviews(r)
         .slice(0, 1)
@@ -512,19 +512,19 @@ export function buildHomeRows(
           reason: `Recent ${rev.ueVersion ?? 'UE5'} compatibility review`,
         })),
     )
-    .slice(0, 2);
+    .slice(0, 4);
 
   const recentReleases = active
     .filter((r) => activityMs(r) > 0)
     .slice()
     .sort((a, b) => activityMs(b) - activityMs(a))
-    .slice(0, 2)
+    .slice(0, 4)
     .map((r) => resourceToCard(r, cleanBase, 'resource', 'Recently updated repository'));
 
   const extraNews = [...news.featured, ...(news.items ?? [])]
     .filter((n) => n.id !== news.lead.id)
-    .slice(0, 2)
-    .map((n) => newsToCard(n, cleanBase));
+    .slice(0, 5)
+    .map((n, idx) => newsToCard(n, cleanBase, idx === 2 ? 'wide' : 'normal'));
 
   const mixedItems: FeedCardItem[] = [
     newsToCard(news.lead, cleanBase, 'wide'),
@@ -536,6 +536,14 @@ export function buildHomeRows(
     ...reviewCards.slice(1, 2),
     ...extraNews.slice(1, 2),
     ...recentReleases.slice(1, 2),
+    ...extraNews.slice(2, 3),
+    ...reviewCards.slice(2, 3),
+    ...recentReleases.slice(2, 3),
+    ...quietGems.slice(2, 3),
+    ...extraNews.slice(3, 5),
+    ...reviewCards.slice(3, 4),
+    ...recentReleases.slice(3, 4),
+    ...quietGems.slice(3, 4),
   ];
 
   const pickStack = (re: RegExp) => {
@@ -571,7 +579,7 @@ export function buildHomeRows(
       kind: 'stack',
       title: s.title,
       excerpt: s.items.map((x) => x.name).join(' · '),
-      detailHref: `${cleanBase}/preview/dashboard/#stacks`,
+      detailHref: `${cleanBase}/stacks/#${encodeURIComponent(s.id)}`,
       authorName: s.curator,
       authorHandle: s.curator,
       tags: ['Project Stack', `${s.items.length} plugins`, ...(topUe ? [`UE ${topUe}+`] : [])],
@@ -683,7 +691,7 @@ export function buildHomeRows(
       id: 'stacks',
       title: 'Popular Project Stacks',
       actionLabel: 'View All →',
-      actionHref: `${cleanBase}/preview/dashboard/`,
+      actionHref: `${cleanBase}/stacks/`,
       layout: 'stacks-row',
       audience: 'all',
       items: stackCards,

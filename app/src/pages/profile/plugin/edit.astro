@@ -368,23 +368,28 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
       ? resource.ueVersions.filter((v): v is string => typeof v === 'string')
       : [];
 
-    const metaRes = await fetchAuthorMeta(base, resourceSubjectUrl);
-    const meta = metaRes.ok ? metaRes.authorMeta : null;
-
-    const taglineInput = document.getElementById('edit-tagline') as HTMLInputElement | null;
-    const docsInput = document.getElementById('edit-docs-url') as HTMLInputElement | null;
-    const socialUrlInput = document.getElementById('edit-social-image-url') as HTMLInputElement | null;
-    const colorSelect = document.getElementById('edit-graphic-color') as HTMLSelectElement | null;
-    const patternSelect = document.getElementById('edit-graphic-pattern') as HTMLSelectElement | null;
-
-    if (taglineInput && meta?.tagline) taglineInput.value = meta.tagline;
-    if (docsInput && meta?.docsUrl) docsInput.value = meta.docsUrl;
-    if (socialUrlInput && meta?.socialImageUrl) socialUrlInput.value = meta.socialImageUrl;
-    if (colorSelect && meta?.socialGraphicColor) colorSelect.value = meta.socialGraphicColor;
-    if (patternSelect && meta?.socialGraphicPattern) patternSelect.value = meta.socialGraphicPattern;
-
-    renderUeCheckboxes(meta?.ueVersions ?? defaultUe);
+    renderUeCheckboxes(defaultUe);
     updatePreview();
+
+    try {
+      const metaRes = await fetchAuthorMeta(base, resourceSubjectUrl);
+      const meta = metaRes.ok ? metaRes.authorMeta : null;
+      const taglineInput = document.getElementById('edit-tagline') as HTMLInputElement | null;
+      const docsInput = document.getElementById('edit-docs-url') as HTMLInputElement | null;
+      const socialUrlInput = document.getElementById('edit-social-image-url') as HTMLInputElement | null;
+      const colorSelect = document.getElementById('edit-graphic-color') as HTMLSelectElement | null;
+      const patternSelect = document.getElementById('edit-graphic-pattern') as HTMLSelectElement | null;
+
+      if (taglineInput && meta?.tagline) taglineInput.value = meta.tagline;
+      if (docsInput && meta?.docsUrl) docsInput.value = meta.docsUrl;
+      if (socialUrlInput && meta?.socialImageUrl) socialUrlInput.value = meta.socialImageUrl;
+      if (colorSelect && meta?.socialGraphicColor) colorSelect.value = meta.socialGraphicColor;
+      if (patternSelect && meta?.socialGraphicPattern) patternSelect.value = meta.socialGraphicPattern;
+      if (meta?.ueVersions) renderUeCheckboxes(meta.ueVersions);
+      updatePreview();
+    } catch {
+      // Keep default resource values when authorMeta fails to load
+    }
   }
 
   void initPluginEditPage();
@@ -467,6 +472,10 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     display: flex;
     flex-direction: column;
     gap: 1.25rem;
+  }
+  .edit-form-card[hidden],
+  .state-card[hidden] {
+    display: none;
   }
 
   .edit-heading {
