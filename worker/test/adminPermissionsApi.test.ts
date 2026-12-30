@@ -12,6 +12,7 @@ import {
 } from '../src/auth/session.js';
 import { handle } from '../src/index.js';
 import type { OpsScope, Role } from '../src/permissions.js';
+import type { Outbound } from '../src/submissions.js';
 import { copyWorkerProject } from './workerProject.js';
 
 const ORIGIN = 'https://awesomeunreal.scottkirvan.com';
@@ -93,7 +94,7 @@ describe('Admin Permissions, Roles & Moderation API', () => {
   async function call(
     method: string,
     path: string,
-    options: { body?: unknown; cookie?: string | null; origin?: string | null } = {},
+    options: { body?: unknown; cookie?: string | null; origin?: string | null; outbound?: Outbound } = {},
   ) {
     const headers = new Headers();
     if (options.cookie) headers.set('cookie', options.cookie);
@@ -108,7 +109,7 @@ describe('Admin Permissions, Roles & Moderation API', () => {
       }),
     });
     const testEnv = { ...env, SESSION_SECRET } as AdminEnv;
-    const response = await handle(request, testEnv as unknown as Env, context(), {} as Cache);
+    const response = await handle(request, testEnv as unknown as Env, context(), {} as Cache, options.outbound);
     const text = await response.text();
     return { response, body: (text ? JSON.parse(text) : null) as Record<string, unknown> };
   }
@@ -214,6 +215,54 @@ describe('Admin Permissions, Roles & Moderation API', () => {
     expect(limited.response.status).toBe(200);
     expect((limited.body.users as unknown[]).length).toBe(2);
     expect((await call('GET', '/api/admin/users?limit=999', { cookie: adminCookie })).response.status).toBe(400);
+  });
+
+  it('GET /api/admin/users backfills missing accounts.handle via outbound DID resolution and persists to D1', async () => {
+    const adminCookie = await signIn({ did: ADMIN_DID, handle: 'admin.example.com', roles: ['admin'] });
+    const legacyDid = 'did:plc:legacyalice';
+    await upsertAccount(env.DB, legacyDid, '2026-12-01T00:00:00.000Z');
+
+    let outboundCalls = 0;
+    const outbound: Outbound = async (url) => {
+      outboundCalls += 1;
+      expect(url).toBe(`https://plc.directory/${encodeURIComponent(legacyDid)}`);
+      return new Response(
+        JSON.stringify({
+          id: legacyDid,
+          alsoKnownAs: ['at://alice.bsky.social'],
+          service: [
+            {
+              id: '#atproto_pds',
+              type: 'AtprotoPersonalDataServer',
+              serviceEndpoint: 'https://pds.example.com',
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    };
+
+    // Query with ?q=alice before handle was backfilled; backfill should resolve it first
+    const first = await call('GET', '/api/admin/users?q=alice', { cookie: adminCookie, outbound });
+    expect(first.response.status).toBe(200);
+    expect(outboundCalls).toBe(1);
+    const firstUsers = first.body.users as Array<Record<string, unknown>>;
+    expect(firstUsers).toHaveLength(1);
+    expect(firstUsers[0]).toMatchObject({
+      did: legacyDid,
+      handle: 'alice.bsky.social',
+    });
+
+    // Verify persisted in D1
+    const dbRow = await db.prepare('SELECT handle FROM accounts WHERE did = ?').bind(legacyDid).first<{ handle: string | null }>();
+    expect(dbRow?.handle).toBe('alice.bsky.social');
+
+    // Subsequent request needs 0 outbound calls
+    const second = await call('GET', '/api/admin/users', { cookie: adminCookie, outbound });
+    expect(second.response.status).toBe(200);
+    expect(outboundCalls).toBe(1);
+    const secondUsers = second.body.users as Array<Record<string, unknown>>;
+    expect(secondUsers.find((u) => u.did === legacyDid)?.handle).toBe('alice.bsky.social');
   });
 
   it('POST /api/admin/roles enforces Origin CSRF, admin vs owner boundaries, protected roles, and writes audit rows', async () => {

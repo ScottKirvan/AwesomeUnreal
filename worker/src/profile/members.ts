@@ -1,4 +1,6 @@
+import type { FetchLike } from '../auth/atprotoOAuth.js';
 import type { AuthEnv } from '../auth/routes.js';
+import { backfillMissingAccountHandles } from '../auth/session.js';
 import { isReadMethod, json, methodNotAllowed } from '../http.js';
 
 export const API_MEMBERS_ROUTE = '/api/members';
@@ -110,7 +112,11 @@ function mapMemberRow(row: RawMemberRow): CommunityMemberEntry {
 /**
  * Handles `GET /api/members` returning active signed-in community members.
  */
-export async function handleMembersRoute(request: Request, env: AuthEnv): Promise<Response> {
+export async function handleMembersRoute(
+  request: Request,
+  env: AuthEnv,
+  outbound: FetchLike = fetch,
+): Promise<Response> {
   if (!isReadMethod(request)) {
     return methodNotAllowed();
   }
@@ -146,7 +152,11 @@ export async function handleMembersRoute(request: Request, env: AuthEnv): Promis
     .bind(MAX_MEMBERS_LIMIT)
     .all<RawMemberRow>();
 
-  const members = (results ?? []).map(mapMemberRow);
+  const members = await backfillMissingAccountHandles(
+    env.DB,
+    (results ?? []).map(mapMemberRow),
+    outbound,
+  );
 
   return json(
     {

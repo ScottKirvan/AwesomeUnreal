@@ -170,7 +170,7 @@ export async function handle(
     : pathname === MCP_ROUTE ? mcp
     : pathname.startsWith('/oauth/') ? (r: Request, e: AuthEnv) => handleOAuthRoute(r, e, outbound)
     : pathname === API_GITHUB_LINK_ROUTE ? (r: Request, e: AuthEnv) => handleGitHubLinkRoute(r, e)
-    : pathname === API_MEMBERS_ROUTE ? (r: Request, e: AuthEnv) => handleMembersRoute(r, e)
+    : pathname === API_MEMBERS_ROUTE ? (r: Request, e: AuthEnv) => handleMembersRoute(r, e, outbound)
     : pathname === API_PROFILE_ROUTE ? (r: Request, e: AuthEnv) => handleProfileRoute(r, e, outbound)
     : pathname === API_AUTHOR_META_ROUTE ? (r: Request, e: AuthEnv) => handleAuthorMetaRoute(r, e, outbound)
     : pathname === API_PETITIONS_ROUTE ? (r: Request, e: AuthEnv) => handlePetitionsRoute(r, e)

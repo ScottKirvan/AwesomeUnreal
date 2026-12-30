@@ -1,4 +1,5 @@
-import { resolveSessionFromRequest } from '../auth/session.js';
+import type { FetchLike } from '../auth/atprotoOAuth.js';
+import { backfillMissingAccountHandles, resolveSessionFromRequest } from '../auth/session.js';
 import { loadSubject } from '../auth/subject.js';
 import { apiError, json, readBody } from '../http.js';
 import {
@@ -176,7 +177,12 @@ function auditStatement(
     );
 }
 
-async function handleListUsers(request: Request, env: AdminEnv, actor: AdminActor): Promise<Response> {
+async function handleListUsers(
+  request: Request,
+  env: AdminEnv,
+  actor: AdminActor,
+  outbound: FetchLike = fetch,
+): Promise<Response> {
   const allowed =
     can(actor.subject, 'admin:manage_roles') ||
     can(actor.subject, 'owner:manage_admins') ||
@@ -190,6 +196,13 @@ async function handleListUsers(request: Request, env: AdminEnv, actor: AdminActo
   const limit = parseUsersLimit(params);
   if (limit instanceof Response) return limit;
   const q = params.get('q')?.trim() ?? '';
+
+  if (q !== '') {
+    const { results: missingAccounts } = await env.DB.prepare(
+      'SELECT did, handle FROM accounts WHERE handle IS NULL LIMIT 10',
+    ).all<{ did: string; handle: string | null }>();
+    await backfillMissingAccountHandles(env.DB, missingAccounts, outbound);
+  }
 
   const { results } = await env.DB.prepare(
     `SELECT
@@ -229,6 +242,10 @@ async function handleListUsers(request: Request, env: AdminEnv, actor: AdminActo
     opsScopes: parseJsonStringArray<OpsScope>(row.ops_scopes_json),
     moderationReason: row.moderation_reason,
   }));
+
+  if (q === '') {
+    await backfillMissingAccountHandles(env.DB, users, outbound);
+  }
 
   return json({ ok: true, users }, { headers: NO_STORE });
 }
@@ -484,6 +501,7 @@ async function handleModerationMutation(
 export async function handleAdminPermissionsRoute(
   request: Request,
   env: AdminEnv,
+  outbound: FetchLike = fetch,
   nowMs: number = Date.now(),
 ): Promise<Response> {
   const actor = await resolveActor(request, env);
@@ -494,7 +512,7 @@ export async function handleAdminPermissionsRoute(
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       return methodNotAllowed('GET, HEAD');
     }
-    return handleListUsers(request, env, actor);
+    return handleListUsers(request, env, actor, outbound);
   }
 
   if (request.method !== 'POST') {
