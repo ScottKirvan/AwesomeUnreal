@@ -13,6 +13,11 @@ on:
         required: false
         type: string
         default: ''
+      checks:
+        description: Optional comma-separated check buckets (safety,quality,style,health)
+        required: false
+        type: string
+        default: 'safety,quality,style,health'
       deploy_target:
         description: Which site to refresh with the review (production saves it to main, and only from main)
         type: choice
@@ -32,6 +37,7 @@ jobs:
       repo_url: ${{ steps.resolve.outputs.repo_url }}
       resource_id: ${{ steps.resolve.outputs.resource_id }}
       ref: ${{ steps.resolve.outputs.ref }}
+      checks: ${{ steps.resolve.outputs.checks }}
       site_env: ${{ steps.deploy-target.outputs.site_env }}
     steps:
       - name: Checkout AwesomeUnreal
@@ -54,6 +60,7 @@ jobs:
         env:
           INPUT_TARGET: ${{ inputs.target }}
           INPUT_REF: ${{ inputs.ref }}
+          INPUT_CHECKS: ${{ inputs.checks }}
         run: |
           node --input-type=module -e '
             import fs from "node:fs";
@@ -102,6 +109,7 @@ jobs:
             fs.appendFileSync(out, `repo_url=${repoUrl}\n`);
             fs.appendFileSync(out, `resource_id=${resourceId}\n`);
             fs.appendFileSync(out, `ref=${(process.env.INPUT_REF || "").trim()}\n`);
+            fs.appendFileSync(out, `checks=${(process.env.INPUT_CHECKS || "").trim()}\n`);
           '
 
   scan:

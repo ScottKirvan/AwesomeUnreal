@@ -20,6 +20,7 @@ const STAGE3_TABLES = [
   'cohorts', 'item_maintainers', 'petitions', 'did_moderation', 'devrank_history',
   'plugin_rank_history', 'feed_votes', 'feed_impressions',
   'user_activity_days', 'api_keys',
+  'plugin_help_requests', 'code_review_runs',
 ];
 const ALL_TABLES = [...STAGE2_TABLES, ...STAGE3_AUTH_TABLES, ...STAGE3_TABLES].sort();
 const NOW = '2026-12-20T00:00:00Z';
@@ -773,6 +774,9 @@ describe('given the Worker test harness with the DB binding', () => {
         ['docs_url', 'TEXT', 0, null, 0],
         ['ue_versions_json', 'TEXT', 0, null, 0],
         ['updated_at', 'TEXT', 1, null, 0],
+        ['social_image_url', 'TEXT', 0, null, 0],
+        ['social_graphic_color', 'TEXT', 0, null, 0],
+        ['social_graphic_pattern', 'TEXT', 0, null, 0],
       ]);
       expect(await tableInfo('role_grants')).toEqual([
         ['did', 'TEXT', 1, null, 1],

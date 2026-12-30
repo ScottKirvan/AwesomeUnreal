@@ -1,0 +1,570 @@
+---
+import Layout from '../../../layouts/Layout.astro';
+
+const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
+---
+
+<Layout
+  title="Edit Listing · Awesome Unreal"
+  description="Edit your plugin listing metadata, documentation URL, UE versions, and social graphic."
+>
+  <section id="plugin-edit-loading" class="card state-card" aria-live="polite">
+    <p class="state-subtitle">Loading listing editor…</p>
+  </section>
+
+  <section
+    id="plugin-edit-unauthenticated"
+    class="card state-card"
+    aria-labelledby="plugin-edit-signin-heading"
+    hidden
+  >
+    <div class="state-banner-accent" aria-hidden="true"></div>
+    <h1 id="plugin-edit-signin-heading" class="state-title">
+      Sign in with ATProto to edit your listing
+    </h1>
+    <p class="state-subtitle">
+      Connect your ATProto account to update listing metadata and social graphics.
+    </p>
+    <div class="state-actions">
+      <button id="plugin-edit-signin-btn" type="button" class="btn btn-primary">
+        Sign in with ATProto
+      </button>
+    </div>
+  </section>
+
+  <div id="plugin-edit-authenticated" hidden>
+    <div class="account-shell" data-base={base}>
+      <aside id="profile-account-nav" class="account-nav" aria-label="Account menu">
+        <div class="account-nav-top">
+          <a href={`${base}/`} class="account-nav-item account-nav-home">Home</a>
+          <div class="account-nav-title">Account</div>
+          <nav class="account-nav-list">
+            <a href={`${base}/profile/?view=public`} class="account-nav-item">Public Profile</a>
+            <a href={`${base}/profile/?view=edit`} class="account-nav-item">Edit Profile</a>
+            <a
+              href={`${base}/profile/?view=resources`}
+              id="nav-item-resources"
+              class="account-nav-item is-active"
+              aria-current="page"
+            >
+              Resources &amp; Plugins
+            </a>
+            <a href={`${base}/profile/?view=stacks`} class="account-nav-item">My Stacks</a>
+            <a href={`${base}/profile/?view=bookmarks`} class="account-nav-item">Bookmarks</a>
+            <a href={`${base}/profile/?view=watchlist`} class="account-nav-item">Watchlist</a>
+            <a href={`${base}/profile/?view=activity`} class="account-nav-item">Activity</a>
+            <a href={`${base}/hidden/`} class="account-nav-item">Hidden</a>
+          </nav>
+        </div>
+
+        <div class="account-nav-bottom">
+          <a href={`${base}/profile/?view=settings`} class="account-nav-item">Settings</a>
+          <button
+            type="button"
+            id="account-logout-btn"
+            class="account-nav-item account-nav-logout"
+          >
+            Log Out
+          </button>
+        </div>
+      </aside>
+
+      <div class="account-workspace">
+        <div class="edit-top-bar">
+          <a id="back-to-plugin-link" href={`${base}/profile/?view=resources`} class="back-link">
+            &larr; Back to plugin
+          </a>
+        </div>
+
+        <div id="plugin-edit-not-found" class="card state-card" hidden>
+          <h1 class="state-title">Plugin not found</h1>
+          <p class="state-subtitle">
+            Return to <a href={`${base}/profile/?view=resources`}>Your entries</a> to select a plugin.
+          </p>
+        </div>
+
+        <form id="plugin-edit-form" class="card edit-form-card" hidden>
+          <h1 id="plugin-edit-heading" class="edit-heading">Edit listing</h1>
+
+          <div class="form-field">
+            <label for="edit-tagline" class="field-label">Tagline</label>
+            <input
+              id="edit-tagline"
+              type="text"
+              class="text-input"
+              maxlength="120"
+              placeholder="Short one-line summary for your listing"
+            />
+          </div>
+
+          <div class="form-field">
+            <label for="edit-docs-url" class="field-label">Documentation URL</label>
+            <input
+              id="edit-docs-url"
+              type="url"
+              class="text-input"
+              maxlength="512"
+              placeholder="https://docs.example.com"
+            />
+          </div>
+
+          <div class="form-field">
+            <span class="field-label">Supported UE Versions</span>
+            <div id="edit-ue-versions" class="ue-versions-grid"></div>
+          </div>
+
+          <div class="form-field">
+            <label for="edit-social-image-url" class="field-label">Custom Social Image URL</label>
+            <input
+              id="edit-social-image-url"
+              type="url"
+              class="text-input"
+              maxlength="512"
+              placeholder="https://example.com/social-banner.png"
+            />
+            <span class="field-hint">Recommended size: 1280×640px</span>
+          </div>
+
+          <div class="form-field">
+            <span class="field-label">Social Graphic Preset</span>
+            <div class="graphic-controls-row">
+              <label class="select-group">
+                <span class="muted-note">Color</span>
+                <select id="edit-graphic-color" class="text-input"></select>
+              </label>
+              <label class="select-group">
+                <span class="muted-note">Pattern</span>
+                <select id="edit-graphic-pattern" class="text-input"></select>
+              </label>
+            </div>
+            <div class="social-graphic-preview-wrap">
+              <img
+                id="edit-social-graphic-preview"
+                class="social-graphic-preview"
+                alt="Social graphic preview"
+                width="640"
+                height="320"
+              />
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <span id="plugin-edit-feedback" class="muted-note" aria-live="polite"></span>
+            <div class="action-buttons">
+              <a id="cancel-edit-link" href={`${base}/profile/?view=resources`} class="btn btn-secondary">
+                Cancel
+              </a>
+              <button id="plugin-edit-save-btn" type="submit" class="btn btn-primary">
+                Save changes
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</Layout>
+
+<script>
+  import { fetchCurrentUser, normalizeBase, performLogout } from '../../../lib/authLoginUi.js';
+  import { fetchAuthorMeta, saveAuthorMeta } from '../../../lib/maintainerControls.js';
+  import { UE_VERSIONS } from '../../../lib/profilePage.js';
+  import {
+    SOCIAL_GRAPHIC_COLORS,
+    SOCIAL_GRAPHIC_PATTERNS,
+    socialGraphicDataUri,
+    type SocialGraphicColor,
+    type SocialGraphicPattern,
+  } from '../../../lib/socialGraphic.js';
+
+  const shell = document.querySelector('.account-shell');
+  const base = normalizeBase(shell?.getAttribute('data-base') ?? import.meta.env.BASE_URL ?? '');
+  const loadingEl = document.getElementById('plugin-edit-loading');
+  const unauthEl = document.getElementById('plugin-edit-unauthenticated');
+  const authEl = document.getElementById('plugin-edit-authenticated');
+  const notFoundEl = document.getElementById('plugin-edit-not-found');
+  const formEl = document.getElementById('plugin-edit-form') as HTMLFormElement | null;
+  const signInBtn = document.getElementById('plugin-edit-signin-btn');
+  const logoutBtn = document.getElementById('account-logout-btn');
+
+  let resourceId = '';
+  let resourceSubjectUrl = '';
+  let resourceName = '';
+  let resourceCategory = '';
+  let resourceCategoryGroupSlug = '';
+
+  signInBtn?.addEventListener('click', () => {
+    const loginDialog = document.getElementById('login-dialog');
+    if (loginDialog instanceof HTMLDialogElement) {
+      loginDialog.showModal();
+      const handleInput = document.getElementById('login-handle-input');
+      if (handleInput instanceof HTMLInputElement) handleInput.focus();
+    }
+  });
+
+  logoutBtn?.addEventListener('click', () => {
+    void performLogout(base, fetch, () => window.location.assign(`${base}/profile/`));
+  });
+
+  function updatePreview() {
+    const previewImg = document.getElementById('edit-social-graphic-preview') as HTMLImageElement | null;
+    const customUrlInput = document.getElementById('edit-social-image-url') as HTMLInputElement | null;
+    const colorSelect = document.getElementById('edit-graphic-color') as HTMLSelectElement | null;
+    const patternSelect = document.getElementById('edit-graphic-pattern') as HTMLSelectElement | null;
+    if (!previewImg) return;
+
+    const customUrl = customUrlInput?.value.trim();
+    if (customUrl) {
+      previewImg.src = customUrl;
+      return;
+    }
+
+    const color = (colorSelect?.value || undefined) as SocialGraphicColor | undefined;
+    const pattern = (patternSelect?.value || undefined) as SocialGraphicPattern | undefined;
+    previewImg.src = socialGraphicDataUri({
+      id: resourceId || 'plugin',
+      name: resourceName || 'Plugin',
+      category: resourceCategory || 'Plugins',
+      categoryGroupSlug: resourceCategoryGroupSlug || 'plugins',
+      color: color ?? null,
+      pattern: pattern ?? null,
+    });
+  }
+
+  function populateSelectOptions() {
+    const colorSelect = document.getElementById('edit-graphic-color') as HTMLSelectElement | null;
+    const patternSelect = document.getElementById('edit-graphic-pattern') as HTMLSelectElement | null;
+    if (colorSelect) {
+      for (const c of SOCIAL_GRAPHIC_COLORS) {
+        const opt = document.createElement('option');
+        opt.value = c;
+        opt.textContent = c.charAt(0).toUpperCase() + c.slice(1);
+        colorSelect.appendChild(opt);
+      }
+      colorSelect.addEventListener('change', updatePreview);
+    }
+    if (patternSelect) {
+      for (const p of SOCIAL_GRAPHIC_PATTERNS) {
+        const opt = document.createElement('option');
+        opt.value = p;
+        opt.textContent = p.charAt(0).toUpperCase() + p.slice(1);
+        patternSelect.appendChild(opt);
+      }
+      patternSelect.addEventListener('change', updatePreview);
+    }
+    document.getElementById('edit-social-image-url')?.addEventListener('input', updatePreview);
+  }
+
+  function renderUeCheckboxes(selected: string[]) {
+    const container = document.getElementById('edit-ue-versions');
+    if (!container) return;
+    container.replaceChildren();
+    const selectedSet = new Set(selected);
+    for (const ver of UE_VERSIONS) {
+      const label = document.createElement('label');
+      label.className = 'ue-check-pill';
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.name = 'ue-version';
+      input.value = ver;
+      input.checked = selectedSet.has(ver);
+      const span = document.createElement('span');
+      span.textContent = ver;
+      label.append(input, span);
+      container.appendChild(label);
+    }
+  }
+
+  formEl?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!resourceSubjectUrl) return;
+    const feedbackEl = document.getElementById('plugin-edit-feedback');
+    const taglineInput = document.getElementById('edit-tagline') as HTMLInputElement | null;
+    const docsInput = document.getElementById('edit-docs-url') as HTMLInputElement | null;
+    const socialUrlInput = document.getElementById('edit-social-image-url') as HTMLInputElement | null;
+    const colorSelect = document.getElementById('edit-graphic-color') as HTMLSelectElement | null;
+    const patternSelect = document.getElementById('edit-graphic-pattern') as HTMLSelectElement | null;
+
+    const ueVersions = Array.from(
+      document.querySelectorAll<HTMLInputElement>('input[name="ue-version"]:checked'),
+    ).map((el) => el.value);
+
+    const payload = {
+      subjectUrl: resourceSubjectUrl,
+      ...(taglineInput?.value.trim() ? { tagline: taglineInput.value.trim() } : {}),
+      ...(docsInput?.value.trim() ? { docsUrl: docsInput.value.trim() } : {}),
+      ...(ueVersions.length > 0 ? { ueVersions } : {}),
+      ...(socialUrlInput?.value.trim() ? { socialImageUrl: socialUrlInput.value.trim() } : {}),
+      ...(colorSelect?.value ? { socialGraphicColor: colorSelect.value } : {}),
+      ...(patternSelect?.value ? { socialGraphicPattern: patternSelect.value } : {}),
+    };
+
+    if (feedbackEl) feedbackEl.textContent = 'Saving…';
+    const res = await saveAuthorMeta(base, payload);
+    if (!res.ok) {
+      if (feedbackEl) feedbackEl.textContent = res.message;
+      return;
+    }
+    if (feedbackEl) feedbackEl.textContent = 'Saved.';
+  });
+
+  async function initPluginEditPage() {
+    const me = await fetchCurrentUser(base);
+    if (loadingEl) loadingEl.hidden = true;
+
+    if (!me.authenticated) {
+      if (authEl) authEl.hidden = true;
+      if (unauthEl) unauthEl.hidden = false;
+      return;
+    }
+
+    if (authEl) authEl.hidden = false;
+
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get('id')?.trim() ?? '';
+    if (!id) {
+      if (notFoundEl) notFoundEl.hidden = false;
+      return;
+    }
+
+    resourceId = id;
+    const backLink = document.getElementById('back-to-plugin-link') as HTMLAnchorElement | null;
+    const cancelLink = document.getElementById('cancel-edit-link') as HTMLAnchorElement | null;
+    const pluginHref = `${base}/profile/plugin/?id=${encodeURIComponent(id)}`;
+    if (backLink) backLink.href = pluginHref;
+    if (cancelLink) cancelLink.href = pluginHref;
+
+    let resource: Record<string, unknown> | null = null;
+    try {
+      const apiRes = await fetch(`${base}/api/resources/${encodeURIComponent(id)}`, {
+        headers: { Accept: 'application/json' },
+      });
+      if (apiRes.ok) {
+        const data = (await apiRes.json()) as { resource?: Record<string, unknown> };
+        resource = data.resource ?? null;
+      }
+    } catch {
+      resource = null;
+    }
+
+    if (!resource || typeof resource.subjectUrl !== 'string') {
+      if (notFoundEl) notFoundEl.hidden = false;
+      return;
+    }
+
+    resourceSubjectUrl = resource.subjectUrl;
+    resourceName = typeof resource.name === 'string' ? resource.name : id;
+    resourceCategory = typeof resource.category === 'string' ? resource.category : 'Plugins';
+    resourceCategoryGroupSlug =
+      typeof resource.categoryGroupSlug === 'string' ? resource.categoryGroupSlug : 'plugins';
+
+    const headingEl = document.getElementById('plugin-edit-heading');
+    if (headingEl) headingEl.textContent = `Edit ${resourceName}`;
+
+    populateSelectOptions();
+    if (formEl) formEl.hidden = false;
+
+    const defaultUe = Array.isArray(resource.ueVersions)
+      ? resource.ueVersions.filter((v): v is string => typeof v === 'string')
+      : [];
+
+    const metaRes = await fetchAuthorMeta(base, resourceSubjectUrl);
+    const meta = metaRes.ok ? metaRes.authorMeta : null;
+
+    const taglineInput = document.getElementById('edit-tagline') as HTMLInputElement | null;
+    const docsInput = document.getElementById('edit-docs-url') as HTMLInputElement | null;
+    const socialUrlInput = document.getElementById('edit-social-image-url') as HTMLInputElement | null;
+    const colorSelect = document.getElementById('edit-graphic-color') as HTMLSelectElement | null;
+    const patternSelect = document.getElementById('edit-graphic-pattern') as HTMLSelectElement | null;
+
+    if (taglineInput && meta?.tagline) taglineInput.value = meta.tagline;
+    if (docsInput && meta?.docsUrl) docsInput.value = meta.docsUrl;
+    if (socialUrlInput && meta?.socialImageUrl) socialUrlInput.value = meta.socialImageUrl;
+    if (colorSelect && meta?.socialGraphicColor) colorSelect.value = meta.socialGraphicColor;
+    if (patternSelect && meta?.socialGraphicPattern) patternSelect.value = meta.socialGraphicPattern;
+
+    renderUeCheckboxes(meta?.ueVersions ?? defaultUe);
+    updatePreview();
+  }
+
+  void initPluginEditPage();
+</script>
+
+<style>
+  .account-shell {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: 2rem;
+    align-items: start;
+    padding-top: 1.5rem;
+  }
+
+  .account-nav {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 1.5rem;
+    position: sticky;
+    top: 5rem;
+    padding: 0.75rem 0;
+  }
+
+  .account-nav-title {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+    padding: 0.65rem 0.75rem 0.35rem;
+  }
+
+  .account-nav-list,
+  .account-nav-bottom {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+
+  .account-nav-item {
+    display: flex;
+    align-items: center;
+    padding: 0.5rem 0.75rem;
+    border-radius: 8px;
+    font-size: 0.92rem;
+    font-weight: 500;
+    color: var(--text-muted);
+    text-decoration: none;
+    background: transparent;
+    border: none;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .account-nav-item:hover,
+  .account-nav-item.is-active {
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  .account-workspace {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    min-width: 0;
+  }
+
+  .back-link {
+    font-size: 0.9rem;
+    color: var(--text-muted);
+    text-decoration: none;
+  }
+
+  .back-link:hover {
+    color: var(--text);
+  }
+
+  .edit-form-card {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+  }
+
+  .edit-heading {
+    margin: 0;
+    font-size: 1.4rem;
+    font-weight: 700;
+  }
+
+  .form-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+
+  .field-label {
+    font-size: 0.9rem;
+    font-weight: 600;
+  }
+
+  .field-hint {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+  }
+
+  .text-input {
+    padding: 0.55rem 0.75rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 0.92rem;
+  }
+
+  .ue-versions-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  :global(.ue-check-pill) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.3rem 0.65rem;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    font-size: 0.84rem;
+    cursor: pointer;
+  }
+
+  .graphic-controls-row {
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+  }
+
+  .select-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    min-width: 160px;
+  }
+
+  .social-graphic-preview-wrap {
+    margin-top: 0.5rem;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    max-width: 480px;
+  }
+
+  .social-graphic-preview {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .form-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--border);
+  }
+
+  .action-buttons {
+    display: flex;
+    gap: 0.65rem;
+  }
+
+  @media (max-width: 840px) {
+    .account-shell {
+      grid-template-columns: 1fr;
+    }
+
+    .account-nav {
+      position: static;
+    }
+  }
+</style>

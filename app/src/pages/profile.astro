@@ -116,8 +116,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
         <div class="account-view" data-account-view="resources" hidden>
           <div class="card">
             <div class="panel-header">
-              <h2>Resources &amp; Plugins</h2>
-              <span class="muted-note">Manage your maintained catalog listings</span>
+              <h2>Your entries</h2>
             </div>
             <div id="maintainer-resources-list" class="maintainer-resources-list" hidden></div>
             <div id="maintainer-resources-empty" class="empty-state-card">
@@ -648,39 +647,21 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     listEl.hidden = false;
 
     for (const plugin of plugins) {
-      const row = document.createElement('article');
+      const row = document.createElement('a');
       row.className = 'maintainer-resource-row';
+      row.href = `${base}/profile/plugin/?id=${encodeURIComponent(plugin.id)}`;
 
-      const info = document.createElement('div');
-      info.className = 'maintainer-resource-info';
+      const chit = document.createElement('span');
+      chit.className = 'maintainer-resource-chit';
+      chit.setAttribute('aria-hidden', 'true');
+      chit.innerHTML =
+        '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>';
 
-      const title = document.createElement('a');
+      const title = document.createElement('span');
       title.className = 'maintainer-resource-title';
-      title.href = `${base}/resources/${encodeURIComponent(plugin.id)}/`;
       title.textContent = plugin.name;
 
-      const meta = document.createElement('div');
-      meta.className = 'maintainer-resource-meta';
-      const parts: string[] = [];
-      if (plugin.category) parts.push(plugin.category);
-      parts.push(`★ ${plugin.githubStars.toLocaleString()}`);
-      if (plugin.ueVersions.length > 0) parts.push(`UE ${plugin.ueVersions.join(', ')}`);
-      meta.textContent = parts.join(' · ');
-
-      info.append(title, meta);
-      if (plugin.description) {
-        const desc = document.createElement('p');
-        desc.className = 'maintainer-resource-desc';
-        desc.textContent = plugin.description;
-        info.appendChild(desc);
-      }
-
-      const editLink = document.createElement('a');
-      editLink.className = 'btn btn-edit-resource';
-      editLink.href = `${base}/resources/${encodeURIComponent(plugin.id)}/#maintainer-controls`;
-      editLink.textContent = 'Edit';
-
-      row.append(info, editLink);
+      row.append(chit, title);
       listEl.appendChild(row);
     }
   }
@@ -1915,56 +1896,37 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   :global(.maintainer-resource-row) {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    padding: 0.9rem 1rem;
+    gap: 0.85rem;
+    padding: 0.85rem 1rem;
     border-radius: 8px;
     border: 1px solid var(--border);
     background: var(--bg);
-  }
-
-  :global(.maintainer-resource-info) {
-    min-width: 0;
-    flex: 1;
-  }
-
-  :global(.maintainer-resource-title) {
-    font-weight: 700;
-    font-size: 1rem;
+    text-decoration: none;
     color: var(--text);
-    text-decoration: none;
+    transition: border-color 0.15s ease, background 0.15s ease;
   }
 
-  :global(.maintainer-resource-title:hover) {
-    text-decoration: underline;
+  :global(.maintainer-resource-row:hover) {
+    border-color: var(--accent, #2dd4bf);
+    background: rgba(255, 255, 255, 0.03);
   }
 
-  :global(.maintainer-resource-meta) {
-    font-size: 0.8rem;
-    color: var(--text-muted);
-    margin-top: 0.2rem;
-  }
-
-  :global(.maintainer-resource-desc) {
-    margin: 0.35rem 0 0;
-    font-size: 0.86rem;
-    color: var(--text-muted);
-  }
-
-  :global(.btn-edit-resource) {
-    padding: 0.42rem 0.9rem;
+  :global(.maintainer-resource-chit) {
+    width: 34px;
+    height: 34px;
     border-radius: 8px;
-    border: 1px solid rgba(45, 212, 191, 0.45);
-    background: rgba(20, 184, 166, 0.14);
-    color: #99f6e4;
-    font-size: 0.85rem;
-    font-weight: 600;
-    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, rgba(139, 92, 246, 0.85), rgba(20, 184, 166, 0.85));
+    color: #fff;
     flex-shrink: 0;
   }
 
-  :global(.btn-edit-resource:hover) {
-    background: rgba(20, 184, 166, 0.24);
+  :global(.maintainer-resource-title) {
+    font-weight: 600;
+    font-size: 1rem;
+    color: var(--text);
   }
 
   .watchlist-section {

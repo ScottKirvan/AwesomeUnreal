@@ -25,6 +25,9 @@ interface RawAuthorMetaRow {
   tagline: string | null;
   docs_url: string | null;
   ue_versions_json: string | null;
+  social_image_url: string | null;
+  social_graphic_color: string | null;
+  social_graphic_pattern: string | null;
   updated_at: string;
 }
 
@@ -72,7 +75,8 @@ async function handleGetAuthorMeta(request: Request, env: AuthEnv): Promise<Resp
   }
 
   const row = await env.DB.prepare(
-    `SELECT am.subject_url, am.author_did, am.tagline, am.docs_url, am.ue_versions_json, am.updated_at
+    `SELECT am.subject_url, am.author_did, am.tagline, am.docs_url, am.ue_versions_json,
+            am.social_image_url, am.social_graphic_color, am.social_graphic_pattern, am.updated_at
      FROM author_meta am
      JOIN accounts a ON a.did = am.author_did
      WHERE am.subject_url = ? AND a.status = 'active'`,
@@ -91,6 +95,9 @@ async function handleGetAuthorMeta(request: Request, env: AuthEnv): Promise<Resp
     ...(row.tagline !== null ? { tagline: row.tagline } : {}),
     ...(row.docs_url !== null ? { docsUrl: row.docs_url } : {}),
     ...(ueVersions !== undefined ? { ueVersions } : {}),
+    ...(row.social_image_url !== null ? { socialImageUrl: row.social_image_url } : {}),
+    ...(row.social_graphic_color !== null ? { socialGraphicColor: row.social_graphic_color } : {}),
+    ...(row.social_graphic_pattern !== null ? { socialGraphicPattern: row.social_graphic_pattern } : {}),
     updatedAt: row.updated_at,
   };
 
@@ -225,13 +232,19 @@ async function handlePutAuthorMeta(
   }
 
   await env.DB.prepare(
-    `INSERT INTO author_meta (subject_url, author_did, tagline, docs_url, ue_versions_json, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?)
+    `INSERT INTO author_meta (
+       subject_url, author_did, tagline, docs_url, ue_versions_json,
+       social_image_url, social_graphic_color, social_graphic_pattern, updated_at
+     )
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(subject_url) DO UPDATE SET
        author_did = excluded.author_did,
        tagline = excluded.tagline,
        docs_url = excluded.docs_url,
        ue_versions_json = excluded.ue_versions_json,
+       social_image_url = excluded.social_image_url,
+       social_graphic_color = excluded.social_graphic_color,
+       social_graphic_pattern = excluded.social_graphic_pattern,
        updated_at = excluded.updated_at`,
   )
     .bind(
@@ -240,6 +253,9 @@ async function handlePutAuthorMeta(
       authorMeta.tagline ?? null,
       authorMeta.docsUrl ?? null,
       authorMeta.ueVersions ? JSON.stringify(authorMeta.ueVersions) : null,
+      authorMeta.socialImageUrl ?? null,
+      authorMeta.socialGraphicColor ?? null,
+      authorMeta.socialGraphicPattern ?? null,
       updatedAt,
     )
     .run();
