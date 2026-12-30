@@ -17,7 +17,8 @@ concurrency:
 
 jobs:
   # The test suite is split by file across parallel jobs (vitest --shard), so its wall time
-  # is the slowest shard's, not the sum.
+  # is the slowest shard's, not the sum. Vitest's default is one file at a time on these
+  # 2-core runners (cores - 1); the tests mostly wait on wrangler and workerd, so two overlap.
   test:
     runs-on: ubuntu-latest
     strategy:
@@ -62,7 +63,7 @@ jobs:
         run: |
           npm ci
           npm run stage
-          npx vitest run --shard="$SHARD/4"
+          npx vitest run --shard="$SHARD/4" --maxWorkers=2
 
   checks:
     runs-on: ubuntu-latest

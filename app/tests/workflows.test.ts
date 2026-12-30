@@ -495,7 +495,7 @@ describe('worker-ci.yml', () => {
     expect(job.strategy!['fail-fast']).toBe(false);
     const runSteps = (job.steps ?? []).filter((step) => /vitest run/.test(runText(step)));
     expect(runSteps).toHaveLength(1);
-    expect(runText(runSteps[0])).toContain(`vitest run --shard="$SHARD/${shards.length}"`);
+    expect(runText(runSteps[0])).toContain(`vitest run --shard="$SHARD/${shards.length}" --maxWorkers=2`);
     expect(runSteps[0].env?.SHARD).toBe('${{ matrix.shard }}');
     expect(steps.some((s) => /npm test\b/.test(runText(s)))).toBe(false);
   });
