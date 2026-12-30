@@ -2632,6 +2632,11 @@ const searchableNewsItems = Array.from(newsItemMap.values());
   .feed-card:hover {
     border-color: rgba(99, 102, 241, 0.55);
   }
+  .feed-card a:hover,
+  .feed-card-body:hover,
+  .picks-panel a:hover {
+    text-decoration: none;
+  }
   .feed-card--wide {
     flex: 0 0 420px;
   }
@@ -2911,6 +2916,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
   .strip-end-card:hover {
     border-color: var(--accent);
     background: rgba(99, 102, 241, 0.1);
+    text-decoration: none;
   }
   .strip-end-icon {
     width: 38px;
