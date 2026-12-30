@@ -78,9 +78,15 @@ describe("the Worker's wrangler.jsonc", () => {
       expect((await read()).assets?.run_worker_first).toContain(`/${DYNAMIC_FEED_PATH}`);
     });
 
-    // Workers observability is open (cloudflare.md §8); off until Scott decides.
-    it('then Workers observability is off', async () => {
-      expect((await read()).observability).toEqual({ enabled: false });
+    // Invocation logs carry each request's headers, cf-connecting-ip among them, which
+    // Workers Logs can't redact; IP addresses must never be stored (cloudflare.md §8).
+    it("then Workers Logs keeps the Worker's own output, without invocation logs or query strings", async () => {
+      expect((await read()).observability).toEqual({
+        enabled: true,
+        head_sampling_rate: 1,
+        redact_query_string: true,
+        logs: { enabled: true, invocation_logs: false },
+      });
     });
 
     it('then its D1 binding has a database ID', async () => {
