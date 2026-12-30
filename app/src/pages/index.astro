@@ -14,7 +14,7 @@ import {
   packBentoTiles,
 } from '../lib/homeFeed.js';
 import { formatNewsDate, loadNewsJournal, type NewsItem } from '../lib/news.js';
-import { sortUeVersionsDesc } from '../lib/sort.js';
+import { activeTimeframe, sortUeVersionsDesc } from '../lib/sort.js';
 import {
   buildUndergroundEntries,
   parseReleasePleaseChangelog,
@@ -44,6 +44,7 @@ const searchFields = catalog.resources.map(catalogSearchFields);
 const ueVersionCounts = new Map<string, number>();
 const moduleCounts = new Map<string, number>();
 const licenseCounts = new Map<string, number>();
+const activeWithinCounts = { '3mo': 0, '6mo': 0, '1yr': 0 };
 let archivedCount = 0;
 
 for (const r of catalog.resources) {
@@ -53,6 +54,17 @@ for (const r of catalog.resources) {
   moduleCounts.set(r.moduleType, (moduleCounts.get(r.moduleType) ?? 0) + 1);
   if (r.license) {
     licenseCounts.set(r.license, (licenseCounts.get(r.license) ?? 0) + 1);
+  }
+  const tf = activeTimeframe(r);
+  if (tf === '3mo') {
+    activeWithinCounts['3mo'] += 1;
+    activeWithinCounts['6mo'] += 1;
+    activeWithinCounts['1yr'] += 1;
+  } else if (tf === '6mo') {
+    activeWithinCounts['6mo'] += 1;
+    activeWithinCounts['1yr'] += 1;
+  } else if (tf === '1yr') {
+    activeWithinCounts['1yr'] += 1;
   }
   if (r.isArchived) archivedCount += 1;
 }
@@ -701,6 +713,19 @@ const searchableNewsItems = Array.from(newsItemMap.values());
                     {r.license}
                   </a>
                 )}
+                {(() => {
+                  const tf = !r.isArchived ? activeTimeframe(r) : null;
+                  return tf ? (
+                    <a
+                      href={`${base}/?activeWithin=${tf}`}
+                      class="badge badge-green badge-link"
+                      data-filter-key="activeWithin"
+                      data-filter-val={tf}
+                    >
+                      Active ({tf})
+                    </a>
+                  ) : null;
+                })()}
                 {r.isArchived && <span class="badge badge-red">Archived</span>}
                 {getCurationFlags(r.curation).includes('royalty-eula') && (
                   <span class="badge badge-red" title={r.curation?.note}>Royalty EULA</span>
@@ -832,6 +857,31 @@ const searchableNewsItems = Array.from(newsItemMap.values());
         </div>
 
         <div class="filter-section">
+          <div class="filter-section-label">Active within</div>
+          <div class="filter-check-row">
+            <label class="filter-check">
+              <input type="radio" name="catalog-filter-active" value="" checked />
+              <span>Any</span>
+            </label>
+            <label class="filter-check">
+              <input type="radio" name="catalog-filter-active" value="3mo" />
+              <span>3mo</span>
+              <span class="filter-item-count">{activeWithinCounts['3mo']}</span>
+            </label>
+            <label class="filter-check">
+              <input type="radio" name="catalog-filter-active" value="6mo" />
+              <span>6mo</span>
+              <span class="filter-item-count">{activeWithinCounts['6mo']}</span>
+            </label>
+            <label class="filter-check">
+              <input type="radio" name="catalog-filter-active" value="1yr" />
+              <span>1yr</span>
+              <span class="filter-item-count">{activeWithinCounts['1yr']}</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="filter-section">
           <label class="filter-check">
             <input id="catalog-filter-archived" type="checkbox" />
             <span>Show archived ({archivedCount})</span>
@@ -877,7 +927,9 @@ const searchableNewsItems = Array.from(newsItemMap.values());
     compareByKey,
     DEFAULT_SORT,
     defaultDirForKey,
+    matchesActiveTimeframe,
     ueVersionScore,
+    type ActiveTimeframe,
     type SortDir,
     type SortKey,
     type SortableItem,
@@ -1002,11 +1054,31 @@ const searchableNewsItems = Array.from(newsItemMap.values());
       });
     }
 
+    function getActiveWithin(): ActiveTimeframe | '' {
+      if (!filterDialog) return '';
+      const checked = filterDialog.querySelector<HTMLInputElement>(
+        'input[name="catalog-filter-active"]:checked',
+      );
+      const val = checked?.value ?? '';
+      return val === '3mo' || val === '6mo' || val === '1yr' ? val : '';
+    }
+
+    function setActiveWithin(value: string) {
+      if (!filterDialog) return;
+      const target = value === '3mo' || value === '6mo' || value === '1yr' ? value : '';
+      filterDialog
+        .querySelectorAll<HTMLInputElement>('input[name="catalog-filter-active"]')
+        .forEach((el) => {
+          el.checked = el.value === target;
+        });
+    }
+
     function clearAllCatalogFilters(keepSort = false) {
       if (filterDialog) {
         filterDialog.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach((el) => {
           el.checked = false;
         });
+        setActiveWithin('');
       }
       if (!keepSort) {
         activeSort = DEFAULT_SORT;
@@ -1062,7 +1134,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
 
     function hasAnyActiveFilterCheckbox(): boolean {
       if (!filterDialog) return false;
-      return Boolean(filterDialog.querySelector('input[type="checkbox"]:checked'));
+      return Boolean(filterDialog.querySelector('input[type="checkbox"]:checked')) || getActiveWithin() !== '';
     }
 
     function applyCatalogFilters(options: { syncUrl?: boolean } = {}) {
@@ -1072,6 +1144,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
       const selectedUes = getCheckedValues('catalog-filter-ue');
       const selectedMods = getCheckedValues('catalog-filter-module');
       const selectedLics = getCheckedValues('catalog-filter-license');
+      const activeWithin = getActiveWithin();
       const showArchived = Boolean(archEl?.checked);
 
       const filterCount =
@@ -1080,6 +1153,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
         selectedUes.size +
         selectedMods.size +
         selectedLics.size +
+        (activeWithin ? 1 : 0) +
         (showArchived ? 1 : 0);
 
       if (filtersCountEl) {
@@ -1095,6 +1169,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
         if (selectedUes.size > 0) params.set('ue', Array.from(selectedUes).join(','));
         if (selectedMods.size > 0) params.set('moduleType', Array.from(selectedMods).join(','));
         if (selectedLics.size > 0) params.set('license', Array.from(selectedLics).join(','));
+        if (activeWithin) params.set('activeWithin', activeWithin);
         if (showArchived) params.set('showArchived', '1');
         if (activeSort !== DEFAULT_SORT || activeDir !== defaultDirForKey(DEFAULT_SORT)) {
           params.set('sort', activeSort);
@@ -1129,10 +1204,11 @@ const searchableNewsItems = Array.from(newsItemMap.values());
           selectedUes.size === 0 || (ds.ue ?? '').split(',').some((v) => selectedUes.has(v));
         const matchesMod = selectedMods.size === 0 || selectedMods.has(ds.module ?? '');
         const matchesLic = selectedLics.size === 0 || selectedLics.has(ds.license ?? '');
+        const matchesActive = matchesActiveTimeframe(item.pushedAt, activeWithin);
         const matchesArch = showArchived || ds.archived !== '1';
 
         const show =
-          matchesQ && matchesGroup && matchesCat && matchesUe && matchesMod && matchesLic && matchesArch;
+          matchesQ && matchesGroup && matchesCat && matchesUe && matchesMod && matchesLic && matchesActive && matchesArch;
         item.el.hidden = !show;
         if (show) visible += 1;
       }
@@ -1211,6 +1287,9 @@ const searchableNewsItems = Array.from(newsItemMap.values());
           ...Array.from(selectedMods).map((v) => ({ label: 'Scope', value: v, name: 'catalog-filter-module' })),
           ...Array.from(selectedLics).map((v) => ({ label: 'License', value: v, name: 'catalog-filter-license' })),
         ];
+        if (activeWithin) {
+          chipData.push({ label: 'Active within', value: activeWithin, name: 'catalog-filter-active' });
+        }
         if (showArchived) {
           chipData.push({ label: 'Status', value: 'Archived', name: 'catalog-filter-archived' });
         }
@@ -1230,6 +1309,8 @@ const searchableNewsItems = Array.from(newsItemMap.values());
           btn.addEventListener('click', () => {
             if (chip.name === 'catalog-filter-archived') {
               if (archEl) archEl.checked = false;
+            } else if (chip.name === 'catalog-filter-active') {
+              setActiveWithin('');
             } else if (filterDialog) {
               const input = filterDialog.querySelector<HTMLInputElement>(
                 `input[name="${chip.name}"][value="${CSS.escape(chip.value)}"]`,
@@ -1298,7 +1379,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
         filtersBtn.setAttribute('aria-expanded', 'false');
       });
 
-      filterDialog.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach((cb) => {
+      filterDialog.querySelectorAll<HTMLInputElement>('input[type="checkbox"], input[name="catalog-filter-active"]').forEach((cb) => {
         cb.addEventListener('change', () => {
           applyCatalogFilters();
         });
@@ -1400,6 +1481,11 @@ const searchableNewsItems = Array.from(newsItemMap.values());
         const val = badgeLink.getAttribute('data-filter-val');
         if (!key || !val) return;
         e.preventDefault();
+        if (key === 'activeWithin') {
+          setActiveWithin(val);
+          applyCatalogFilters();
+          return;
+        }
         const inputNameMap: Record<string, string> = {
           categoryGroup: 'catalog-filter-group',
           category: 'catalog-filter-cat',
@@ -1422,7 +1508,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
 
     // Activate in-page catalog view for query-param deep-links (e.g. /?q=..., /?category=..., /?categoryGroup=plugins)
     const initParams = new URLSearchParams(window.location.search);
-    const catalogQueryKeys = ['q', 'categoryGroup', 'category', 'ue', 'moduleType', 'license', 'showArchived', 'sort', 'dir'];
+    const catalogQueryKeys = ['q', 'categoryGroup', 'category', 'ue', 'moduleType', 'license', 'activeWithin', 'showArchived', 'sort', 'dir'];
     if (catalogQueryKeys.some((k) => initParams.has(k))) {
       const qParam = initParams.get('q') ?? '';
       if (qParam && headerSearchInput) {
@@ -1443,6 +1529,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
       setCheckedValues('catalog-filter-ue', splitParam('ue'));
       setCheckedValues('catalog-filter-module', splitParam('moduleType'));
       setCheckedValues('catalog-filter-license', splitParam('license'));
+      setActiveWithin(initParams.get('activeWithin') ?? '');
       if (archEl) archEl.checked = initParams.get('showArchived') === '1';
 
       const sortParam = initParams.get('sort') as SortKey | null;

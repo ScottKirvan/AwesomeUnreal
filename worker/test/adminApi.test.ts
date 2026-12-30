@@ -804,5 +804,29 @@ describe('given the admin API on local D1, with real sessions and site permissio
       await seed({ id: 'held', status: 'held' });
       expect((await edit('held', 'not json')).response.status).toBe(400);
     });
+
+    it('then listedSubmissions carries submittedBy joined from accounts and profiles', async () => {
+      const submitterDid = 'did:plc:submitter-join';
+      const ts = '2026-12-27T00:00:00.000Z';
+      await db.prepare('INSERT INTO accounts (did, status, handle, created_at) VALUES (?, ?, ?, ?)')
+        .bind(submitterDid, 'active', 'alice.bsky.social', ts)
+        .run();
+      await db.prepare('INSERT INTO profiles (author_did, profile_json, updated_at) VALUES (?, ?, ?)')
+        .bind(submitterDid, JSON.stringify({ displayName: 'Alice Dev' }), ts)
+        .run();
+      await seed({
+        id: 'pub-sub',
+        status: 'published',
+        resource_id: 'someone-pubsub-abc123',
+      });
+      await db.prepare('UPDATE submissions SET submitter_did = ? WHERE id = ?').bind(submitterDid, 'pub-sub').run();
+
+      const [listed] = listedSubmissions((await db.prepare(LISTED_SQL).all<Record<string, unknown>>()).results);
+      expect(listed.submittedBy).toEqual({
+        did: submitterDid,
+        handle: 'alice.bsky.social',
+        displayName: 'Alice Dev',
+      });
+    });
   });
 });

@@ -1,5 +1,5 @@
 import { subjectKey } from './subjectUrl.js';
-import type { AutoqaOutcome, CatalogResource, CodeReviewReport, ParsedEntry } from './types.js';
+import type { AutoqaOutcome, CatalogResource, CodeReviewReport, ParsedEntry, SubmittedBy } from './types.js';
 import { parseGitHubRepo, slugify } from './resourceId.js';
 
 // The submission statuses whose listing is shown: published by autoQA, and every later
@@ -22,6 +22,7 @@ export interface ListedSubmission {
   status: string;
   resourceId: string;
   autoqa: AutoqaRecord | null;
+  submittedBy?: SubmittedBy | null;
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -40,6 +41,11 @@ export function parseListedSubmissions(file: unknown): ListedSubmission[] {
       }
     }
     if (item.autoqa !== null && !isObject(item.autoqa)) throw new Error(`submissions[${i}].autoqa is not an object or null`);
+    if (item.submittedBy !== undefined && item.submittedBy !== null) {
+      if (!isObject(item.submittedBy) || typeof item.submittedBy.did !== 'string' || item.submittedBy.did === '') {
+        throw new Error(`submissions[${i}].submittedBy must have a non-empty string did`);
+      }
+    }
     return item as unknown as ListedSubmission;
   });
 }
@@ -48,7 +54,10 @@ export type CategoryFields = Pick<ParsedEntry, 'categorySlug' | 'categoryGroup' 
 
 /** A submission's catalog entry: what the enricher turns into its listing's record. */
 export function submittedEntry(
-  submission: Pick<ListedSubmission, 'id' | 'name' | 'description' | 'subjectUrl' | 'category' | 'resourceId' | 'autoqa'>,
+  submission: Pick<
+    ListedSubmission,
+    'id' | 'name' | 'description' | 'subjectUrl' | 'category' | 'resourceId' | 'autoqa' | 'submittedBy'
+  >,
   category: CategoryFields | undefined,
 ): ParsedEntry {
   const gh = parseGitHubRepo(submission.subjectUrl);
@@ -66,6 +75,7 @@ export function submittedEntry(
     ...(gh ? { githubOwner: gh.owner, githubRepo: gh.repo } : {}),
     isStaging: true,
     submission: { id: submission.id, autoqa: submission.autoqa?.outcome ?? null },
+    ...(submission.submittedBy ? { submittedBy: submission.submittedBy } : {}),
   };
 }
 
@@ -87,7 +97,11 @@ export function mergeSubmittedEntries(entries: ParsedEntry[], listed: ListedSubm
     const submission = byKey.get(subjectKey(entry.subjectUrl));
     if (!submission) return entry;
     replaced.add(submission.id);
-    return entry.id === submission.resourceId ? entry : { ...entry, id: submission.resourceId };
+    return {
+      ...entry,
+      id: submission.resourceId,
+      ...(submission.submittedBy ? { submittedBy: submission.submittedBy } : {}),
+    };
   });
   const categories = new Map<string, CategoryFields>();
   for (const entry of entries) {
@@ -120,13 +134,29 @@ export function applySubmittedListings(
   const reviewById = new Map(listed.map((submission) => [submission.id, submission.autoqa?.codeReview ?? null]));
   return resources.map((resource) => {
     const entry = entryByUrl.get(resource.subjectUrl);
+    const submittedBy = entry?.submittedBy ?? null;
     if (entry?.submission) {
-      const { codeReview: _previous, ...rest } = resource;
+      const { codeReview: _previous, submittedBy: _prevSub, ...rest } = resource;
       const review = reviewById.get(entry.submission.id) ?? null;
-      return { ...rest, isStaging: true, submission: entry.submission, ...(review ? { codeReview: review } : {}) };
+      return {
+        ...rest,
+        isStaging: true,
+        submission: entry.submission,
+        ...(review ? { codeReview: review } : {}),
+        ...(submittedBy ? { submittedBy } : {}),
+      };
     }
-    if (!resource.submission) return resource;
-    const { submission: _submission, codeReview: _review, isStaging: _staging, ...rest } = resource;
-    return entry?.isStaging ? { ...rest, isStaging: true } : rest;
+    if (!resource.submission) {
+      if (submittedBy) return { ...resource, submittedBy };
+      if (!resource.submittedBy) return resource;
+      const { submittedBy: _prevSub, ...rest } = resource;
+      return rest;
+    }
+    const { submission: _submission, codeReview: _review, isStaging: _staging, submittedBy: _prevSub, ...rest } = resource;
+    return {
+      ...rest,
+      ...(entry?.isStaging ? { isStaging: true } : {}),
+      ...(submittedBy ? { submittedBy } : {}),
+    };
   });
 }

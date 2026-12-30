@@ -8,7 +8,7 @@ import { getCurationFlags } from '../../lib/curation.js';
 import { buildExampleReviews } from '../../lib/reviews.js';
 import { docsHref } from '../../lib/siteAddress.js';
 import { siteEnvironment } from '../../../../site-address.mjs';
-import { sortUeVersionsDesc } from '../../lib/sort.js';
+import { activeTimeframe, sortUeVersionsDesc } from '../../lib/sort.js';
 import type { CatalogResource } from '../../lib/types.js';
 
 export function getStaticPaths() {
@@ -90,6 +90,16 @@ const {
             )
           }
           <p class="lead">{resource.description || 'No description provided.'}</p>
+          {resource.submittedBy && (
+            <p class="detail-submitted-by">
+              Submitted by{' '}
+              <a href={`${base}/profile/?did=${encodeURIComponent(resource.submittedBy.did)}`}>
+                {resource.submittedBy.handle
+                  ? `@${resource.submittedBy.handle.replace(/^@/, '')}`
+                  : resource.submittedBy.displayName || resource.submittedBy.did}
+              </a>
+            </p>
+          )}
           <p id="author-meta-tagline" class="author-meta-tagline" hidden></p>
           <div class="badges">
             {resource.categoryGroup && resource.categoryGroupSlug && (
@@ -127,6 +137,17 @@ const {
                 {resource.license}
               </a>
             )}
+            {(() => {
+              const tf = !resource.isArchived ? activeTimeframe(resource) : null;
+              return tf ? (
+                <a
+                  href={`${base}/?activeWithin=${tf}`}
+                  class="badge badge-green badge-link"
+                >
+                  Active ({tf})
+                </a>
+              ) : null;
+            })()}
             {resource.hasBuildCs && <span class="badge">C++ (Build.cs)</span>}
             {resource.upluginMeta?.isBetaVersion && <span class="badge badge-amber">Beta</span>}
             {resource.upluginMeta?.isExperimentalVersion && (
@@ -2012,6 +2033,18 @@ const {
   }
   .watch-status {
     font-size: 0.84rem;
+  }
+  .detail-submitted-by {
+    margin: 0.25rem 0 0.55rem;
+    font-size: 0.88rem;
+    color: var(--muted);
+  }
+  .detail-submitted-by a {
+    color: var(--accent, #60a5fa);
+    text-decoration: none;
+  }
+  .detail-submitted-by a:hover {
+    text-decoration: underline;
   }
   .author-meta-tagline {
     margin: 0.35rem 0 0.65rem;

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  activeTimeframe,
   computeDevMeterScore,
   DEFAULT_SORT,
   defaultDirForKey,
+  matchesActiveTimeframe,
   popularScore,
   sortItems,
   sortUeVersionsDesc,
@@ -160,5 +162,26 @@ describe('sortItems', () => {
       now,
     );
     expect(multiRepoContrib).toBeGreaterThan(singleRepo + 2.5);
+  });
+
+  it('classifies activeTimeframe into 3mo, 6mo, 1yr, or null from defaultBranchCommittedAt || lastPushedAt', () => {
+    const now = Date.UTC(2026, 11, 30);
+    const daysAgo = (d: number) => new Date(now - d * 86_400_000).toISOString();
+
+    expect(activeTimeframe({ defaultBranchCommittedAt: daysAgo(10), lastPushedAt: daysAgo(200) }, now)).toBe('3mo');
+    expect(activeTimeframe({ defaultBranchCommittedAt: null, lastPushedAt: daysAgo(90) }, now)).toBe('3mo');
+    expect(activeTimeframe({ lastPushedAt: daysAgo(91) }, now)).toBe('6mo');
+    expect(activeTimeframe({ lastPushedAt: daysAgo(180) }, now)).toBe('6mo');
+    expect(activeTimeframe({ lastPushedAt: daysAgo(181) }, now)).toBe('1yr');
+    expect(activeTimeframe({ lastPushedAt: daysAgo(365) }, now)).toBe('1yr');
+    expect(activeTimeframe({ lastPushedAt: daysAgo(366) }, now)).toBeNull();
+    expect(activeTimeframe({ defaultBranchCommittedAt: null, lastPushedAt: null }, now)).toBeNull();
+
+    expect(matchesActiveTimeframe(now - 30 * 86_400_000, '3mo', now)).toBe(true);
+    expect(matchesActiveTimeframe(now - 100 * 86_400_000, '3mo', now)).toBe(false);
+    expect(matchesActiveTimeframe(now - 100 * 86_400_000, '6mo', now)).toBe(true);
+    expect(matchesActiveTimeframe(now - 250 * 86_400_000, '1yr', now)).toBe(true);
+    expect(matchesActiveTimeframe(0, '1yr', now)).toBe(false);
+    expect(matchesActiveTimeframe(0, '', now)).toBe(true);
   });
 });

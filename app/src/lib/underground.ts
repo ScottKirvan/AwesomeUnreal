@@ -1,5 +1,5 @@
 import type { NewsItem } from './news.js';
-import type { CatalogResource } from './types.js';
+import type { CatalogResource, SubmittedBy } from './types.js';
 
 export type UndergroundKind = 'site' | 'release' | 'update' | 'review' | 'news';
 
@@ -22,6 +22,7 @@ export interface UndergroundEntry {
   by: string;
   href: string;
   links: Array<{ label: string; href: string }>;
+  submittedBy?: SubmittedBy | null;
 }
 
 export interface ChangelogRelease {
@@ -126,6 +127,7 @@ function resourceEntries(r: CatalogResource, base: string): UndergroundEntry[] {
       by: ownerOf(r),
       href: release.url,
       links: [page],
+      ...(r.submittedBy ? { submittedBy: r.submittedBy } : {}),
     });
   }
 
@@ -141,6 +143,7 @@ function resourceEntries(r: CatalogResource, base: string): UndergroundEntry[] {
       by: ownerOf(r),
       href: r.sourceType === 'github' ? `${r.subjectUrl}/commits` : r.subjectUrl,
       links: [page],
+      ...(r.submittedBy ? { submittedBy: r.submittedBy } : {}),
     });
   }
 
@@ -200,7 +203,10 @@ export function buildUndergroundEntries(input: {
   const entries = [
     ...input.resources.flatMap((r) => resourceEntries(r, input.base)),
     ...input.changelog.map(siteEntry),
-    ...input.newsItems.map(newsEntry),
+    // Release items surfaced into News are already represented as `kind: 'release'` above.
+    ...input.newsItems
+      .filter((item) => item.section !== 'releases' && !item.id.startsWith('release:'))
+      .map(newsEntry),
   ];
   const time = (e: UndergroundEntry) => Date.parse(e.at) || 0;
   return entries.sort((a, b) => time(b) - time(a));

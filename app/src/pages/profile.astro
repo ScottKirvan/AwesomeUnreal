@@ -384,6 +384,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     renderMaintainedPluginsGrid,
     renderMemberGitHubAndRoles,
     renderMemberProfileViewModel,
+    setSubmittedStat,
   } from '../lib/memberProfileClient.js';
   import { fetchCommunityMembers } from '../lib/membersDirectory.js';
   import {
@@ -1100,6 +1101,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
       if (!isSelf) {
         const members = await fetchCommunityMembers(base);
         const memberRecord = members.find((m) => m.did === targetDid);
+        setSubmittedStat(memberRecord?.submittedCount);
         targetGitHubLogin = memberRecord?.githubLogin ?? null;
         subject = {
           authenticated: true,
@@ -1131,6 +1133,9 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
         await Promise.all([
           hydrateMyStacks(targetDid),
           hydrateWatchlistAndAlerts(targetDid, hasStaffAccess(me)),
+          fetchCommunityMembers(base).then((members) => {
+            setSubmittedStat(members.find((m) => m.did === targetDid)?.submittedCount);
+          }),
         ]);
       }
       return;
@@ -1153,9 +1158,10 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     renderMemberProfileViewModel(base, resolveProfileViewModel(me, null, null));
 
     const ownDid = me.did ?? '';
-    const [saved, plugins] = await Promise.all([
+    const [saved, plugins, members] = await Promise.all([
       fetchSavedProfile(base),
       fetchMaintainedPlugins(base, me.githubLink?.githubLogin),
+      fetchCommunityMembers(base),
       ...(ownDid
         ? [
             hydrateMemberReviews(base, ownDid),
@@ -1163,6 +1169,9 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
           ]
         : []),
     ]);
+
+    const ownMember = ownDid ? members.find((m) => m.did === ownDid) : undefined;
+    setSubmittedStat(ownMember?.submittedCount);
 
     renderMemberProfileViewModel(base, resolveProfileViewModel(me, saved, null));
     renderMaintainedPluginsGrid(base, plugins);

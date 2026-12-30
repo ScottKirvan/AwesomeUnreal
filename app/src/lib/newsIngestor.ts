@@ -1,4 +1,5 @@
 import type { NewsItem, NewsQuote, NewsSectionGroup, NewsSectionId } from './news.js';
+import type { CatalogResource } from './types.js';
 
 export interface NewsFeedSource {
   id: string;
@@ -549,4 +550,64 @@ export function buildJournalLayout(
     sections,
     items: ranked,
   };
+}
+
+function summarizeReleaseNotes(notes: string): string {
+  const plain = notes
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/~~~[\s\S]*?~~~/g, ' ')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/^\s*(?:[-*+]|\d+[.)])\s+/gm, '');
+  return stripHtmlAndTruncate(plain, 195);
+}
+
+/**
+ * Surfaces catalog GitHub `latestRelease` entries into News items with a changelog summary.
+ * Other repo commit/update churn stays on Underground (`buildUndergroundEntries`), not News.
+ */
+export function catalogReleasesToNewsItems(
+  resources: CatalogResource[],
+  limit = 12,
+): NewsItem[] {
+  const withRelease = resources
+    .filter((r) => Boolean(r.latestRelease?.publishedAt && r.latestRelease?.url && r.latestRelease?.tagName))
+    .map((r) => ({ resource: r, release: r.latestRelease!, ts: Date.parse(r.latestRelease!.publishedAt!) || 0 }))
+    .sort((a, b) => b.ts - a.ts);
+
+  const items: NewsItem[] = [];
+  for (const { resource: r, release } of withRelease) {
+    if (items.length >= limit) break;
+    const url = httpUrlOrNull(release.url);
+    if (!url) continue;
+
+    const releaseName = release.name?.trim();
+    const titleSuffix =
+      releaseName && releaseName !== release.tagName && !releaseName.includes(release.tagName)
+        ? ` — ${releaseName}`
+        : '';
+    const title = stripHtmlAndTruncate(`${r.name} ${release.tagName}${titleSuffix}`, 140);
+    const notesSummary = release.notes ? summarizeReleaseNotes(release.notes) : '';
+    const summary =
+      notesSummary ||
+      (releaseName && releaseName !== release.tagName ? stripHtmlAndTruncate(releaseName, 195) : '') ||
+      stripHtmlAndTruncate(r.description || `Released ${release.tagName} of ${r.name}.`, 195);
+
+    items.push({
+      id: `release:${r.id}:${release.tagName}`,
+      title,
+      summary,
+      section: 'releases',
+      sectionLabel: 'Plugin Releases',
+      source: 'GitHub Releases',
+      author: r.githubOwner || r.upluginMeta?.createdBy || r.name,
+      publishedAt: toIsoDate(release.publishedAt),
+      url,
+      ...(r.imageUrl ? { imageUrl: r.imageUrl } : {}),
+      hearts: Math.min(99, Math.max(10, Math.round(Math.log10((r.githubStars ?? 0) + 10) * 12))),
+    });
+  }
+  return items;
 }

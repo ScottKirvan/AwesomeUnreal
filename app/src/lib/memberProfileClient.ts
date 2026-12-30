@@ -540,6 +540,11 @@ export async function hydrateMemberStacks(base: string, targetDid: string) {
   updateEmptyPublicCard();
 }
 
+export function setSubmittedStat(count: number | undefined | null) {
+  if (typeof count !== 'number' || !Number.isFinite(count)) return;
+  setText('mpv-stat-submitted', String(Math.max(0, count)));
+}
+
 /**
  * On `/members/[owner]/`, checks if the GitHub owner has claimed an ATProto account and hydrates
  * their saved profile, reviews, and stacks onto the shared MemberProfileView.
@@ -552,6 +557,8 @@ export async function hydrateClaimedMemberOnOwnerPage(base: string, githubOwner:
     (m) => (m.githubLogin ?? '').trim().toLowerCase() === target,
   );
   if (!claimed?.did) return;
+
+  setSubmittedStat(claimed.submittedCount);
 
   const unclaimedBadge = document.getElementById('owner-unclaimed-badge');
   if (unclaimedBadge) unclaimedBadge.hidden = true;

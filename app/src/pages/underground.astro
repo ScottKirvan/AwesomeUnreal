@@ -97,6 +97,17 @@ const isExternal = (href: string) => /^https?:\/\//i.test(href);
                   </>
                 ))}
                 Posted {formatPostedAt(e.at)} by {e.by}
+                {e.submittedBy && (
+                  <>
+                    <span aria-hidden="true"> · </span>
+                    Submitted by{' '}
+                    <a href={`${base}/profile/?did=${encodeURIComponent(e.submittedBy.did)}`}>
+                      {e.submittedBy.handle
+                        ? `@${e.submittedBy.handle.replace(/^@/, '')}`
+                        : e.submittedBy.displayName || e.submittedBy.did}
+                    </a>
+                  </>
+                )}
               </p>
             </div>
           </li>

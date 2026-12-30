@@ -127,6 +127,40 @@ export function sortItems<T extends SortableItem>(
   });
 }
 
+export type ActiveTimeframe = '3mo' | '6mo' | '1yr';
+
+const DAY_MS = 86_400_000;
+
+/** Classifies a resource's recent activity window from defaultBranchCommittedAt or lastPushedAt. */
+export function activeTimeframe(
+  r: { defaultBranchCommittedAt?: string | null; lastPushedAt?: string | null },
+  nowMs = Date.now(),
+): ActiveTimeframe | null {
+  const raw = r.defaultBranchCommittedAt || r.lastPushedAt;
+  if (!raw) return null;
+  const ts = Date.parse(raw);
+  if (Number.isNaN(ts)) return null;
+  const ageDays = (nowMs - ts) / DAY_MS;
+  if (ageDays <= 90) return '3mo';
+  if (ageDays <= 180) return '6mo';
+  if (ageDays <= 365) return '1yr';
+  return null;
+}
+
+export function matchesActiveTimeframe(
+  pushedMs: number,
+  within: ActiveTimeframe | '',
+  nowMs = Date.now(),
+): boolean {
+  if (!within) return true;
+  if (!(pushedMs > 0)) return false;
+  const ageDays = (nowMs - pushedMs) / DAY_MS;
+  if (within === '3mo') return ageDays <= 90;
+  if (within === '6mo') return ageDays <= 180;
+  if (within === '1yr') return ageDays <= 365;
+  return true;
+}
+
 export interface DevMeterInput {
   maintainedStars: number;
   contributedStars: number;

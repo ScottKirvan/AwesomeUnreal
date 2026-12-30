@@ -18,6 +18,7 @@ export interface CommunityMemberEntry {
   platforms: string[];
   githubLogin: string | null;
   isMaintainer: boolean;
+  submittedCount: number;
   updatedAt: string | null;
 }
 
@@ -30,6 +31,7 @@ interface RawMemberRow {
   updated_at: string | null;
   github_login: string | null;
   is_maintainer: number;
+  submitted_count: number;
   handle: string | null;
 }
 
@@ -105,6 +107,7 @@ function mapMemberRow(row: RawMemberRow): CommunityMemberEntry {
     platforms,
     githubLogin: asNonEmptyString(row.github_login),
     isMaintainer: Boolean(row.is_maintainer),
+    submittedCount: Number(row.submitted_count ?? 0),
     updatedAt: asNonEmptyString(row.updated_at),
   };
 }
@@ -131,6 +134,13 @@ export async function handleMembersRoute(
        p.updated_at AS updated_at,
        g.github_login AS github_login,
        CASE WHEN rg.did IS NOT NULL THEN 1 ELSE 0 END AS is_maintainer,
+       (
+         SELECT COUNT(*)
+         FROM submissions sub
+         WHERE sub.submitter_did = a.did
+           AND sub.resource_id IS NOT NULL
+           AND sub.status IN ('published', 'handed_off', 'pr_opened', 'merged', 'pr_rejected', 'upstream_pr')
+       ) AS submitted_count,
        COALESCE(
          NULLIF(a.handle, ''),
          (
