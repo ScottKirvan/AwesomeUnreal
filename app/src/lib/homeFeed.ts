@@ -236,19 +236,19 @@ export function buildHomeRows(
     {
       id: 'stack-gameplay',
       title: 'UE5 Gameplay & AI Starter',
-      curator: '@unrealdev.bsky.social',
+      curator: '@scottkirvan.com',
       items: pickStack(/ability|gameplay|ai|dialogue|movement/i),
     },
     {
       id: 'stack-multiplayer',
       title: 'Multiplayer & Backend Kit',
-      curator: '@netcode-lab.bsky.social',
+      curator: '@sandboxen.bsky.social',
       items: pickStack(/network|online|session|http|rest|socket/i),
     },
     {
       id: 'stack-automation',
       title: 'AI Agents & Editor Automation',
-      curator: '@pipeline-ops.bsky.social',
+      curator: '@ueunderground.bsky.social',
       items: pickStack(/mcp|ai|editor|automation|script/i),
     },
   ];
