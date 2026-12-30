@@ -26,7 +26,7 @@ export default defineConfig({
         text: 'AwesomeUnreal Docs',
         items: [
           { text: 'Overview', link: '/' },
-          { text: 'Data & Identity Architecture', link: '/architecture' },
+          { text: 'How Your Data Works', link: '/architecture' },
           { text: 'Au Universe', link: '/universe' },
           { text: 'Code Review Standards', link: '/code-review' },
         ]

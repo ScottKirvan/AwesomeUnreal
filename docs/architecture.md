@@ -1,47 +1,44 @@
-# Data & Identity Architecture
+# How Your Data & Account Work
 
-Awesome Unreal is built around a simple principle: **browsing the catalog should never require an account**, and **when you do sign in, your public contributions should belong to you.**
+You never need an account to browse Awesome Unreal. Searching plugins, reading reviews, and exploring the catalog work completely without signing in.
 
-To balance open data ownership with fast edge performance, Awesome Unreal pairs **ATProto (Authenticated Transfer Protocol)** user repositories with a **Cloudflare D1 AppView cache**.
-
----
-
-## 1. Two-Layer Storage: Your PDS + Our D1 AppView
-
-When you sign in with Bluesky / ATProto and create or update public community data, the Cloudflare Worker performs a **write-through** to two places at once:
-
-1. **Your ATProto Personal Data Server (PDS)** — the canonical, user-owned record (`org.awesomeunreal.*`):
-   - **Profile** (`org.awesomeunreal.profile`)
-   - **Plugin Reviews & Compatibility Reports** (`org.awesomeunreal.review`)
-   - **Project Stacks** (`org.awesomeunreal.stack`)
-   - **Watchlist** (`org.awesomeunreal.watch`)
-   - **Saved Search Feeds** (`org.awesomeunreal.feed`)
-2. **Cloudflare D1 (AppView Cache)** — an indexed SQLite copy used exclusively to serve fast queries, search, and aggregations (such as average star ratings and compatibility counts) in milliseconds without polling every user's PDS on each page load.
-
-### Why bother writing to the PDS if it's also in D1?
-
-- **No platform lock-in:** Your reviews, stacks, and profile live in *your* ATProto repository, not trapped inside a proprietary database. Even if Awesome Unreal changes or goes away, your records stay with your account.
-- **Open ecosystem interoperability:** Any third-party tool — such as an Unreal Engine 5.9 editor plugin, an IDE integration, or another community indexer — can read `org.awesomeunreal.stack` or `org.awesomeunreal.review` directly from the open ATProto network without needing an Awesome Unreal API key.
-- **D1 makes the web fast:** Reading directly from distributed PDS servers for every visitor doesn't scale for SQL joins, filtering, or rating summaries. Treating D1 as an AppView index gives us both open ownership and edge speed.
+When you do sign in, Awesome Unreal is designed around a simple idea: **the things you create here belong to you, not to us.**
 
 ---
 
-## 2. What Stays Private in D1 & R2
+## You Own What You Write
 
-Not everything belongs on a public ATProto repository. Private, security-sensitive, and site-governance data stays strictly in **Cloudflare D1** and **Cloudflare R2** — never written to your PDS:
+When you sign in with Bluesky, your public contributions are saved directly to **your own Bluesky (ATProto) account**, not locked inside a private site database:
 
-- **OAuth sessions** (deleted on logout or expiry)
-- **GitHub identity links** (`read:user read:org` verification only; GitHub access tokens are discarded immediately and never stored)
-- **Private Discord webhook URLs** (bearer secrets for alerts)
-- **Staff roles, moderation state, and audit logs**
-- **Uploaded avatar and banner images** (stored as WebP in R2)
-- **No behavioral tracking:** Awesome Unreal does not store page-view trackers, click logs, or user-agent histories.
+- Your Awesome Unreal profile
+- Plugin reviews and star ratings
+- Project stacks (curated lists of plugins you use together)
+- Your watched plugins list
+
+Because those records live in your own account:
+- **No lock-in:** Even if Awesome Unreal changes or goes away, your reviews and stacks stay yours.
+- **Portable across tools:** Other Unreal Engine tools (like an editor plugin or another community site) can read your public stacks and reviews without needing permission from us.
 
 ---
 
-## 3. Forward-Looking Flexibility
+## Why the Site Still Loads Fast
 
-Using ATProto today is a forward-looking bet on open, user-owned developer data — without sacrificing practical flexibility:
+Fetching data from hundreds of individual Bluesky accounts every time someone opens a plugin page would be slow. To keep pages snappy, Awesome Unreal also keeps a fast local copy of those public reviews, profiles, and stacks so star ratings and search results load right away.
 
-- Because D1 already maintains a structured AppView copy of user-created content, Awesome Unreal can later support **additional sign-in providers** (such as Epic Games, GitHub, or Google) alongside Bluesky/ATProto without losing any existing user data.
-- Users with a linked ATProto account can continue syncing public records to their PDS, while developers who prefer another login provider could still participate seamlessly.
+---
+
+## What Stays Private (and What Doesn't)
+
+Saving to your Bluesky account **does not** mean posting to your Bluesky timeline, and private details are never stored there. We keep these strictly on our own servers:
+
+- **Your login session** (cleared when you sign out)
+- **GitHub verification** (used only to verify if you maintain a plugin; we never keep your GitHub login token)
+- **Discord alert webhooks** (kept private so only you can see or delete them)
+- **Uploaded profile pictures and banners**
+- **Zero tracking:** We don't track page views, search history, or clicks.
+
+---
+
+## Room to Grow
+
+Because we keep our own fast copy of public community data, we aren't locked into a single login system either. If we add other ways to sign in later — like **Epic Games** or **GitHub** — everyone's existing reviews, profiles, and stacks stay intact.
