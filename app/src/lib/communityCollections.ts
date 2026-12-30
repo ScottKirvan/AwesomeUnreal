@@ -512,9 +512,15 @@ export interface MaintainedPluginSummary {
   name: string;
   description: string;
   category: string;
+  categorySlug: string;
   githubStars: number;
   ueVersions: string[];
   subjectUrl: string;
+  imageUrl: string | null;
+  latestReleaseTag: string | null;
+  lastPushedAt: string | null;
+  isArchived: boolean;
+  sourceType: string;
 }
 
 /**
@@ -544,16 +550,35 @@ export async function fetchMaintainedPlugins(
       const id = typeof r.id === 'string' ? r.id : '';
       const name = typeof r.name === 'string' ? r.name : '';
       if (!id || !name) continue;
+      const latestRelease =
+        r.latestRelease && typeof r.latestRelease === 'object'
+          ? (r.latestRelease as { tagName?: unknown })
+          : null;
+      const lastPushed =
+        typeof r.defaultBranchCommittedAt === 'string' && r.defaultBranchCommittedAt
+          ? r.defaultBranchCommittedAt
+          : typeof r.lastPushedAt === 'string' && r.lastPushedAt
+            ? r.lastPushedAt
+            : null;
       matched.push({
         id,
         name,
         description: typeof r.description === 'string' ? r.description : '',
         category: typeof r.category === 'string' ? r.category : '',
+        categorySlug: typeof r.categorySlug === 'string' ? r.categorySlug : '',
         githubStars: typeof r.githubStars === 'number' ? r.githubStars : 0,
         ueVersions: Array.isArray(r.ueVersions)
           ? r.ueVersions.filter((v): v is string => typeof v === 'string')
           : [],
         subjectUrl: typeof r.subjectUrl === 'string' ? r.subjectUrl : '',
+        imageUrl: typeof r.imageUrl === 'string' && r.imageUrl ? r.imageUrl : null,
+        latestReleaseTag:
+          typeof latestRelease?.tagName === 'string' && latestRelease.tagName
+            ? latestRelease.tagName
+            : null,
+        lastPushedAt: lastPushed,
+        isArchived: Boolean(r.isArchived),
+        sourceType: typeof r.sourceType === 'string' ? r.sourceType : 'github',
       });
     }
     return matched.sort((a, b) => b.githubStars - a.githubStars);

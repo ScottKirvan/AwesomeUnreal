@@ -123,7 +123,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
           aria-selected="false"
           id="tab-plugins"
         >
-          Maintained Plugins <span class="tab-count">0</span>
+          Maintained <span class="tab-count">0</span>
         </button>
         <button
           type="button"
@@ -171,7 +171,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
               <dd id="stat-stacks-count">0</dd>
             </div>
             <div class="stat-row">
-              <dt>Maintained Plugins</dt>
+              <dt>Maintained</dt>
               <dd id="stat-plugins-count">0</dd>
             </div>
           </dl>
@@ -275,9 +275,10 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 
         <div class="tab-panel" data-panel="plugins" role="tabpanel" aria-labelledby="tab-plugins" hidden>
           <div class="panel-header">
-            <h2>Maintained Plugins</h2>
+            <h2>Maintained</h2>
+            <span class="muted-note">Public repositories in the catalog</span>
           </div>
-          <div id="profile-plugins-list" class="collection-list" hidden></div>
+          <div id="profile-plugins-list" class="plugins-grid" hidden></div>
           <div id="profile-plugins-empty" class="card empty-state-card">
             <p class="empty-title">No maintained plugins linked yet</p>
             <p class="muted-note">
@@ -1165,47 +1166,107 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     listEl.hidden = false;
 
     for (const plugin of plugins) {
+      const href = `${base}/resources/${encodeURIComponent(plugin.id)}/`;
       const card = document.createElement('article');
-      card.className = 'card collection-card';
+      card.className = 'card plugin-card';
 
-      const head = document.createElement('div');
-      head.className = 'collection-card-head';
+      const header = document.createElement('div');
+      header.className = 'card-header';
+
+      const top = document.createElement('div');
+      top.className = 'card-top';
 
       const titleLink = document.createElement('a');
-      titleLink.className = 'collection-card-title';
-      titleLink.href = `${base}/resources/${encodeURIComponent(plugin.id)}/`;
+      titleLink.className = 'card-title';
+      titleLink.href = href;
       titleLink.textContent = plugin.name;
-      head.appendChild(titleLink);
+      top.appendChild(titleLink);
 
-      const starsBadge = document.createElement('span');
-      starsBadge.className = 'collection-badge';
-      starsBadge.textContent = `★ ${plugin.githubStars.toLocaleString()}`;
-      head.appendChild(starsBadge);
+      if (plugin.sourceType === 'github') {
+        const starsBadge = document.createElement('span');
+        starsBadge.className = 'badge';
+        starsBadge.title = 'GitHub Stars';
+        starsBadge.textContent = `★ ${plugin.githubStars.toLocaleString()}`;
+        top.appendChild(starsBadge);
+      }
+      header.appendChild(top);
 
-      card.appendChild(head);
+      if (plugin.latestReleaseTag || plugin.lastPushedAt) {
+        const subline = document.createElement('div');
+        subline.className = 'card-subline';
+        const parts: string[] = [];
+        if (plugin.latestReleaseTag) parts.push(`Version ${plugin.latestReleaseTag}`);
+        if (plugin.lastPushedAt) {
+          const formatted = formatShortDate(plugin.lastPushedAt);
+          if (formatted) parts.push(formatted);
+        }
+        subline.textContent = parts.join(' · ');
+        if (subline.textContent) header.appendChild(subline);
+      }
+      card.appendChild(header);
 
-      if (plugin.description) {
-        const desc = document.createElement('p');
-        desc.className = 'collection-card-body';
-        desc.textContent = plugin.description;
-        card.appendChild(desc);
+      const thumbLink = document.createElement('a');
+      thumbLink.href = href;
+      thumbLink.className = 'card-thumb-link';
+      thumbLink.tabIndex = -1;
+      if (plugin.isArchived) {
+        const ribbon = document.createElement('span');
+        ribbon.className = 'archived-ribbon';
+        ribbon.setAttribute('aria-hidden', 'true');
+        ribbon.textContent = 'ARCHIVED';
+        thumbLink.appendChild(ribbon);
       }
 
-      const meta = document.createElement('div');
-      meta.className = 'collection-card-meta';
+      const placeholder = document.createElement('div');
+      placeholder.className = 'card-thumb card-thumb-placeholder';
+      placeholder.setAttribute('aria-hidden', 'true');
+      const gridBg = document.createElement('div');
+      gridBg.className = 'banner-grid';
+      const glowBg = document.createElement('div');
+      glowBg.className = 'banner-glow';
+      placeholder.append(gridBg, glowBg);
+
+      if (plugin.imageUrl) {
+        const img = document.createElement('img');
+        img.src = plugin.imageUrl;
+        img.alt = '';
+        img.className = 'card-thumb';
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        placeholder.hidden = true;
+        img.addEventListener('error', () => {
+          img.hidden = true;
+          placeholder.hidden = false;
+        });
+        thumbLink.append(img, placeholder);
+      } else {
+        thumbLink.appendChild(placeholder);
+      }
+      card.appendChild(thumbLink);
+
+      const desc = document.createElement('p');
+      desc.className = 'card-desc';
+      desc.textContent = plugin.description || 'No description provided.';
+      card.appendChild(desc);
+
+      const badges = document.createElement('div');
+      badges.className = 'card-badges';
       if (plugin.category) {
-        const cat = document.createElement('span');
-        cat.className = 'collection-badge';
-        cat.textContent = plugin.category;
-        meta.appendChild(cat);
+        const catLink = document.createElement('a');
+        catLink.className = 'badge badge-accent badge-link';
+        catLink.href = plugin.categorySlug
+          ? `${base}/?category=${encodeURIComponent(plugin.categorySlug)}`
+          : `${base}/`;
+        catLink.textContent = plugin.category;
+        badges.appendChild(catLink);
       }
-      if (plugin.ueVersions.length > 0) {
-        const ue = document.createElement('span');
-        ue.className = 'collection-badge';
-        ue.textContent = `UE ${plugin.ueVersions.join(', ')}`;
-        meta.appendChild(ue);
+      for (const v of plugin.ueVersions.slice(0, 3)) {
+        const ueBadge = document.createElement('span');
+        ueBadge.className = 'badge';
+        ueBadge.textContent = `UE ${v}`;
+        badges.appendChild(ueBadge);
       }
-      if (meta.childNodes.length > 0) card.appendChild(meta);
+      if (badges.childNodes.length > 0) card.appendChild(badges);
 
       listEl.appendChild(card);
     }
@@ -1994,6 +2055,105 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   :global(.collection-delete-btn:disabled) {
     opacity: 0.6;
     cursor: not-allowed;
+  }
+
+  .plugins-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+    gap: 1rem;
+  }
+
+  .plugins-grid :global(.plugin-card) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    padding: 1rem;
+  }
+
+  .plugins-grid :global(.card-header) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+
+  .plugins-grid :global(.card-top) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .plugins-grid :global(.card-title) {
+    font-weight: 700;
+    font-size: 1rem;
+    color: var(--text);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .plugins-grid :global(.card-subline) {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+  }
+
+  .plugins-grid :global(.card-thumb-link) {
+    position: relative;
+    display: block;
+    border-radius: 6px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: var(--bg);
+  }
+
+  .plugins-grid :global(.archived-ribbon) {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 3;
+    width: 130%;
+    text-align: center;
+    padding: 0.22rem 0;
+    transform: translate(-50%, -50%) rotate(-26.5deg);
+    background: rgba(220, 38, 38, 0.88);
+    color: #fff;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    pointer-events: none;
+  }
+
+  .plugins-grid :global(.card-thumb) {
+    width: 100%;
+    aspect-ratio: 2 / 1;
+    object-fit: cover;
+    display: block;
+  }
+
+  .plugins-grid :global(.card-thumb-placeholder) {
+    position: relative;
+    overflow: hidden;
+    background:
+      radial-gradient(circle at 18% 22%, rgba(20, 184, 166, 0.28), transparent 48%),
+      radial-gradient(circle at 82% 28%, rgba(59, 130, 246, 0.26), transparent 50%),
+      linear-gradient(135deg, #0b1c24 0%, #0f2533 48%, #10192b 100%);
+  }
+
+  .plugins-grid :global(.card-desc) {
+    margin: 0;
+    font-size: 0.875rem;
+    color: var(--text-muted);
+    flex: 1;
+  }
+
+  .plugins-grid :global(.card-badges) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  .plugins-grid :global(.badge-link:hover) {
+    text-decoration: none;
+    filter: brightness(1.1);
   }
 
   @media (max-width: 900px) {
