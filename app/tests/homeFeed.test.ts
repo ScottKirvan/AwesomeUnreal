@@ -88,4 +88,16 @@ describe('homeFeed & FeedCard', () => {
     expect(card).toContain('copy-link-btn');
     expect(card).toContain('impressions');
   });
+
+  it('splits Full Catalog into Plugins and Resources in the left rail', () => {
+    const home = readFileSync(
+      resolve(import.meta.dirname, '../src/pages/preview/home.astro'),
+      'utf8',
+    );
+    expect(home).not.toContain('Full Catalog');
+    expect(home).toContain('?categoryGroup=plugins');
+    expect(home).toContain(
+      '?categoryGroup=tools-and-integrations,templates-and-sample-projects,assets-and-media,documentation-and-learning',
+    );
+  });
 });
