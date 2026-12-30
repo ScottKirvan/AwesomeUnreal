@@ -1,6 +1,7 @@
 ---
 import YouTubeIcon from './YouTubeIcon.astro';
 import type { FeedCardItem, HomeRowLayout } from '../lib/homeFeed.js';
+import { socialGraphicDataUri } from '../lib/socialGraphic.js';
 import { isYouTubeUrl } from '../lib/url.js';
 
 interface Props {
@@ -13,6 +14,15 @@ const { item, layout, tileStyle } = Astro.props;
 const visibleTags = item.tags.slice(0, 3);
 const extraTagCount = Math.max(0, item.tags.length - visibleTags.length);
 const primaryTag = visibleTags[0] ?? 'unreal';
+const cardImageUrl =
+  item.imageUrl ||
+  (item.kind === 'resource' || item.kind === 'quiet-gem' || item.kind === 'review'
+    ? socialGraphicDataUri({
+        id: item.id,
+        name: item.title,
+        category: primaryTag,
+      })
+    : null);
 const isUndergroundHeadlines = Boolean(item.undergroundHeadlines);
 const isPoster = layout === 'poster-row' && item.kind === 'resource';
 const isCreator = item.kind === 'creator';
@@ -129,8 +139,8 @@ const cardClasses = [
   ) : isPoster ? (
     <a href={item.detailHref} class="feed-card-body feed-card-body--poster">
       <div class="poster-media">
-        {item.imageUrl ? (
-          <img src={item.imageUrl} alt={item.title} loading="lazy" />
+        {cardImageUrl ? (
+          <img src={cardImageUrl} alt={item.title} loading="lazy" />
         ) : (
           <div class="poster-fallback" aria-hidden="true">
             <span>{item.title.slice(0, 2).toUpperCase()}</span>
@@ -226,8 +236,8 @@ const cardClasses = [
   ) : isBentoReview ? (
     <a href={item.detailHref} class="feed-card-body feed-card-body--bento-strip">
       <div class="bento-strip-thumb bento-strip-thumb--square">
-        {item.imageUrl ? (
-          <img src={item.imageUrl} alt={item.title} loading="lazy" />
+        {cardImageUrl ? (
+          <img src={cardImageUrl} alt={item.title} loading="lazy" />
         ) : (
           <span class="bento-strip-fallback" aria-hidden="true">
             {item.title.slice(0, 2).toUpperCase()}
@@ -304,9 +314,9 @@ const cardClasses = [
           ))}
         </div>
       ) : (
-        item.imageUrl && (
+        cardImageUrl && (
           <div class="feed-card-thumb">
-            <img src={item.imageUrl} alt={item.title} loading="lazy" />
+            <img src={cardImageUrl} alt={item.title} loading="lazy" />
           </div>
         )
       )}
