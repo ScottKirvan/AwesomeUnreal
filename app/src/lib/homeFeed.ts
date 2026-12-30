@@ -58,6 +58,116 @@ export interface HomeRowConfig {
   items: FeedCardItem[];
 }
 
+export interface BentoColumn {
+  variant: 'wide' | 'narrow';
+  items: FeedCardItem[];
+}
+
+const CORPORATE_ORGS = new Set([
+  'epicgames',
+  'microsoft',
+  'google',
+  'nvidia',
+  'tencent',
+  'unity',
+  'unity-technologies',
+  'meta',
+  'facebook',
+  'amazon',
+  'aws',
+  'valvesoftware',
+  'autodesk',
+  'sidefx',
+  'unrealengine',
+  'jetbrains',
+  'intel',
+  'amd',
+  'adobe',
+  'sony',
+  'cloudflare',
+  'github',
+  'oculus',
+  'qualcomm',
+  'arm',
+  'apple',
+  'oracle',
+  'ibm',
+  'samsung',
+  'ea',
+  'ubisoft',
+  'activision',
+  'blizzard',
+  'riotgames',
+  'crytek',
+  'rebellion',
+  'embark-studios',
+  'spatialos',
+  'improbable',
+  'sentry',
+  'getsentry',
+  'datadog',
+]);
+
+const CORPORATE_SUFFIX_RE =
+  /\b(inc\.?|llc|ltd\.?|corp\.?|corporation|gmbh|pty|plc|s\.a\.|co\.?,?\s*ltd\.?|technologies|interactive|entertainment)\b/i;
+
+/** Returns true when a GitHub owner or plugin creator looks like a corporate org. */
+export function isCorporateCreator(login: string, resources: CatalogResource[]): boolean {
+  const lowerLogin = login.trim().toLowerCase();
+  if (CORPORATE_ORGS.has(lowerLogin)) return true;
+  if (CORPORATE_SUFFIX_RE.test(login)) return true;
+
+  for (const r of resources) {
+    const owner = r.githubOwner?.trim();
+    if (owner && (CORPORATE_ORGS.has(owner.toLowerCase()) || CORPORATE_SUFFIX_RE.test(owner))) {
+      return true;
+    }
+    const createdBy = r.upluginMeta?.createdBy?.trim();
+    if (createdBy && CORPORATE_SUFFIX_RE.test(createdBy)) {
+      return true;
+    }
+    const profileName = r.memberProfile?.name?.trim();
+    if (profileName && CORPORATE_SUFFIX_RE.test(profileName)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Groups mixed feed cards into wide and narrow vertical bento columns. */
+export function groupBentoColumns(items: FeedCardItem[]): BentoColumn[] {
+  const columns: BentoColumn[] = [];
+  const compactQueue: FeedCardItem[] = [];
+  const wideItems: FeedCardItem[] = [];
+
+  for (const item of items) {
+    if (item.span === 'wide') {
+      wideItems.push(item);
+    } else {
+      compactQueue.push(item);
+    }
+  }
+
+  for (const wide of wideItems) {
+    const partner = compactQueue.shift();
+    columns.push({
+      variant: 'wide',
+      items: partner ? [wide, partner] : [wide],
+    });
+  }
+
+  while (compactQueue.length > 0) {
+    const first = compactQueue.shift()!;
+    const second = compactQueue.shift();
+    columns.push({
+      variant: 'narrow',
+      items: second ? [first, second] : [first],
+    });
+  }
+
+  return columns;
+}
+
 export interface HomeFeedOptions {
   rowOrder?: string[];
   signedIn?: boolean;
@@ -362,12 +472,12 @@ export function buildHomeRows(
 
   const mixedItems: FeedCardItem[] = [
     newsToCard(news.lead, cleanBase, 'wide'),
-    ...recentReleases.slice(0, 1),
     ...reviewCards.slice(0, 1),
+    ...recentReleases.slice(0, 1),
     ...quietGems.slice(0, 1),
     ...(news.featured[0] ? [newsToCard(news.featured[0], cleanBase)] : []),
-    ...recentReleases.slice(1, 2),
     ...reviewCards.slice(1, 2),
+    ...recentReleases.slice(1, 2),
     ...quietGems.slice(1, 2),
   ];
 
@@ -445,7 +555,11 @@ export function buildHomeRows(
     }
   }
 
-  const creatorCards: FeedCardItem[] = Array.from(creatorMap.values())
+  const allCreators = Array.from(creatorMap.values());
+  const indieCreators = allCreators.filter((c) => !isCorporateCreator(c.login, c.resources));
+  const selectedCreators = indieCreators.length > 0 ? indieCreators : allCreators;
+
+  const creatorCards: FeedCardItem[] = selectedCreators
     .sort((a, b) => {
       const hasProfA = a.resources.some((r) => Boolean(r.memberProfile)) ? 1 : 0;
       const hasProfB = b.resources.some((r) => Boolean(r.memberProfile)) ? 1 : 0;

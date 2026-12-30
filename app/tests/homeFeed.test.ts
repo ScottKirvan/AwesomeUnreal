@@ -10,6 +10,7 @@ import {
   buildCodeReviewStandouts,
   buildHomeRows,
   buildUndergroundSpotlight,
+  groupBentoColumns,
   pickQuietGems,
 } from '../src/lib/homeFeed.js';
 import { loadNewsJournal } from '../src/lib/news.js';
@@ -254,8 +255,12 @@ describe('homeFeed & FeedCard', () => {
     expect(home).toContain('fetchStacks');
     expect(home).toContain('/api/ratings-summary');
     expect(home).toContain('feed-strip--mixed-bento');
-    expect(home).toContain('grid-auto-flow: column');
+    expect(home).toContain('bento-col');
+    expect(home).toContain('bento-col--wide');
+    expect(home).toContain('bento-col--narrow');
     expect(home).toContain('underground-picks-section');
+    expect(home).not.toContain('Underground &amp; Code-Reviewed Picks');
+    expect(home).not.toContain('Underground & Code-Reviewed Picks');
     expect(home).toContain('Code Review Standouts');
     expect(home).toContain('From the Underground');
     expect(home).toContain('Explore Underground →');
@@ -342,6 +347,45 @@ describe('homeFeed & FeedCard', () => {
       excerpt: 'Procedural wind vectors applied dynamically.',
       href: '/app/underground/#ug-site-v1',
     });
+  });
+
+  it('filters corporate GitHub accounts out of creators and groups mixed bento columns', () => {
+    const catalog: CatalogOutput = {
+      generatedAt: '2026-12-24T00:00:00Z',
+      sourceRepo: 'ScottKirvan/awesome-unreal',
+      totalCount: 4,
+      categories: [{ name: 'Utilities', slug: 'utilities', count: 4 }],
+      resources: [
+        makeResource({ id: 'corp-1', name: 'UnrealEngineTool', githubOwner: 'EpicGames', githubStars: 5000 }),
+        makeResource({ id: 'corp-2', name: 'MsToolkit', githubOwner: 'microsoft', githubStars: 3000 }),
+        makeResource({
+          id: 'corp-3',
+          name: 'StudioPlugin',
+          githubOwner: 'acme-studio',
+          githubStars: 2000,
+          upluginMeta: {
+            createdBy: 'Acme Interactive LLC',
+            modules: [],
+            plugins: [],
+            supportedTargetPlatforms: [],
+            hasPrebuiltBinaries: false,
+            upluginPath: 'StudioPlugin.uplugin',
+          },
+        }),
+        makeResource({ id: 'indie-1', name: 'IndieTool', githubOwner: 'mordentral', githubStars: 400 }),
+      ],
+    };
+    const news = loadNewsJournal();
+    const rows = buildHomeRows(catalog, news, '/app');
+    const creatorsRow = rows.find((r) => r.id === 'creators');
+    expect(creatorsRow?.items.map((i) => i.authorHandle)).toEqual(['@mordentral']);
+
+    const mixedRow = rows.find((r) => r.id === 'mixed-feed');
+    const cols = groupBentoColumns(mixedRow?.items ?? []);
+    expect(cols.length).toBeGreaterThan(0);
+    expect(cols[0].variant).toBe('wide');
+    expect(cols[0].items[0].span).toBe('wide');
+    expect(cols.slice(1).every((c) => c.variant === 'narrow' && c.items.length <= 2)).toBe(true);
   });
 
   it('wires in-page Plugins/Resources catalog panel, pop-out filter dialog, and live search on /', () => {
