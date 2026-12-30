@@ -174,7 +174,6 @@ const heroImageUrl = resource.imageUrl || fallbackSocialImage;
             {getCurationFlags(resource.curation).some(
               (fl) => fl !== 'standalone' && fl !== 'royalty-eula',
             ) && <span class="badge badge-amber">External Dependency</span>}
-            {resource.isStaging && <span class="badge badge-accent">Staging / Test</span>}
           </div>
           {
             (resource.topics ?? []).length > 0 && (
@@ -403,50 +402,6 @@ const heroImageUrl = resource.imageUrl || fallbackSocialImage;
     data-github-owner={resource.githubOwner ?? ''}
     data-base={base}
   >
-    <div id="maintainer-controls-panel" class="panel maintainer-panel" hidden>
-      <h2>Maintainer Controls</h2>
-      <p class="muted">Override public metadata for this listing.</p>
-      <p class="muted maintainer-social-note">
-        Custom social images: Recommended size: 1280×640px (2:1). Listings without a custom social image use an automatic 1280×640px category graphic.
-      </p>
-      <form id="author-meta-form" class="maintainer-form">
-        <label class="maintainer-field">
-          <span>Tagline <span class="muted">(optional, max 300 chars)</span></span>
-          <input
-            id="author-meta-tagline-input"
-            name="tagline"
-            type="text"
-            maxlength="300"
-            placeholder="Short maintainer tagline"
-          />
-        </label>
-        <label class="maintainer-field">
-          <span>Documentation URL <span class="muted">(optional)</span></span>
-          <input
-            id="author-meta-docs-input"
-            name="docsUrl"
-            type="url"
-            placeholder="https://docs.example.com"
-          />
-        </label>
-        <label class="maintainer-field">
-          <span>UE Versions <span class="muted">(optional, comma-separated)</span></span>
-          <input
-            id="author-meta-ue-input"
-            name="ueVersions"
-            type="text"
-            placeholder="5.4, 5.5"
-          />
-        </label>
-        <div class="maintainer-form-actions">
-          <button id="author-meta-save-btn" type="submit" class="btn btn-primary">
-            Save Maintainer Overrides
-          </button>
-          <span id="author-meta-status" class="muted" role="status" aria-live="polite"></span>
-        </div>
-      </form>
-    </div>
-
     <div id="petition-claim-panel" class="panel maintainer-panel" hidden>
       <details id="petition-claim-details">
         <summary>Claim or request update for this listing</summary>
@@ -941,7 +896,7 @@ const heroImageUrl = resource.imageUrl || fallbackSocialImage;
     });
   }
 
-  // Stage 3 hydration: Public authorMeta overrides, Maintainer Controls, and Petition Claim form.
+  // Stage 3 hydration: Public authorMeta overrides and Petition Claim form.
   const maintainerRoot = document.getElementById('maintainer-controls');
   if (maintainerRoot) {
     const maintainerBase = normalizeBase(maintainerRoot.getAttribute('data-base') ?? '');
@@ -951,14 +906,6 @@ const heroImageUrl = resource.imageUrl || fallbackSocialImage;
 
     const authorTaglineEl = document.getElementById('author-meta-tagline') as HTMLParagraphElement | null;
     const authorDocsLinkEl = document.getElementById('author-meta-docs-link') as HTMLAnchorElement | null;
-
-    const maintainerPanel = document.getElementById('maintainer-controls-panel');
-    const authorMetaForm = document.getElementById('author-meta-form') as HTMLFormElement | null;
-    const authorTaglineInput = document.getElementById('author-meta-tagline-input') as HTMLInputElement | null;
-    const authorDocsInput = document.getElementById('author-meta-docs-input') as HTMLInputElement | null;
-    const authorUeInput = document.getElementById('author-meta-ue-input') as HTMLInputElement | null;
-    const authorSaveBtn = document.getElementById('author-meta-save-btn') as HTMLButtonElement | null;
-    const authorStatusEl = document.getElementById('author-meta-status');
 
     const petitionPanel = document.getElementById('petition-claim-panel');
     const petitionForm = document.getElementById('petition-claim-form') as HTMLFormElement | null;
@@ -984,9 +931,36 @@ const heroImageUrl = resource.imageUrl || fallbackSocialImage;
           authorDocsLinkEl.hidden = true;
         }
       }
-      if (authorTaglineInput) authorTaglineInput.value = meta?.tagline ?? '';
-      if (authorDocsInput) authorDocsInput.value = meta?.docsUrl ?? '';
-      if (authorUeInput) authorUeInput.value = (meta?.ueVersions ?? []).join(', ');
+      const fundingWrap = document.querySelector<HTMLElement>('.funding-links');
+      if (fundingWrap && meta) {
+        if (meta.hideSupportLinks) {
+          fundingWrap.hidden = true;
+        } else if (Array.isArray(meta.supportLinks) && meta.supportLinks.length > 0) {
+          fundingWrap.hidden = false;
+          fundingWrap.replaceChildren(
+            ...meta.supportLinks.map((f) => {
+              const a = document.createElement('a');
+              a.href = f.url;
+              a.target = '_blank';
+              a.rel = 'noopener';
+              a.className = 'btn';
+              a.title = `Sponsor via ${f.platform}`;
+              const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+              svg.setAttribute('class', 'heart-icon');
+              svg.setAttribute('width', '14');
+              svg.setAttribute('height', '14');
+              svg.setAttribute('viewBox', '0 0 24 24');
+              svg.setAttribute('fill', 'currentColor');
+              svg.setAttribute('aria-hidden', 'true');
+              const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+              path.setAttribute('d', 'M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z');
+              svg.appendChild(path);
+              a.append(svg, document.createTextNode(` ${f.platform}`));
+              return a;
+            }),
+          );
+        }
+      }
     };
 
     void Promise.all([
@@ -1003,41 +977,7 @@ const heroImageUrl = resource.imageUrl || fallbackSocialImage;
       const isMatchingOwner = Boolean(
         userGithubLogin && maintainerGithubOwner && userGithubLogin === maintainerGithubOwner.toLowerCase(),
       );
-      const canMaintain = hasAdminAccess(me) || isMatchingOwner;
-
-      if (maintainerPanel) maintainerPanel.hidden = !canMaintain;
       if (petitionPanel) petitionPanel.hidden = isMatchingOwner;
-    });
-
-    authorMetaForm?.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      if (!maintainerSubjectUrl || !authorSaveBtn) return;
-
-      const tagline = authorTaglineInput?.value.trim() ?? '';
-      const docsUrl = authorDocsInput?.value.trim() ?? '';
-      const ueVersions = (authorUeInput?.value ?? '')
-        .split(',')
-        .map((v) => v.trim())
-        .filter(Boolean);
-
-      authorSaveBtn.disabled = true;
-      if (authorStatusEl) authorStatusEl.textContent = 'Saving…';
-
-      const res = await saveAuthorMeta(maintainerBase, {
-        subjectUrl: maintainerSubjectUrl,
-        ...(tagline ? { tagline } : {}),
-        ...(docsUrl ? { docsUrl } : {}),
-        ...(ueVersions.length > 0 ? { ueVersions } : {}),
-      });
-
-      if (res.ok) {
-        applyAuthorMetaToDom(res.authorMeta);
-        if (authorStatusEl) authorStatusEl.textContent = 'Maintainer overrides saved.';
-      } else if (authorStatusEl) {
-        authorStatusEl.textContent = res.message;
-      }
-
-      authorSaveBtn.disabled = false;
     });
 
     petitionForm?.addEventListener('submit', async (e) => {

@@ -220,18 +220,27 @@ describe('maintainerControls helpers', () => {
 });
 
 describe('astro page wiring', () => {
-  it('resources/[id].astro wires authorMeta display, maintainer controls, and petition claim form', () => {
+  it('resources/[id].astro wires authorMeta display and petition claim form without inline maintainer controls', () => {
     const content = read('src/pages/resources/[id].astro');
     expect(content).toContain('data-github-owner={resource.githubOwner ?? \'\'}');
     expect(content).toContain('id="author-meta-tagline"');
     expect(content).toContain('id="author-meta-docs-link"');
-    expect(content).toContain('id="maintainer-controls-panel"');
+    expect(content).not.toContain('id="maintainer-controls-panel"');
     expect(content).toContain('id="petition-claim-panel"');
     expect(content).toContain('fetchAuthorMeta');
-    expect(content).toContain('saveAuthorMeta');
     expect(content).toContain('submitPetition');
     expect(content).toContain('hasAdminAccess');
     expect(content).toContain('__MISSING_ADMIN_GATE__');
+
+    const editPage = read('src/pages/profile/plugin/edit.astro');
+    expect(editPage).toContain('id="edit-category"');
+    expect(editPage).toContain('<textarea');
+    expect(editPage).toContain('id="edit-tagline"');
+    expect(editPage).toContain('id="edit-platforms"');
+    expect(editPage).toContain('id="edit-hide-support"');
+    expect(editPage).toContain('id="edit-support-links-list"');
+    expect(editPage).not.toContain('id="edit-graphic-color"');
+    expect(editPage).not.toContain('id="edit-graphic-pattern"');
   });
 
   it('admin/index.astro wires the Petitions tab, access gate, and resolve handlers', () => {

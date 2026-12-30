@@ -107,12 +107,21 @@ export interface MediaItem {
   alt?: string;
 }
 
+export interface AuthorMetaSupportLink {
+  platform: string;
+  url: string;
+}
+
 export interface AuthorMetaRecord {
   $type?: string;
   subjectUrl: string;
   tagline?: string;
+  category?: string;
   docsUrl?: string;
   ueVersions?: string[];
+  platforms?: string[];
+  hideSupportLinks?: boolean;
+  supportLinks?: AuthorMetaSupportLink[];
   media?: MediaItem[];
   socialImageUrl?: string;
   socialGraphicColor?: string;

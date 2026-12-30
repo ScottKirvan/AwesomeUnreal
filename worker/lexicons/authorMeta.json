@@ -17,8 +17,12 @@
           },
           "tagline": {
             "type": "string",
-            "maxLength": 300,
-            "maxGraphemes": 120
+            "maxLength": 1000,
+            "maxGraphemes": 500
+          },
+          "category": {
+            "type": "string",
+            "maxLength": 120
           },
           "docsUrl": {
             "type": "string",
@@ -29,6 +33,22 @@
             "type": "array",
             "maxLength": 20,
             "items": { "type": "string", "maxLength": 32 }
+          },
+          "platforms": {
+            "type": "array",
+            "maxLength": 10,
+            "items": { "type": "string", "maxLength": 32 }
+          },
+          "hideSupportLinks": {
+            "type": "boolean"
+          },
+          "supportLinks": {
+            "type": "array",
+            "maxLength": 10,
+            "items": {
+              "type": "ref",
+              "ref": "#supportLink"
+            }
           },
           "media": {
             "type": "array",
@@ -74,6 +94,21 @@
           "type": "string",
           "maxLength": 300,
           "maxGraphemes": 100
+        }
+      }
+    },
+    "supportLink": {
+      "type": "object",
+      "required": ["platform", "url"],
+      "properties": {
+        "platform": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 512
         }
       }
     }

@@ -5,12 +5,21 @@ export type PetitionStatus = 'pending' | 'approved' | 'denied';
 export type PetitionDecision = 'approved' | 'denied';
 export type AdminPetitionStatusFilter = PetitionStatus | 'all';
 
+export interface SupportLinkOverride {
+  platform: string;
+  url: string;
+}
+
 export interface AuthorMetaEntry {
   subjectUrl: string;
   authorDid: string;
   tagline?: string;
+  category?: string;
   docsUrl?: string;
   ueVersions?: string[];
+  platforms?: string[];
+  hideSupportLinks?: boolean;
+  supportLinks?: SupportLinkOverride[];
   socialImageUrl?: string;
   socialGraphicColor?: string;
   socialGraphicPattern?: string;
@@ -20,8 +29,12 @@ export interface AuthorMetaEntry {
 export interface SaveAuthorMetaPayload {
   subjectUrl: string;
   tagline?: string;
+  category?: string;
   docsUrl?: string;
   ueVersions?: string[];
+  platforms?: string[];
+  hideSupportLinks?: boolean;
+  supportLinks?: SupportLinkOverride[];
   socialImageUrl?: string;
   socialGraphicColor?: string;
   socialGraphicPattern?: string;

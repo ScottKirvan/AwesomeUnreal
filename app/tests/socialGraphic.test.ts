@@ -127,12 +127,16 @@ describe('socialGraphic', () => {
     expect(textMatches.length).toBe(2);
   });
 
-  it('documents Recommended size: 1280×640px on the resource detail page', () => {
+  it('documents Recommended size: 1280×640px on the listing edit page and ogImage on the detail page', () => {
     const resourcePage = readFileSync(
       resolve(import.meta.dirname, '../src/pages/resources/[id].astro'),
       'utf8',
     );
-    expect(resourcePage).toContain('Recommended size: 1280×640px');
+    const editPage = readFileSync(
+      resolve(import.meta.dirname, '../src/pages/profile/plugin/edit.astro'),
+      'utf8',
+    );
+    expect(editPage).toContain('Recommended size: 1280×640px');
     expect(resourcePage).toContain('ogImage={heroImageUrl}');
   });
 });

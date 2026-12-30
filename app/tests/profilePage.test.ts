@@ -762,18 +762,22 @@ describe('Obsidian-style Maintainer Workspace (Your entries, plugin.astro, plugi
     expect(pluginPage).not.toContain('rel="noreferrer"');
   });
 
-  it('renders focused plugin edit page with socialGraphic preview in profile/plugin/edit.astro', () => {
+  it('renders focused plugin edit page with category, multiline description, platforms, and support links in profile/plugin/edit.astro', () => {
     const editPage = readFileSync(
       path.resolve(process.cwd(), 'src/pages/profile/plugin/edit.astro'),
       'utf8',
     );
     expect(editPage).toContain('id="profile-account-nav"');
+    expect(editPage).toContain('id="edit-category"');
     expect(editPage).toContain('id="edit-tagline"');
     expect(editPage).toContain('id="edit-docs-url"');
     expect(editPage).toContain('id="edit-ue-versions"');
+    expect(editPage).toContain('id="edit-platforms"');
+    expect(editPage).toContain('id="edit-hide-support"');
+    expect(editPage).toContain('id="edit-support-links-list"');
     expect(editPage).toContain('id="edit-social-image-url"');
     expect(editPage).toContain('Recommended size: 1280×640px');
-    expect(editPage).toContain('socialGraphicDataUri');
+    expect(editPage).not.toContain('socialGraphicDataUri');
     expect(editPage).toContain('saveAuthorMeta');
   });
 });
