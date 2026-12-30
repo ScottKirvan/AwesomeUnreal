@@ -14,7 +14,7 @@ describe('header navigation and site footer', () => {
     expect(layout).toContain('id="search-toggle-btn"');
     expect(layout).toContain('id="about-btn"');
     expect(layout).toContain('id="about-dialog"');
-    expect(layout).toContain('class="dev-banner"');
+    expect(layout).not.toContain('class="dev-banner"');
     expect(layout).toContain('This material is not official and is not endorsed by Epic.');
     expect(layout).toContain('id="header-search-bar"');
     expect(layout).toContain('id="hamburger-btn"');
