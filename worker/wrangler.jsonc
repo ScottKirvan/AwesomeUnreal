@@ -9,9 +9,10 @@
   // One public address only: no workers.dev or preview URLs.
   "workers_dev": false,
   "preview_urls": false,
-  // Only the Worker's own output: invocation logs carry request headers, cf-connecting-ip among
-  // them, which Workers Logs can't redact, and IP addresses must not be stored (cloudflare.md §8).
-  "observability": { "enabled": true, "head_sampling_rate": 1, "redact_query_string": true, "logs": { "enabled": true, "invocation_logs": false } },
+  // Request logs (invocation logs, with headers and so client IPs) for operations, security and
+  // analytics, as docs/privacy.md says. Query strings are redacted: the OAuth callback's `code`
+  // isn't caught by Workers Logs' own redaction (cloudflare.md §7).
+  "observability": { "enabled": true, "head_sampling_rate": 1, "redact_query_string": true, "logs": { "enabled": true, "invocation_logs": true } },
   // Which site-address.mjs environment this Worker serves; each environment sets its own.
   // TURNSTILE_SITE_KEY is public: the Turnstile widget for this host. It pairs with that
   // widget's secret, TURNSTILE_SECRET_KEY (wrangler secret put); without the secret,
@@ -63,7 +64,7 @@
       "routes": [{ "pattern": "staging.awesomeunreal.scottkirvan.com", "custom_domain": true }],
       "workers_dev": false,
       "preview_urls": false,
-      "observability": { "enabled": true, "head_sampling_rate": 1, "redact_query_string": true, "logs": { "enabled": true, "invocation_logs": false } },
+      "observability": { "enabled": true, "head_sampling_rate": 1, "redact_query_string": true, "logs": { "enabled": true, "invocation_logs": true } },
       "vars": { "SITE_ENV": "staging", "TURNSTILE_SITE_KEY": "0x4AAAAAAHDanek0pYsnrmci" },
       "d1_databases": [
         {

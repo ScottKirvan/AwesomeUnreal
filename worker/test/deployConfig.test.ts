@@ -78,14 +78,12 @@ describe("the Worker's wrangler.jsonc", () => {
       expect((await read()).assets?.run_worker_first).toContain(`/${DYNAMIC_FEED_PATH}`);
     });
 
-    // Invocation logs carry each request's headers, cf-connecting-ip among them, which
-    // Workers Logs can't redact; IP addresses must never be stored (cloudflare.md §8).
-    it("then Workers Logs keeps the Worker's own output, without invocation logs or query strings", async () => {
+    it('then Workers Logs keeps request logs and the Worker\'s own output, with query strings redacted', async () => {
       expect((await read()).observability).toEqual({
         enabled: true,
         head_sampling_rate: 1,
         redact_query_string: true,
-        logs: { enabled: true, invocation_logs: false },
+        logs: { enabled: true, invocation_logs: true },
       });
     });
 
