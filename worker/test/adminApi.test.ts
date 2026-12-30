@@ -236,8 +236,15 @@ describe('given the admin API on local D1, with real sessions and site permissio
     });
 
     it('then a forged or tampered session cookie counts as signed out', async () => {
-      const tampered = editorCookie.replace(/.$/, (c) => (c === 'A' ? 'B' : 'A'));
-      expect((await call('GET', '/api/admin/queue', { cookie: tampered })).response.status).toBe(401);
+      // The signature's last base64url character also holds two padding bits, so changing it
+      // can leave the decoded signature as it was; its first character is all signature bits.
+      const dot = editorCookie.lastIndexOf('.');
+      const flip = (c: string) => (c === 'A' ? 'B' : 'A');
+      const tamperedSignature = `${editorCookie.slice(0, dot + 1)}${flip(editorCookie[dot + 1])}${editorCookie.slice(dot + 2)}`;
+      const eq = editorCookie.indexOf('=');
+      const tamperedPayload = `${editorCookie.slice(0, eq + 1)}${flip(editorCookie[eq + 1])}${editorCookie.slice(eq + 2)}`;
+      expect((await call('GET', '/api/admin/queue', { cookie: tamperedSignature })).response.status).toBe(401);
+      expect((await call('GET', '/api/admin/queue', { cookie: tamperedPayload })).response.status).toBe(401);
       expect((await call('GET', '/api/admin/queue', { env: { SESSION_SECRET: 'another-secret' } })).response.status).toBe(401);
     });
   });
