@@ -490,19 +490,20 @@ const rows = buildHomeRows(catalog, news, base);
     gap: 1rem;
   }
   .feed-grid--poster-row {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   }
   .feed-grid--mixed-bento {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   }
   .feed-grid--stacks-row {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   }
   .feed-card {
     position: relative;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
+    min-width: 0;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 12px;
@@ -629,6 +630,7 @@ const rows = buildHomeRows(catalog, news, base);
     display: flex;
     flex-direction: column;
     gap: 0.45rem;
+    min-width: 0;
     text-decoration: none;
     color: inherit;
     flex: 1;
@@ -643,11 +645,13 @@ const rows = buildHomeRows(catalog, news, base);
     font-size: 0.98rem;
     line-height: 1.3;
     color: var(--text);
+    overflow-wrap: anywhere;
   }
   .feed-card-excerpt {
     margin: 0;
     font-size: 0.82rem;
     color: var(--text-muted);
+    overflow-wrap: anywhere;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
@@ -700,9 +704,10 @@ const rows = buildHomeRows(catalog, news, base);
   }
   .feed-card-bottom {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 0.35rem;
+    gap: 0.25rem;
     padding-top: 0.5rem;
     border-top: 1px solid var(--border);
     color: var(--text-muted);
