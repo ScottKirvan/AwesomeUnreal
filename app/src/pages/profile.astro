@@ -83,60 +83,6 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
         </div>
       </div>
 
-      <!-- Tabs directly below banner -->
-      <div class="profile-tabs" role="tablist" aria-label="Profile sections">
-        <button
-          type="button"
-          role="tab"
-          class="tab-btn is-active"
-          data-tab="reviews"
-          aria-selected="true"
-          id="tab-reviews"
-        >
-          Reviews <span class="tab-count">0</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          class="tab-btn"
-          data-tab="stacks"
-          aria-selected="false"
-          id="tab-stacks"
-        >
-          Project Stacks <span class="tab-count">0</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          class="tab-btn"
-          data-tab="tech"
-          aria-selected="false"
-          id="tab-tech"
-        >
-          Tech Stack
-        </button>
-        <button
-          type="button"
-          role="tab"
-          class="tab-btn"
-          data-tab="plugins"
-          aria-selected="false"
-          id="tab-plugins"
-        >
-          Maintained <span class="tab-count">0</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          class="tab-btn"
-          data-tab="watchlist"
-          aria-selected="false"
-          id="tab-watchlist"
-          hidden
-        >
-          Watchlist
-        </button>
-      </div>
     </section>
 
     <div class="profile-body">
@@ -193,9 +139,23 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
       </aside>
 
       <section class="main-col" aria-label="Profile activity and details">
-        <div class="tab-panel" data-panel="reviews" role="tabpanel" aria-labelledby="tab-reviews">
+        <section class="profile-section" id="panel-plugins" aria-labelledby="heading-plugins">
           <div class="panel-header">
-            <h2>Reviews</h2>
+            <h2 id="heading-plugins">Maintained</h2>
+            <span class="muted-note">Public repositories in the catalog</span>
+          </div>
+          <div id="profile-plugins-list" class="plugins-grid" hidden></div>
+          <div id="profile-plugins-empty" class="card empty-state-card">
+            <p class="empty-title">No maintained plugins linked yet</p>
+            <p class="muted-note">
+              Open-source Unreal Engine plugins you maintain in the catalog will appear here.
+            </p>
+          </div>
+        </section>
+
+        <section class="profile-section" id="panel-reviews" aria-labelledby="heading-reviews">
+          <div class="panel-header">
+            <h2 id="heading-reviews">Reviews</h2>
           </div>
           <div id="profile-reviews-list" class="collection-list" hidden></div>
           <div class="card empty-state-card" id="profile-reviews-empty">
@@ -204,11 +164,11 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
               Your plugin reviews and compatibility notes will appear here once published.
             </p>
           </div>
-        </div>
+        </section>
 
-        <div class="tab-panel" data-panel="stacks" role="tabpanel" aria-labelledby="tab-stacks" hidden>
+        <section class="profile-section" id="panel-stacks" aria-labelledby="heading-stacks">
           <div class="panel-header">
-            <h2>Project Stacks</h2>
+            <h2 id="heading-stacks">Project Stacks</h2>
           </div>
           <form id="new-stack-form" class="card collection-form" hidden>
             <h3 class="form-title">New Stack</h3>
@@ -247,11 +207,11 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
               Curated Unreal Engine plugin and tool bundles you create will appear here.
             </p>
           </div>
-        </div>
+        </section>
 
-        <div class="tab-panel" data-panel="tech" role="tabpanel" aria-labelledby="tab-tech" hidden>
+        <section class="profile-section" id="panel-tech" aria-labelledby="heading-tech">
           <div class="panel-header">
-            <h2>Tech Stack</h2>
+            <h2 id="heading-tech">Tech Stack</h2>
           </div>
           <div class="card tech-details-card" id="tech-details-card" hidden>
             <dl class="tech-details-list">
@@ -271,25 +231,11 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
               Your Unreal Engine versions and target platforms will appear here.
             </p>
           </div>
-        </div>
+        </section>
 
-        <div class="tab-panel" data-panel="plugins" role="tabpanel" aria-labelledby="tab-plugins" hidden>
+        <section class="profile-section" id="panel-watchlist" aria-labelledby="heading-watchlist" hidden>
           <div class="panel-header">
-            <h2>Maintained</h2>
-            <span class="muted-note">Public repositories in the catalog</span>
-          </div>
-          <div id="profile-plugins-list" class="plugins-grid" hidden></div>
-          <div id="profile-plugins-empty" class="card empty-state-card">
-            <p class="empty-title">No maintained plugins linked yet</p>
-            <p class="muted-note">
-              Open-source Unreal Engine plugins you maintain in the catalog will appear here.
-            </p>
-          </div>
-        </div>
-
-        <div class="tab-panel" data-panel="watchlist" role="tabpanel" aria-labelledby="tab-watchlist" hidden>
-          <div class="panel-header">
-            <h2>Watchlist</h2>
+            <h2 id="heading-watchlist">Watchlist</h2>
           </div>
 
           <section class="watchlist-section" aria-label="Watched Resources">
@@ -371,7 +317,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
               </div>
             </section>
           </div>
-        </div>
+        </section>
       </section>
     </div>
   </div>
@@ -429,25 +375,6 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
         handleInput.focus();
       }
     }
-  });
-
-  const tabButtons = Array.from(document.querySelectorAll('.tab-btn'));
-  const tabPanels = Array.from(document.querySelectorAll('.tab-panel'));
-
-  tabButtons.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const target = btn.getAttribute('data-tab');
-      tabButtons.forEach((b) => {
-        const active = b === btn;
-        b.classList.toggle('is-active', active);
-        b.setAttribute('aria-selected', String(active));
-      });
-      tabPanels.forEach((panel) => {
-        if (panel instanceof HTMLElement) {
-          panel.hidden = panel.getAttribute('data-panel') !== target;
-        }
-      });
-    });
   });
 
   function setText(id: string, value: string) {
@@ -1279,7 +1206,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 
   async function hydrateProfile() {
     const targetDid = new URLSearchParams(window.location.search).get('did')?.trim() ?? '';
-    const tabWatchlistBtn = document.getElementById('tab-watchlist');
+    const watchlistPanelEl = document.getElementById('panel-watchlist');
     const staffAlertsEl = document.getElementById('profile-staff-alerts');
 
     if (targetDid) {
@@ -1295,7 +1222,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
       const isSelf = me.authenticated && me.did === targetDid;
       const canManageAlerts = isSelf && hasStaffAccess(me);
       if (editProfileBtn) editProfileBtn.hidden = !isSelf;
-      if (tabWatchlistBtn) tabWatchlistBtn.hidden = !isSelf;
+      if (watchlistPanelEl) watchlistPanelEl.hidden = !isSelf;
       if (staffAlertsEl) staffAlertsEl.hidden = !canManageAlerts;
 
       let targetGitHubLogin = isSelf ? me.githubLink?.githubLogin : null;
@@ -1342,7 +1269,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     const canManageAlerts = hasStaffAccess(me);
     if (authEl) authEl.hidden = false;
     if (editProfileBtn) editProfileBtn.hidden = false;
-    if (tabWatchlistBtn) tabWatchlistBtn.hidden = false;
+    if (watchlistPanelEl) watchlistPanelEl.hidden = false;
     if (staffAlertsEl) staffAlertsEl.hidden = !canManageAlerts;
 
     renderGitHubAndRoles(me);
@@ -1680,54 +1607,19 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     color: #bfdbfe;
   }
 
-  .profile-tabs {
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-    padding: 0 1rem;
-    border-bottom: 1px solid var(--border);
-    overflow-x: auto;
-  }
-
-  .tab-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    padding: 0.85rem 0.9rem;
-    background: transparent;
-    border: none;
-    border-bottom: 2px solid transparent;
-    color: var(--text-muted);
-    font-size: 0.9rem;
-    font-weight: 600;
-    cursor: pointer;
-    white-space: nowrap;
-  }
-
-  .tab-btn:hover {
-    color: var(--text);
-  }
-
-  .tab-btn.is-active {
-    color: var(--text);
-    border-bottom-color: #2dd4bf;
-  }
-
-  .tab-count {
-    font-size: 0.75rem;
-    padding: 0.05rem 0.45rem;
-    border-radius: 999px;
-    background: var(--surface-hover);
-    color: var(--text-muted);
-    border: 1px solid var(--border);
-  }
-
   .profile-body {
     display: grid;
     grid-template-columns: 310px 1fr;
     gap: 1.25rem;
     margin-top: 1.25rem;
     align-items: start;
+  }
+
+  .main-col {
+    display: flex;
+    flex-direction: column;
+    gap: 1.75rem;
+    min-width: 0;
   }
 
   .sidebar-col {

@@ -45,7 +45,9 @@ describe('profile.astro markup and hydration', () => {
     expect(profile).toContain('Reviews');
     expect(profile).toContain('Project Stacks');
     expect(profile).toContain('Tech Stack');
-    expect(profile).toContain('Maintained <span class="tab-count">');
+    expect(profile).toContain('<h2 id="heading-plugins">Maintained</h2>');
+    expect(profile).not.toContain('role="tablist"');
+    expect(profile).not.toContain('role="tabpanel"');
   });
 
   it('links #edit-profile-btn to /profile/edit/, removes modal dialog and allowedLicenses, and renders ueVersions', () => {

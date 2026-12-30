@@ -387,13 +387,13 @@ describe('astro page wiring', () => {
     expect(detailSource).toContain('login-dialog');
   });
 
-  it('profile.astro wires reviews, stacks, and watchlist/feeds/discord tabs', () => {
+  it('profile.astro wires reviews, stacks, and watchlist/feeds/discord sections', () => {
     const profileSource = readFileSync(
       resolve(process.cwd(), 'src/pages/profile.astro'),
       'utf8',
     );
-    expect(profileSource).toContain('data-tab="watchlist"');
-    expect(profileSource).toContain('data-panel="watchlist"');
+    expect(profileSource).toContain('id="panel-watchlist"');
+    expect(profileSource).toContain('id="panel-plugins"');
     expect(profileSource).toContain('/api/reviews?authorDid=');
     expect(profileSource).toContain('fetchStacks');
     expect(profileSource).toContain('createStack');
