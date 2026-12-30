@@ -940,8 +940,11 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 
   .account-nav {
     position: sticky;
-    top: 0;
-    height: 100vh;
+    top: 61px;
+    align-self: start;
+    height: calc(100vh - 61px);
+    max-height: calc(100vh - 61px);
+    overflow-y: auto;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -1244,6 +1247,8 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     .account-nav {
       position: static;
       height: auto;
+      max-height: none;
+      overflow-y: visible;
       border-right: none;
       border-bottom: 1px solid var(--border);
     }
