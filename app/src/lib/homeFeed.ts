@@ -58,9 +58,12 @@ export interface HomeRowConfig {
   items: FeedCardItem[];
 }
 
-export interface BentoColumn {
-  variant: 'wide' | 'narrow';
-  items: FeedCardItem[];
+export interface BentoTile {
+  item: FeedCardItem;
+  colStart: number;
+  colSpan: number;
+  rowStart: number;
+  rowSpan: number;
 }
 
 const CORPORATE_ORGS = new Set([
@@ -134,38 +137,70 @@ export function isCorporateCreator(login: string, resources: CatalogResource[]):
   return false;
 }
 
-/** Groups mixed feed cards into wide and narrow vertical bento columns. */
-export function groupBentoColumns(items: FeedCardItem[]): BentoColumn[] {
-  const columns: BentoColumn[] = [];
-  const compactQueue: FeedCardItem[] = [];
-  const wideItems: FeedCardItem[] = [];
+function getBentoTileSpan(
+  item: FeedCardItem,
+  rowCount: number,
+): { colSpan: number; rowSpan: number } {
+  let colSpan = 1;
+  let rowSpan = 1;
+
+  if (item.kind === 'news' && item.span === 'wide') {
+    colSpan = 2;
+    rowSpan = 2;
+  } else if (item.kind === 'review' || item.kind === 'news') {
+    colSpan = 2;
+    rowSpan = 1;
+  } else if (item.kind === 'resource' || item.kind === 'stack') {
+    colSpan = 1;
+    rowSpan = 2;
+  }
+
+  return {
+    colSpan,
+    rowSpan: Math.min(rowSpan, Math.max(1, rowCount)),
+  };
+}
+
+/** Packs mixed feed cards left-to-right into a deterministic 2D grid of `rowCount` rows. */
+export function packBentoTiles(items: FeedCardItem[], rowCount = 4): BentoTile[] {
+  const rows = Math.max(1, Math.floor(rowCount));
+  const occupied = new Set<string>();
+  const tiles: BentoTile[] = [];
+
+  const isFree = (colStart: number, rowStart: number, colSpan: number, rowSpan: number) => {
+    if (rowStart + rowSpan - 1 > rows) return false;
+    for (let c = colStart; c < colStart + colSpan; c += 1) {
+      for (let r = rowStart; r < rowStart + rowSpan; r += 1) {
+        if (occupied.has(`${c},${r}`)) return false;
+      }
+    }
+    return true;
+  };
+
+  const markOccupied = (colStart: number, rowStart: number, colSpan: number, rowSpan: number) => {
+    for (let c = colStart; c < colStart + colSpan; c += 1) {
+      for (let r = rowStart; r < rowStart + rowSpan; r += 1) {
+        occupied.add(`${c},${r}`);
+      }
+    }
+  };
 
   for (const item of items) {
-    if (item.span === 'wide') {
-      wideItems.push(item);
-    } else {
-      compactQueue.push(item);
+    const { colSpan, rowSpan } = getBentoTileSpan(item, rows);
+    let placed = false;
+    for (let col = 1; !placed; col += 1) {
+      for (let row = 1; row <= rows - rowSpan + 1; row += 1) {
+        if (isFree(col, row, colSpan, rowSpan)) {
+          markOccupied(col, row, colSpan, rowSpan);
+          tiles.push({ item, colStart: col, colSpan, rowStart: row, rowSpan });
+          placed = true;
+          break;
+        }
+      }
     }
   }
 
-  for (const wide of wideItems) {
-    const partner = compactQueue.shift();
-    columns.push({
-      variant: 'wide',
-      items: partner ? [wide, partner] : [wide],
-    });
-  }
-
-  while (compactQueue.length > 0) {
-    const first = compactQueue.shift()!;
-    const second = compactQueue.shift();
-    columns.push({
-      variant: 'narrow',
-      items: second ? [first, second] : [first],
-    });
-  }
-
-  return columns;
+  return tiles;
 }
 
 export interface HomeFeedOptions {
@@ -453,6 +488,7 @@ export function buildHomeRows(
           imageUrl: r.imageUrl ?? null,
           rating: rev.rating,
           compatStatus: rev.compatStatus,
+          ueVersion: rev.ueVersion ?? null,
           stats: {
             upvotes: Math.max(8, rev.rating * 7),
             comments: 3,
@@ -470,15 +506,21 @@ export function buildHomeRows(
     .slice(0, 2)
     .map((r) => resourceToCard(r, cleanBase, 'resource', 'Recently updated repository'));
 
+  const extraNews = [...news.featured, ...(news.items ?? [])]
+    .filter((n) => n.id !== news.lead.id)
+    .slice(0, 2)
+    .map((n) => newsToCard(n, cleanBase));
+
   const mixedItems: FeedCardItem[] = [
     newsToCard(news.lead, cleanBase, 'wide'),
     ...reviewCards.slice(0, 1),
+    ...extraNews.slice(0, 1),
     ...recentReleases.slice(0, 1),
     ...quietGems.slice(0, 1),
-    ...(news.featured[0] ? [newsToCard(news.featured[0], cleanBase)] : []),
-    ...reviewCards.slice(1, 2),
-    ...recentReleases.slice(1, 2),
     ...quietGems.slice(1, 2),
+    ...reviewCards.slice(1, 2),
+    ...extraNews.slice(1, 2),
+    ...recentReleases.slice(1, 2),
   ];
 
   const pickStack = (re: RegExp) => {
