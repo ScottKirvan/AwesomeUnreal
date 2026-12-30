@@ -126,6 +126,8 @@ export interface AuthorMetaRecord {
   socialImageUrl?: string;
   socialGraphicColor?: string;
   socialGraphicPattern?: string;
+  chipIcon?: string;
+  chipColor?: string;
   updatedAt: string;
 }
 

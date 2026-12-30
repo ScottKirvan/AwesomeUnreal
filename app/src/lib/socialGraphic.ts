@@ -27,6 +27,43 @@ export const SOCIAL_GRAPHIC_PATTERNS: readonly SocialGraphicPattern[] = [
   'hex',
 ];
 
+export const CHIP_ICON_KEYS = [
+  'plug',
+  'wrench',
+  'layers',
+  'image',
+  'book',
+  'cpu',
+  'terminal',
+  'sparkles',
+  'code',
+  'gamepad',
+] as const;
+
+export type ChipIconKey = (typeof CHIP_ICON_KEYS)[number];
+
+export const CHIP_ICON_PATHS: Record<ChipIconKey, string> = {
+  plug: '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>',
+  wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+  layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
+  image: '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+  book: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+  cpu: '<rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/>',
+  terminal: '<polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/>',
+  sparkles: '<path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>',
+  code: '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>',
+  gamepad: '<line x1="6" x2="10" y1="12" y2="12"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="15" x2="15.01" y1="13" y2="13"/><line x1="18" x2="18.01" y1="11" y2="11"/><rect width="20" height="12" x="2" y="6" rx="2"/>',
+};
+
+const CATEGORY_GROUP_ICONS: Record<string, ChipIconKey> = {
+  plugins: 'plug',
+  'tools-and-integrations': 'wrench',
+  'templates-and-sample-projects': 'layers',
+  'assets-and-media': 'image',
+  'documentation-and-learning': 'book',
+  other: 'cpu',
+};
+
 export interface SocialGraphicOptions {
   id: string;
   name: string;
@@ -34,6 +71,13 @@ export interface SocialGraphicOptions {
   categoryGroupSlug?: string | null;
   color?: SocialGraphicColor | null;
   pattern?: SocialGraphicPattern | null;
+  icon?: ChipIconKey | string | null;
+}
+
+export interface ChipSpec {
+  iconKey: ChipIconKey;
+  svgPaths: string;
+  gradientCss: string;
 }
 
 interface PaletteSpec {
@@ -76,6 +120,29 @@ export function escapeXml(value: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+function resolveIconKey(options: SocialGraphicOptions): ChipIconKey {
+  const custom = options.icon?.trim().toLowerCase() as ChipIconKey | undefined;
+  if (custom && custom in CHIP_ICON_PATHS) return custom;
+  const slug = options.categoryGroupSlug?.trim().toLowerCase() ?? '';
+  if (slug && slug in CATEGORY_GROUP_ICONS) return CATEGORY_GROUP_ICONS[slug];
+  return 'cpu';
+}
+
+export function resolveChipSpec(options: SocialGraphicOptions): ChipSpec {
+  const palette = resolvePalette(options);
+  const hash = hashString(options.id || options.name || 'awesome-unreal');
+  const hueShift = (hash % 15) - 7;
+  const hue = ((palette.hue + hueShift) % 360 + 360) % 360;
+  const iconKey = resolveIconKey(options);
+  const c1 = hsl(hue, 62, 54);
+  const c2 = hsl((hue + 28) % 360, 56, 42);
+  return {
+    iconKey,
+    svgPaths: CHIP_ICON_PATHS[iconKey],
+    gradientCss: `linear-gradient(135deg, ${c1}, ${c2})`,
+  };
 }
 
 function resolvePalette(options: SocialGraphicOptions): PaletteSpec {
@@ -209,7 +276,7 @@ function buildPatternLayer(
   ].join('\n');
 }
 
-function buildSilhouettes(hue: number, sat: number, hash: number): string {
+function buildSilhouettes(hue: number, sat: number, hash: number, iconKey: ChipIconKey): string {
   const s1 = hsl(hue + 2, sat + 4, 48);
   const s2 = hsl(hue - 4, sat + 2, 58);
   const lx1 = -40 + (hash % 40);
@@ -218,6 +285,7 @@ function buildSilhouettes(hue: number, sat: number, hash: number): string {
   const ry1 = -35 + ((hash >> 7) % 35);
   const rx2 = 1010 + ((hash >> 9) % 35);
   const ry2 = 330 + ((hash >> 11) % 35);
+  const iconPaths = CHIP_ICON_PATHS[iconKey];
 
   return [
     `<g fill="${s1}" fill-opacity="0.16">`,
@@ -236,12 +304,17 @@ function buildSilhouettes(hue: number, sat: number, hash: number): string {
     `  <circle cx="1060" cy="480" r="8" />`,
     `  <circle cx="1210" cy="540" r="78" />`,
     `</g>`,
+    `<g fill="none" stroke="${s2}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.22">`,
+    `  <g transform="translate(88 92) scale(3.4)">${iconPaths}</g>`,
+    `  <g transform="translate(1070 430) scale(4.2) rotate(-14 12 12)">${iconPaths}</g>`,
+    `</g>`,
   ].join('\n');
 }
 
 export function generateSocialGraphicSvg(options: SocialGraphicOptions): string {
   const palette = resolvePalette(options);
   const pattern = resolvePattern(options, palette);
+  const iconKey = resolveIconKey(options);
   const hash = hashString(options.id || options.name || 'awesome-unreal');
 
   const hueShift = (hash % 15) - 7;
@@ -254,7 +327,7 @@ export function generateSocialGraphicSvg(options: SocialGraphicOptions): string 
   const gradId = `sg-bg-${hash.toString(36)}`;
 
   const patternLayer = buildPatternLayer(pattern, hue, sat, hash);
-  const silhouettesLayer = buildSilhouettes(hue, sat, hash);
+  const silhouettesLayer = buildSilhouettes(hue, sat, hash, iconKey);
 
   const safeCategory = escapeXml((options.category || 'Unreal Engine').trim().toUpperCase());
   const pillTextWidth = Math.max(120, Math.min(440, safeCategory.length * 10 + 44));

@@ -144,6 +144,30 @@ const categoryNames = groupCategories(loadCatalog().categories)
           </div>
 
           <div class="form-field">
+            <span class="field-label">Listing Icon Chip</span>
+            <div class="chip-editor-row">
+              <span id="edit-chip-preview" class="edit-chip-preview" aria-hidden="true">
+                <svg
+                  id="edit-chip-preview-svg"
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                ></svg>
+              </span>
+              <select id="edit-chip-color" class="text-input" aria-label="Chip color">
+                <option value="">Category Default Color</option>
+              </select>
+            </div>
+            <div id="edit-chip-icon-grid" class="chip-icon-grid" role="radiogroup" aria-label="Chip icon"></div>
+            <span class="field-hint">Shown before your listing title and on compact cards.</span>
+          </div>
+
+          <div class="form-field">
             <label for="edit-social-image-url" class="field-label">Custom Social Image URL</label>
             <input
               id="edit-social-image-url"
@@ -190,6 +214,14 @@ const categoryNames = groupCategories(loadCatalog().categories)
   import { fetchCurrentUser, normalizeBase, performLogout } from '../../../lib/authLoginUi.js';
   import { fetchAuthorMeta, saveAuthorMeta, type SupportLinkOverride } from '../../../lib/maintainerControls.js';
   import { UE_VERSIONS } from '../../../lib/profilePage.js';
+  import {
+    CHIP_ICON_KEYS,
+    CHIP_ICON_PATHS,
+    SOCIAL_GRAPHIC_COLORS,
+    resolveChipSpec,
+    type ChipIconKey,
+    type SocialGraphicColor,
+  } from '../../../lib/socialGraphic.js';
 
   const shell = document.querySelector('.account-shell');
   const base = normalizeBase(shell?.getAttribute('data-base') ?? import.meta.env.BASE_URL ?? '');
@@ -207,6 +239,77 @@ const categoryNames = groupCategories(loadCatalog().categories)
   let resourceSubjectUrl = '';
   let resourceName = '';
   let resourceCategory = '';
+  let resourceCategoryGroupSlug = '';
+  let selectedChipIcon = '';
+
+  function updateChipPreview() {
+    const previewEl = document.getElementById('edit-chip-preview');
+    const svgEl = document.getElementById('edit-chip-preview-svg');
+    const colorSelect = document.getElementById('edit-chip-color') as HTMLSelectElement | null;
+    if (!previewEl || !svgEl) return;
+    const spec = resolveChipSpec({
+      id: resourceId || 'plugin',
+      name: resourceName || 'Plugin',
+      category: resourceCategory || 'Plugins',
+      categoryGroupSlug: resourceCategoryGroupSlug || 'plugins',
+      icon: selectedChipIcon || null,
+      color: (colorSelect?.value as SocialGraphicColor | undefined) || null,
+    });
+    previewEl.style.background = spec.gradientCss;
+    svgEl.innerHTML = spec.svgPaths;
+  }
+
+  function populateChipControls() {
+    const colorSelect = document.getElementById('edit-chip-color') as HTMLSelectElement | null;
+    const iconGrid = document.getElementById('edit-chip-icon-grid');
+    if (colorSelect && colorSelect.options.length <= 1) {
+      for (const c of SOCIAL_GRAPHIC_COLORS) {
+        const opt = document.createElement('option');
+        opt.value = c;
+        opt.textContent = c.charAt(0).toUpperCase() + c.slice(1);
+        colorSelect.appendChild(opt);
+      }
+      colorSelect.addEventListener('change', updateChipPreview);
+    }
+    if (iconGrid) {
+      iconGrid.replaceChildren();
+      const autoBtn = document.createElement('button');
+      autoBtn.type = 'button';
+      autoBtn.className = `chip-icon-option${selectedChipIcon === '' ? ' is-selected' : ''}`;
+      autoBtn.textContent = 'Auto';
+      autoBtn.addEventListener('click', () => {
+        selectedChipIcon = '';
+        populateChipControls();
+        updateChipPreview();
+      });
+      iconGrid.appendChild(autoBtn);
+
+      for (const key of CHIP_ICON_KEYS) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `chip-icon-option${selectedChipIcon === key ? ' is-selected' : ''}`;
+        btn.title = key;
+        btn.setAttribute('aria-label', `Icon: ${key}`);
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('width', '16');
+        svg.setAttribute('height', '16');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('fill', 'none');
+        svg.setAttribute('stroke', 'currentColor');
+        svg.setAttribute('stroke-width', '2');
+        svg.setAttribute('stroke-linecap', 'round');
+        svg.setAttribute('stroke-linejoin', 'round');
+        svg.innerHTML = CHIP_ICON_PATHS[key as ChipIconKey];
+        btn.appendChild(svg);
+        btn.addEventListener('click', () => {
+          selectedChipIcon = key;
+          populateChipControls();
+          updateChipPreview();
+        });
+        iconGrid.appendChild(btn);
+      }
+    }
+  }
 
   signInBtn?.addEventListener('click', () => {
     const loginDialog = document.getElementById('login-dialog');
@@ -311,6 +414,7 @@ const categoryNames = groupCategories(loadCatalog().categories)
     const docsInput = document.getElementById('edit-docs-url') as HTMLInputElement | null;
     const socialUrlInput = document.getElementById('edit-social-image-url') as HTMLInputElement | null;
     const hideSupportInput = document.getElementById('edit-hide-support') as HTMLInputElement | null;
+    const chipColorSelect = document.getElementById('edit-chip-color') as HTMLSelectElement | null;
 
     const ueVersions = Array.from(
       document.querySelectorAll<HTMLInputElement>('input[name="ue-version"]:checked'),
@@ -339,6 +443,8 @@ const categoryNames = groupCategories(loadCatalog().categories)
       ...(platforms.length > 0 ? { platforms } : {}),
       ...(hideSupportInput?.checked ? { hideSupportLinks: true } : {}),
       ...(supportLinks.length > 0 ? { supportLinks } : {}),
+      ...(selectedChipIcon ? { chipIcon: selectedChipIcon } : {}),
+      ...(chipColorSelect?.value ? { chipColor: chipColorSelect.value } : {}),
       ...(socialUrlInput?.value.trim() ? { socialImageUrl: socialUrlInput.value.trim() } : {}),
     };
 
@@ -398,6 +504,8 @@ const categoryNames = groupCategories(loadCatalog().categories)
     resourceSubjectUrl = resource.subjectUrl;
     resourceName = typeof resource.name === 'string' ? resource.name : id;
     resourceCategory = typeof resource.category === 'string' ? resource.category : 'Plugins';
+    resourceCategoryGroupSlug =
+      typeof resource.categoryGroupSlug === 'string' ? resource.categoryGroupSlug : 'plugins';
 
     const headingEl = document.getElementById('plugin-edit-heading');
     if (headingEl) headingEl.textContent = `Edit ${resourceName}`;
@@ -415,6 +523,7 @@ const categoryNames = groupCategories(loadCatalog().categories)
     const docsInput = document.getElementById('edit-docs-url') as HTMLInputElement | null;
     const socialUrlInput = document.getElementById('edit-social-image-url') as HTMLInputElement | null;
     const hideSupportInput = document.getElementById('edit-hide-support') as HTMLInputElement | null;
+    const chipColorSelect = document.getElementById('edit-chip-color') as HTMLSelectElement | null;
 
     if (categorySelect && resourceCategory) categorySelect.value = resourceCategory;
     if (taglineInput && typeof resource.description === 'string') {
@@ -435,10 +544,13 @@ const categoryNames = groupCategories(loadCatalog().categories)
     renderUeCheckboxes(defaultUe);
     renderPlatformCheckboxes([]);
     renderSupportLinks(defaultSupport);
+    populateChipControls();
+    updateChipPreview();
 
     try {
       const metaRes = await fetchAuthorMeta(base, resourceSubjectUrl);
       const meta = metaRes.ok ? metaRes.authorMeta : null;
+      const chipColorSelect = document.getElementById('edit-chip-color') as HTMLSelectElement | null;
 
       if (categorySelect && meta?.category) categorySelect.value = meta.category;
       if (taglineInput && meta?.tagline) taglineInput.value = meta.tagline;
@@ -450,6 +562,10 @@ const categoryNames = groupCategories(loadCatalog().categories)
       if (meta?.ueVersions) renderUeCheckboxes(meta.ueVersions);
       if (meta?.platforms) renderPlatformCheckboxes(meta.platforms);
       if (meta?.supportLinks) renderSupportLinks(meta.supportLinks);
+      if (meta?.chipIcon) selectedChipIcon = meta.chipIcon;
+      if (chipColorSelect && meta?.chipColor) chipColorSelect.value = meta.chipColor;
+      populateChipControls();
+      updateChipPreview();
     } catch {
       // Keep default resource values when authorMeta fails to load
     }
@@ -636,6 +752,50 @@ const categoryNames = groupCategories(loadCatalog().categories)
     grid-template-columns: 160px minmax(0, 1fr) auto;
     gap: 0.5rem;
     align-items: center;
+  }
+
+  .chip-editor-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .edit-chip-preview {
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    flex-shrink: 0;
+  }
+
+  .chip-icon-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+
+  :global(.chip-icon-option) {
+    min-width: 36px;
+    height: 36px;
+    padding: 0 0.55rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.8rem;
+    cursor: pointer;
+  }
+
+  :global(.chip-icon-option.is-selected) {
+    border-color: var(--accent);
+    color: var(--text);
+    background: var(--surface-2);
   }
 
   .ue-versions-grid {

@@ -1,7 +1,7 @@
 ---
 import YouTubeIcon from './YouTubeIcon.astro';
 import type { FeedCardItem, HomeRowLayout } from '../lib/homeFeed.js';
-import { socialGraphicDataUri } from '../lib/socialGraphic.js';
+import { resolveChipSpec, socialGraphicDataUri } from '../lib/socialGraphic.js';
 import { isYouTubeUrl } from '../lib/url.js';
 
 interface Props {
@@ -31,6 +31,11 @@ const isWideNews = item.kind === 'news' && item.span === 'wide';
 const isBentoReview = layout === 'mixed-bento' && item.kind === 'review';
 const isBentoCompactNews = layout === 'mixed-bento' && item.kind === 'news' && item.span !== 'wide';
 const isSponsor = item.tags.includes('Sponsor');
+const chipSpec = resolveChipSpec({
+  id: item.id,
+  name: item.title,
+  category: primaryTag,
+});
 const hasYouTubeVideo =
   (item.kind === 'news' || item.kind === 'underground') && isYouTubeUrl(item.externalUrl);
 const cardClasses = [
@@ -260,10 +265,24 @@ const cardClasses = [
     </a>
   ) : isBentoCompactNews ? (
     <a href={item.detailHref} class="feed-card-body feed-card-body--bento-strip">
-      {item.imageUrl && (
+      {item.imageUrl ? (
         <div class="bento-strip-thumb bento-strip-thumb--video">
           <img src={item.imageUrl} alt={item.title} loading="lazy" />
         </div>
+      ) : (
+        <span class="card-small-chip" style={`background: ${chipSpec.gradientCss};`} aria-hidden="true">
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            set:html={chipSpec.svgPaths}
+          />
+        </span>
       )}
       <div class="bento-strip-content">
         <div class="feed-card-badges">

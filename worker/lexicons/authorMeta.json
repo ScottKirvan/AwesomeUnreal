@@ -73,6 +73,15 @@
             "enum": ["grid", "circuit", "waves", "hex"],
             "maxLength": 32
           },
+          "chipIcon": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "chipColor": {
+            "type": "string",
+            "enum": ["indigo", "teal", "amber", "emerald", "crimson", "slate"],
+            "maxLength": 32
+          },
           "updatedAt": {
             "type": "string",
             "format": "datetime"
