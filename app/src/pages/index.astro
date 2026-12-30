@@ -625,6 +625,11 @@ const searchableNewsItems = Array.from(newsItemMap.values());
           data-license={r.license ?? ''}
           data-module={r.moduleType}
           data-archived={r.isArchived ? '1' : '0'}
+          data-popularity-multiplier={
+            r.curation?.popularityMultiplier !== undefined
+              ? String(r.curation.popularityMultiplier)
+              : ''
+          }
         >
           <div class="card-header">
             <div class="card-top">
@@ -882,6 +887,10 @@ const searchableNewsItems = Array.from(newsItemMap.values());
       author: ds.author ?? '',
       sponsorable: Number(ds.sponsorable ?? 0),
       isArchived: ds.archived === '1',
+      popularityMultiplier:
+        ds.popularityMultiplier !== undefined && ds.popularityMultiplier !== ''
+          ? Number(ds.popularityMultiplier)
+          : undefined,
     };
   });
 

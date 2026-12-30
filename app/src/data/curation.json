@@ -18,6 +18,11 @@
       "dependencyName": "Redwood Multiplayer Backend + Royalty EULA",
       "note": "Client plugins for the closed-source Redwood backend. Using any source from this repo triggers Redwood's revenue-royalty EULA.",
       "reviewedAt": "2026-12-22"
+    },
+    "tencent/puerts": {
+      "popularityMultiplier": 0.005,
+      "note": "Active commits target Unity/multi-engine support; Unreal Engine support was last updated in July 2025.",
+      "reviewedAt": "2026-12-29"
     }
   }
 }
