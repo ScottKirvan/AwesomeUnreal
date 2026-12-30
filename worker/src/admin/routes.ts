@@ -353,10 +353,10 @@ function matchAdminRoute(pathname: string): AdminRoute | null {
 // Every /api/admin/* request: the session and its permission, then the route, so nothing
 // about the API answers anyone but an editor (or permissions/moderation routes handled by
 // handleAdminPermissionsRoute).
-export async function handleAdminApi(request: Request, env: AdminEnv, outbound: Outbound, nowMs: number = Date.now()): Promise<Response> {
+export async function handleAdminApi(request: Request, env: AdminEnv, outbound: Outbound = fetch, nowMs: number = Date.now()): Promise<Response> {
   const url = new URL(request.url);
   if (isAdminPermissionsRoute(url.pathname)) {
-    return handleAdminPermissionsRoute(request, env, nowMs);
+    return handleAdminPermissionsRoute(request, env, outbound, nowMs);
   }
   if (url.pathname === ADMIN_PETITIONS_PREFIX || url.pathname.startsWith(`${ADMIN_PETITIONS_PREFIX}/`)) {
     return handleAdminPetitionsRoute(request, env, nowMs);

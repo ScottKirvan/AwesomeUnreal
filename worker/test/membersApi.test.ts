@@ -5,6 +5,7 @@ import { generateDpopKeyPair } from '../src/auth/atprotoOAuth.js';
 import type { AuthEnv } from '../src/auth/routes.js';
 import { createOAuthSession, deleteOAuthSession, upsertAccount } from '../src/auth/session.js';
 import { handle } from '../src/index.js';
+import type { Outbound } from '../src/submissions.js';
 import { copyWorkerProject } from './workerProject.js';
 
 const ORIGIN = 'https://awesomeunreal.scottkirvan.com';
@@ -256,6 +257,75 @@ describe('Members directory API (GET /api/members)', () => {
     expect(body.members[0]).toMatchObject({
       did,
       handle: 'loggedout.bsky.social',
+    });
+  });
+
+  it('backfills missing accounts.handle in GET /api/members via outbound DID resolution and persists to D1', async () => {
+    const legacyDid = 'did:plc:legacybob';
+    await upsertAccount(baseEnv.DB, legacyDid, '2026-12-01T00:00:00.000Z');
+
+    let outboundCalls = 0;
+    const outbound: Outbound = async (url) => {
+      outboundCalls += 1;
+      expect(url).toBe(`https://plc.directory/${encodeURIComponent(legacyDid)}`);
+      return new Response(
+        JSON.stringify({
+          id: legacyDid,
+          alsoKnownAs: ['at://bob.bsky.social'],
+          service: [
+            {
+              id: '#atproto_pds',
+              type: 'AtprotoPersonalDataServer',
+              serviceEndpoint: 'https://pds.example.com',
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    };
+
+    const firstRes = await handle(
+      new Request(`${ORIGIN}/api/members`),
+      baseEnv,
+      makeCtx(),
+      dummyCache,
+      outbound,
+    );
+    expect(firstRes.status).toBe(200);
+    expect(outboundCalls).toBe(1);
+    const firstBody = (await firstRes.json()) as {
+      ok: boolean;
+      members: Array<{ did: string; handle: string | null }>;
+    };
+    expect(firstBody.ok).toBe(true);
+    expect(firstBody.members).toHaveLength(1);
+    expect(firstBody.members[0]).toMatchObject({
+      did: legacyDid,
+      handle: 'bob.bsky.social',
+    });
+
+    const dbRow = await baseEnv.DB.prepare('SELECT handle FROM accounts WHERE did = ?')
+      .bind(legacyDid)
+      .first<{ handle: string | null }>();
+    expect(dbRow?.handle).toBe('bob.bsky.social');
+
+    // Subsequent request needs 0 outbound calls
+    const secondRes = await handle(
+      new Request(`${ORIGIN}/api/members`),
+      baseEnv,
+      makeCtx(),
+      dummyCache,
+      outbound,
+    );
+    expect(secondRes.status).toBe(200);
+    expect(outboundCalls).toBe(1);
+    const secondBody = (await secondRes.json()) as {
+      ok: boolean;
+      members: Array<{ did: string; handle: string | null }>;
+    };
+    expect(secondBody.members[0]).toMatchObject({
+      did: legacyDid,
+      handle: 'bob.bsky.social',
     });
   });
 

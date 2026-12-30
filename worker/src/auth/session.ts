@@ -1,3 +1,5 @@
+import { resolveIdentity, type FetchLike } from './atprotoOAuth.js';
+
 const HOST_COOKIE_NAME = '__Host-au_session';
 const LOCAL_COOKIE_NAME = 'au_session';
 export const SIGNED_IN_COOKIE_NAME = 'au_signed_in';
@@ -312,6 +314,36 @@ export async function upsertAccount(
 
   if (!row) throw new Error(`Failed to upsert account ${did}`);
   return { did: row.did, status: row.status, createdAt: row.created_at };
+}
+
+const MAX_HANDLE_BACKFILL_PER_REQUEST = 10;
+
+/**
+ * Best-effort backfill of missing `accounts.handle` values via ATProto DID resolution.
+ * Mutates `row.handle` in place for up to 10 missing rows and persists resolved handles to D1.
+ */
+export async function backfillMissingAccountHandles<T extends { did: string; handle: string | null }>(
+  db: D1Database,
+  rows: T[],
+  fetchFn: FetchLike = fetch,
+): Promise<T[]> {
+  const missing = rows.filter((row) => !row.handle).slice(0, MAX_HANDLE_BACKFILL_PER_REQUEST);
+  if (missing.length === 0) return rows;
+
+  await Promise.allSettled(
+    missing.map(async (row) => {
+      const identity = await resolveIdentity(row.did, fetchFn);
+      const handle = identity.handle?.trim();
+      if (!handle) return;
+      row.handle = handle;
+      await db
+        .prepare('UPDATE accounts SET handle = ? WHERE did = ? AND handle IS NULL')
+        .bind(handle, row.did)
+        .run();
+    }),
+  );
+
+  return rows;
 }
 
 interface RawOAuthSessionRow {
