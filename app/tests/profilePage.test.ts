@@ -60,9 +60,12 @@ describe('profile.astro markup and hydration', () => {
     expect(profile).toContain('<MemberProfileView');
     expect(profile).toContain('<EditProfileForm');
     expect(profile).not.toContain('fetchPublicBskyProfile');
-    expect(mpv).toContain('id="mpv-did-pill"');
-    expect(mpv).toContain('id="mpv-pds-pill"');
+    expect(profile).toContain('id="settings-did"');
+    expect(profile).toContain('id="settings-pds"');
+    expect(profile).toContain('id="settings-handle"');
     expect(mpv).toContain('id="mpv-handle"');
+    expect(mpv).not.toContain('id="mpv-did-pill"');
+    expect(mpv).not.toContain('id="mpv-pds-pill"');
     expect(mpv).toContain('Reviews');
     expect(mpv).toContain('Project Stacks');
     expect(mpv).toContain('Tech Stack &amp; Focus');

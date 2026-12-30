@@ -78,18 +78,6 @@ export function renderMemberProfileViewModel(
     handleEl.textContent = model.handle || model.did;
   }
 
-  const didPill = document.getElementById('mpv-did-pill');
-  if (didPill) {
-    didPill.textContent = model.did;
-    didPill.hidden = !model.did;
-  }
-
-  const pdsPill = document.getElementById('mpv-pds-pill');
-  if (pdsPill) {
-    pdsPill.textContent = model.pdsUrl;
-    pdsPill.hidden = !model.pdsUrl;
-  }
-
   const bioEl = document.getElementById('mpv-bio');
   if (bioEl && model.bio) {
     bioEl.textContent = model.bio;
@@ -120,17 +108,6 @@ export function renderMemberProfileViewModel(
     avatarImg.hidden = true;
     avatarFallback.hidden = false;
   }
-
-  // Identity card
-  const identityCard = document.getElementById('mpv-identity-card');
-  if (identityCard) {
-    identityCard.hidden = !model.did;
-  }
-  setText('mpv-sidebar-handle', model.handle || '—');
-  setText('mpv-sidebar-did', model.did || '—');
-  const pdsRow = document.getElementById('mpv-sidebar-pds-row');
-  if (pdsRow) pdsRow.hidden = !model.pdsUrl;
-  setText('mpv-sidebar-pds', model.pdsUrl);
 
   // Social pills (append custom links without clobbering server-rendered GitHub/sponsor pills)
   const socialPills = document.getElementById('mpv-social-pills');
