@@ -1,6 +1,7 @@
 import { formatNewsDate, type NewsItem } from './news.js';
 import type { NewsJournalData } from './newsIngestor.js';
 import { buildExampleReviews } from './reviews.js';
+import { socialGraphicDataUri } from './socialGraphic.js';
 import { sortUeVersionsDesc } from './sort.js';
 import type { CatalogOutput, CatalogResource } from './types.js';
 import { undergroundAnchorId, type UndergroundEntry } from './underground.js';
@@ -371,7 +372,14 @@ function resourceToCard(
     authorAvatarUrl: avatar,
     tags,
     metaText: `${dateLabel}${relLabel}`,
-    imageUrl: r.imageUrl ?? null,
+    imageUrl:
+      r.imageUrl ||
+      socialGraphicDataUri({
+        id: r.id,
+        name: r.name,
+        category: r.category,
+        categoryGroupSlug: r.categoryGroupSlug,
+      }),
     score: r.codeReview?.scope === 'full' ? (r.codeReview.overallScore ?? null) : null,
     ueVersion: topUe ?? null,
     stats: {
@@ -485,7 +493,14 @@ export function buildHomeRows(
           authorHandle: rev.authorHandle,
           tags: [r.category, ...(rev.ueVersion ? [`UE ${rev.ueVersion}`] : [])],
           metaText: shortDate(rev.createdAt),
-          imageUrl: r.imageUrl ?? null,
+          imageUrl:
+            r.imageUrl ||
+            socialGraphicDataUri({
+              id: r.id,
+              name: r.name,
+              category: r.category,
+              categoryGroupSlug: r.categoryGroupSlug,
+            }),
           rating: rev.rating,
           compatStatus: rev.compatStatus,
           ueVersion: rev.ueVersion ?? null,
@@ -561,7 +576,16 @@ export function buildHomeRows(
       authorHandle: s.curator,
       tags: ['Project Stack', `${s.items.length} plugins`, ...(topUe ? [`UE ${topUe}+`] : [])],
       metaText: `${s.items.length} plugins${topUe ? ` · UE ${topUe}+` : ''}`,
-      collageImages: s.items.map((x) => x.imageUrl).filter((u): u is string => Boolean(u)),
+      collageImages: s.items.map(
+        (x) =>
+          x.imageUrl ||
+          socialGraphicDataUri({
+            id: x.id,
+            name: x.name,
+            category: x.category,
+            categoryGroupSlug: x.categoryGroupSlug,
+          }),
+      ),
       ueVersion: topUe ?? null,
       stats: {
         upvotes: s.items.reduce((sum, x) => sum + (x.githubStars || 10), 0),

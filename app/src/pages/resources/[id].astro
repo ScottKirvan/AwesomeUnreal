@@ -11,6 +11,7 @@ import {
 } from '../../lib/codeReview.js';
 import { getCurationFlags } from '../../lib/curation.js';
 import { buildExampleReviews } from '../../lib/reviews.js';
+import { socialGraphicDataUri } from '../../lib/socialGraphic.js';
 import { siteEnvironment } from '../../../../site-address.mjs';
 import { activeTimeframe, sortUeVersionsDesc } from '../../lib/sort.js';
 import type { CatalogResource } from '../../lib/types.js';
@@ -45,9 +46,16 @@ const {
   bots: botContributors,
   showCard: showContributorsCard,
 } = contributorsMaintainerFirst(resource);
+const fallbackSocialImage = socialGraphicDataUri({
+  id: resource.id,
+  name: resource.name,
+  category: resource.category,
+  categoryGroupSlug: resource.categoryGroupSlug,
+});
+const heroImageUrl = resource.imageUrl || fallbackSocialImage;
 ---
 
-<Layout title={`${resource.name} — Awesome Unreal`} description={resource.description}>
+<Layout title={`${resource.name} — Awesome Unreal`} description={resource.description} ogImage={heroImageUrl}>
   <nav class="breadcrumb">
     <a id="back-to-catalog" href={`${base}/`} data-base={base}>← Back</a>
     <span>/</span>
@@ -57,17 +65,15 @@ const {
   <section class="plugin-hero" aria-label="Resource overview">
     <div class="hero-banner">
       <div class="hero-banner-clip">
-        {
-          resource.imageUrl && (
-            <img
-              src={resource.imageUrl}
-              alt={`${resource.name} preview`}
-              class="hero-bg-img"
-              loading="lazy"
-              onerror="this.remove()"
-            />
-          )
-        }
+        <img
+          src={heroImageUrl}
+          alt={`${resource.name} preview`}
+          class="hero-bg-img"
+          loading="lazy"
+          onerror={resource.imageUrl
+            ? `this.onerror=null;this.src=${JSON.stringify(fallbackSocialImage)}`
+            : 'this.remove()'}
+        />
         <div class="banner-grid" aria-hidden="true"></div>
         <div class="banner-glow" aria-hidden="true"></div>
         {resource.isArchived && <span class="archived-ribbon" aria-hidden="true">ARCHIVED</span>}
@@ -391,6 +397,9 @@ const {
     <div id="maintainer-controls-panel" class="panel maintainer-panel" hidden>
       <h2>Maintainer Controls</h2>
       <p class="muted">Override public metadata for this listing.</p>
+      <p class="muted maintainer-social-note">
+        Custom social images: Recommended size: 1280×640px (2:1). Listings without a custom social image use an automatic 1280×640px category graphic.
+      </p>
       <form id="author-meta-form" class="maintainer-form">
         <label class="maintainer-field">
           <span>Tagline <span class="muted">(optional, max 300 chars)</span></span>
