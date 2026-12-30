@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  appendUniqueTokens,
   buildMemberProfileHref,
   type CommunityMemberEntry,
   fetchCommunityMembers,
@@ -214,5 +215,32 @@ describe('members.astro and profile.astro live hydration hooks', () => {
     expect(indexAstro).toContain('maintainerCards.push(card)');
     expect(indexAstro).toContain('ds.owner = appendUniqueTokens');
     expect(indexAstro).toContain('ds.author = appendUniqueTokens');
+  });
+
+  it('appendUniqueTokens appends only non-empty, non-duplicate tokens', () => {
+    expect(appendUniqueTokens('scottkirvan', ['Scott Kirvan', 'scottkirvan', '', 'scott.bsky'])).toBe(
+      'scottkirvan Scott Kirvan scott.bsky',
+    );
+    expect(appendUniqueTokens(undefined, ['alice', 'alice'])).toBe('alice');
+  });
+
+  it('index.astro imports fetchCommunityMembers and merges live members into #maintainer-grid and searchFields', () => {
+    const homeAstro = readFileSync(
+      path.resolve(process.cwd(), 'src/pages/index.astro'),
+      'utf8',
+    );
+    expect(homeAstro).toContain('id="maintainer-results"');
+    expect(homeAstro).toContain('id="maintainer-grid"');
+    expect(homeAstro).toContain('id="news-results"');
+    expect(homeAstro).toContain('class="news-search-grid"');
+    expect(homeAstro).toContain('fetchCommunityMembers');
+    expect(homeAstro).toContain('resolveMissingMemberProfiles');
+    expect(homeAstro).toContain('buildMemberProfileHref');
+    expect(homeAstro).toContain('resolveMemberDisplayName');
+    expect(homeAstro).toContain('appendUniqueTokens');
+    expect(homeAstro).toContain('maintainerGridEl.appendChild(card)');
+    expect(homeAstro).toContain('maintainerCards.push(card)');
+    expect(homeAstro).toContain('ds.owner = appendUniqueTokens');
+    expect(homeAstro).toContain('ds.author = appendUniqueTokens');
   });
 });
