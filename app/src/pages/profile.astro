@@ -277,7 +277,8 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
           <div class="panel-header">
             <h2>Maintained Plugins</h2>
           </div>
-          <div class="card empty-state-card">
+          <div id="profile-plugins-list" class="collection-list" hidden></div>
+          <div id="profile-plugins-empty" class="card empty-state-card">
             <p class="empty-title">No maintained plugins linked yet</p>
             <p class="muted-note">
               Open-source Unreal Engine plugins you maintain in the catalog will appear here.
@@ -388,14 +389,17 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     deleteStack,
     fetchDiscordWebhooks,
     fetchFeeds,
+    fetchMaintainedPlugins,
     fetchMyWatches,
     fetchStacks,
     unwatchResource,
     type CommunityFeedItem,
     type CommunityStackItem,
     type DiscordWebhookItem,
+    type MaintainedPluginSummary,
     type WatchItem,
   } from '../lib/communityCollections.js';
+  import { fetchCommunityMembers } from '../lib/membersDirectory.js';
   import {
     fetchPublicBskyProfile,
     fetchSavedProfile,
@@ -1144,6 +1148,74 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     await refreshAll();
   }
 
+  function renderMaintainedPlugins(plugins: MaintainedPluginSummary[]) {
+    const listEl = document.getElementById('profile-plugins-list');
+    const emptyEl = document.getElementById('profile-plugins-empty');
+    updateTabCount('tab-plugins', 'stat-plugins-count', plugins.length);
+    if (!listEl || !emptyEl) return;
+
+    listEl.replaceChildren();
+    if (plugins.length === 0) {
+      listEl.hidden = true;
+      emptyEl.hidden = false;
+      return;
+    }
+
+    emptyEl.hidden = true;
+    listEl.hidden = false;
+
+    for (const plugin of plugins) {
+      const card = document.createElement('article');
+      card.className = 'card collection-card';
+
+      const head = document.createElement('div');
+      head.className = 'collection-card-head';
+
+      const titleLink = document.createElement('a');
+      titleLink.className = 'collection-card-title';
+      titleLink.href = `${base}/resources/${encodeURIComponent(plugin.id)}/`;
+      titleLink.textContent = plugin.name;
+      head.appendChild(titleLink);
+
+      const starsBadge = document.createElement('span');
+      starsBadge.className = 'collection-badge';
+      starsBadge.textContent = `★ ${plugin.githubStars.toLocaleString()}`;
+      head.appendChild(starsBadge);
+
+      card.appendChild(head);
+
+      if (plugin.description) {
+        const desc = document.createElement('p');
+        desc.className = 'collection-card-body';
+        desc.textContent = plugin.description;
+        card.appendChild(desc);
+      }
+
+      const meta = document.createElement('div');
+      meta.className = 'collection-card-meta';
+      if (plugin.category) {
+        const cat = document.createElement('span');
+        cat.className = 'collection-badge';
+        cat.textContent = plugin.category;
+        meta.appendChild(cat);
+      }
+      if (plugin.ueVersions.length > 0) {
+        const ue = document.createElement('span');
+        ue.className = 'collection-badge';
+        ue.textContent = `UE ${plugin.ueVersions.join(', ')}`;
+        meta.appendChild(ue);
+      }
+      if (meta.childNodes.length > 0) card.appendChild(meta);
+
+      listEl.appendChild(card);
+    }
+  }
+
+  async function hydrateMaintainedPlugins(githubLogin: string | null | undefined) {
+    const plugins = await fetchMaintainedPlugins(base, githubLogin);
+    renderMaintainedPlugins(plugins);
+  }
+
   async function hydrateProfile() {
     const targetDid = new URLSearchParams(window.location.search).get('did')?.trim() ?? '';
     const tabWatchlistBtn = document.getElementById('tab-watchlist');
@@ -1165,21 +1237,31 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
       if (tabWatchlistBtn) tabWatchlistBtn.hidden = !isSelf;
       if (staffAlertsEl) staffAlertsEl.hidden = !canManageAlerts;
 
+      let targetGitHubLogin = isSelf ? me.githubLink?.githubLogin : null;
       if (isSelf) {
         renderGitHubAndRoles(me);
         renderProfile(resolveProfileViewModel(me, saved, bsky));
       } else {
+        const members = await fetchCommunityMembers(base);
+        const memberRecord = members.find((m) => m.did === targetDid);
+        targetGitHubLogin = memberRecord?.githubLogin ?? null;
         const viewerSubject: MeResponse = {
           authenticated: true,
           did: targetDid,
-          handle: bsky?.handle,
+          handle: bsky?.handle ?? memberRecord?.handle ?? undefined,
+          githubLink: targetGitHubLogin
+            ? { githubUserId: '', githubLogin: targetGitHubLogin, verifiedAt: '' }
+            : null,
+          roles: memberRecord?.isMaintainer ? ['maintainer'] : [],
         };
+        renderGitHubAndRoles(viewerSubject);
         renderProfile(resolveProfileViewModel(viewerSubject, saved, bsky));
       }
 
       const tasks: Promise<void>[] = [
         hydrateReviews(targetDid),
         hydrateStacks(targetDid, isSelf),
+        hydrateMaintainedPlugins(targetGitHubLogin),
       ];
       if (isSelf) {
         tasks.push(hydrateWatchlistAndAlerts(targetDid, canManageAlerts));
@@ -1210,7 +1292,12 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
       fetchSavedProfile(base),
       ownDid ? fetchPublicBskyProfile(ownDid) : Promise.resolve(null),
       ...(ownDid
-        ? [hydrateReviews(ownDid), hydrateStacks(ownDid, true), hydrateWatchlistAndAlerts(ownDid, canManageAlerts)]
+        ? [
+            hydrateReviews(ownDid),
+            hydrateStacks(ownDid, true),
+            hydrateMaintainedPlugins(me.githubLink?.githubLogin),
+            hydrateWatchlistAndAlerts(ownDid, canManageAlerts),
+          ]
         : []),
     ]);
     renderProfile(resolveProfileViewModel(me, saved, bsky));

@@ -10,6 +10,7 @@ import {
   deleteStack,
   fetchDiscordWebhooks,
   fetchFeeds,
+  fetchMaintainedPlugins,
   fetchMyWatches,
   fetchStacks,
   fetchWatchStatus,
@@ -404,6 +405,25 @@ describe('astro page wiring', () => {
     expect(profileSource).toContain('fetchDiscordWebhooks');
     expect(profileSource).toContain('createDiscordWebhook');
     expect(profileSource).toContain('deleteDiscordWebhook');
+    expect(profileSource).toContain('fetchMaintainedPlugins');
+    expect(profileSource).toContain('id="profile-plugins-list"');
     expect(profileSource).toContain('All Watched Resources');
+  });
+
+  it('fetchMaintainedPlugins filters catalog.json by githubOwner case-insensitively and sorts by stars', async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          resources: [
+            { id: 'r1', name: 'Low Stars', githubOwner: 'scottkirvan', githubStars: 5, category: 'Tools' },
+            { id: 'r2', name: 'Other', githubOwner: 'someoneelse', githubStars: 99, category: 'AI' },
+            { id: 'r3', name: 'Top Plugin', githubOwner: 'ScottKirvan', githubStars: 42, category: 'Editor' },
+          ],
+        }),
+        { status: 200 },
+      ),
+    );
+    const list = await fetchMaintainedPlugins('/', 'ScottKirvan', fetchMock as unknown as typeof fetch);
+    expect(list.map((p) => p.id)).toEqual(['r3', 'r1']);
   });
 });
