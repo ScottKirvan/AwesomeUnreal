@@ -207,6 +207,15 @@ const rows = buildHomeRows(catalog, news, base, { undergroundEntries });
     watchResource,
   } from '../lib/communityCollections.js';
   import {
+    fetchImpressions,
+    fetchVotes,
+    formatImpressionsCount,
+    normalizeEngagementKeys,
+    recordImpressions,
+    submitVote,
+    type VoteValue,
+  } from '../lib/engagementClient.js';
+  import {
     addHiddenFeedEntry,
     isUndergroundPinned,
     readHiddenFeedEntries,
@@ -462,13 +471,13 @@ const rows = buildHomeRows(catalog, news, base, { undergroundEntries });
         const raw = card.getAttribute('data-subject-url');
         if (!raw) return;
         const summary = summaryMap[normalizeSubjectUrl(raw)];
-        if (!summary || !summary.reviewCount) return;
+        if (!summary) return;
 
         const commentCountEl = card.querySelector('.comments-count');
-        if (commentCountEl) {
+        if (commentCountEl && typeof summary.reviewCount === 'number') {
           commentCountEl.textContent = String(summary.reviewCount);
         }
-        if (typeof summary.averageRating === 'number') {
+        if (summary.reviewCount && typeof summary.averageRating === 'number') {
           const badgesEl = card.querySelector('.feed-card-badges');
           if (badgesEl && !badgesEl.querySelector('.live-rating-badge')) {
             const badge = document.createElement('span');
@@ -476,6 +485,142 @@ const rows = buildHomeRows(catalog, news, base, { undergroundEntries });
             badge.textContent = `★ ${summary.averageRating.toFixed(1)} (${summary.reviewCount})`;
             badgesEl.appendChild(badge);
           }
+        }
+      });
+    }
+
+    function cardEngagementKey(card: Element): string {
+      const raw =
+        card.getAttribute('data-engagement-key') ||
+        card.getAttribute('data-subject-url') ||
+        card.getAttribute('data-card-id') ||
+        '';
+      const trimmed = raw.trim();
+      return trimmed ? normalizeSubjectUrl(trimmed) : '';
+    }
+
+    function collectEngagementKeys(): string[] {
+      const rawKeys: string[] = [];
+      document.querySelectorAll<HTMLElement>('.feed-card[data-engagement-key]').forEach((card) => {
+        const key = cardEngagementKey(card);
+        if (key) rawKeys.push(key);
+      });
+      return normalizeEngagementKeys(rawKeys);
+    }
+
+    function applyCardVoteState(key: string, upvotes: number, myVote: VoteValue) {
+      document.querySelectorAll<HTMLElement>('.feed-card[data-engagement-key]').forEach((card) => {
+        if (cardEngagementKey(card) !== key) return;
+        const upBtn = card.querySelector('.upvote-btn');
+        const downBtn = card.querySelector('.downvote-btn');
+        const countEl = card.querySelector('.upvote-count');
+        if (countEl) countEl.textContent = String(upvotes);
+        if (upBtn) {
+          upBtn.setAttribute('aria-pressed', String(myVote === 1));
+          upBtn.classList.toggle('is-active', myVote === 1);
+        }
+        if (downBtn) {
+          downBtn.setAttribute('aria-pressed', String(myVote === -1));
+          downBtn.classList.toggle('is-active', myVote === -1);
+        }
+      });
+    }
+
+    function applyImpressionsMap(impressions: Record<string, number>) {
+      document.querySelectorAll<HTMLElement>('.feed-card[data-engagement-key]').forEach((card) => {
+        const key = cardEngagementKey(card);
+        if (!key || impressions[key] === undefined) return;
+        const el = card.querySelector('.impressions-count');
+        if (el) {
+          el.textContent = formatImpressionsCount(impressions[key]);
+        }
+      });
+    }
+
+    async function hydrateEngagement() {
+      const keys = collectEngagementKeys();
+      if (!keys.length) return;
+      const [votesRes, impressionsRes] = await Promise.all([
+        fetchVotes(base, keys),
+        fetchImpressions(base, keys),
+      ]);
+      if (votesRes.ok) {
+        for (const key of keys) {
+          const count = votesRes.counts[key];
+          if (!count) continue;
+          const myVote = votesRes.myVotes[key] ?? 0;
+          applyCardVoteState(key, count.upvotes, myVote);
+        }
+      }
+      if (impressionsRes.ok) {
+        applyImpressionsMap(impressionsRes.impressions);
+      }
+    }
+
+    function setupImpressionTracking() {
+      if (typeof IntersectionObserver === 'undefined') return;
+      const STORAGE_KEY = 'au_feed_impressions_seen_v1';
+      const seen = new Set<string>();
+      try {
+        const raw = window.sessionStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as unknown;
+          if (Array.isArray(parsed)) {
+            for (const item of parsed) {
+              if (typeof item === 'string') seen.add(item);
+            }
+          }
+        }
+      } catch {
+        // Ignore sessionStorage restrictions
+      }
+
+      const pending = new Set<string>();
+      let flushTimer: ReturnType<typeof setTimeout> | undefined;
+
+      async function flushPending() {
+        const batch = Array.from(pending);
+        pending.clear();
+        if (!batch.length) return;
+        const res = await recordImpressions(base, batch);
+        if (res.ok) {
+          applyImpressionsMap(res.impressions);
+        }
+      }
+
+      const observer = new IntersectionObserver(
+        (entries) => {
+          let queued = false;
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            const card = entry.target as HTMLElement;
+            if (card.hidden || card.classList.contains('is-hidden-by-user')) continue;
+            observer.unobserve(card);
+            const key = cardEngagementKey(card);
+            if (!key || seen.has(key)) continue;
+            seen.add(key);
+            pending.add(key);
+            queued = true;
+          }
+          if (queued) {
+            try {
+              window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(Array.from(seen)));
+            } catch {
+              // Ignore sessionStorage restrictions
+            }
+            clearTimeout(flushTimer);
+            flushTimer = setTimeout(() => {
+              void flushPending();
+            }, 300);
+          }
+        },
+        { threshold: 0.4 },
+      );
+
+      document.querySelectorAll<HTMLElement>('.feed-card[data-engagement-key]').forEach((card) => {
+        const key = cardEngagementKey(card);
+        if (key && !seen.has(key)) {
+          observer.observe(card);
         }
       });
     }
@@ -517,6 +662,8 @@ const rows = buildHomeRows(catalog, news, base, { undergroundEntries });
     void hydrateWatches();
     void hydrateStacks();
     void hydrateRatingsSummaries();
+    void hydrateEngagement();
+    setupImpressionTracking();
 
     document.addEventListener('click', async (e) => {
       const target = e.target;
@@ -568,23 +715,43 @@ const rows = buildHomeRows(catalog, news, base, { undergroundEntries });
       }
 
       const upvoteBtn = target.closest('.upvote-btn');
-      if (upvoteBtn) {
-        const countEl = upvoteBtn.querySelector('.upvote-count');
-        const pressed = upvoteBtn.getAttribute('aria-pressed') === 'true';
-        upvoteBtn.setAttribute('aria-pressed', String(!pressed));
-        upvoteBtn.classList.toggle('is-active', !pressed);
-        if (countEl) {
-          const cur = Number(countEl.textContent || '0');
-          countEl.textContent = String(pressed ? Math.max(0, cur - 1) : cur + 1);
-        }
-        return;
-      }
-
       const downvoteBtn = target.closest('.downvote-btn');
-      if (downvoteBtn) {
-        const pressed = downvoteBtn.getAttribute('aria-pressed') === 'true';
-        downvoteBtn.setAttribute('aria-pressed', String(!pressed));
-        downvoteBtn.classList.toggle('is-active', !pressed);
+      if (upvoteBtn || downvoteBtn) {
+        const key = cardEngagementKey(card);
+        const upEl = card.querySelector('.upvote-btn');
+        const downEl = card.querySelector('.downvote-btn');
+        const countEl = card.querySelector('.upvote-count');
+        const prevUp = upEl?.getAttribute('aria-pressed') === 'true';
+        const prevDown = downEl?.getAttribute('aria-pressed') === 'true';
+        const prevVote: VoteValue = prevUp ? 1 : prevDown ? -1 : 0;
+        const prevUpvotes = Number(countEl?.textContent || '0');
+        const nextVote: VoteValue = upvoteBtn
+          ? prevVote === 1
+            ? 0
+            : 1
+          : prevVote === -1
+            ? 0
+            : -1;
+        const optimisticUpvotes =
+          prevVote === 1 && nextVote !== 1
+            ? Math.max(0, prevUpvotes - 1)
+            : prevVote !== 1 && nextVote === 1
+              ? prevUpvotes + 1
+              : prevUpvotes;
+
+        if (!key) return;
+        applyCardVoteState(key, optimisticUpvotes, nextVote);
+        const result = await submitVote(base, key, nextVote);
+        if (result.ok) {
+          applyCardVoteState(key, result.upvotes, result.myVote);
+        } else {
+          applyCardVoteState(key, prevUpvotes, prevVote);
+          if (result.status === 401) {
+            showToast('Sign in on your Profile to vote');
+          } else {
+            showToast(result.message || 'Could not save vote');
+          }
+        }
         return;
       }
 

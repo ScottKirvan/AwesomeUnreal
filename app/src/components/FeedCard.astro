@@ -19,6 +19,7 @@ const primaryTag = visibleTags[0] ?? 'unreal';
   data-detail-href={item.detailHref}
   data-external-url={item.externalUrl ?? item.detailHref}
   data-subject-url={item.subjectUrl ?? ''}
+  data-engagement-key={item.subjectUrl || item.id}
   data-reason={item.reason}
   data-author={item.authorName}
   data-primary-tag={primaryTag}
@@ -174,7 +175,7 @@ const primaryTag = visibleTags[0] ?? 'unreal';
         <line x1="12" y1="20" x2="12" y2="4"></line>
         <line x1="6" y1="20" x2="6" y2="14"></line>
       </svg>
-      {item.stats.impressions}
+      <span class="impressions-count">{item.stats.impressions}</span>
     </span>
   </div>
 </article>
