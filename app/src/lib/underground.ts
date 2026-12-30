@@ -206,6 +206,14 @@ export function buildUndergroundEntries(input: {
   return entries.sort((a, b) => time(b) - time(a));
 }
 
+export function undergroundAnchorId(entryId: string): string {
+  const slug = entryId
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  return `ug-${slug || 'entry'}`;
+}
+
 export const BODY_LINES_BEFORE_MORE = 3;
 
 export function splitBody(

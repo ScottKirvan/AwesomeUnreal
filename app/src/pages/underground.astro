@@ -11,6 +11,7 @@ import {
   parseReleasePleaseChangelog,
   splitBody,
   storedNewsItems,
+  undergroundAnchorId,
   type UndergroundKind,
 } from '../lib/underground.js';
 
@@ -54,7 +55,7 @@ const isExternal = (href: string) => /^https?:\/\//i.test(href);
     <ol class="ug-list" id="ug-list">
       {
         entries.map((e) => (
-          <li class="ug-entry" data-kind={e.kind} data-at={e.at}>
+          <li class="ug-entry" id={undergroundAnchorId(e.id)} data-kind={e.kind} data-at={e.at}>
             <h2 class="ug-bar">
               <span class="ug-kind">{e.kindLabel}</span>{' '}
               <span class="ug-sep" aria-hidden="true">|</span>{' '}
@@ -113,16 +114,44 @@ const isExternal = (href: string) => /^https?:\/\//i.test(href);
     });
   }
 
-  for (const more of document.querySelectorAll<HTMLButtonElement>('.ug-more')) {
-    more.addEventListener('click', () => {
-      const expand = more.getAttribute('aria-expanded') !== 'true';
-      for (const line of more.closest('.ug-entry')?.querySelectorAll<HTMLElement>('.ug-extra') ?? []) {
-        line.hidden = !expand;
-      }
+  function setEntryExpanded(entry: Element, expand: boolean) {
+    for (const line of entry.querySelectorAll<HTMLElement>('.ug-extra')) {
+      line.hidden = !expand;
+    }
+    const more = entry.querySelector<HTMLButtonElement>('.ug-more');
+    if (more) {
       more.setAttribute('aria-expanded', String(expand));
       more.textContent = expand ? 'less' : 'more…';
+    }
+  }
+
+  for (const more of document.querySelectorAll<HTMLButtonElement>('.ug-more')) {
+    more.addEventListener('click', () => {
+      const entry = more.closest('.ug-entry');
+      if (!entry) return;
+      const expand = more.getAttribute('aria-expanded') !== 'true';
+      setEntryExpanded(entry, expand);
     });
   }
+
+  function expandFromHash() {
+    const rawHash = window.location.hash;
+    if (!rawHash || rawHash.length < 2) return;
+    let id = rawHash.slice(1);
+    try {
+      id = decodeURIComponent(id);
+    } catch {
+      // Keep raw fragment if percent-decoding fails
+    }
+    const target = document.getElementById(id);
+    if (!target || !target.classList.contains('ug-entry')) return;
+    target.hidden = false;
+    setEntryExpanded(target, true);
+    target.scrollIntoView({ block: 'start' });
+  }
+
+  expandFromHash();
+  window.addEventListener('hashchange', expandFromHash);
 </script>
 
 <style>

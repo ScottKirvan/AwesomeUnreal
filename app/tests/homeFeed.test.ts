@@ -14,6 +14,7 @@ import {
 } from '../src/lib/homeFeed.js';
 import { loadNewsJournal } from '../src/lib/news.js';
 import type { CatalogOutput, CatalogResource } from '../src/lib/types.js';
+import { undergroundAnchorId } from '../src/lib/underground.js';
 
 function makeResource(overrides: Partial<CatalogResource>): CatalogResource {
   return {
@@ -116,6 +117,63 @@ describe('homeFeed & FeedCard', () => {
     expect(card).toContain('data-menu-action="toggle-pin"');
     expect(card).toContain("item.kind === 'creator'");
     expect(card).toContain('>Creator<');
+    expect(card).toContain("item.authorName === 'Au' ? 'Au'");
+    expect(card).toContain('ug-card-headlines');
+    expect(card).toContain('{!isUndergroundHeadlines && (');
+    expect(card).toContain('data-engagement-key={isUndergroundHeadlines ? undefined : item.subjectUrl || item.id}');
+    const ugBranch = card.match(/\{isUndergroundHeadlines \? \(([\s\S]*?)\) : \(/)?.[1] ?? '';
+    expect(ugBranch).toContain('ug-card-headlines');
+    expect(ugBranch).not.toContain('<h3');
+  });
+
+  it('builds UE Underground as an Au headline-list card linking to /underground/#ug-... anchors', () => {
+    const catalog: CatalogOutput = {
+      generatedAt: '2026-12-24T00:00:00Z',
+      sourceRepo: 'ScottKirvan/awesome-unreal',
+      totalCount: 1,
+      categories: [{ name: 'Utilities', slug: 'utilities', count: 1 }],
+      resources: [makeResource({ id: 'p1', name: 'TopPlugin', githubStars: 500, categoryGroupSlug: 'plugins' })],
+    };
+    const news = loadNewsJournal();
+    const undergroundEntries = Array.from({ length: 12 }, (_, idx) => ({
+      id: `site:v${idx + 1}`,
+      kind: 'site' as const,
+      kindLabel: 'Site Update',
+      title: `Dispatch ${idx + 1}`,
+      body: [],
+      at: '2026-12-29',
+      by: 'AwesomeUnreal',
+      href: '/underground/',
+      links: [],
+    }));
+
+    const rows = buildHomeRows(catalog, news, '/app', { undergroundEntries });
+    const ugCard = rows[0].items.find((i) => i.kind === 'underground');
+    expect(ugCard).toBeDefined();
+    expect(ugCard?.authorName).toBe('Au');
+    expect(ugCard?.authorHandle).toBe('Au');
+    expect(ugCard?.tags).toEqual([]);
+    expect(ugCard?.metaText).toBe('');
+    expect(ugCard?.excerpt).toBeUndefined();
+    expect(ugCard?.undergroundHeadlines).toHaveLength(10);
+    expect(ugCard?.undergroundHeadlines?.[0]).toEqual({
+      title: 'Dispatch 1',
+      href: '/app/underground/#ug-site-v1',
+    });
+
+    expect(undergroundAnchorId('release:foo-1:v2.0')).toBe('ug-release-foo-1-v2-0');
+    expect(undergroundAnchorId('site:v1')).toBe('ug-site-v1');
+
+    const undergroundPage = readFileSync(
+      resolve(import.meta.dirname, '../src/pages/underground.astro'),
+      'utf8',
+    );
+    expect(undergroundPage).toContain('id={undergroundAnchorId(e.id)}');
+    expect(undergroundPage).toContain('window.location.hash');
+    expect(undergroundPage).toContain('hashchange');
+    expect(undergroundPage).toContain("setAttribute('aria-expanded', String(expand))");
+    expect(undergroundPage).toContain("expand ? 'less' : 'more…'");
+    expect(undergroundPage).toContain('scrollIntoView');
   });
 
   it('places UE Underground in the top 6 spotlight slots and supports pinning to #1', () => {

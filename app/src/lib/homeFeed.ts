@@ -3,7 +3,7 @@ import type { NewsJournalData } from './newsIngestor.js';
 import { buildExampleReviews } from './reviews.js';
 import { sortUeVersionsDesc } from './sort.js';
 import type { CatalogOutput, CatalogResource } from './types.js';
-import type { UndergroundEntry } from './underground.js';
+import { undergroundAnchorId, type UndergroundEntry } from './underground.js';
 
 export type FeedCardKind =
   | 'resource'
@@ -49,6 +49,7 @@ export interface FeedCardItem {
   stats: FeedCardStats;
   reason: string;
   span?: 'wide' | 'normal';
+  undergroundHeadlines?: Array<{ title: string; href: string }>;
 }
 
 export interface HomeRowConfig {
@@ -284,29 +285,28 @@ function newsToCard(item: NewsItem, base: string, span: 'wide' | 'normal' = 'nor
 }
 
 function buildUndergroundCard(entries: UndergroundEntry[], base: string): FeedCardItem {
-  const top = entries.slice(0, 3);
-  const kindLabels = Array.from(new Set(top.map((e) => e.kindLabel))).slice(0, 2);
-  const excerpt =
-    top.length > 0
-      ? top.map((e) => e.title).join(' · ')
-      : 'Latest site updates, plugin releases, repo updates, code reviews, and news.';
+  const undergroundHeadlines = entries.slice(0, 10).map((e) => ({
+    title: e.title,
+    href: `${base}/underground/#${undergroundAnchorId(e.id)}`,
+  }));
 
   return {
     id: 'ue-underground-top',
     kind: 'underground',
     title: 'UE Underground',
-    excerpt,
+    excerpt: undefined,
     detailHref: `${base}/underground/`,
-    authorName: 'AwesomeUnreal',
-    authorHandle: '@ueunderground.bsky.social',
-    tags: ['UE Underground', ...kindLabels],
-    metaText: top[0] ? `${shortDate(top[0].at)} · ${entries.length} dispatches` : 'Underground feed',
+    authorName: 'Au',
+    authorHandle: 'Au',
+    tags: [],
+    metaText: '',
     stats: {
-      upvotes: Math.max(12, entries.length),
-      comments: entries.length,
-      impressions: formatImpressions(Math.max(420, entries.length * 85)),
+      upvotes: 0,
+      comments: 0,
+      impressions: '0',
     },
     reason: 'Top dispatches from Unreal Underground',
+    undergroundHeadlines,
   };
 }
 

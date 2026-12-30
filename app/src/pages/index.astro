@@ -1217,6 +1217,33 @@ const rows = buildHomeRows(catalog, news, base, { undergroundEntries });
     font-size: 0.76rem;
     color: var(--text-muted);
   }
+  .ug-card-headlines {
+    list-style: none;
+    margin: 0.15rem 0 0;
+    padding: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 0.3rem;
+  }
+  .ug-card-headlines li {
+    min-width: 0;
+  }
+  .ug-card-headlines a {
+    display: block;
+    font-size: 0.8rem;
+    line-height: 1.25;
+    color: var(--text);
+    text-decoration: none;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ug-card-headlines a:hover {
+    color: var(--accent);
+    text-decoration: underline;
+  }
   .feed-card-thumb {
     margin-top: auto;
     border-radius: 8px;
