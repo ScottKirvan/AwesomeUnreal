@@ -238,19 +238,23 @@ describe('homeFeed & FeedCard', () => {
   });
 
   it('splits Full Catalog into Plugins and Resources in the collapsible icon ribbon', () => {
+    const layout = readFileSync(
+      resolve(import.meta.dirname, '../src/layouts/Layout.astro'),
+      'utf8',
+    );
     const home = readFileSync(
       resolve(import.meta.dirname, '../src/pages/index.astro'),
       'utf8',
     );
-    expect(home).not.toContain('Full Catalog');
-    expect(home).toContain('id="rail-toggle-btn"');
-    expect(home).toContain('rail-popout');
-    expect(home).toContain('feed-strip');
-    expect(home).toContain('strip-end-card');
-    expect(home).toContain('?categoryGroup=plugins');
-    expect(home).toContain(
+    expect(layout).not.toContain('Full Catalog');
+    expect(layout).toContain('id="rail-toggle-btn"');
+    expect(layout).toContain('rail-popout');
+    expect(layout).toContain('?categoryGroup=plugins');
+    expect(layout).toContain(
       '?categoryGroup=tools-and-integrations,templates-and-sample-projects,assets-and-media,documentation-and-learning',
     );
+    expect(home).toContain('feed-strip');
+    expect(home).toContain('strip-end-card');
     expect(home).toContain('fetchMyWatches');
     expect(home).toContain('fetchStacks');
     expect(home).toContain('/api/ratings-summary');
@@ -412,13 +416,17 @@ describe('homeFeed & FeedCard', () => {
   });
 
   it('wires in-page Plugins/Resources catalog panel, pop-out filter dialog, and live search on /', () => {
+    const layout = readFileSync(
+      resolve(import.meta.dirname, '../src/layouts/Layout.astro'),
+      'utf8',
+    );
     const home = readFileSync(
       resolve(import.meta.dirname, '../src/pages/index.astro'),
       'utf8',
     );
-    expect(home).toContain('data-rail-view="home"');
-    expect(home).toContain('data-rail-view="plugins"');
-    expect(home).toContain('data-rail-view="resources"');
+    expect(layout).toContain('data-rail-view="home"');
+    expect(layout).toContain('data-rail-view="plugins"');
+    expect(layout).toContain('data-rail-view="resources"');
     expect(home).not.toContain('href={`${base}/preview/home/?categoryGroup=plugins`}');
     expect(home).not.toContain('window.location.replace(`${base}/preview/home/');
     expect(home).toContain('id="home-catalog-panel"');

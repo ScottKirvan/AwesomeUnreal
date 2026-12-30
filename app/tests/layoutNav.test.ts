@@ -57,6 +57,13 @@ describe('header navigation and site footer', () => {
     expect(stacks).toContain('fetchStacks');
   });
 
+  it('keeps the left side ribbon in Layout.astro for non-account pages and hides it on account routes', () => {
+    const layout = layoutSource();
+    expect(layout).toContain('id="hub-left-rail"');
+    expect(layout).toContain('showLeftRibbon = !isAccountPage');
+    expect(layout).toContain('/^\\/(?:profile(?:\\/|$)|hidden(?:\\/|$))/i');
+  });
+
   it('given the site footer, then it has the brand, tagline, link row and attribution', () => {
     const footer = section(layoutSource(), '<footer class="site-footer">', '</footer>');
     expect(footer).toContain('class="footer-brand"');

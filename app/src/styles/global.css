@@ -657,3 +657,142 @@ a.badge-link:hover {
 .about-close:hover {
   background: var(--surface-hover);
 }
+
+.page-with-rail {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.page-main {
+  min-width: 0;
+}
+
+.left-rail {
+  position: sticky;
+  top: 4.5rem;
+  z-index: 35;
+  width: 56px;
+  margin-top: 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.45rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  transition: width 0.16s ease, box-shadow 0.16s ease;
+}
+
+.left-rail.is-expanded {
+  width: 248px;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45);
+}
+
+.rail-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.rail-toggle-btn,
+.rail-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.55rem;
+  border-radius: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  text-decoration: none;
+  font-size: 0.86rem;
+  cursor: pointer;
+  width: 100%;
+  text-align: left;
+}
+
+.rail-link svg,
+.rail-toggle-btn svg {
+  flex-shrink: 0;
+}
+
+.rail-toggle-btn:hover,
+.rail-link:hover,
+.rail-link.is-active {
+  background: var(--surface-2);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.rail-cta {
+  margin-top: 0.35rem;
+  color: var(--accent);
+  border: 1px solid rgba(99, 102, 241, 0.35);
+}
+
+.rail-popout {
+  display: none;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.rail-popout strong {
+  font-size: 0.85rem;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.rail-detail {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.left-rail:not(.is-expanded) .rail-toggle-btn:hover .rail-popout,
+.left-rail:not(.is-expanded) .rail-toggle-btn:focus-visible .rail-popout,
+.left-rail:not(.is-expanded) .rail-link:hover .rail-popout,
+.left-rail:not(.is-expanded) .rail-link:focus-visible .rail-popout {
+  display: flex;
+  position: absolute;
+  left: calc(100% + 0.55rem);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 45;
+  padding: 0.48rem 0.72rem;
+  background: #1b1f2b;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+.left-rail.is-expanded .rail-popout {
+  display: flex;
+  overflow: hidden;
+}
+
+@media (max-width: 820px) {
+  .page-with-rail {
+    grid-template-columns: 1fr;
+  }
+  .left-rail {
+    position: static;
+    width: 100%;
+    margin-top: 0.75rem;
+  }
+  .left-rail.is-expanded {
+    width: 100%;
+  }
+  .rail-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .rail-link,
+  .rail-toggle-btn {
+    width: auto;
+  }
+}
