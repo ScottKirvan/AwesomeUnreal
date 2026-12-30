@@ -10,7 +10,7 @@ import {
   buildCodeReviewStandouts,
   buildHomeRows,
   buildUndergroundSpotlight,
-  groupBentoColumns,
+  packBentoTiles,
   pickQuietGems,
 } from '../src/lib/homeFeed.js';
 import { loadNewsJournal } from '../src/lib/news.js';
@@ -255,9 +255,10 @@ describe('homeFeed & FeedCard', () => {
     expect(home).toContain('fetchStacks');
     expect(home).toContain('/api/ratings-summary');
     expect(home).toContain('feed-strip--mixed-bento');
-    expect(home).toContain('bento-col');
-    expect(home).toContain('bento-col--wide');
-    expect(home).toContain('bento-col--narrow');
+    expect(home).toContain('packBentoTiles');
+    expect(home).toContain('grid-column:');
+    expect(home).toContain('grid-row:');
+    expect(home).toContain('is-filtered');
     expect(home).toContain('underground-picks-section');
     expect(home).not.toContain('Underground &amp; Code-Reviewed Picks');
     expect(home).not.toContain('Underground & Code-Reviewed Picks');
@@ -381,11 +382,33 @@ describe('homeFeed & FeedCard', () => {
     expect(creatorsRow?.items.map((i) => i.authorHandle)).toEqual(['@mordentral']);
 
     const mixedRow = rows.find((r) => r.id === 'mixed-feed');
-    const cols = groupBentoColumns(mixedRow?.items ?? []);
-    expect(cols.length).toBeGreaterThan(0);
-    expect(cols[0].variant).toBe('wide');
-    expect(cols[0].items[0].span).toBe('wide');
-    expect(cols.slice(1).every((c) => c.variant === 'narrow' && c.items.length <= 2)).toBe(true);
+    const tiles = packBentoTiles(mixedRow?.items ?? [], 4);
+    expect(tiles.length).toBeGreaterThan(0);
+
+    const occupied = new Set<string>();
+    for (const tile of tiles) {
+      expect(tile.colStart).toBeGreaterThanOrEqual(1);
+      expect(tile.rowStart).toBeGreaterThanOrEqual(1);
+      expect(tile.rowStart + tile.rowSpan - 1).toBeLessThanOrEqual(4);
+
+      if (tile.item.kind === 'news' && tile.item.span === 'wide') {
+        expect([tile.colSpan, tile.rowSpan]).toEqual([2, 2]);
+      } else if (tile.item.kind === 'review' || tile.item.kind === 'news') {
+        expect([tile.colSpan, tile.rowSpan]).toEqual([2, 1]);
+      } else if (tile.item.kind === 'resource' || tile.item.kind === 'stack') {
+        expect([tile.colSpan, tile.rowSpan]).toEqual([1, 2]);
+      } else {
+        expect([tile.colSpan, tile.rowSpan]).toEqual([1, 1]);
+      }
+
+      for (let c = tile.colStart; c < tile.colStart + tile.colSpan; c += 1) {
+        for (let r = tile.rowStart; r < tile.rowStart + tile.rowSpan; r += 1) {
+          const key = `${c},${r}`;
+          expect(occupied.has(key)).toBe(false);
+          occupied.add(key);
+        }
+      }
+    }
   });
 
   it('wires in-page Plugins/Resources catalog panel, pop-out filter dialog, and live search on /', () => {
@@ -414,5 +437,52 @@ describe('homeFeed & FeedCard', () => {
     expect(home).toContain('groupCategories');
     expect(home).toContain('sortUeVersionsDesc');
     expect(home).toContain('compareByKey');
+  });
+
+  it('packs 2x2, 2x1, 1x2, and 1x1 bento tiles deterministically with zero overlaps', () => {
+    const baseStats = { upvotes: 10, comments: 2, impressions: '100' };
+    const mk = (id: string, kind: 'news' | 'review' | 'resource' | 'stack' | 'quiet-gem', span?: 'wide') => ({
+      id,
+      kind,
+      title: id,
+      detailHref: `/items/${id}/`,
+      authorName: 'Author',
+      tags: [],
+      metaText: 'Now',
+      stats: baseStats,
+      reason: 'Test',
+      span,
+    });
+
+    const tiles = packBentoTiles(
+      [
+        mk('lead-news', 'news', 'wide'),
+        mk('rev-1', 'review'),
+        mk('vid-1', 'news'),
+        mk('rel-1', 'resource'),
+        mk('gem-1', 'quiet-gem'),
+        mk('gem-2', 'quiet-gem'),
+        mk('stack-1', 'stack'),
+      ],
+      4,
+    );
+
+    expect(
+      tiles.map((t) => ({
+        id: t.item.id,
+        colStart: t.colStart,
+        colSpan: t.colSpan,
+        rowStart: t.rowStart,
+        rowSpan: t.rowSpan,
+      })),
+    ).toEqual([
+      { id: 'lead-news', colStart: 1, colSpan: 2, rowStart: 1, rowSpan: 2 },
+      { id: 'rev-1', colStart: 1, colSpan: 2, rowStart: 3, rowSpan: 1 },
+      { id: 'vid-1', colStart: 1, colSpan: 2, rowStart: 4, rowSpan: 1 },
+      { id: 'rel-1', colStart: 3, colSpan: 1, rowStart: 1, rowSpan: 2 },
+      { id: 'gem-1', colStart: 3, colSpan: 1, rowStart: 3, rowSpan: 1 },
+      { id: 'gem-2', colStart: 3, colSpan: 1, rowStart: 4, rowSpan: 1 },
+      { id: 'stack-1', colStart: 4, colSpan: 1, rowStart: 1, rowSpan: 2 },
+    ]);
   });
 });
