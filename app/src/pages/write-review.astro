@@ -1,0 +1,372 @@
+---
+import Layout from '../layouts/Layout.astro';
+
+const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
+---
+
+<Layout
+  title="Write a Review — Awesome Unreal"
+  description="Submit a community review and Unreal Engine compatibility report."
+>
+  <nav class="breadcrumb">
+    <a id="write-review-back-link" href={`${base}/`} data-base={base}>← Back to catalog</a>
+    <span>/</span>
+    <span>Write a Review</span>
+  </nav>
+
+  <section class="panel write-review-panel" id="write-review-shell" data-base={base}>
+    <header class="write-review-head">
+      <h1>Write a Review</h1>
+      <p id="write-review-target" class="muted" hidden>
+        Reviewing <strong id="write-review-target-name"></strong>
+        <span id="write-review-target-url-wrap" hidden>
+          (<a id="write-review-target-url" href="#" target="_blank" rel="noopener">repository ↗</a>)
+        </span>
+      </p>
+    </header>
+
+    <div id="reviews-signin-prompt" class="reviews-signin-prompt">
+      <p class="muted">Sign in with Bluesky to post a review and compatibility report.</p>
+      <button type="button" id="reviews-signin-btn" class="btn btn-primary">
+        Sign in with Bluesky to write a review
+      </button>
+    </div>
+
+    <form id="reviews-form" class="review-form" hidden>
+      <label id="review-subject-url-field" class="review-field" hidden>
+        <span>Repository URL</span>
+        <input
+          id="review-subject-url-input"
+          name="subjectUrl"
+          type="url"
+          placeholder="https://github.com/owner/repo"
+        />
+      </label>
+
+      <div class="review-form-row">
+        <label class="review-field">
+          <span>Rating <span class="muted">(optional)</span></span>
+          <select id="review-rating-input" name="rating">
+            <option value="">No rating (optional)</option>
+            <option value="5">★★★★★ (5)</option>
+            <option value="4">★★★★☆ (4)</option>
+            <option value="3">★★★☆☆ (3)</option>
+            <option value="2">★★☆☆☆ (2)</option>
+            <option value="1">★☆☆☆☆ (1)</option>
+          </select>
+        </label>
+        <label class="review-field review-field-grow">
+          <span>Title <span class="muted">(optional)</span></span>
+          <input
+            id="review-title-input"
+            name="title"
+            type="text"
+            maxlength="100"
+            placeholder="Short summary (optional)"
+          />
+        </label>
+      </div>
+
+      <label class="review-field">
+        <span>Review</span>
+        <textarea
+          id="review-body-input"
+          name="body"
+          rows="4"
+          maxlength="3000"
+          placeholder="Share your experience, setup notes, or gotchas…"
+        ></textarea>
+      </label>
+
+      <details class="review-compat-details" open>
+        <summary>UE Compatibility Report (optional)</summary>
+        <div class="review-compat-grid">
+          <label class="review-field">
+            <span>UE Version <span class="muted">(optional)</span></span>
+            <input
+              id="review-ue-version-input"
+              name="ueVersion"
+              type="text"
+              maxlength="32"
+              placeholder="e.g. 5.5"
+            />
+          </label>
+          <label class="review-field">
+            <span>Compatibility <span class="muted">(optional)</span></span>
+            <select id="review-compat-status-input" name="compatStatus">
+              <option value="">None (optional)</option>
+              <option value="works">works</option>
+              <option value="needs-patch">needs-patch</option>
+              <option value="broken">broken</option>
+            </select>
+          </label>
+          <label class="review-field">
+            <span>Platform <span class="muted">(optional)</span></span>
+            <select id="review-platform-input" name="platform">
+              <option value="">None (optional)</option>
+              <option value="Win64">Win64</option>
+              <option value="Linux">Linux</option>
+              <option value="Mac">Mac</option>
+              <option value="Android">Android</option>
+              <option value="IOS">IOS</option>
+            </select>
+          </label>
+        </div>
+      </details>
+
+      <div class="review-form-actions">
+        <button type="submit" id="review-submit-btn" class="btn btn-primary">
+          Post Review
+        </button>
+        <span id="review-form-status" class="review-form-status muted" aria-live="polite"></span>
+        <a id="review-posted-link" href={`${base}/`} class="btn" hidden>
+          View Community Reviews →
+        </a>
+      </div>
+    </form>
+  </section>
+</Layout>
+
+<script>
+  import { fetchCurrentUser, normalizeBase } from '../lib/authLoginUi.js';
+  import {
+    submitReview,
+    type ReviewCompatStatus,
+    type SubmitReviewPayload,
+    type UePlatform,
+  } from '../lib/reviews.js';
+
+  const shell = document.getElementById('write-review-shell');
+  const base = normalizeBase(shell?.getAttribute('data-base') ?? '');
+  const params = new URLSearchParams(window.location.search);
+  const resourceId = params.get('id')?.trim() ?? '';
+  const querySubjectUrl = params.get('subjectUrl')?.trim() ?? '';
+  const queryName = params.get('name')?.trim() ?? '';
+
+  const backLink = document.getElementById('write-review-back-link') as HTMLAnchorElement | null;
+  const postedLink = document.getElementById('review-posted-link') as HTMLAnchorElement | null;
+  const targetBanner = document.getElementById('write-review-target');
+  const targetNameEl = document.getElementById('write-review-target-name');
+  const targetUrlWrap = document.getElementById('write-review-target-url-wrap');
+  const targetUrlLink = document.getElementById('write-review-target-url') as HTMLAnchorElement | null;
+
+  const resourceReviewsHref = resourceId
+    ? `${base}/resources/${encodeURIComponent(resourceId)}/#community-reviews`
+    : `${base}/`;
+
+  if (backLink) {
+    backLink.href = resourceReviewsHref;
+    backLink.textContent = resourceId
+      ? `← Back to ${queryName || resourceId}`
+      : '← Back to catalog';
+  }
+  if (postedLink) {
+    postedLink.href = resourceReviewsHref;
+  }
+
+  const displayName = queryName || resourceId || querySubjectUrl;
+  if (targetBanner && targetNameEl && displayName) {
+    targetNameEl.textContent = displayName;
+    targetBanner.hidden = false;
+  }
+  if (targetUrlWrap && targetUrlLink && /^https?:\/\//i.test(querySubjectUrl)) {
+    targetUrlLink.href = querySubjectUrl;
+    targetUrlWrap.hidden = false;
+  }
+
+  const signinPrompt = document.getElementById('reviews-signin-prompt');
+  const signinBtn = document.getElementById('reviews-signin-btn');
+  const reviewsForm = document.getElementById('reviews-form') as HTMLFormElement | null;
+  const subjectUrlField = document.getElementById('review-subject-url-field');
+  const subjectUrlInput = document.getElementById('review-subject-url-input') as HTMLInputElement | null;
+  const ratingInput = document.getElementById('review-rating-input') as HTMLSelectElement | null;
+  const titleInput = document.getElementById('review-title-input') as HTMLInputElement | null;
+  const bodyInput = document.getElementById('review-body-input') as HTMLTextAreaElement | null;
+  const ueVersionInput = document.getElementById('review-ue-version-input') as HTMLInputElement | null;
+  const compatStatusInput = document.getElementById('review-compat-status-input') as HTMLSelectElement | null;
+  const platformInput = document.getElementById('review-platform-input') as HTMLSelectElement | null;
+  const submitBtn = document.getElementById('review-submit-btn') as HTMLButtonElement | null;
+  const formStatus = document.getElementById('review-form-status');
+
+  if (subjectUrlInput && querySubjectUrl) {
+    subjectUrlInput.value = querySubjectUrl;
+  } else if (subjectUrlField) {
+    subjectUrlField.hidden = false;
+  }
+
+  signinBtn?.addEventListener('click', () => {
+    const loginDialog = document.getElementById('login-dialog');
+    if (loginDialog instanceof HTMLDialogElement) {
+      loginDialog.showModal();
+      const handleInput = document.getElementById('login-handle-input');
+      if (handleInput instanceof HTMLInputElement) {
+        handleInput.focus();
+      }
+    }
+  });
+
+  void (async () => {
+    const me = await fetchCurrentUser(base);
+    if (signinPrompt) signinPrompt.hidden = Boolean(me.authenticated);
+    if (reviewsForm) reviewsForm.hidden = !me.authenticated;
+  })();
+
+  reviewsForm?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!formStatus || !submitBtn) return;
+
+    const subjectUrl = (subjectUrlInput?.value.trim() || querySubjectUrl).trim();
+    if (!subjectUrl) {
+      formStatus.textContent = 'Repository URL is required.';
+      return;
+    }
+
+    const ratingRaw = ratingInput?.value.trim() ?? '';
+    const rating = ratingRaw ? Number(ratingRaw) : undefined;
+    const title = titleInput?.value.trim() ?? '';
+    const body = bodyInput?.value.trim() ?? '';
+    const ueVersion = ueVersionInput?.value.trim() ?? '';
+    const compatStatus = (compatStatusInput?.value.trim() ?? '') as ReviewCompatStatus | '';
+    const platform = (platformInput?.value.trim() ?? '') as UePlatform | '';
+
+    if ((ueVersion || compatStatus || platform) && (!ueVersion || !compatStatus)) {
+      formStatus.textContent =
+        'Please provide both UE Version and Compatibility when adding a compatibility report.';
+      return;
+    }
+
+    if (!rating && !title && !body && !ueVersion) {
+      formStatus.textContent =
+        'Please add a rating, review text, or compatibility report before submitting.';
+      return;
+    }
+
+    const payload: SubmitReviewPayload = {
+      subjectUrl,
+      ...(rating !== undefined ? { rating } : {}),
+      ...(title ? { title } : {}),
+      ...(body ? { body } : {}),
+      ...(ueVersion && compatStatus
+        ? {
+            compatibility: {
+              ueVersion,
+              status: compatStatus,
+              ...(platform ? { platform } : {}),
+            },
+          }
+        : {}),
+    };
+
+    submitBtn.disabled = true;
+    formStatus.textContent = 'Submitting…';
+
+    const result = await submitReview(base, payload);
+    submitBtn.disabled = false;
+
+    if (!result.ok) {
+      formStatus.textContent = result.message || result.error || 'Failed to submit review.';
+      return;
+    }
+
+    reviewsForm.reset();
+    if (subjectUrlInput && querySubjectUrl) {
+      subjectUrlInput.value = querySubjectUrl;
+    }
+    formStatus.textContent = 'Review posted!';
+    if (postedLink) postedLink.hidden = false;
+  });
+</script>
+
+<style>
+  .breadcrumb {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 1.25rem 0 0.5rem;
+    font-size: 0.875rem;
+  }
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.25rem;
+    margin: 1rem 0 1.5rem;
+    max-width: 760px;
+  }
+  .write-review-head h1 {
+    margin: 0 0 0.35rem;
+    font-size: 1.45rem;
+  }
+  .muted {
+    color: var(--text-muted);
+    font-size: 0.875rem;
+  }
+  .reviews-signin-prompt {
+    margin-top: 1rem;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.65rem;
+  }
+  .review-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    margin-top: 1rem;
+  }
+  .review-form[hidden] {
+    display: none;
+  }
+  .review-form-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+  .review-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    font-size: 0.85rem;
+    font-weight: 500;
+  }
+  .review-field-grow {
+    flex: 1 1 240px;
+  }
+  .review-field input,
+  .review-field select,
+  .review-field textarea {
+    padding: 0.5rem 0.65rem;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.875rem;
+  }
+  .review-compat-details {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.55rem 0.8rem;
+    background: var(--bg);
+  }
+  .review-compat-details summary {
+    cursor: pointer;
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+  .review-compat-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 0.75rem;
+    margin-top: 0.75rem;
+  }
+  .review-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .review-form-status {
+    font-size: 0.85rem;
+  }
+</style>

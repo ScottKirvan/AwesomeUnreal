@@ -158,7 +158,8 @@ describe('buildUndergroundEntries', () => {
       kindLabel: 'Code Review',
       title: 'Cool Plugin scored 82/100',
       body: ['Safety 95 · Code Quality 70'],
-      href: '/app/resources/owner-plugin-abc123/',
+      href: '/app/code-review/owner-plugin-abc123/',
+      links: [{ label: 'Cool Plugin', href: '/app/resources/owner-plugin-abc123/' }],
     });
   });
 

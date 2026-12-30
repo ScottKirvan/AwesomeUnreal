@@ -124,10 +124,21 @@ describe('inferUeVersions', () => {
   });
 });
 
-describe('resource detail .uplugin Inspector panel', () => {
-  it('omits the .uplugin Inspector section when resource.upluginMeta is absent', () => {
-    const page = readFileSync(path.resolve(process.cwd(), 'src/pages/resources/[id].astro'), 'utf8');
-    expect(page).toMatch(/resource\.upluginMeta\s*&&\s*\(\s*<section class="panel">\s*<h2>\.uplugin Inspector<\/h2>/s);
-    expect(page).not.toContain('No <code>.uplugin</code> manifest detected');
+describe('code review .uplugin Summary panel', () => {
+  it('omits the .uplugin Summary section when resource.upluginMeta is absent', () => {
+    const codeReviewPage = readFileSync(
+      path.resolve(process.cwd(), 'src/pages/code-review/[id].astro'),
+      'utf8',
+    );
+    expect(codeReviewPage).toMatch(
+      /resource\.upluginMeta\s*&&\s*\(\s*<section class="panel">\s*<h2>\.uplugin Summary<\/h2>/s,
+    );
+    expect(codeReviewPage).not.toContain('No <code>.uplugin</code> manifest detected');
+
+    const detailPage = readFileSync(
+      path.resolve(process.cwd(), 'src/pages/resources/[id].astro'),
+      'utf8',
+    );
+    expect(detailPage).not.toContain('.uplugin Inspector');
   });
 });
