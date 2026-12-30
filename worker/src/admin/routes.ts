@@ -4,14 +4,19 @@ import {
   type AdminActionEntry,
   canAccept,
   canReject,
+  canUndoReject,
   type DeployOutcome,
   isListed,
+  isQueueView,
   parseRejectReason,
   parseSubmissionEdit,
   QUEUE_LIMITS,
   type QueuePage,
   type QueueReason,
   type QueueSubmission,
+  type QueueView,
+  rejectedFrom,
+  type SubmissionAction,
 } from '../../../app/src/lib/adminQueue.js';
 import { resourceIdFor } from '../../../app/src/lib/resourceId.js';
 import type { NameSource } from '../../../app/src/lib/submissionForm.js';
@@ -75,12 +80,22 @@ const COLUMNS =
   "(SELECT json_group_array(json_object('id', b.value ->> '$.id', 'label', b.value ->> '$.label', 'score', b.value -> '$.score')) " +
   "FROM json_each(s.autoqa_json, '$.codeReview.buckets') b WHERE json_type(s.autoqa_json, '$.codeReview.buckets') = 'array') AS scores";
 
-const PAGE_IDS =
-  `SELECT s.id FROM submissions s WHERE ${needsEditor(IN_README)} ORDER BY s.created_at DESC, s.id DESC LIMIT ?1 OFFSET ?2`;
-const PAGE_SQL = `SELECT ${COLUMNS} FROM submissions s WHERE ${needsEditor(IN_README)} ORDER BY s.created_at DESC, s.id DESC LIMIT ?1 OFFSET ?2`;
-const COUNT_SQL = `SELECT count(*) AS total FROM submissions s WHERE ${needsEditor(IN_README)}`;
-const PAGE_HISTORY_SQL =
-  `SELECT target_id, actor_did, actor_handle, action, detail_json, created_at FROM admin_actions WHERE target_id IN (${PAGE_IDS}) ORDER BY created_at, id`;
+// What each view lists: the default one what needs an editor, the other the editors'
+// rejections, so one can be undone. `[Proposed — unconfirmed]`
+function viewSql(where: string) {
+  const order = 'ORDER BY s.created_at DESC, s.id DESC LIMIT ?1 OFFSET ?2';
+  return {
+    page: `SELECT ${COLUMNS} FROM submissions s WHERE ${where} ${order}`,
+    count: `SELECT count(*) AS total FROM submissions s WHERE ${where}`,
+    history:
+      'SELECT target_id, actor_did, actor_handle, action, detail_json, created_at FROM admin_actions ' +
+      `WHERE target_id IN (SELECT s.id FROM submissions s WHERE ${where} ${order}) ORDER BY created_at, id`,
+  };
+}
+const VIEW_SQL: Record<QueueView, ReturnType<typeof viewSql>> = {
+  needs_action: viewSql(needsEditor(IN_README)),
+  rejected: viewSql("s.status = 'unpublished'"),
+};
 const CATEGORIES_SQL = 'SELECT DISTINCT category FROM resources ORDER BY category';
 const ONE_SQL = `SELECT ${COLUMNS}, ${needsEditor(IN_README)} AS in_queue FROM submissions s WHERE s.id = ?1`;
 const ONE_HISTORY_SQL = 'SELECT target_id, actor_did, actor_handle, action, detail_json, created_at FROM admin_actions WHERE target_id = ?1 ORDER BY created_at, id';
@@ -108,6 +123,7 @@ function queueSubmission(row: Row, history: AdminActionEntry[]): QueueSubmission
   if (status === 'autoqa_failed') reasons.push('autoqa_failed');
   if (isListed(status) && row.resource_id !== null && !inReadme) reasons.push('pending');
   if (nameSource === 'submitter' && status !== 'unpublished' && !inReadme) reasons.push('typed_name');
+  if (status === 'unpublished') reasons.push('rejected');
   return {
     id: String(row.id),
     name: String(row.name),
@@ -154,15 +170,22 @@ async function queue(request: Request, env: AdminEnv, editor: Editor): Promise<R
   if (limit instanceof Response) return limit;
   const offset = pageParameter(params, 'offset', 0, 0, Number.MAX_SAFE_INTEGER);
   if (offset instanceof Response) return offset;
+  const views = params.getAll('view');
+  const view = views[0] ?? 'needs_action';
+  if (views.length > 1 || !isQueueView(view)) {
+    return apiError(400, 'invalid_parameter', { parameter: 'view', message: 'view must be needs_action or rejected' });
+  }
+  const sql = VIEW_SQL[view];
   const [page, count, history, categories] = await env.DB.batch<Row>([
-    env.DB.prepare(PAGE_SQL).bind(limit, offset),
-    env.DB.prepare(COUNT_SQL),
-    env.DB.prepare(PAGE_HISTORY_SQL).bind(limit, offset),
+    env.DB.prepare(sql.page).bind(limit, offset),
+    env.DB.prepare(sql.count),
+    env.DB.prepare(sql.history).bind(limit, offset),
     env.DB.prepare(CATEGORIES_SQL),
   ]);
   const histories = historyByTarget(history.results);
   const body: QueuePage = {
     editor,
+    view,
     total: Number(count.results[0]?.total ?? 0),
     offset,
     limit,
@@ -267,7 +290,11 @@ async function reject(request: Request, env: AdminEnv, editor: Editor, id: strin
   const row = await stored(env, id);
   if (!row) return notFound();
   if (!canReject(row.status)) return apiError(409, 'invalid_status', { message: 'The submission is already rejected.' });
-  const detail = { from: { status: row.status, statusDetail: row.status_detail }, to: { status: 'unpublished' }, reason: reason.reason };
+  const detail = {
+    from: { status: row.status, statusDetail: row.status_detail, resourceId: row.resource_id },
+    to: { status: 'unpublished' },
+    reason: reason.reason,
+  };
   const [changed] = await env.DB.batch([
     env.DB.prepare("UPDATE submissions SET status = 'unpublished', status_detail = ?1, updated_at = ?2 WHERE id = ?3 AND status = ?4").bind(
       reason.reason,
@@ -279,6 +306,77 @@ async function reject(request: Request, env: AdminEnv, editor: Editor, id: strin
   ]);
   if (changed.meta.changes === 0) return conflict();
   return result(env, id, isListed(row.status) ? await startDeploy(env, outbound) : { status: 'not_needed' });
+}
+
+interface PriorState {
+  status: string;
+  statusDetail: string | null;
+  resourceId: string | null;
+  rejection: { createdAt: string; actorDid: string };
+}
+
+// The state a rejection's audit record says the submission had before it, or null when the
+// record doesn't say. A record from before reject kept resourceId means the reject left
+// resource_id in place (reject never writes it), so the row's own is the prior one.
+function priorState(record: Row, row: StoredSubmission): PriorState | null {
+  const detail = parseJson(record.detail_json) as { from?: Record<string, unknown> } | null;
+  const status = rejectedFrom(detail);
+  const from = detail?.from;
+  if (status === null || !from) return null;
+  const statusDetail = from.statusDetail;
+  if (statusDetail !== null && typeof statusDetail !== 'string') return null;
+  const resourceId = 'resourceId' in from ? from.resourceId : row.resource_id;
+  if (resourceId !== null && typeof resourceId !== 'string') return null;
+  return { status, statusDetail, resourceId, rejection: { createdAt: String(record.created_at), actorDid: String(record.actor_did) } };
+}
+
+// rowid breaks a tie between two records written in the same millisecond: it grows with
+// each insert, since nothing deletes from admin_actions.
+const LATEST_REJECTION_SQL =
+  "SELECT actor_did, detail_json, created_at FROM admin_actions WHERE target_id = ?1 AND action = 'submission_reject' " +
+  'ORDER BY created_at DESC, rowid DESC LIMIT 1';
+
+// Undo a rejection: the submission gets back the status, status_detail and resource_id its
+// latest rejection's audit record names, so it leaves the blacklist and is queued or listed
+// as it was. Without that record nothing is guessed. `[Proposed — unconfirmed]`
+async function undoReject(env: AdminEnv, editor: Editor, id: string, now: string, outbound: Outbound): Promise<Response> {
+  const row = await stored(env, id);
+  if (!row) return notFound();
+  if (!canUndoReject(row.status)) {
+    return apiError(409, 'invalid_status', { message: `A submission that is ${row.status} isn't rejected, so there is nothing to undo.` });
+  }
+  const record = await env.DB.prepare(LATEST_REJECTION_SQL).bind(id).first<Row>();
+  const prior = record ? priorState(record, row) : null;
+  if (!prior) {
+    return apiError(409, 'rejection_not_found', {
+      message: "No record of this rejection says what the submission was before it, so it can't be undone.",
+    });
+  }
+  const detail = {
+    from: { status: row.status, statusDetail: row.status_detail },
+    to: { status: prior.status, statusDetail: prior.statusDetail, resourceId: prior.resourceId },
+    rejection: prior.rejection,
+  };
+  let changed: D1Result[];
+  try {
+    changed = await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE submissions SET status = ?1, status_detail = ?2, resource_id = ?3, updated_at = ?4 WHERE id = ?5 AND status = 'unpublished' AND updated_at = ?6",
+      ).bind(prior.status, prior.statusDetail, prior.resourceId, now, id, row.updated_at),
+      audit(env, editor, 'submission_undo_reject', id, detail, now, 'status = ?8 AND updated_at = ?9 AND resource_id IS ?10', [
+        prior.status,
+        now,
+        prior.resourceId,
+      ]),
+    ]);
+  } catch (error) {
+    if (error instanceof Error && UNIQUE_PENDING.test(error.message)) {
+      return apiError(409, 'duplicate', { message: 'Another submission for this resource is pending, so this one stays rejected.' });
+    }
+    throw error;
+  }
+  if (changed[0].meta.changes === 0) return conflict();
+  return result(env, id, isListed(prior.status) ? await startDeploy(env, outbound) : { status: 'not_needed' });
 }
 
 async function edit(request: Request, env: AdminEnv, editor: Editor, id: string, now: string, outbound: Outbound): Promise<Response> {
@@ -334,11 +432,11 @@ function methodNotAllowed(allow: string): Response {
   return response;
 }
 
-type AdminRoute = { kind: 'queue' } | { kind: 'submission'; id: string; action: 'accept' | 'reject' | null } | { kind: 'badId' };
+type AdminRoute = { kind: 'queue' } | { kind: 'submission'; id: string; action: SubmissionAction | null } | { kind: 'badId' };
 
 function matchAdminRoute(pathname: string): AdminRoute | null {
   if (pathname === `${ADMIN_API_PREFIX}queue`) return { kind: 'queue' };
-  const match = /^\/api\/admin\/submissions\/([^/]+)(?:\/(accept|reject))?$/.exec(pathname);
+  const match = /^\/api\/admin\/submissions\/([^/]+)(?:\/(accept|reject|undo-reject))?$/.exec(pathname);
   if (!match) return null;
   let id: string;
   try {
@@ -347,7 +445,7 @@ function matchAdminRoute(pathname: string): AdminRoute | null {
     return { kind: 'badId' };
   }
   if (id.length === 0 || id.length > MAX_SUBMISSION_ID_LENGTH) return { kind: 'badId' };
-  return { kind: 'submission', id, action: (match[2] as 'accept' | 'reject' | undefined) ?? null };
+  return { kind: 'submission', id, action: (match[2] as SubmissionAction | undefined) ?? null };
 }
 
 // Every /api/admin/* request: the session and its permission, then the route, so nothing
@@ -377,5 +475,6 @@ export async function handleAdminApi(request: Request, env: AdminEnv, outbound: 
   const now = new Date(nowMs).toISOString();
   if (route.action === 'accept') return accept(env, editor, route.id, now, outbound);
   if (route.action === 'reject') return reject(request, env, editor, route.id, now, outbound);
+  if (route.action === 'undo-reject') return undoReject(env, editor, route.id, now, outbound);
   return edit(request, env, editor, route.id, now, outbound);
 }

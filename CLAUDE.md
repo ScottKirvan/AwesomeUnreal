@@ -158,7 +158,7 @@ found. A commit or PR isn't finished until that check has run.
   and `app/src/lib/submittedListings.ts` merges published submissions into enrichment
   (`enrich.ts --submissions`). Spec: `cloudflare.md` §3, `au_vetting.md`.
 - **Editor queue:** the page is `app/src/pages/admin/index.astro` (`/admin/`); `GET
-  /api/admin/queue` and the accept, reject and edit routes are `worker/src/admin/`,
+  /api/admin/queue` and the accept, reject, undo-reject and edit routes are `worker/src/admin/`,
   sharing `app/src/lib/adminQueue.ts` with the page. Site permissions control it: every
   admin route needs a signed-in session (`worker/src/auth/`) whose subject
   `can(subject, 'editor:curate')` allows (`worker/src/permissions.ts`), else 401 or 403;

@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestHarness, type TestHarness } from 'wrangler';
 import type { ActionResult, QueuePage } from '../../app/src/lib/adminQueue.js';
 import { listedSubmissions, LISTED_SQL, REJECTIONS_SQL } from '../scripts/submission-store.mjs';
-import { mergeSubmittedEntries } from '../../app/src/lib/submittedListings.js';
+import { LISTED_STATUSES, mergeSubmittedEntries } from '../../app/src/lib/submittedListings.js';
 import { makeResourceId } from '../../app/src/lib/url.js';
 import type { AdminEnv } from '../src/admin/routes.js';
 import { generateDpopKeyPair } from '../src/auth/atprotoOAuth.js';
@@ -213,12 +213,14 @@ describe('given the admin API on local D1, with real sessions and site permissio
   const reject = (id: string, reason: unknown, options: Parameters<typeof call>[2] = {}) =>
     call('POST', `/api/admin/submissions/${id}/reject`, { body: reason === undefined ? {} : { reason }, ...options });
   const edit = (id: string, body: unknown, options: Parameters<typeof call>[2] = {}) => call('PATCH', `/api/admin/submissions/${id}`, { body, ...options });
+  const undoReject = (id: string, options: Parameters<typeof call>[2] = {}) => call('POST', `/api/admin/submissions/${id}/undo-reject`, { body: {}, ...options });
 
   const ROUTES: [string, string, unknown?][] = [
     ['GET', '/api/admin/queue'],
     ['PATCH', '/api/admin/submissions/s1', { name: 'X' }],
     ['POST', '/api/admin/submissions/s1/accept', {}],
     ['POST', '/api/admin/submissions/s1/reject', { reason: 'Spam' }],
+    ['POST', '/api/admin/submissions/s1/undo-reject', {}],
     ['GET', '/api/admin/anything-else'],
   ];
 
@@ -547,7 +549,7 @@ describe('given the admin API on local D1, with real sessions and site permissio
       const [action] = await actions();
       expect(action).toMatchObject({ actor_did: EDITOR_DID, actor_handle: EDITOR_HANDLE, action: 'submission_reject', target_id: 'held' });
       expect(JSON.parse(String(action.detail_json))).toEqual({
-        from: { status: 'held', statusDetail: 'It has no license.' },
+        from: { status: 'held', statusDetail: 'It has no license.', resourceId: null },
         to: { status: 'unpublished' },
         reason: 'Bundles a crypto miner.',
       });
@@ -563,6 +565,174 @@ describe('given the admin API on local D1, with real sessions and site permissio
     it('then one already rejected is refused', async () => {
       await seed({ id: 'u', status: 'unpublished' });
       expect((await reject('u', 'Again')).response.status).toBe(409);
+    });
+  });
+
+  describe('when an editor undoes a rejection', () => {
+    const rejections = async () => (await db.prepare(REJECTIONS_SQL).all<Record<string, unknown>>()).results;
+    const listed = async () => listedSubmissions((await db.prepare(LISTED_SQL).all<Record<string, unknown>>()).results);
+
+    const priors: [string, Seed][] = [
+      ['held', { id: 'sub', status: 'held', status_detail: 'It has no license.' }],
+      ['autoqa_failed', { id: 'sub', status: 'autoqa_failed', status_detail: 'autoQA run 9 stopped before it finished.' }],
+      ...LISTED_STATUSES.map((status): [string, Seed] => [status, { id: 'sub', status, status_detail: null, resource_id: 'someone-sub-abc123' }]),
+    ];
+
+    it.each(priors)('then one rejected from %s gets back that status, its status_detail and its resource_id', async (_label, prior) => {
+      await seed(prior);
+      expect((await reject('sub', 'Looked like spam.')).response.status).toBe(200);
+      const { response, body } = await undoReject('sub');
+      expect(response.status).toBe(200);
+      expect(await submission('sub')).toMatchObject({ status: prior.status, status_detail: prior.status_detail ?? null, resource_id: prior.resource_id ?? null });
+      const result = body as unknown as ActionResult;
+      expect(result.submission).toMatchObject({ status: prior.status, statusDetail: prior.status_detail ?? null, resourceId: prior.resource_id ?? null });
+      expect(await rejections()).toEqual([]);
+    });
+
+    it('then a held one is back in the queue as it was, and a published one is listed again', async () => {
+      await seed({ id: 'held', status: 'held', status_detail: 'It has no license.' });
+      await seed({ id: 'pub', status: 'published', resource_id: 'someone-pub-abc123' });
+      await reject('held', 'Spam.');
+      await reject('pub', 'Spam.');
+      expect((await undoReject('held')).body).toMatchObject({ inQueue: true, submission: { reasons: ['held'] } });
+      expect((await queue()).page.submissions.map((s) => s.id)).toContain('held');
+      await undoReject('pub');
+      expect((await listed()).map((s) => [s.id, s.resourceId])).toEqual([['pub', 'someone-pub-abc123']]);
+    });
+
+    it('then the blacklist autoQA checks no longer has it', async () => {
+      await seed({ id: 'held', status: 'held' });
+      await reject('held', 'Bundles a crypto miner.');
+      expect((await rejections()).map((r) => r.id)).toEqual(['held']);
+      await undoReject('held');
+      expect(await rejections()).toEqual([]);
+    });
+
+    it("then it is recorded in admin_actions with the editor's DID and handle, from-status and to-status", async () => {
+      await seed({ id: 'held', status: 'held', status_detail: 'It has no license.' });
+      await reject('held', 'Spam.');
+      await undoReject('held');
+      const [rejection, undo] = await actions();
+      expect(undo).toMatchObject({ actor_did: EDITOR_DID, actor_handle: EDITOR_HANDLE, action: 'submission_undo_reject', target_id: 'held' });
+      expect(JSON.parse(String(undo.detail_json))).toEqual({
+        from: { status: 'unpublished', statusDetail: 'Spam.' },
+        to: { status: 'held', statusDetail: 'It has no license.', resourceId: null },
+        rejection: { createdAt: rejection.created_at, actorDid: EDITOR_DID },
+      });
+    });
+
+    it('then only the latest rejection is undone', async () => {
+      await seed({ id: 'sub', status: 'autoqa_failed', status_detail: 'Pass 2 did not finish.' });
+      await reject('sub', 'First.');
+      await undoReject('sub');
+      expect((await accept('sub')).response.status).toBe(200);
+      const published = await submission('sub');
+      await reject('sub', 'Second.');
+      await undoReject('sub');
+      expect(await submission('sub')).toMatchObject({ status: 'published', status_detail: null, resource_id: published?.resource_id });
+    });
+
+    it('then a rejection recorded before rejections kept resource_id keeps the resource_id the reject left in place', async () => {
+      await seed({ id: 'old', status: 'unpublished', status_detail: 'Spam.', resource_id: 'someone-old-abc123' });
+      await db
+        .prepare('INSERT INTO admin_actions (id, actor_did, actor_handle, action, target_id, detail_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .bind('a1', EDITOR_DID, EDITOR_HANDLE, 'submission_reject', 'old', JSON.stringify({ from: { status: 'published', statusDetail: null }, to: { status: 'unpublished' }, reason: 'Spam.' }), '2026-12-27T01:00:00.000Z')
+        .run();
+      expect((await undoReject('old')).response.status).toBe(200);
+      expect(await submission('old')).toMatchObject({ status: 'published', status_detail: null, resource_id: 'someone-old-abc123' });
+    });
+
+    it('then, without an audit record of the rejection, it is refused and nothing changes', async () => {
+      await seed({ id: 'u', status: 'unpublished', status_detail: 'Spam.' });
+      const { response, body } = await undoReject('u');
+      expect(response.status).toBe(409);
+      expect(body.error).toBe('rejection_not_found');
+      expect(await submission('u')).toMatchObject({ status: 'unpublished', status_detail: 'Spam.' });
+      expect(await actions()).toEqual([]);
+    });
+
+    it('then a rejection record that names no prior status is refused too', async () => {
+      await seed({ id: 'u', status: 'unpublished', status_detail: 'Spam.' });
+      await db
+        .prepare('INSERT INTO admin_actions (id, actor_did, action, target_id, detail_json, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .bind('a1', EDITOR_DID, 'submission_reject', 'u', JSON.stringify({ reason: 'Spam.' }), '2026-12-27T01:00:00.000Z')
+        .run();
+      const { response, body } = await undoReject('u');
+      expect(response.status).toBe(409);
+      expect(body.error).toBe('rejection_not_found');
+      expect((await submission('u'))?.status).toBe('unpublished');
+    });
+
+    it('then one that is not rejected is refused', async () => {
+      await seed({ id: 'held', status: 'held' });
+      const { response, body } = await undoReject('held');
+      expect(response.status).toBe(409);
+      expect(body.error).toBe('invalid_status');
+      expect(await actions()).toEqual([]);
+    });
+
+    it('then an unknown submission is a 404', async () => {
+      expect((await undoReject('missing')).response.status).toBe(404);
+    });
+
+    it('then, when another submission of the resource is pending meanwhile, it is refused and nothing is recorded', async () => {
+      await seed({ id: 'held', status: 'held', subject_url: 'https://github.com/someone/same' });
+      await reject('held', 'Spam.');
+      await seed({ id: 'again', status: 'received', subject_url: 'https://github.com/Someone/Same' });
+      const { response, body } = await undoReject('held');
+      expect(response.status).toBe(409);
+      expect(body.error).toBe('duplicate');
+      expect((await submission('held'))?.status).toBe('unpublished');
+      expect((await actions()).map((a) => a.action)).toEqual(['submission_reject']);
+    });
+
+    it('then a change sent from another site is refused', async () => {
+      await seed({ id: 'held', status: 'held' });
+      await reject('held', 'Spam.');
+      const { response, body } = await undoReject('held', { origin: 'https://evil.example' });
+      expect(response.status).toBe(403);
+      expect(body.error).toBe('cross_origin');
+      expect((await submission('held'))?.status).toBe('unpublished');
+    });
+
+    it('then restoring a listed status starts a deploy with the refresh GitHub App, and says the next deploy without it', async () => {
+      await seed({ id: 'pub', status: 'published', resource_id: 'someone-pub-abc123' });
+      await reject('pub', 'Spam.');
+      const started = await undoReject('pub', { env: WITH_REFRESH_APP });
+      expect(started.body.deploy).toEqual({ status: 'started' });
+      expect(started.net.github.at(-1)).toMatchObject({ path: '/repos/ScottKirvan/AwesomeUnreal/actions/workflows/deploy.yml/dispatches', body: { ref: 'main', inputs: { enrich_mode: 'incremental', deploy_target: 'production' } } });
+
+      await reject('pub', 'Spam again.');
+      const later = await undoReject('pub');
+      expect(later.body.deploy).toEqual({ status: 'not_configured' });
+      expect(later.net.github).toEqual([]);
+    });
+
+    it('then restoring a status that is not listed needs no deploy', async () => {
+      await seed({ id: 'held', status: 'held' });
+      await reject('held', 'Spam.');
+      const { body, net } = await undoReject('held', { env: WITH_REFRESH_APP });
+      expect(body.deploy).toEqual({ status: 'not_needed' });
+      expect(net.github).toEqual([]);
+    });
+
+    it('then the rejected submissions are listed apart from the default queue, which stays on what needs action', async () => {
+      await seed({ id: 'held', status: 'held', created_at: '2026-12-27T02:00:00.000Z' });
+      await seed({ id: 'r1', status: 'held', name_source: 'submitter', created_at: '2026-12-27T03:00:00.000Z' });
+      await seed({ id: 'r2', status: 'published', resource_id: 'someone-r2-abc123', created_at: '2026-12-27T04:00:00.000Z' });
+      await reject('r1', 'Spam.');
+      await reject('r2', 'Not Unreal.');
+      const needs = (await queue()).page;
+      expect(needs).toMatchObject({ view: 'needs_action', total: 1 });
+      expect(needs.submissions.map((s) => s.id)).toEqual(['held']);
+      const rejected = (await queue('?view=rejected')).page;
+      expect(rejected).toMatchObject({ view: 'rejected', total: 2 });
+      expect(rejected.submissions.map((s) => [s.id, s.status, s.statusDetail, s.reasons])).toEqual([
+        ['r2', 'unpublished', 'Not Unreal.', ['rejected']],
+        ['r1', 'unpublished', 'Spam.', ['rejected']],
+      ]);
+      expect(rejected.submissions[0].history.map((h) => h.action)).toEqual(['submission_reject']);
+      expect((await queue('?view=everything')).response.status).toBe(400);
     });
   });
 

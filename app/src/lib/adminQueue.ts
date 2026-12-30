@@ -9,22 +9,34 @@ export const ADMIN_SUBMISSIONS_ENDPOINT = '/api/admin/submissions/';
 export const QUEUE_LIMITS = { defaultPage: 50, maxPage: 100 } as const;
 export const REJECT_REASON_LIMIT = 500;
 
-export function adminSubmissionUrl(id: string, action?: 'accept' | 'reject'): string {
+export type SubmissionAction = 'accept' | 'reject' | 'undo-reject';
+
+export function adminSubmissionUrl(id: string, action?: SubmissionAction): string {
   return `${ADMIN_SUBMISSIONS_ENDPOINT}${encodeURIComponent(id)}${action ? `/${action}` : ''}`;
 }
 
-// Why a submission needs a human: held or failed by autoQA, published but not yet in the
-// README, or named by its submitter rather than by GitHub.
-export type QueueReason = 'held' | 'autoqa_failed' | 'pending' | 'typed_name';
+// The default view holds what needs an editor; the rejected one holds the blacklist, so a
+// rejection can be undone. `[Proposed — unconfirmed]`
+export const QUEUE_VIEWS = ['needs_action', 'rejected'] as const;
+export type QueueView = (typeof QUEUE_VIEWS)[number];
+
+export function isQueueView(value: string): value is QueueView {
+  return (QUEUE_VIEWS as readonly string[]).includes(value);
+}
+
+// Why a submission is listed: held or failed by autoQA, published but not yet in the
+// README, named by its submitter rather than by GitHub, or rejected by an editor.
+export type QueueReason = 'held' | 'autoqa_failed' | 'pending' | 'typed_name' | 'rejected';
 
 export const QUEUE_REASON_LABELS: Record<QueueReason, string> = {
   held: 'Held by autoQA',
   autoqa_failed: 'autoQA could not finish',
   pending: 'Published, not yet in the README',
   typed_name: 'Name typed by the submitter',
+  rejected: 'Rejected by an editor',
 };
 
-export type AdminAction = 'submission_accept' | 'submission_reject' | 'submission_edit';
+export type AdminAction = 'submission_accept' | 'submission_reject' | 'submission_undo_reject' | 'submission_edit';
 
 export interface AdminActionEntry {
   action: AdminAction;
@@ -62,6 +74,7 @@ export interface QueueSubmission {
 
 export interface QueuePage {
   editor: { did: string; handle: string | null };
+  view: QueueView;
   total: number;
   offset: number;
   limit: number;
@@ -89,6 +102,16 @@ export function canAccept(status: string): boolean {
 
 export function canReject(status: string): boolean {
   return status !== 'unpublished';
+}
+
+export function canUndoReject(status: string): boolean {
+  return status === 'unpublished';
+}
+
+// The status a rejection's audit record says the submission had before it, if it names one.
+export function rejectedFrom(detail: unknown): string | null {
+  const from = (detail as { from?: { status?: unknown } } | null)?.from?.status;
+  return typeof from === 'string' && from !== 'unpublished' ? from : null;
 }
 
 export function isListed(status: string): boolean {

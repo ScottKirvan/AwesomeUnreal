@@ -79,6 +79,7 @@ const FAILED: QueueSubmission = {
 
 const page1 = (overrides: Partial<QueuePage> = {}): QueuePage => ({
   editor: { did: 'did:plc:editor1', handle: 'editor.example.com' },
+  view: 'needs_action',
   total: 3,
   offset: 0,
   limit: 50,
@@ -250,6 +251,109 @@ test.describe('given an editor on /admin/', () => {
     await expect(page.locator('.queue-item')).toHaveCount(4);
     await expect(page.locator('#queue-more')).toBeHidden();
     expect(offsets).toEqual(['0', '3']);
+  });
+});
+
+const REJECTED: QueueSubmission = {
+  ...HELD,
+  id: 'rejected-1',
+  name: 'Miner Plugin',
+  status: 'unpublished',
+  statusDetail: 'Bundles a crypto miner.',
+  reasons: ['rejected'],
+  history: [
+    {
+      action: 'submission_reject',
+      actorDid: 'did:plc:editor1',
+      actorHandle: 'editor.example.com',
+      createdAt: '2026-12-28T09:00:00.000Z',
+      detail: { from: { status: 'held', statusDetail: HELD.statusDetail, resourceId: null }, to: { status: 'unpublished' }, reason: 'Bundles a crypto miner.' },
+    },
+  ],
+};
+
+const rejectedPage = (overrides: Partial<QueuePage> = {}) => page1({ view: 'rejected', total: 1, submissions: [REJECTED], ...overrides });
+const byView = (url: URL) => ({ json: url.searchParams.get('view') === 'rejected' ? rejectedPage() : page1() });
+
+test.describe('given an editor looking at rejected submissions', () => {
+  test('when the queue loads, then it holds only what needs action, and no card offers an undo', async ({ page }) => {
+    const views: (string | null)[] = [];
+    await stubApi(page, { queue: (url) => (views.push(url.searchParams.get('view')), byView(url)) });
+    await page.goto(`${site.origin}${base}admin/`);
+
+    await expect(page.locator('.queue-item')).toHaveCount(3);
+    await expect(page.locator('[data-queue-view="needs_action"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.undo-btn:visible')).toHaveCount(0);
+    expect(views).toEqual(['needs_action']);
+  });
+
+  test('when the editor opens Rejected, then the rejected ones are listed with their reason and an undo', async ({ page }) => {
+    const views: (string | null)[] = [];
+    await stubApi(page, { queue: (url) => (views.push(url.searchParams.get('view')), byView(url)) });
+    await page.goto(`${site.origin}${base}admin/`);
+    await expect(page.locator('.queue-item')).toHaveCount(3);
+
+    await page.locator('[data-queue-view="rejected"]').click();
+    await expect(page.locator('.queue-item')).toHaveCount(1);
+    await expect(page.locator('[data-queue-view="rejected"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#queue-summary')).toHaveText('1 rejected · signed in as editor.example.com');
+    const card = item(page, 'rejected-1');
+    await expect(card.locator('.badge')).toHaveText(['Rejected by an editor']);
+    await expect(card.locator('.autoqa-detail')).toHaveText('Rejected: Bundles a crypto miner.');
+    await expect(card.locator('.undo-btn')).toBeVisible();
+    await expect(card.locator('.accept-btn')).toBeHidden();
+    await expect(card.locator('.reject-form')).toBeHidden();
+
+    await page.locator('[data-queue-view="needs_action"]').click();
+    await expect(page.locator('.queue-item')).toHaveCount(3);
+    expect(views).toEqual(['needs_action', 'rejected', 'needs_action']);
+  });
+
+  test('when the editor undoes one, then it asks first, Cancel sends nothing, and confirming restores it to the queue', async ({ page }) => {
+    const sent = await stubApi(page, { queue: byView, act: () => ({ json: result({ ...HELD, id: 'rejected-1', name: 'Miner Plugin' }, { status: 'not_needed' }) }) });
+    await page.goto(`${site.origin}${base}admin/`);
+    await page.locator('[data-queue-view="rejected"]').click();
+    const card = item(page, 'rejected-1');
+
+    await card.locator('.undo-btn').click();
+    await expect(card.locator('.undo-question')).toHaveText('Undo this rejection? It goes back to held.');
+    await card.locator('.undo-cancel-btn').click();
+    await expect(card.locator('.undo-confirm')).toBeHidden();
+    expect(sent).toEqual([]);
+
+    await card.locator('.undo-btn').click();
+    await card.locator('.undo-confirm-btn').click();
+    await expect(card.locator('.item-status')).toHaveText('Saved. It is back in the editor queue.');
+    expect(sent).toEqual([{ method: 'POST', path: '/api/admin/submissions/rejected-1/undo-reject', body: {} }]);
+    await expect(card.locator('.fact-status')).toHaveText('held');
+    await expect(card.locator('.undo-btn')).toBeHidden();
+    await expect(card.locator('.reject-form')).toBeVisible();
+  });
+
+  test('when an undo restores a listing and no deploy can start, then the card says it shows at the next deploy', async ({ page }) => {
+    const restored: QueueSubmission = { ...HELD, id: 'rejected-1', status: 'published', statusDetail: null, resourceId: 'someone-miner-abc123', reasons: ['pending'] };
+    await stubApi(page, { queue: byView, act: () => ({ json: result(restored, { status: 'not_configured' }) }) });
+    await page.goto(`${site.origin}${base}admin/`);
+    await page.locator('[data-queue-view="rejected"]').click();
+    const card = item(page, 'rejected-1');
+
+    await card.locator('.undo-btn').click();
+    await card.locator('.undo-confirm-btn').click();
+    await expect(card.locator('.item-status')).toHaveText('Saved. It shows on the site at the next deploy. It is back in the editor queue.');
+  });
+
+  test('when the undo is refused, then the card shows why and stays rejected', async ({ page }) => {
+    const message = "No record of this rejection says what the submission was before it, so it can't be undone.";
+    await stubApi(page, { queue: byView, act: () => ({ status: 409, json: { error: 'rejection_not_found', message } }) });
+    await page.goto(`${site.origin}${base}admin/`);
+    await page.locator('[data-queue-view="rejected"]').click();
+    const card = item(page, 'rejected-1');
+
+    await card.locator('.undo-btn').click();
+    await card.locator('.undo-confirm-btn').click();
+    await expect(card.locator('.item-status')).toHaveText(message);
+    await expect(card.locator('.fact-status')).toHaveText('unpublished');
+    await expect(card.locator('.undo-btn')).toBeVisible();
   });
 });
 
