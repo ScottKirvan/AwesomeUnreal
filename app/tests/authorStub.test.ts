@@ -9,14 +9,19 @@ describe('unclaimed GitHub author stubs', () => {
     expect(index).toContain('github.com/${r.githubOwner}.png');
   });
 
-  it('renders the unclaimed GitHub profile on member pages', () => {
+  it('renders the unclaimed GitHub profile on member pages via MemberProfileView', () => {
     const memberPage = readFileSync(
       path.resolve(process.cwd(), 'src/pages/members/[owner].astro'),
       'utf8',
     );
+    const mpv = readFileSync(
+      path.resolve(process.cwd(), 'src/components/MemberProfileView.astro'),
+      'utf8',
+    );
     expect(memberPage).toContain('Unclaimed GitHub Profile');
-    expect(memberPage).toContain('<h2>Maintained</h2>');
+    expect(memberPage).toContain('<MemberProfileView');
     expect(memberPage).toContain('Other Members You Should Know');
-    expect(memberPage).toContain('social-pills');
+    expect(mpv).toContain('<h2>Maintained</h2>');
+    expect(mpv).toContain('social-pills');
   });
 });
