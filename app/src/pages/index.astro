@@ -4,7 +4,11 @@ import path from 'node:path';
 import Layout from '../layouts/Layout.astro';
 import FeedCard from '../components/FeedCard.astro';
 import { loadCatalog } from '../lib/catalog.js';
-import { buildHomeRows } from '../lib/homeFeed.js';
+import {
+  buildCodeReviewStandouts,
+  buildHomeRows,
+  buildUndergroundSpotlight,
+} from '../lib/homeFeed.js';
 import { loadNewsJournal } from '../lib/news.js';
 import {
   buildUndergroundEntries,
@@ -26,6 +30,8 @@ const undergroundEntries = buildUndergroundEntries({
   base,
 });
 const rows = buildHomeRows(catalog, news, base, { undergroundEntries });
+const standouts = buildCodeReviewStandouts(catalog, base, 4);
+const undergroundSpotlight = buildUndergroundSpotlight(undergroundEntries, catalog, news, base);
 ---
 
 <Layout title="Awesome Unreal — Discovery Feed">
@@ -159,7 +165,6 @@ const rows = buildHomeRows(catalog, news, base, { undergroundEntries });
         <button type="button" class="feed-tab" data-feed-filter="review">Reviews</button>
         <button type="button" class="feed-tab" data-feed-filter="stack">Stacks</button>
         <button type="button" class="feed-tab" data-feed-filter="creator">Creators</button>
-        <button type="button" class="feed-tab" data-feed-filter="underground">Underground</button>
       </div>
 
       <div id="home-rows" class="home-rows" data-base={base}>
@@ -175,7 +180,7 @@ const rows = buildHomeRows(catalog, news, base, { undergroundEntries });
             </div>
             <div class={`feed-strip feed-strip--${row.layout}`}>
               {row.items.map((item) => (
-                <FeedCard item={item} />
+                <FeedCard item={item} layout={row.layout} />
               ))}
               {row.actionHref && row.actionLabel && (
                 <a href={row.actionHref} class="strip-end-card">
@@ -192,6 +197,79 @@ const rows = buildHomeRows(catalog, news, base, { undergroundEntries });
             </div>
           </section>
         ))}
+
+        {(standouts.length > 0 || undergroundSpotlight) && (
+          <section class="feed-row-section underground-picks-section" data-row-id="underground-picks">
+            <div class="row-head">
+              <h2>Underground &amp; Code-Reviewed Picks</h2>
+            </div>
+            <div class="underground-picks-grid">
+              <div class="picks-panel">
+                <h3 class="picks-panel-title">Code Review Standouts</h3>
+                {standouts.length > 0 ? (
+                  <ul class="standouts-list">
+                    {standouts.map((s) => (
+                      <li class="standout-row">
+                        <a href={s.detailHref} class="standout-name">
+                          {s.name}
+                        </a>
+                        <div class="standout-meta">
+                          <span class="standout-score">{s.score}/100</span>
+                          <span class="standout-pill">{s.lang}</span>
+                          {s.license && <span class="standout-pill">{s.license}</span>}
+                          <a
+                            href={s.detailHref}
+                            class="standout-star"
+                            aria-label={`View ${s.name} code review`}
+                            title="View code review"
+                          >
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+                            </svg>
+                          </a>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p class="picks-empty">Code review standouts appear as repositories are scored.</p>
+                )}
+              </div>
+
+              <div class="picks-panel picks-panel--underground">
+                <h3 class="picks-panel-title">From the Underground</h3>
+                {undergroundSpotlight ? (
+                  <div class="ug-spotlight-card">
+                    <div class="ug-spotlight-main">
+                      {undergroundSpotlight.imageUrl && (
+                        <a href={undergroundSpotlight.href} class="ug-spotlight-thumb">
+                          <img
+                            src={undergroundSpotlight.imageUrl}
+                            alt={undergroundSpotlight.title}
+                            loading="lazy"
+                          />
+                        </a>
+                      )}
+                      <div class="ug-spotlight-body">
+                        <a href={undergroundSpotlight.href} class="ug-spotlight-title">
+                          {undergroundSpotlight.title}
+                        </a>
+                        <p class="ug-spotlight-excerpt">{undergroundSpotlight.excerpt}</p>
+                      </div>
+                    </div>
+                    <div class="ug-spotlight-footer">
+                      <a href={`${base}/underground/`} class="ug-explore-link">
+                        Explore Underground →
+                      </a>
+                    </div>
+                  </div>
+                ) : (
+                  <p class="picks-empty">Fresh community dispatches appear here.</p>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
       </div>
     </main>
   </div>
@@ -264,6 +342,10 @@ const rows = buildHomeRows(catalog, news, base, { undergroundEntries });
     function applyTabFilter() {
       const sections = document.querySelectorAll<HTMLElement>('.feed-row-section');
       sections.forEach((sec) => {
+        if (sec.classList.contains('underground-picks-section')) {
+          sec.hidden = activeFilter !== 'all';
+          return;
+        }
         const cards = sec.querySelectorAll<HTMLElement>('.feed-card');
         let visibleCount = 0;
         cards.forEach((card) => {
@@ -396,29 +478,37 @@ const rows = buildHomeRows(catalog, news, base, { undergroundEntries });
 
         const body = document.createElement('a');
         body.href = detailHref;
-        body.className = 'feed-card-body';
+        body.className = 'feed-card-body feed-card-body--stack';
+        const collage = document.createElement('div');
+        collage.className = 'feed-card-collage feed-card-collage--top';
+        const placeholder = document.createElement('div');
+        placeholder.className = 'collage-placeholder';
+        placeholder.setAttribute('aria-hidden', 'true');
+        placeholder.textContent = 'Project Stack';
+        collage.appendChild(placeholder);
+        body.appendChild(collage);
+
         const titleEl = document.createElement('h3');
         titleEl.className = 'feed-card-title';
         titleEl.textContent = stack.name;
         body.appendChild(titleEl);
-        if (stack.description) {
-          const exc = document.createElement('p');
-          exc.className = 'feed-card-excerpt';
-          exc.textContent = stack.description;
-          body.appendChild(exc);
-        }
-        const tagsEl = document.createElement('div');
-        tagsEl.className = 'feed-card-tags';
-        for (const t of tags.slice(0, 3)) {
-          const chip = document.createElement('span');
-          chip.className = 'tag-chip';
-          chip.textContent = `#${t}`;
-          tagsEl.appendChild(chip);
-        }
+
+        const curatorEl = document.createElement('div');
+        curatorEl.className = 'stack-curator';
+        const byLabel = document.createElement('span');
+        byLabel.className = 'stack-curator-label';
+        byLabel.textContent = 'by curator:';
+        curatorEl.appendChild(byLabel);
+        const curatorHandle = document.createElement('span');
+        curatorHandle.className = 'stack-curator-handle';
+        curatorHandle.textContent = handle;
+        curatorEl.appendChild(curatorHandle);
+        body.appendChild(curatorEl);
+
         const metaEl = document.createElement('div');
         metaEl.className = 'feed-card-meta';
-        metaEl.textContent = 'Live Stack';
-        body.append(tagsEl, metaEl);
+        metaEl.textContent = `${stack.items.length} plugin${stack.items.length === 1 ? '' : 's'}${stack.targetUeVersion ? ` · UE ${stack.targetUeVersion}+` : ''}`;
+        body.appendChild(metaEl);
 
         const bottom = document.createElement('div');
         bottom.className = 'feed-card-bottom';
@@ -994,6 +1084,30 @@ const rows = buildHomeRows(catalog, news, base, { undergroundEntries });
     background: var(--border);
     border-radius: 999px;
   }
+  .feed-strip--mixed-bento {
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: repeat(2, minmax(0, auto));
+    grid-auto-columns: 300px;
+    gap: 1rem;
+    overflow-x: auto;
+    padding-bottom: 0.65rem;
+    scroll-snap-type: x proximity;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  .feed-strip--mixed-bento .feed-card {
+    flex: none;
+    width: 100%;
+    height: 100%;
+  }
+  .feed-strip--mixed-bento .feed-card--wide {
+    grid-column: span 2;
+  }
+  .feed-strip--mixed-bento .strip-end-card {
+    grid-row: 1 / -1;
+    min-width: 180px;
+  }
   .feed-card {
     position: relative;
     flex: 0 0 280px;
@@ -1015,14 +1129,227 @@ const rows = buildHomeRows(catalog, news, base, { undergroundEntries });
   .feed-card--wide {
     flex: 0 0 420px;
   }
-  .feed-strip--creators-row .feed-card--creator {
-    flex: 0 0 265px;
+  .feed-card--poster {
+    flex: 0 0 285px;
+    padding: 0;
+    gap: 0;
   }
-  .feed-strip--underground-picks .feed-card {
-    flex: 0 0 295px;
+  .feed-card--poster .feed-card-top {
+    position: absolute;
+    top: 0.55rem;
+    right: 0.55rem;
+    left: auto;
+    z-index: 6;
+    min-height: 0;
+    pointer-events: none;
   }
-  .feed-strip--underground-picks .feed-card--underground {
-    border-color: rgba(99, 102, 241, 0.35);
+  .feed-card--poster .feed-card-author {
+    display: none;
+  }
+  .feed-card--poster .feed-card-hover-actions {
+    background: rgba(15, 17, 23, 0.72);
+    backdrop-filter: blur(6px);
+    padding: 0.22rem;
+    border-radius: 10px;
+  }
+  .feed-card-body--poster {
+    padding: 0 0 0.75rem;
+    gap: 0.55rem;
+  }
+  .poster-media {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    background: linear-gradient(135deg, #1b2235 0%, #141722 100%);
+    overflow: visible;
+    border-radius: 11px 11px 0 0;
+    margin-bottom: 0.35rem;
+  }
+  .poster-media > img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    border-radius: 11px 11px 0 0;
+  }
+  .poster-fallback {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: rgba(226, 232, 240, 0.32);
+    border-radius: 11px 11px 0 0;
+  }
+  .poster-avatar {
+    position: absolute;
+    right: 0.7rem;
+    bottom: -14px;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 2px solid var(--surface);
+    background: var(--surface);
+    overflow: hidden;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .poster-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .feed-card-body--poster .feed-card-title,
+  .feed-card-body--poster .feed-card-badges {
+    padding: 0 0.85rem;
+  }
+  .feed-card--poster .feed-card-bottom {
+    padding: 0.5rem 0.85rem 0.7rem;
+  }
+  .feed-card--quiet-gem {
+    border-color: rgba(34, 197, 94, 0.55);
+    background: linear-gradient(145deg, rgba(34, 197, 94, 0.1) 0%, var(--surface) 60%);
+  }
+  .feed-card--quiet-gem:hover {
+    border-color: rgba(34, 197, 94, 0.85);
+  }
+  .feed-card-body--wide-news {
+    flex-direction: row;
+    align-items: stretch;
+    gap: 0.85rem;
+  }
+  .wide-news-thumb {
+    flex: 0 0 42%;
+    min-width: 160px;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+  }
+  .wide-news-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .wide-news-content {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    min-width: 0;
+    flex: 1;
+  }
+  .feed-card--stack {
+    flex: 0 0 320px;
+  }
+  .feed-card-collage--top {
+    margin-top: 0;
+    margin-bottom: 0.25rem;
+    height: 92px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+  }
+  .collage-placeholder {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.82rem;
+    color: var(--text-muted);
+    background: linear-gradient(135deg, rgba(59, 130, 246, 0.12), rgba(22, 25, 34, 0.9));
+  }
+  .stack-curator {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+  }
+  .stack-curator img {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+  .author-monogram--sm {
+    width: 18px;
+    height: 18px;
+    font-size: 0.65rem;
+  }
+  .stack-curator-handle {
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .feed-card--creator {
+    flex: 0 0 280px;
+  }
+  .creator-head {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+  }
+  .creator-avatar,
+  .author-monogram--lg {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    object-fit: cover;
+    border: 1px solid var(--border);
+  }
+  .author-monogram--lg {
+    font-size: 1rem;
+  }
+  .creator-identity {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+  }
+  .creator-handle {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .creator-bio {
+    -webkit-line-clamp: 1;
+  }
+  .creator-footer {
+    margin-top: auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding-top: 0.25rem;
+  }
+  .creator-top-plugin {
+    font-size: 0.76rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .badge-sponsor {
+    background: #16a34a;
+    color: #ffffff;
+    border: 1px solid rgba(34, 197, 94, 0.7);
+    font-weight: 600;
+    flex-shrink: 0;
+  }
+  .badge-stars {
+    background: rgba(245, 158, 11, 0.14);
+    color: #fbbf24;
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    letter-spacing: 0.04em;
   }
   .strip-end-card {
     flex: 0 0 180px;
@@ -1308,6 +1635,165 @@ const rows = buildHomeRows(catalog, news, base, { undergroundEntries });
     margin-left: auto;
     font-size: 0.76rem;
   }
+  .underground-picks-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.25rem;
+  }
+  .picks-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.15rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    min-width: 0;
+  }
+  .picks-panel-title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .standouts-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .standout-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.7rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .standout-row:last-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+  .standout-name {
+    font-weight: 600;
+    font-size: 0.92rem;
+    color: var(--text);
+    text-decoration: none;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .standout-name:hover {
+    color: var(--accent);
+    text-decoration: underline;
+  }
+  .standout-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-shrink: 0;
+  }
+  .standout-score {
+    font-size: 0.76rem;
+    font-weight: 600;
+    padding: 0.16rem 0.55rem;
+    border-radius: 999px;
+    color: #4ade80;
+    border: 1px solid rgba(34, 197, 94, 0.55);
+    background: rgba(34, 197, 94, 0.1);
+  }
+  .standout-pill {
+    font-size: 0.74rem;
+    padding: 0.16rem 0.5rem;
+    border-radius: 999px;
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.03);
+  }
+  .standout-star {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #f59e0b;
+    padding: 0.15rem;
+    border-radius: 6px;
+  }
+  .standout-star:hover {
+    color: #fbbf24;
+  }
+  .ug-spotlight-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 0.85rem;
+    flex: 1;
+  }
+  .ug-spotlight-main {
+    display: flex;
+    align-items: flex-start;
+    gap: 1rem;
+  }
+  .ug-spotlight-thumb {
+    flex: 0 0 185px;
+    aspect-ratio: 16 / 10;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+  }
+  .ug-spotlight-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .ug-spotlight-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    min-width: 0;
+    flex: 1;
+  }
+  .ug-spotlight-title {
+    font-size: 0.96rem;
+    font-weight: 600;
+    color: var(--text);
+    text-decoration: none;
+    line-height: 1.3;
+  }
+  .ug-spotlight-title:hover {
+    color: var(--accent);
+    text-decoration: underline;
+  }
+  .ug-spotlight-excerpt {
+    margin: 0;
+    font-size: 0.82rem;
+    color: var(--text-muted);
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .ug-spotlight-footer {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: auto;
+  }
+  .ug-explore-link {
+    font-size: 0.84rem;
+    font-weight: 500;
+    color: var(--accent);
+    text-decoration: none;
+  }
+  .ug-explore-link:hover {
+    text-decoration: underline;
+  }
+  .picks-empty {
+    margin: 0;
+    font-size: 0.84rem;
+    color: var(--text-muted);
+  }
   .feed-toast {
     position: fixed;
     bottom: 1.25rem;
@@ -1340,12 +1826,24 @@ const rows = buildHomeRows(catalog, news, base, { undergroundEntries });
     .rail-toggle-btn {
       width: auto;
     }
+    .feed-strip--mixed-bento {
+      grid-auto-columns: 280px;
+    }
     .feed-card--wide {
       flex: 0 0 300px;
     }
-    .feed-strip--creators-row .feed-card--creator,
-    .feed-strip--underground-picks .feed-card {
-      flex: 0 0 260px;
+    .feed-card-body--wide-news {
+      flex-direction: column;
+    }
+    .underground-picks-grid {
+      grid-template-columns: 1fr;
+    }
+    .ug-spotlight-main {
+      flex-direction: column;
+    }
+    .ug-spotlight-thumb {
+      width: 100%;
+      flex: none;
     }
   }
 </style>
