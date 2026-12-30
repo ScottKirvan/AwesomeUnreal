@@ -13,22 +13,129 @@ const rows = buildHomeRows(catalog, news, base);
 
 <Layout title="Awesome Unreal — Discovery Feed">
   <div class="hub-shell">
-    <aside class="left-rail" aria-label="Discover navigation">
+    <aside id="hub-left-rail" class="left-rail" aria-label="Discover navigation">
+      <button
+        id="rail-toggle-btn"
+        type="button"
+        class="rail-toggle-btn"
+        aria-label="Expand navigation sidebar"
+        aria-expanded="false"
+        title="Expand sidebar"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+          <line x1="9" y1="3" x2="9" y2="21"></line>
+        </svg>
+        <span class="rail-popout">
+          <strong>Navigation</strong>
+          <span class="rail-detail">Collapse or pin sidebar</span>
+        </span>
+      </button>
+
       <nav class="rail-nav">
-        <a href={`${base}/preview/home/`} class="rail-link is-active">Home Feed</a>
-        <a href={`${base}/?categoryGroup=plugins`} class="rail-link">Plugins</a>
+        <a href={`${base}/preview/home/`} class="rail-link is-active" aria-label="Home Feed">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+            <polyline points="9 22 9 12 15 12 15 22"></polyline>
+          </svg>
+          <span class="rail-popout">
+            <strong>Home Feed</strong>
+            <span class="rail-detail">Curated discovery stream</span>
+          </span>
+        </a>
+
+        <a href={`${base}/?categoryGroup=plugins`} class="rail-link" aria-label="Plugins">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M12 2v6m0 8v6M4.93 4.93l4.24 4.24m5.66 5.66l4.24 4.24M2 12h6m8 0h6"></path>
+          </svg>
+          <span class="rail-popout">
+            <strong>Plugins</strong>
+            <span class="rail-detail">UE modules &amp; .uplugin repos</span>
+          </span>
+        </a>
+
         <a
           href={`${base}/?categoryGroup=tools-and-integrations,templates-and-sample-projects,assets-and-media,documentation-and-learning`}
           class="rail-link"
+          aria-label="Resources"
         >
-          Resources
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+            <polyline points="2 17 12 22 22 17"></polyline>
+            <polyline points="2 12 12 17 22 12"></polyline>
+          </svg>
+          <span class="rail-popout">
+            <strong>Resources</strong>
+            <span class="rail-detail">Tools, templates, assets &amp; docs</span>
+          </span>
         </a>
-        <a href={`${base}/news/`} class="rail-link">Unreal News</a>
-        <a href={`${base}/preview/dashboard/`} class="rail-link">Project Stacks</a>
-        <a href={`${base}/preview/review/`} class="rail-link">Reviews</a>
-        <a href={`${base}/network/`} class="rail-link">Network Graph</a>
-        <a href={`${base}/underground/`} class="rail-link">Underground</a>
-        <a href={`${base}/submit/`} class="rail-link rail-cta">+ Submit Resource</a>
+
+        <a href={`${base}/news/`} class="rail-link" aria-label="Unreal News">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"></path>
+          </svg>
+          <span class="rail-popout">
+            <strong>Unreal News</strong>
+            <span class="rail-detail">Engine &amp; community dispatches</span>
+          </span>
+        </a>
+
+        <a href={`${base}/preview/dashboard/`} class="rail-link" aria-label="Project Stacks">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+          </svg>
+          <span class="rail-popout">
+            <strong>Project Stacks</strong>
+            <span class="rail-detail">Saved feeds &amp; plugin bundles</span>
+          </span>
+        </a>
+
+        <a href={`${base}/preview/review/`} class="rail-link" aria-label="Reviews">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+          </svg>
+          <span class="rail-popout">
+            <strong>Reviews</strong>
+            <span class="rail-detail">Ratings &amp; UE compatibility</span>
+          </span>
+        </a>
+
+        <a href={`${base}/network/`} class="rail-link" aria-label="Network Graph">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="18" cy="5" r="3"></circle>
+            <circle cx="6" cy="12" r="3"></circle>
+            <circle cx="18" cy="19" r="3"></circle>
+            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+            <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+          </svg>
+          <span class="rail-popout">
+            <strong>Network Graph</strong>
+            <span class="rail-detail">Au Universe relationships</span>
+          </span>
+        </a>
+
+        <a href={`${base}/underground/`} class="rail-link" aria-label="Underground">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
+          </svg>
+          <span class="rail-popout">
+            <strong>Underground</strong>
+            <span class="rail-detail">Experimental &amp; indie picks</span>
+          </span>
+        </a>
+
+        <a href={`${base}/submit/`} class="rail-link rail-cta" aria-label="Submit Resource">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="12" y1="8" x2="12" y2="16"></line>
+            <line x1="8" y1="12" x2="16" y2="12"></line>
+          </svg>
+          <span class="rail-popout">
+            <strong>Submit Resource</strong>
+            <span class="rail-detail">Propose a plugin or link</span>
+          </span>
+        </a>
       </nav>
     </aside>
 
@@ -69,6 +176,15 @@ const rows = buildHomeRows(catalog, news, base);
 
 <script is:inline>
   (function initHomeFeed() {
+    const leftRail = document.getElementById('hub-left-rail');
+    const railToggleBtn = document.getElementById('rail-toggle-btn');
+    if (leftRail && railToggleBtn) {
+      railToggleBtn.addEventListener('click', () => {
+        const expanded = leftRail.classList.toggle('is-expanded');
+        railToggleBtn.setAttribute('aria-expanded', String(expanded));
+      });
+    }
+
     const toastEl = document.getElementById('feed-toast');
     let toastTimer = null;
     function showToast(msg) {
@@ -226,7 +342,7 @@ const rows = buildHomeRows(catalog, news, base);
 <style is:global>
   .hub-shell {
     display: grid;
-    grid-template-columns: 196px minmax(0, 1fr);
+    grid-template-columns: 56px minmax(0, 1fr);
     gap: 1.5rem;
     padding: 1.25rem 0 3rem;
     align-items: start;
@@ -234,34 +350,94 @@ const rows = buildHomeRows(catalog, news, base);
   .left-rail {
     position: sticky;
     top: 4.5rem;
+    z-index: 35;
+    width: 56px;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    padding: 0.75rem;
+    padding: 0.45rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    transition: width 0.16s ease, box-shadow 0.16s ease;
+  }
+  .left-rail.is-expanded {
+    width: 248px;
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45);
   }
   .rail-nav {
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
   }
+  .rail-toggle-btn,
   .rail-link {
-    padding: 0.5rem 0.7rem;
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.55rem;
     border-radius: 8px;
+    border: 0;
+    background: transparent;
     color: var(--text-muted);
     text-decoration: none;
-    font-size: 0.88rem;
-    font-weight: 500;
+    font-size: 0.86rem;
+    cursor: pointer;
+    width: 100%;
+    text-align: left;
   }
+  .rail-link svg,
+  .rail-toggle-btn svg {
+    flex-shrink: 0;
+  }
+  .rail-toggle-btn:hover,
   .rail-link:hover,
   .rail-link.is-active {
     background: var(--surface-2);
     color: var(--text);
   }
   .rail-cta {
-    margin-top: 0.5rem;
+    margin-top: 0.35rem;
     color: var(--accent);
     border: 1px solid rgba(99, 102, 241, 0.35);
-    text-align: center;
+  }
+  .rail-popout {
+    display: none;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+  }
+  .rail-popout strong {
+    font-size: 0.85rem;
+    color: var(--text);
+    white-space: nowrap;
+  }
+  .rail-detail {
+    font-size: 0.74rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+  .left-rail:not(.is-expanded) .rail-toggle-btn:hover .rail-popout,
+  .left-rail:not(.is-expanded) .rail-toggle-btn:focus-visible .rail-popout,
+  .left-rail:not(.is-expanded) .rail-link:hover .rail-popout,
+  .left-rail:not(.is-expanded) .rail-link:focus-visible .rail-popout {
+    display: flex;
+    position: absolute;
+    left: calc(100% + 0.55rem);
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 45;
+    padding: 0.48rem 0.72rem;
+    background: #1b1f2b;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+    pointer-events: none;
+  }
+  .left-rail.is-expanded .rail-popout {
+    display: flex;
+    overflow: hidden;
   }
   .hub-main {
     display: flex;
@@ -585,10 +761,18 @@ const rows = buildHomeRows(catalog, news, base);
     }
     .left-rail {
       position: static;
+      width: 100%;
+    }
+    .left-rail.is-expanded {
+      width: 100%;
     }
     .rail-nav {
       flex-direction: row;
       flex-wrap: wrap;
+    }
+    .rail-link,
+    .rail-toggle-btn {
+      width: auto;
     }
     .feed-grid--poster-row,
     .feed-grid--mixed-bento,
