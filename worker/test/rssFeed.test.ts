@@ -9,6 +9,7 @@ import type { CatalogResource } from '../../app/src/lib/types.js';
 import { siteAddress } from '../../site-address.mjs';
 import { catalogRecords } from './catalogRecords.js';
 import { loadIntoD1 } from './d1Target.js';
+import { d1Baseline } from './freshState.js';
 import { copyWorkerProject } from './workerProject.js';
 
 interface XmlElement {
@@ -79,6 +80,7 @@ describe('given the dynamic RSS feed of the production Worker on local D1, with 
   let root: string;
   let server: TestHarness;
   let db: D1Database;
+  let restoreMigrated: () => Promise<void>;
   const records = catalogRecords(240);
 
   const get = (url: string, init: { method?: string; headers?: Record<string, string> } = {}) => server.fetch(url, init);
@@ -104,13 +106,14 @@ describe('given the dynamic RSS feed of the production Worker on local D1, with 
     writeFileSync(path.join(feeds, 'ai.xml'), STATIC_AI_FEED);
     server = createTestHarness({ root: copy.workerRoot, workers: [{ configPath: './wrangler.jsonc' }] });
     await server.listen();
-  });
-
-  beforeEach(async () => {
-    await server.reset();
     const worker = server.getWorker<{ DB: D1Database }>();
     await worker.applyD1Migrations('DB');
     ({ DB: db } = await worker.getEnv());
+    restoreMigrated = await d1Baseline(db);
+  });
+
+  beforeEach(async () => {
+    await restoreMigrated();
     await loadIntoD1(db, records);
   });
 

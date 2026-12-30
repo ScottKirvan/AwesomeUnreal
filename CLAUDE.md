@@ -144,7 +144,10 @@ found. A commit or PR isn't finished until that check has run.
 - **Worker (`worker/`):** Cloudflare Worker (Static Assets, D1 `DB`, R2 `BUCKET`), serving
   the app, docs and API. Run from `worker/` after building the app and docs:
   `npm run typecheck`, `npm test`, `npm run stage`, `npm run dev`, `npm run types`
-  (regenerate after editing `wrangler.jsonc`), and `npm run load-catalog`.
+  (regenerate after editing `wrangler.jsonc`), and `npm run load-catalog`. A test file
+  starts workerd once and restores the migrated D1 before each test with
+  `worker/test/freshState.ts` rather than `server.reset()`; rate-limit counts are kept
+  apart with `freshRateLimiter` (`worker/test/rateLimitWindow.ts`) [Proposed — unconfirmed].
 - **Submissions:** the form is `app/src/pages/submit.astro` (`/submit/`); `POST
   /api/submissions` and `GET /api/submissions/preview` (the form's prefill from the URL)
   are `worker/src/submissions.ts`, sharing `app/src/lib/submissionForm.ts` with the form.

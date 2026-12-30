@@ -9,6 +9,7 @@ import type { CatalogResource } from '../../app/src/lib/types.js';
 import { siteRecords } from '../scripts/load-catalog.mjs';
 import { catalogRecords } from './catalogRecords.js';
 import { loadIntoD1 } from './d1Target.js';
+import { d1Baseline, emptyBucket } from './freshState.js';
 import { copyWorkerProject } from './workerProject.js';
 
 interface Bindings {
@@ -102,6 +103,7 @@ describe('given the read API on local D1 and R2', () => {
   let server: TestHarness;
   let db: D1Database;
   let bucket: R2Bucket;
+  let restoreMigrated: () => Promise<void>;
   const records = catalogRecords(240);
 
   function get(url: string, method: 'GET' | 'HEAD' = 'GET') {
@@ -146,13 +148,15 @@ describe('given the read API on local D1 and R2', () => {
     root = copy.root;
     server = createTestHarness({ root: copy.workerRoot, workers: [{ configPath: './wrangler.jsonc' }] });
     await server.listen();
-  });
-
-  beforeEach(async () => {
-    await server.reset();
     const worker = server.getWorker<Bindings>();
     await worker.applyD1Migrations('DB');
     ({ DB: db, BUCKET: bucket } = await worker.getEnv());
+    restoreMigrated = await d1Baseline(db);
+  });
+
+  beforeEach(async () => {
+    await restoreMigrated();
+    await emptyBucket(bucket);
   });
 
   afterAll(async () => {
