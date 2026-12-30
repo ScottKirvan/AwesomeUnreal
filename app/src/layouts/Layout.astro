@@ -1,9 +1,9 @@
 ---
-import pkg from '../../package.json';
-import { loadCatalog } from '../lib/catalog.js';
-import { buildSiteCredits } from '../lib/credits.js';
-import { docsHref } from '../lib/siteAddress.js';
-import '../styles/global.css';
+import pkg from "../../package.json";
+import { loadCatalog } from "../lib/catalog.js";
+import { buildSiteCredits } from "../lib/credits.js";
+import { docsHref } from "../lib/siteAddress.js";
+import "../styles/global.css";
 
 interface Props {
   title: string;
@@ -12,23 +12,24 @@ interface Props {
 
 const {
   title,
-  description = 'Independent open-source Unreal Engine plugins, tools, and resources.',
+  description = "Independent open-source Unreal Engine plugins, tools, and resources.",
 } = Astro.props;
 
-const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
+const base = import.meta.env.BASE_URL.replace(/\/+$/, "");
 const creditGroups = buildSiteCredits(base);
 const submitUrl = `${base}/submit/`;
 const catalog = loadCatalog();
-const lastUpdated = new Date(catalog.generatedAt).toLocaleDateString('en-US', {
-  year: 'numeric',
-  month: 'long',
-  day: 'numeric',
+const lastUpdated = new Date(catalog.generatedAt).toLocaleDateString("en-US", {
+  year: "numeric",
+  month: "long",
+  day: "numeric",
 });
-const appVersion = pkg.version ?? '0.1.0';
-const buildBranch = (process.env.GITHUB_HEAD_REF || process.env.GITHUB_REF_NAME || 'local').replace(
-  /^refs\/heads\//,
-  '',
-);
+const appVersion = pkg.version ?? "0.1.0";
+const buildBranch = (
+  process.env.GITHUB_HEAD_REF ||
+  process.env.GITHUB_REF_NAME ||
+  "local"
+).replace(/^refs\/heads\//, "");
 const nowIso = new Date().toISOString();
 const builtAt = `${nowIso.slice(0, 10)} ${nowIso.slice(11, 16)} UTC`;
 const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, built ${builtAt})`;
@@ -54,7 +55,12 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
           <span>Awesome Unreal</span>
         </a>
         <nav class="nav-actions" aria-label="Primary">
-          <a id="auth-nav-link" href={`${base}/profile/`} class="nav-item" data-base={base}>
+          <a
+            id="auth-nav-link"
+            href={`${base}/profile/`}
+            class="nav-item"
+            data-base={base}
+          >
             Login
           </a>
           <button
@@ -65,7 +71,17 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
             aria-expanded="false"
             aria-controls="header-search-bar"
           >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
               <circle cx="11" cy="11" r="8"></circle>
               <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
             </svg>
@@ -77,7 +93,17 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
             aria-label="About & Help"
             title="About & Help"
           >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
               <circle cx="12" cy="12" r="10"></circle>
               <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
               <line x1="12" y1="17" x2="12.01" y2="17"></line>
@@ -92,22 +118,53 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
               aria-expanded="false"
               aria-controls="header-menu"
             >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
                 <line x1="3" y1="6" x2="21" y2="6"></line>
                 <line x1="3" y1="12" x2="21" y2="12"></line>
                 <line x1="3" y1="18" x2="21" y2="18"></line>
               </svg>
             </button>
             <div id="header-menu" class="dropdown-menu" hidden>
-              <a href={`${base}/`} class="dropdown-item">Home</a>
-              <a href={`${base}/news/`} class="dropdown-item">News</a>
-              <a href={`${base}/underground/`} class="dropdown-item">Underground</a>
-              <a href={`${base}/members/`} class="dropdown-item">Members</a>
-              <a href={`${base}/network/`} class="dropdown-item">Au Universe</a>
-              <a href={`${base}/review/`} class="dropdown-item">Review Queue</a>
-              <a href={submitUrl} class="dropdown-item">Suggest New</a>
-              <a href={`${base}/settings/`} class="dropdown-item">Settings</a>
-              <button id="auth-logout-btn" type="button" class="dropdown-item dropdown-item-btn" hidden>
+              <a href={`${base}/`} class="dropdown-item">
+                Home
+              </a>
+              <a href={`${base}/news/`} class="dropdown-item">
+                News
+              </a>
+              <a href={`${base}/underground/`} class="dropdown-item">
+                Underground
+              </a>
+              <a href={`${base}/members/`} class="dropdown-item">
+                Members
+              </a>
+              <a href={`${base}/network/`} class="dropdown-item">
+                Au Universe
+              </a>
+              <a href={`${base}/review/`} class="dropdown-item">
+                Review Queue
+              </a>
+              <a href={submitUrl} class="dropdown-item">
+                Suggest New
+              </a>
+              <a href={`${base}/settings/`} class="dropdown-item">
+                Settings
+              </a>
+              <button
+                id="auth-logout-btn"
+                type="button"
+                class="dropdown-item dropdown-item-btn"
+                hidden
+              >
                 Sign out
               </button>
             </div>
@@ -115,34 +172,46 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
         </nav>
       </div>
       <div id="header-search-bar" class="header-search-bar" hidden>
-        <form id="header-search-form" class="container header-search-form" data-base={base}>
+        <form
+          id="header-search-form"
+          class="container header-search-form"
+          data-base={base}
+        >
           <input
             id="header-search-input"
             type="search"
             placeholder="Search plugins, descriptions, owners, topics..."
             aria-label="Search resources"
           />
-          <button type="submit" class="btn btn-primary">Search</button>
+          <button type="submit" class="btn btn-primary">
+            Search
+          </button>
         </form>
       </div>
     </header>
 
     <main class="container">
-      <div class="dev-banner" role="note">
-        <span class="badge badge-amber">Preview</span>
-        <span>
-          Welcome!  You are viewing a preview of this site - stay tuned for more!
-        </span>
-      </div>
       <slot />
     </main>
 
-    <dialog id="about-dialog" class="about-dialog" aria-labelledby="about-title">
+    <dialog
+      id="about-dialog"
+      class="about-dialog"
+      aria-labelledby="about-title"
+    >
       <div class="about-dialog-body">
         <div class="about-header">
-          <img class="about-icon" src={`${base}/icon.svg`} alt="" width="64" height="64" />
+          <img
+            class="about-icon"
+            src={`${base}/icon.svg`}
+            alt=""
+            width="64"
+            height="64"
+          />
           <div class="about-heading">
-            <h2 id="about-title" class="about-name">Awesome Unreal</h2>
+            <h2 id="about-title" class="about-name">
+              Awesome Unreal
+            </h2>
             <button
               id="about-copy-btn"
               type="button"
@@ -152,7 +221,7 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
             >
               <span class="about-version">Version {appVersion}</span>
               <span class="about-build" id="about-build-line">
-                <span class="about-build-part">{buildBranch} ·</span>{' '}
+                <span class="about-build-part">{buildBranch} ·</span>{" "}
                 <span class="about-build-part">{builtAt}</span>
               </span>
             </button>
@@ -162,18 +231,29 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
         <div class="about-links">
           <div class="about-link-row">
             <span class="about-link-icon" aria-hidden="true">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
                 <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
                 <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
               </svg>
             </span>
             <div class="about-link-text">
               <span class="about-link-title">Documentation</span>
-              <span class="about-link-desc">Official guide and setup instructions.</span>
+              <span class="about-link-desc">
+                Official guide and setup instructions.
+              </span>
             </div>
             <a
               class="about-link-btn accent"
-              href={docsHref('')}
+              href={docsHref("")}
               target="_blank"
               rel="noopener"
             >
@@ -183,15 +263,27 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
 
           <div class="about-link-row">
             <span class="about-link-icon" aria-hidden="true">
-              <svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" width="20" height="20">
-                <path d="M17.59,34.1733c-.89,1.3069-1.8944,2.6152-2.91,3.8267C7.3,37.79,4.5,33,4.5,33A44.83,44.83,0,0,1,9.31,13.48,16.47,16.47,0,0,1,18.69,10l1,2.31A32.6875,32.6875,0,0,1,24,12a32.9643,32.9643,0,0,1,4.33.3l1-2.31a16.47,16.47,0,0,1,9.38,3.51A44.8292,44.8292,0,0,1,43.5,33s-2.8,4.79-10.18,5a47.4193,47.4193,0,0,1-2.86-3.81m6.46-2.9c-3.84,1.9454-7.5555,3.89-12.92,3.89s-9.08-1.9446-12.92-3.89"/>
-                <circle cx="17.847" cy="26.23" r="3.35"/>
-                <circle cx="30.153" cy="26.23" r="3.35"/>
+              <svg
+                viewBox="0 0 48 48"
+                xmlns="http://www.w3.org/2000/svg"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="3"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                width="20"
+                height="20"
+              >
+                <path d="M17.59,34.1733c-.89,1.3069-1.8944,2.6152-2.91,3.8267C7.3,37.79,4.5,33,4.5,33A44.83,44.83,0,0,1,9.31,13.48,16.47,16.47,0,0,1,18.69,10l1,2.31A32.6875,32.6875,0,0,1,24,12a32.9643,32.9643,0,0,1,4.33.3l1-2.31a16.47,16.47,0,0,1,9.38,3.51A44.8292,44.8292,0,0,1,43.5,33s-2.8,4.79-10.18,5a47.4193,47.4193,0,0,1-2.86-3.81m6.46-2.9c-3.84,1.9454-7.5555,3.89-12.92,3.89s-9.08-1.9446-12.92-3.89" />
+                <circle cx="17.847" cy="26.23" r="3.35" />
+                <circle cx="30.153" cy="26.23" r="3.35" />
               </svg>
             </span>
             <div class="about-link-text">
               <span class="about-link-title">Discord</span>
-              <span class="about-link-desc">Chat with other Awesome Unreal users and get support.</span>
+              <span class="about-link-desc">
+                Chat with other Awesome Unreal users and get support.
+              </span>
             </div>
             <a
               class="about-link-btn"
@@ -205,7 +297,16 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
 
           <div class="about-link-row">
             <span class="about-link-icon" aria-hidden="true">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
                 <path d="m8 2 1.88 1.88"></path>
                 <path d="M14.12 3.88 16 2"></path>
                 <path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"></path>
@@ -235,13 +336,22 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
 
           <div class="about-link-row">
             <span class="about-link-icon" aria-hidden="true">
-              <svg fill="currentColor" role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" width="20" height="20">
-                <path d="M11.351 2.715c-2.7 0-4.986.025-6.83.26C2.078 3.285 0 5.154 0 8.61c0 3.506.182 6.13 1.585 8.493 1.584 2.701 4.233 4.182 7.662 4.182h.83c4.209 0 6.494-2.234 7.637-4a9.5 9.5 0 0 0 1.091-2.338C21.792 14.688 24 12.22 24 9.208v-.415c0-3.247-2.13-5.507-5.792-5.87-1.558-.156-2.65-.208-6.857-.208m0 1.947c4.208 0 5.09.052 6.571.182 2.624.311 4.13 1.584 4.13 4v.39c0 2.156-1.792 3.844-3.87 3.844h-.935l-.156.649c-.208 1.013-.597 1.818-1.039 2.546-.909 1.428-2.545 3.064-5.922 3.064h-.805c-2.571 0-4.831-.883-6.078-3.195-1.09-2-1.298-4.155-1.298-7.506 0-2.181.857-3.402 3.012-3.714 1.533-.233 3.559-.26 6.39-.26m6.547 2.287c-.416 0-.65.234-.65.546v2.935c0 .311.234.545.65.545 1.324 0 2.051-.754 2.051-2s-.727-2.026-2.052-2.026m-10.39.182c-1.818 0-3.013 1.48-3.013 3.142 0 1.533.858 2.857 1.949 3.897.727.701 1.87 1.429 2.649 1.896a1.47 1.47 0 0 0 1.507 0c.78-.467 1.922-1.195 2.623-1.896 1.117-1.039 1.974-2.364 1.974-3.897 0-1.662-1.247-3.142-3.039-3.142-1.065 0-1.792.545-2.338 1.298-.493-.753-1.246-1.298-2.312-1.298"/>
+              <svg
+                fill="currentColor"
+                role="img"
+                viewBox="0 0 24 24"
+                xmlns="http://www.w3.org/2000/svg"
+                width="20"
+                height="20"
+              >
+                <path d="M11.351 2.715c-2.7 0-4.986.025-6.83.26C2.078 3.285 0 5.154 0 8.61c0 3.506.182 6.13 1.585 8.493 1.584 2.701 4.233 4.182 7.662 4.182h.83c4.209 0 6.494-2.234 7.637-4a9.5 9.5 0 0 0 1.091-2.338C21.792 14.688 24 12.22 24 9.208v-.415c0-3.247-2.13-5.507-5.792-5.87-1.558-.156-2.65-.208-6.857-.208m0 1.947c4.208 0 5.09.052 6.571.182 2.624.311 4.13 1.584 4.13 4v.39c0 2.156-1.792 3.844-3.87 3.844h-.935l-.156.649c-.208 1.013-.597 1.818-1.039 2.546-.909 1.428-2.545 3.064-5.922 3.064h-.805c-2.571 0-4.831-.883-6.078-3.195-1.09-2-1.298-4.155-1.298-7.506 0-2.181.857-3.402 3.012-3.714 1.533-.233 3.559-.26 6.39-.26m6.547 2.287c-.416 0-.65.234-.65.546v2.935c0 .311.234.545.65.545 1.324 0 2.051-.754 2.051-2s-.727-2.026-2.052-2.026m-10.39.182c-1.818 0-3.013 1.48-3.013 3.142 0 1.533.858 2.857 1.949 3.897.727.701 1.87 1.429 2.649 1.896a1.47 1.47 0 0 0 1.507 0c.78-.467 1.922-1.195 2.623-1.896 1.117-1.039 1.974-2.364 1.974-3.897 0-1.662-1.247-3.142-3.039-3.142-1.065 0-1.792.545-2.338 1.298-.493-.753-1.246-1.298-2.312-1.298" />
               </svg>
             </span>
             <div class="about-link-text">
               <span class="about-link-title">Buy me a coffee</span>
-              <span class="about-link-desc">Show your love. Support Awesome Unreal and the author.</span>
+              <span class="about-link-desc">
+                Show your love. Support Awesome Unreal and the author.
+              </span>
             </div>
             <a
               class="about-link-btn"
@@ -263,7 +373,17 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
             aria-label="What's new"
             title="What's new"
           >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
               <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"></path>
             </svg>
           </a>
@@ -274,20 +394,40 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
             aria-label="Credits"
             title="Credits"
           >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
               <path d="M8 21h12a2 2 0 0 0 2-2v-2H10v2a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v3h4"></path>
               <path d="M19 17V5a2 2 0 0 0-2-2H4"></path>
             </svg>
           </button>
           <a
             class="about-footer-icon"
-            href={docsHref('privacy')}
+            href={docsHref("privacy")}
             target="_blank"
             rel="noopener"
             aria-label="Privacy"
             title="Privacy"
           >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
               <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
               <path d="m9 12 2 2 4-4"></path>
             </svg>
@@ -300,58 +440,90 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
             aria-label="GitHub"
             title="GitHub"
           >
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="20" height="20" aria-hidden="true">
-              <path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/>
-              <path d="M9 18c-4.51 2-5-2-7-2"/>
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              width="20"
+              height="20"
+              aria-hidden="true"
+            >
+              <path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4" />
+              <path d="M9 18c-4.51 2-5-2-7-2" />
             </svg>
           </a>
         </div>
 
         <div class="about-actions">
-          <button id="about-close-btn" type="button" class="about-close">Close</button>
+          <button id="about-close-btn" type="button" class="about-close">
+            Close
+          </button>
         </div>
       </div>
     </dialog>
 
-    <dialog id="credits-dialog" class="about-dialog" aria-labelledby="credits-title">
+    <dialog
+      id="credits-dialog"
+      class="about-dialog"
+      aria-labelledby="credits-title"
+    >
       <div class="about-dialog-body">
-        <h2 id="credits-title" class="credits-title">Credits</h2>
-        {
-          creditGroups.map((group) => (
-            <section class="credits-group">
-              <h3>{group.title}</h3>
-              <ul>
-                {group.credits.map((credit) => (
-                  <li>
-                    <a
-                      href={credit.href}
-                      {...(/^https?:\/\//.test(credit.href) ? { target: '_blank', rel: 'noopener' } : {})}
-                    >
-                      {credit.name}
-                    </a>
-                    {credit.note ? <span class="credits-note"> — {credit.note}</span> : null}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))
-        }
+        <h2 id="credits-title" class="credits-title">
+          Credits
+        </h2>
+        {creditGroups.map((group) => (
+          <section class="credits-group">
+            <h3>{group.title}</h3>
+            <ul>
+              {group.credits.map((credit) => (
+                <li>
+                  <a
+                    href={credit.href}
+                    {...(/^https?:\/\//.test(credit.href)
+                      ? { target: "_blank", rel: "noopener" }
+                      : {})}
+                  >
+                    {credit.name}
+                  </a>
+                  {credit.note ? (
+                    <span class="credits-note"> — {credit.note}</span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
         <div class="about-actions">
-          <button id="credits-close-btn" type="button" class="about-close">Close</button>
+          <button id="credits-close-btn" type="button" class="about-close">
+            Close
+          </button>
         </div>
       </div>
     </dialog>
 
-    <dialog id="login-dialog" class="about-dialog" aria-labelledby="login-title">
+    <dialog
+      id="login-dialog"
+      class="about-dialog"
+      aria-labelledby="login-title"
+    >
       <div class="about-dialog-body login-dialog-body">
-        <h2 id="login-title" class="login-title">Sign in with ATProto</h2>
+        <h2 id="login-title" class="login-title">
+          Sign in with ATProto
+        </h2>
         <p class="login-note">
-          Browsing Awesome Unreal stays 100% login-free. Sign in with your Bluesky or ATProto
-          handle to manage your profile and community actions.
+          Browsing Awesome Unreal stays 100% login-free. Sign in with your
+          Bluesky or ATProto handle to manage your profile and community
+          actions.
         </p>
         <p id="login-error" class="login-error" role="alert" hidden></p>
         <form id="login-form" class="login-form" data-base={base}>
-          <label for="login-handle-input" class="login-label">Handle or DID</label>
+          <label for="login-handle-input" class="login-label">
+            Handle or DID
+          </label>
           <input
             id="login-handle-input"
             name="handle"
@@ -364,8 +536,12 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
             required
           />
           <div class="login-actions">
-            <button id="login-cancel-btn" type="button" class="about-close">Cancel</button>
-            <button id="login-submit-btn" type="submit" class="btn btn-primary">Continue</button>
+            <button id="login-cancel-btn" type="button" class="about-close">
+              Cancel
+            </button>
+            <button id="login-submit-btn" type="submit" class="btn btn-primary">
+              Continue
+            </button>
           </div>
         </form>
       </div>
@@ -378,43 +554,81 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
             <img src={`${base}/icon.svg`} alt="" width="28" height="28" />
             <span>Awesome Unreal</span>
           </a>
-          <p class="footer-tagline">Open-source Unreal Engine plugins, tools, and resources.</p>
+          <p class="footer-tagline">
+            Open-source Unreal Engine plugins, tools, and resources.
+          </p>
         </div>
         <nav class="footer-links" aria-label="Footer">
-          <a href="https://github.com/ScottKirvan/AwesomeUnreal" target="_blank" rel="noopener">GitHub</a>
-          <a href="https://github.com/ScottKirvan/AwesomeUnreal/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contributing</a>
+          <a
+            href="https://github.com/ScottKirvan/AwesomeUnreal"
+            target="_blank"
+            rel="noopener"
+          >
+            GitHub
+          </a>
+          <a
+            href="https://github.com/ScottKirvan/AwesomeUnreal/blob/main/CONTRIBUTING.md"
+            target="_blank"
+            rel="noopener"
+          >
+            Contributing
+          </a>
           <a href={submitUrl}>Suggest New</a>
-          <a href={docsHref('')}>Docs</a>
-          <a href={docsHref('code-review')}>Code Review</a>
-          <a href="https://github.com/ScottKirvan/AwesomeUnreal/releases" target="_blank" rel="noopener">What's New</a>
+          <a href={docsHref("")}>Docs</a>
+          <a href={docsHref("code-review")}>Code Review</a>
+          <a
+            href="https://github.com/ScottKirvan/AwesomeUnreal/releases"
+            target="_blank"
+            rel="noopener"
+          >
+            What's New
+          </a>
           <a href={`${base}/catalog.json`}>catalog.json</a>
           <a href={`${base}/llms.txt`}>llms.txt</a>
           <a href={`${base}/settings/`}>Settings</a>
-          <a href={docsHref('privacy')}>Privacy Policy</a>
-          <a href="https://ko-fi.com/ScottKirvan" target="_blank" rel="noopener">Support</a>
+          <a href={docsHref("privacy")}>Privacy Policy</a>
+          <a
+            href="https://ko-fi.com/ScottKirvan"
+            target="_blank"
+            rel="noopener"
+          >
+            Support
+          </a>
         </nav>
         <p class="footer-meta">
-          Maintained by the{' '}
-          <a href="https://github.com/ScottKirvan/AwesomeUnreal/graphs/contributors" target="_blank" rel="noopener">Awesome Unreal community</a>{' '}
-          · Catalog updated {lastUpdated} · Built on{' '}
-          <a href="https://github.com/ScottKirvan/awesome-unreal">ScottKirvan/awesome-unreal</a>{' '}
-          (fork of{' '}
-          <a href="https://github.com/insthync/awesome-unreal">insthync/awesome-unreal</a>,
-          Unlicense)
+          Maintained by the{" "}
+          <a
+            href="https://github.com/ScottKirvan/AwesomeUnreal/graphs/contributors"
+            target="_blank"
+            rel="noopener"
+          >
+            Awesome Unreal community
+          </a>{" "}
+          · Catalog updated {lastUpdated} · Built on{" "}
+          <a href="https://github.com/ScottKirvan/awesome-unreal">
+            ScottKirvan/awesome-unreal
+          </a>{" "}
+          (fork of{" "}
+          <a href="https://github.com/insthync/awesome-unreal">
+            insthync/awesome-unreal
+          </a>
+          , Unlicense)
         </p>
         <p class="footer-disclaimer">
-          Portions of the materials used are trademarks and/or copyrighted works of Epic Games, Inc.
-          All rights reserved by Epic. This material is not official and is not endorsed by Epic.
-          Awesome Unreal is an independent fansite and community resource. Unreal Engine, Unreal,
-          Fab, MetaHuman, Twinmotion, Fortnite, UEFN, and related marks are trademarks or
-          registered trademarks of Epic Games, Inc. in the United States and elsewhere. All linked
-          repositories and sites remain the property of their respective owners.
+          Portions of the materials used are trademarks and/or copyrighted works
+          of Epic Games, Inc. All rights reserved by Epic. This material is not
+          official and is not endorsed by Epic. Awesome Unreal is an independent
+          fansite and community resource. Unreal Engine, Unreal, Fab, MetaHuman,
+          Twinmotion, Fortnite, UEFN, and related marks are trademarks or
+          registered trademarks of Epic Games, Inc. in the United States and
+          elsewhere. All linked repositories and sites remain the property of
+          their respective owners.
         </p>
       </div>
     </footer>
 
     <script>
-      import { readAdminToken } from '../lib/adminToken.js';
+      import { readAdminToken } from "../lib/adminToken.js";
       import {
         buildOAuthLoginUrl,
         consumeAuthErrorFromUrl,
@@ -424,30 +638,36 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
         isModifiedClick,
         normalizeBase,
         performLogout,
-      } from '../lib/authLoginUi.js';
+      } from "../lib/authLoginUi.js";
 
-      const authLink = document.getElementById('auth-nav-link');
-      const logoutBtn = document.getElementById('auth-logout-btn') as HTMLButtonElement | null;
-      const loginDialog = document.getElementById('login-dialog');
-      const loginForm = document.getElementById('login-form') as HTMLFormElement | null;
-      const handleInput = document.getElementById('login-handle-input') as HTMLInputElement | null;
-      const loginErrorEl = document.getElementById('login-error');
-      const cancelBtn = document.getElementById('login-cancel-btn');
-      const headerMenu = document.getElementById('header-menu');
-      const hamburgerBtn = document.getElementById('hamburger-btn');
+      const authLink = document.getElementById("auth-nav-link");
+      const logoutBtn = document.getElementById(
+        "auth-logout-btn",
+      ) as HTMLButtonElement | null;
+      const loginDialog = document.getElementById("login-dialog");
+      const loginForm = document.getElementById(
+        "login-form",
+      ) as HTMLFormElement | null;
+      const handleInput = document.getElementById(
+        "login-handle-input",
+      ) as HTMLInputElement | null;
+      const loginErrorEl = document.getElementById("login-error");
+      const cancelBtn = document.getElementById("login-cancel-btn");
+      const headerMenu = document.getElementById("header-menu");
+      const hamburgerBtn = document.getElementById("hamburger-btn");
 
       const base = normalizeBase(
-        authLink?.getAttribute('data-base') ??
-          loginForm?.getAttribute('data-base') ??
+        authLink?.getAttribute("data-base") ??
+          loginForm?.getAttribute("data-base") ??
           import.meta.env.BASE_URL ??
-          '',
+          "",
       );
 
       let isAuthenticated = false;
 
       function readStoredAvatarUrl(): string | null {
         try {
-          return localStorage.getItem('awesomeue_avatar_url');
+          return localStorage.getItem("awesomeue_avatar_url");
         } catch {
           return null;
         }
@@ -456,11 +676,11 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
       function renderLoggedOut() {
         isAuthenticated = false;
         if (authLink) {
-          authLink.classList.remove('nav-avatar-link');
-          authLink.setAttribute('href', `${base}/profile/`);
-          authLink.setAttribute('aria-label', 'Login');
-          authLink.setAttribute('title', 'Sign in with ATProto');
-          authLink.textContent = 'Login';
+          authLink.classList.remove("nav-avatar-link");
+          authLink.setAttribute("href", `${base}/profile/`);
+          authLink.setAttribute("aria-label", "Login");
+          authLink.setAttribute("title", "Sign in with ATProto");
+          authLink.textContent = "Login";
         }
         if (logoutBtn) {
           logoutBtn.hidden = true;
@@ -470,15 +690,15 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
       function renderLoggedIn(title: string, avatarUrl: string | null) {
         isAuthenticated = true;
         if (authLink) {
-          authLink.setAttribute('href', `${base}/profile/`);
-          authLink.setAttribute('aria-label', title);
-          authLink.setAttribute('title', title);
-          authLink.classList.add('nav-avatar-link');
+          authLink.setAttribute("href", `${base}/profile/`);
+          authLink.setAttribute("aria-label", title);
+          authLink.setAttribute("title", title);
+          authLink.classList.add("nav-avatar-link");
           if (avatarUrl) {
-            const img = document.createElement('img');
+            const img = document.createElement("img");
             img.src = avatarUrl;
             img.alt = title;
-            img.className = 'nav-avatar';
+            img.className = "nav-avatar";
             authLink.replaceChildren(img);
           } else {
             authLink.innerHTML =
@@ -486,7 +706,7 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
               '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
               '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>' +
               '<circle cx="12" cy="7" r="4"></circle>' +
-              '</svg></span>';
+              "</svg></span>";
           }
         }
         if (logoutBtn) {
@@ -494,13 +714,13 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
         }
       }
 
-      authLink?.addEventListener('click', (e) => {
+      authLink?.addEventListener("click", (e) => {
         if (isAuthenticated || isModifiedClick(e)) return;
         if (loginDialog instanceof HTMLDialogElement) {
           e.preventDefault();
           if (headerMenu && hamburgerBtn) {
             headerMenu.hidden = true;
-            hamburgerBtn.setAttribute('aria-expanded', 'false');
+            hamburgerBtn.setAttribute("aria-expanded", "false");
           }
           loginDialog.showModal();
           handleInput?.focus();
@@ -508,15 +728,15 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
       });
 
       if (loginDialog instanceof HTMLDialogElement) {
-        cancelBtn?.addEventListener('click', () => loginDialog.close());
-        loginDialog.addEventListener('click', (e) => {
+        cancelBtn?.addEventListener("click", () => loginDialog.close());
+        loginDialog.addEventListener("click", (e) => {
           if (e.target === loginDialog) loginDialog.close();
         });
       }
 
-      loginForm?.addEventListener('submit', (e) => {
+      loginForm?.addEventListener("submit", (e) => {
         e.preventDefault();
-        const handle = handleInput?.value.trim() ?? '';
+        const handle = handleInput?.value.trim() ?? "";
         if (!handle) {
           handleInput?.focus();
           return;
@@ -525,7 +745,7 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
         window.location.assign(buildOAuthLoginUrl(base, handle, returnTo));
       });
 
-      logoutBtn?.addEventListener('click', () => {
+      logoutBtn?.addEventListener("click", () => {
         logoutBtn.disabled = true;
         let storage: Storage | null = null;
         try {
@@ -533,7 +753,12 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
         } catch {
           storage = null;
         }
-        void performLogout(base, fetch, () => window.location.reload(), storage);
+        void performLogout(
+          base,
+          fetch,
+          () => window.location.reload(),
+          storage,
+        );
       });
 
       function hasLegacySession(): boolean {
@@ -545,27 +770,32 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
       }
 
       const authError = consumeAuthErrorFromUrl(window.location.search);
-      if (authError && loginErrorEl && loginDialog instanceof HTMLDialogElement) {
+      if (
+        authError &&
+        loginErrorEl &&
+        loginDialog instanceof HTMLDialogElement
+      ) {
         loginErrorEl.textContent = authError.message;
         loginErrorEl.hidden = false;
         const cleanUrl = `${window.location.pathname}${authError.cleanedSearch}${window.location.hash}`;
-        window.history.replaceState(null, '', cleanUrl);
+        window.history.replaceState(null, "", cleanUrl);
         loginDialog.showModal();
       }
 
       if (hasSignedInHint(document.cookie)) {
         void fetchCurrentUser(base).then((me) => {
           if (me.authenticated) {
-            const avatarUrl = me.avatarUrl || me.avatar || readStoredAvatarUrl();
+            const avatarUrl =
+              me.avatarUrl || me.avatar || readStoredAvatarUrl();
             renderLoggedIn(formatAuthTitle(me), avatarUrl);
           } else if (hasLegacySession()) {
-            renderLoggedIn('Profile', readStoredAvatarUrl());
+            renderLoggedIn("Profile", readStoredAvatarUrl());
           } else {
             renderLoggedOut();
           }
         });
       } else if (hasLegacySession()) {
-        renderLoggedIn('Profile', readStoredAvatarUrl());
+        renderLoggedIn("Profile", readStoredAvatarUrl());
       } else {
         renderLoggedOut();
       }
@@ -573,97 +803,102 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
 
     <script is:inline>
       (() => {
-        const searchBtn = document.getElementById('search-toggle-btn');
-        const searchBar = document.getElementById('header-search-bar');
-        const searchForm = document.getElementById('header-search-form');
-        const searchInput = document.getElementById('header-search-input');
-        const menuBtn = document.getElementById('hamburger-btn');
-        const menuEl = document.getElementById('header-menu');
+        const searchBtn = document.getElementById("search-toggle-btn");
+        const searchBar = document.getElementById("header-search-bar");
+        const searchForm = document.getElementById("header-search-form");
+        const searchInput = document.getElementById("header-search-input");
+        const menuBtn = document.getElementById("hamburger-btn");
+        const menuEl = document.getElementById("header-menu");
 
         function closeMenu() {
           if (menuEl && menuBtn) {
             menuEl.hidden = true;
-            menuBtn.setAttribute('aria-expanded', 'false');
+            menuBtn.setAttribute("aria-expanded", "false");
           }
         }
 
         if (searchBtn && searchBar && searchInput) {
-          const urlQ = new URLSearchParams(window.location.search).get('q');
+          const urlQ = new URLSearchParams(window.location.search).get("q");
           if (urlQ) searchInput.value = urlQ;
 
-          searchBtn.addEventListener('click', () => {
+          searchBtn.addEventListener("click", () => {
             closeMenu();
             const open = searchBar.hidden;
             searchBar.hidden = !open;
-            searchBtn.setAttribute('aria-expanded', String(open));
+            searchBtn.setAttribute("aria-expanded", String(open));
             if (open) searchInput.focus();
           });
         }
 
         if (searchForm && searchInput) {
-          searchForm.addEventListener('submit', (e) => {
+          searchForm.addEventListener("submit", (e) => {
             e.preventDefault();
             const q = searchInput.value.trim();
-            if (document.getElementById('card-grid')) {
-              searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+            if (document.getElementById("card-grid")) {
+              searchInput.dispatchEvent(new Event("input", { bubbles: true }));
               return;
             }
-            const base = searchForm.getAttribute('data-base') || '';
-            window.location.href = q ? `${base}/?q=${encodeURIComponent(q)}` : `${base}/`;
+            const base = searchForm.getAttribute("data-base") || "";
+            window.location.href = q
+              ? `${base}/?q=${encodeURIComponent(q)}`
+              : `${base}/`;
           });
         }
 
         if (menuBtn && menuEl) {
-          menuBtn.addEventListener('click', (e) => {
+          menuBtn.addEventListener("click", (e) => {
             e.stopPropagation();
             const open = menuEl.hidden;
             menuEl.hidden = !open;
-            menuBtn.setAttribute('aria-expanded', String(open));
+            menuBtn.setAttribute("aria-expanded", String(open));
           });
-          document.addEventListener('click', (e) => {
-            if (!(e.target instanceof Node) || (!menuEl.contains(e.target) && e.target !== menuBtn)) {
+          document.addEventListener("click", (e) => {
+            if (
+              !(e.target instanceof Node) ||
+              (!menuEl.contains(e.target) && e.target !== menuBtn)
+            ) {
               closeMenu();
             }
           });
         }
 
-        const aboutBtn = document.getElementById('about-btn');
-        const aboutDialog = document.getElementById('about-dialog');
-        const aboutCloseBtn = document.getElementById('about-close-btn');
-        const aboutCopyBtn = document.getElementById('about-copy-btn');
+        const aboutBtn = document.getElementById("about-btn");
+        const aboutDialog = document.getElementById("about-dialog");
+        const aboutCloseBtn = document.getElementById("about-close-btn");
+        const aboutCopyBtn = document.getElementById("about-copy-btn");
 
         if (aboutBtn && aboutDialog instanceof HTMLDialogElement) {
-          aboutBtn.addEventListener('click', () => {
+          aboutBtn.addEventListener("click", () => {
             closeMenu();
             aboutDialog.showModal();
           });
-          aboutCloseBtn?.addEventListener('click', () => aboutDialog.close());
-          aboutDialog.addEventListener('click', (e) => {
+          aboutCloseBtn?.addEventListener("click", () => aboutDialog.close());
+          aboutDialog.addEventListener("click", (e) => {
             if (e.target === aboutDialog) aboutDialog.close();
           });
         }
 
-        const creditsBtn = document.getElementById('about-credits-btn');
-        const creditsDialog = document.getElementById('credits-dialog');
+        const creditsBtn = document.getElementById("about-credits-btn");
+        const creditsDialog = document.getElementById("credits-dialog");
         if (creditsBtn && creditsDialog instanceof HTMLDialogElement) {
-          creditsBtn.addEventListener('click', () => creditsDialog.showModal());
+          creditsBtn.addEventListener("click", () => creditsDialog.showModal());
           document
-            .getElementById('credits-close-btn')
-            ?.addEventListener('click', () => creditsDialog.close());
-          creditsDialog.addEventListener('click', (e) => {
+            .getElementById("credits-close-btn")
+            ?.addEventListener("click", () => creditsDialog.close());
+          creditsDialog.addEventListener("click", (e) => {
             if (e.target === creditsDialog) creditsDialog.close();
           });
         }
 
-        aboutCopyBtn?.addEventListener('click', async () => {
-          const text = aboutCopyBtn.getAttribute('data-copy');
-          const buildLine = document.getElementById('about-build-line');
+        aboutCopyBtn?.addEventListener("click", async () => {
+          const text = aboutCopyBtn.getAttribute("data-copy");
+          const buildLine = document.getElementById("about-build-line");
           if (!text) return;
           try {
             await navigator.clipboard.writeText(text);
             if (buildLine) {
               const prev = buildLine.innerHTML;
-              buildLine.textContent = 'Copied to clipboard.';
+              buildLine.textContent = "Copied to clipboard.";
               setTimeout(() => {
                 buildLine.innerHTML = prev;
               }, 1500);
@@ -675,12 +910,17 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
       })();
     </script>
 
-    <script is:inline define:vars={{ swUrl: `${base}/sw.js`, swScope: `${base}/` }}>
-      if ('serviceWorker' in navigator) {
-        window.addEventListener('load', () => {
+    <script
+      is:inline
+      define:vars={{ swUrl: `${base}/sw.js`, swScope: `${base}/` }}
+    >
+      if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
           navigator.serviceWorker
             .register(swUrl, { scope: swScope })
-            .catch((error) => console.error('Service worker registration failed:', error));
+            .catch((error) =>
+              console.error("Service worker registration failed:", error),
+            );
         });
       }
     </script>
