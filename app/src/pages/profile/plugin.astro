@@ -1079,20 +1079,26 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 
   .kv-grid {
     display: grid;
-    grid-template-columns: 140px minmax(0, 1fr);
-    gap: 0.25rem 1rem;
+    grid-template-columns: 156px minmax(0, 1fr);
+    gap: 0;
     margin: 0;
     font-size: 0.9rem;
   }
 
   .kv-grid dt,
   .kv-grid dd {
-    padding: 0.45rem 0;
+    padding: 0.55rem 0;
     border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   }
 
   .kv-grid dt {
+    padding-right: 1rem;
     color: var(--text-muted);
+  }
+
+  .kv-grid dt:last-of-type,
+  .kv-grid dd:last-of-type {
+    border-bottom: 0;
   }
 
   .kv-grid dd {
