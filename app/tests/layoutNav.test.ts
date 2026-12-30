@@ -19,6 +19,7 @@ describe('header navigation and site footer', () => {
     expect(layout).toContain('id="header-search-bar"');
     expect(layout).toContain('id="hamburger-btn"');
     expect(layout).toContain('>Home</a>');
+    expect(layout).toContain('href={`${base}/preview/home/`}');
     expect(layout).toContain('>Members (admin)</a>');
     expect(layout).toContain('Suggest New');
   });
