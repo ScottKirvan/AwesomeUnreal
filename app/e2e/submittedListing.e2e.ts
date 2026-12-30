@@ -41,13 +41,13 @@ for (const [name, search] of [
 ]) {
   test(`given ${name}, then the published submission is shown`, async ({ page }) => {
     await page.goto(`${site.origin}${base}${search}`);
-    await expect(page.locator(`#card-grid .card:has(a.card-title[href$="/resources/${submitted!.id}/"])`)).toBeVisible();
+    await expect(page.locator(`#home-catalog-grid .card:has(a.card-title[href$="/resources/${submitted!.id}/"])`)).toBeVisible();
   });
 }
 
 test('given a search that excludes it, then it is hidden', async ({ page }) => {
   await page.goto(`${site.origin}${base}?q=remabilityutility`);
-  await expect(page.locator(`#card-grid .card:has(a.card-title[href$="/resources/${submitted!.id}/"])`)).toBeHidden();
+  await expect(page.locator(`#home-catalog-grid .card:has(a.card-title[href$="/resources/${submitted!.id}/"])`)).toBeHidden();
 });
 
 test('given its resource page, then it shows the listing with the Staging badge and autoQA\'s code review', async ({ page }) => {

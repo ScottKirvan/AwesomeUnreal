@@ -342,4 +342,32 @@ describe('homeFeed & FeedCard', () => {
       href: '/app/underground/#ug-site-v1',
     });
   });
+
+  it('wires in-page Plugins/Resources catalog panel, pop-out filter dialog, and live search on /', () => {
+    const home = readFileSync(
+      resolve(import.meta.dirname, '../src/pages/index.astro'),
+      'utf8',
+    );
+    expect(home).toContain('data-rail-view="home"');
+    expect(home).toContain('data-rail-view="plugins"');
+    expect(home).toContain('data-rail-view="resources"');
+    expect(home).not.toContain('href={`${base}/preview/home/?categoryGroup=plugins`}');
+    expect(home).not.toContain('window.location.replace(`${base}/preview/home/');
+    expect(home).toContain('id="home-catalog-panel"');
+    expect(home).toContain('id="home-catalog-grid"');
+    expect(home).toContain('id="catalog-filters-btn"');
+    expect(home).toContain('id="catalog-filters-count"');
+    expect(home).toContain('id="catalog-filter-dialog"');
+    expect(home).toContain('id="catalog-filter-popover"');
+    expect(home).toContain('id="catalog-sort-select"');
+    expect(home).toContain('id="catalog-filter-archived"');
+    expect(home).toContain('id="catalog-clear-filters-btn"');
+    expect(home).toContain('id="catalog-filter-done-btn"');
+    expect(home).toContain('catalogSearchFields');
+    expect(home).toContain('normalizeCatalogQuery');
+    expect(home).toContain('matchesCatalogQuery');
+    expect(home).toContain('groupCategories');
+    expect(home).toContain('sortUeVersionsDesc');
+    expect(home).toContain('compareByKey');
+  });
 });
