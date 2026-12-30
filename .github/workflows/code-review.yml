@@ -1,5 +1,5 @@
 name: Code Review (Static Vet)
-run-name: "Code Review: ${{ inputs.target || github.event.client_payload.target }}"
+run-name: "Code Review: ${{ inputs.target }}"
 
 on:
   workflow_dispatch:
@@ -20,8 +20,6 @@ on:
           - staging
           - production
         default: staging
-  repository_dispatch:
-    types: [autoqa-code-review]
 
 permissions: {}
 
@@ -54,8 +52,8 @@ jobs:
         id: resolve
         working-directory: app
         env:
-          INPUT_TARGET: ${{ inputs.target || github.event.client_payload.target }}
-          INPUT_REF: ${{ inputs.ref || github.event.client_payload.ref }}
+          INPUT_TARGET: ${{ inputs.target }}
+          INPUT_REF: ${{ inputs.ref }}
         run: |
           node --input-type=module -e '
             import fs from "node:fs";
