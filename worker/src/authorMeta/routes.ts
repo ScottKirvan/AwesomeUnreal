@@ -32,6 +32,8 @@ interface RawAuthorMetaRow {
   social_image_url: string | null;
   social_graphic_color: string | null;
   social_graphic_pattern: string | null;
+  chip_icon: string | null;
+  chip_color: string | null;
   updated_at: string;
 }
 
@@ -98,7 +100,8 @@ async function handleGetAuthorMeta(request: Request, env: AuthEnv): Promise<Resp
   const row = await env.DB.prepare(
     `SELECT am.subject_url, am.author_did, am.tagline, am.category, am.docs_url, am.ue_versions_json,
             am.platforms_json, am.hide_support_links, am.support_links_json,
-            am.social_image_url, am.social_graphic_color, am.social_graphic_pattern, am.updated_at
+            am.social_image_url, am.social_graphic_color, am.social_graphic_pattern,
+            am.chip_icon, am.chip_color, am.updated_at
      FROM author_meta am
      JOIN accounts a ON a.did = am.author_did
      WHERE am.subject_url = ? AND a.status = 'active'`,
@@ -126,6 +129,8 @@ async function handleGetAuthorMeta(request: Request, env: AuthEnv): Promise<Resp
     ...(row.social_image_url !== null ? { socialImageUrl: row.social_image_url } : {}),
     ...(row.social_graphic_color !== null ? { socialGraphicColor: row.social_graphic_color } : {}),
     ...(row.social_graphic_pattern !== null ? { socialGraphicPattern: row.social_graphic_pattern } : {}),
+    ...(row.chip_icon !== null ? { chipIcon: row.chip_icon } : {}),
+    ...(row.chip_color !== null ? { chipColor: row.chip_color } : {}),
     updatedAt: row.updated_at,
   };
 
@@ -263,9 +268,10 @@ async function handlePutAuthorMeta(
     `INSERT INTO author_meta (
        subject_url, author_did, tagline, category, docs_url, ue_versions_json,
        platforms_json, hide_support_links, support_links_json,
-       social_image_url, social_graphic_color, social_graphic_pattern, updated_at
+       social_image_url, social_graphic_color, social_graphic_pattern,
+       chip_icon, chip_color, updated_at
      )
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(subject_url) DO UPDATE SET
        author_did = excluded.author_did,
        tagline = excluded.tagline,
@@ -278,6 +284,8 @@ async function handlePutAuthorMeta(
        social_image_url = excluded.social_image_url,
        social_graphic_color = excluded.social_graphic_color,
        social_graphic_pattern = excluded.social_graphic_pattern,
+       chip_icon = excluded.chip_icon,
+       chip_color = excluded.chip_color,
        updated_at = excluded.updated_at`,
   )
     .bind(
@@ -293,6 +301,8 @@ async function handlePutAuthorMeta(
       authorMeta.socialImageUrl ?? null,
       authorMeta.socialGraphicColor ?? null,
       authorMeta.socialGraphicPattern ?? null,
+      authorMeta.chipIcon ?? null,
+      authorMeta.chipColor ?? null,
       updatedAt,
     )
     .run();

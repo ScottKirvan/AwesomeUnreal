@@ -23,6 +23,8 @@ export interface AuthorMetaEntry {
   socialImageUrl?: string;
   socialGraphicColor?: string;
   socialGraphicPattern?: string;
+  chipIcon?: string;
+  chipColor?: string;
   updatedAt: string;
 }
 
@@ -38,6 +40,8 @@ export interface SaveAuthorMetaPayload {
   socialImageUrl?: string;
   socialGraphicColor?: string;
   socialGraphicPattern?: string;
+  chipIcon?: string;
+  chipColor?: string;
 }
 
 export type HelpRequestStatus = 'open' | 'resolved' | 'dismissed';

@@ -11,7 +11,7 @@ import {
 } from '../../lib/codeReview.js';
 import { getCurationFlags } from '../../lib/curation.js';
 import { buildExampleReviews } from '../../lib/reviews.js';
-import { socialGraphicDataUri } from '../../lib/socialGraphic.js';
+import { resolveChipSpec, socialGraphicDataUri, type SocialGraphicColor } from '../../lib/socialGraphic.js';
 import { siteEnvironment } from '../../../../site-address.mjs';
 import { activeTimeframe, sortUeVersionsDesc } from '../../lib/sort.js';
 import type { CatalogResource } from '../../lib/types.js';
@@ -30,6 +30,12 @@ interface Props {
 
 const { resource } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
+const chipSpec = resolveChipSpec({
+  id: resource.id,
+  name: resource.name,
+  category: resource.category,
+  categoryGroupSlug: resource.categoryGroupSlug,
+});
 const enrichStatus = resource.enrichmentStatus ?? 'ok';
 const isEnrichFailed = enrichStatus !== 'ok';
 const deployRef = process.env.GITHUB_REF_NAME || 'main';
@@ -81,7 +87,31 @@ const heroImageUrl = resource.imageUrl || fallbackSocialImage;
 
       <header class="detail-header hero-content">
         <div class="hero-main">
-          <h1>{resource.name}</h1>
+          <div class="title-with-chip">
+            <span
+              id="resource-title-chip"
+              class="resource-title-chip"
+              style={`background: ${chipSpec.gradientCss};`}
+              data-resource-id={resource.id}
+              data-resource-name={resource.name}
+              data-resource-category={resource.category}
+              data-resource-group-slug={resource.categoryGroupSlug ?? ''}
+              aria-hidden="true"
+            >
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                set:html={chipSpec.svgPaths}
+              />
+            </span>
+            <h1>{resource.name}</h1>
+          </div>
           {
             (resource.latestRelease?.tagName || resource.defaultBranchCommittedAt || resource.lastPushedAt) && (
               <p class="detail-version">
@@ -556,6 +586,7 @@ const heroImageUrl = resource.imageUrl || fallbackSocialImage;
     type AuthorMetaEntry,
     type PetitionType,
   } from '../../lib/maintainerControls.js';
+  import { resolveChipSpec, type SocialGraphicColor } from '../../lib/socialGraphic.js';
   import {
     deleteReview,
     fetchRatingsSummary,
@@ -916,6 +947,20 @@ const heroImageUrl = resource.imageUrl || fallbackSocialImage;
     const petitionStatusEl = document.getElementById('petition-status');
 
     const applyAuthorMetaToDom = (meta: AuthorMetaEntry | null) => {
+      const titleChipEl = document.getElementById('resource-title-chip');
+      if (titleChipEl && (meta?.chipIcon || meta?.chipColor)) {
+        const nextChip = resolveChipSpec({
+          id: titleChipEl.getAttribute('data-resource-id') || '',
+          name: titleChipEl.getAttribute('data-resource-name') || '',
+          category: titleChipEl.getAttribute('data-resource-category') || '',
+          categoryGroupSlug: titleChipEl.getAttribute('data-resource-group-slug') || '',
+          icon: meta.chipIcon ?? null,
+          color: (meta.chipColor as SocialGraphicColor | undefined) ?? null,
+        });
+        titleChipEl.style.background = nextChip.gradientCss;
+        const svgEl = titleChipEl.querySelector('svg');
+        if (svgEl) svgEl.innerHTML = nextChip.svgPaths;
+      }
       if (authorTaglineEl) {
         const tagline = meta?.tagline?.trim() ?? '';
         authorTaglineEl.textContent = tagline;
@@ -1200,8 +1245,25 @@ const heroImageUrl = resource.imageUrl || fallbackSocialImage;
     }
   }
   h1 {
-    margin: 0 0 0.4rem;
+    margin: 0;
     font-size: 1.9rem;
+  }
+  .title-with-chip {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.4rem;
+  }
+  .resource-title-chip {
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    flex-shrink: 0;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
   }
   h2 {
     margin: 0 0 0.85rem;

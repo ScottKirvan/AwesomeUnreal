@@ -8,6 +8,7 @@ import {
   SOCIAL_GRAPHIC_WIDTH,
   escapeXml,
   generateSocialGraphicSvg,
+  resolveChipSpec,
   socialGraphicDataUri,
 } from '../src/lib/socialGraphic.js';
 
@@ -139,5 +140,26 @@ describe('socialGraphic', () => {
     );
     expect(editPage).toContain('Recommended size: 1280×640px');
     expect(resourcePage).toContain('ogImage={heroImageUrl}');
+    expect(resourcePage).toContain('id="resource-title-chip"');
+  });
+
+  it('resolves category-themed chip icons and supports maintainer custom icon/color overrides', () => {
+    expect(resolveChipSpec({ id: 'a', name: 'P', category: 'AI', categoryGroupSlug: 'plugins' }).iconKey).toBe('plug');
+    expect(resolveChipSpec({ id: 'b', name: 'T', category: 'CI', categoryGroupSlug: 'tools-and-integrations' }).iconKey).toBe('wrench');
+    expect(resolveChipSpec({ id: 'c', name: 'S', category: 'Demo', categoryGroupSlug: 'templates-and-sample-projects' }).iconKey).toBe('layers');
+    expect(resolveChipSpec({ id: 'd', name: 'M', category: 'Audio', categoryGroupSlug: 'assets-and-media' }).iconKey).toBe('image');
+    expect(resolveChipSpec({ id: 'e', name: 'D', category: 'Docs', categoryGroupSlug: 'documentation-and-learning' }).iconKey).toBe('book');
+    expect(resolveChipSpec({ id: 'f', name: 'O', category: 'Other', categoryGroupSlug: 'other' }).iconKey).toBe('cpu');
+
+    const custom = resolveChipSpec({
+      id: 'a',
+      name: 'P',
+      category: 'AI',
+      categoryGroupSlug: 'plugins',
+      icon: 'terminal',
+      color: 'teal',
+    });
+    expect(custom.iconKey).toBe('terminal');
+    expect(custom.gradientCss).toContain('linear-gradient(135deg,');
   });
 });
