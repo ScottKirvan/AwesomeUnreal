@@ -250,6 +250,8 @@ describe('UI RBAC gates and navigation markup', () => {
     expect(adminPage).toContain('hasEditorAccess(me)');
     expect(adminPage).toContain('hasAdminAccess(me)');
     expect(adminPage).toContain('hasModAccess(me)');
+    expect(adminPage).toContain('id="perm-site-owner"');
+    expect(adminPage).toContain("ownerBadge.textContent = 'Owner'");
     expect(adminPage).toContain('Sign in with Bluesky');
     expect(adminPage).not.toContain('(admin)');
 

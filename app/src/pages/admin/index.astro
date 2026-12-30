@@ -93,6 +93,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
           <div>
             <h2>Permissions &amp; Roles</h2>
             <p class="muted">Search users and manage roles or ops scopes.</p>
+            <p id="perm-site-owner" class="muted" hidden></p>
           </div>
           <form id="perm-search-form" class="user-search-form">
             <input
@@ -256,6 +257,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 
   const permSearchForm = document.getElementById('perm-search-form') as HTMLFormElement;
   const permSearchInput = document.getElementById('perm-search-input') as HTMLInputElement;
+  const permSiteOwner = document.getElementById('perm-site-owner') as HTMLParagraphElement;
   const permStatus = document.getElementById('perm-status') as HTMLParagraphElement;
   const permUserList = document.getElementById('perm-user-list') as HTMLDivElement;
 
@@ -547,12 +549,23 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 
     const statusBadge = document.createElement('span');
     const isSuspended = user.status === 'suspended';
-    statusBadge.className = `badge ${isSuspended ? 'badge-red' : 'badge-green'}`;
+    statusBadge.className = `badge admin-status-badge ${isSuspended ? 'badge-red' : 'badge-green'}`;
     statusBadge.textContent = isSuspended ? 'suspended' : user.status || 'active';
 
     const left = document.createElement('div');
     left.append(identity, didLine);
-    head.append(left, statusBadge);
+
+    const badgesWrap = document.createElement('div');
+    badgesWrap.className = 'admin-user-badges';
+    if (user.roles.includes('owner')) {
+      const ownerBadge = document.createElement('span');
+      ownerBadge.className = 'badge badge-accent';
+      ownerBadge.textContent = 'Owner';
+      badgesWrap.append(ownerBadge);
+    }
+    badgesWrap.append(statusBadge);
+
+    head.append(left, badgesWrap);
     return head;
   }
 
@@ -698,9 +711,9 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
             }
             user.status = res.data.status ?? 'active';
             user.suspendedReason = null;
-            const badge = card.querySelector('.admin-user-head .badge');
+            const badge = card.querySelector('.admin-status-badge');
             if (badge) {
-              badge.className = 'badge badge-green';
+              badge.className = 'badge admin-status-badge badge-green';
               badge.textContent = user.status;
             }
             renderControls();
@@ -737,9 +750,9 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
             }
             user.status = res.data.status ?? 'suspended';
             user.suspendedReason = reason;
-            const badge = card.querySelector('.admin-user-head .badge');
+            const badge = card.querySelector('.admin-status-badge');
             if (badge) {
-              badge.className = 'badge badge-red';
+              badge.className = 'badge admin-status-badge badge-red';
               badge.textContent = user.status;
             }
             renderControls();
@@ -766,6 +779,16 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
       return;
     }
     const users = res.data.users ?? [];
+    const owners = users.filter((u) => u.roles.includes('owner'));
+    if (owners.length > 0 && !query.trim()) {
+      const ownerLabels = owners.map((u) =>
+        u.handle ? `@${u.handle.replace(/^@/, '')}` : u.did,
+      );
+      permSiteOwner.textContent = `Site Owner: ${ownerLabels.join(', ')}`;
+      permSiteOwner.hidden = false;
+    } else if (!query.trim()) {
+      permSiteOwner.hidden = true;
+    }
     renderPermissionsUsers(users);
     showStatus(permStatus, users.length === 0 ? 'No matching users found.' : `Showing ${users.length} user(s).`, 'info');
   }
@@ -1097,6 +1120,12 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     justify-content: space-between;
     align-items: flex-start;
     gap: 0.5rem;
+  }
+  :global(.admin-user-badges) {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
   }
   :global(.admin-user-did) {
     font-size: 0.78rem;
