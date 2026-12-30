@@ -38,16 +38,16 @@ test('given a plugin page, then the maintainer is listed first in the contributo
   await expect(chips).toHaveCount(2);
 });
 
-test('given a plugin page with a code review, when the full review link is followed, then the findings are on their own page', async ({
+test('given a plugin page with a code review, when the periodic chit is followed, then the findings and uplugin summary are on /code-review/[id]/', async ({
   page,
 }) => {
   await page.goto(`${site.origin}${base}resources/${id}/`);
   await expect(page.locator('#code-review-breakdown')).toHaveCount(0);
   await expect(page.locator('.cr-full-link')).toHaveCount(0);
-  const pill = page.getByRole('link', { name: 'Full Code Review', exact: true });
-  await expect(pill).toHaveClass(/badge/);
-  await pill.click();
-  await expect(page).toHaveURL(new RegExp(`${base}resources/${id}/code-review/$`));
+  const chit = page.locator('.cr-periodic-chit');
+  await expect(chit).toBeVisible();
+  await chit.click();
+  await expect(page).toHaveURL(new RegExp(`${base}code-review/${id}/$`));
   await expect(page.getByRole('heading', { level: 1 })).toContainText('RemAbilityUtility');
   await expect(page.locator('#code-review-summary-safety')).toHaveAttribute('open', '');
   await expect(page.locator('#code-review-summary-safety')).toContainText('Fixture warning finding');
@@ -58,12 +58,12 @@ test('given a plugin page with a code review, when the full review link is follo
   );
 });
 
-test('given the score bars on a plugin page, when one is clicked, then that bucket opens on the review page', async ({
+test('given the score bars on the code review page, when one is clicked, then that bucket opens', async ({
   page,
 }) => {
-  await page.goto(`${site.origin}${base}resources/${id}/`);
+  await page.goto(`${site.origin}${base}code-review/${id}/`);
   await page.locator('.cr-bar-link[data-cr-bucket="quality"]').click();
-  await expect(page).toHaveURL(new RegExp(`code-review/#code-review-summary-quality$`));
+  await expect(page).toHaveURL(new RegExp(`code-review/${id}/#code-review-summary-quality$`));
   await expect(page.locator('#code-review-summary-quality')).toHaveAttribute('open', '');
 });
 
