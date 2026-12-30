@@ -1,2078 +1,1063 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import FeedCard from '../components/FeedCard.astro';
 import { loadCatalog } from '../lib/catalog.js';
-import { catalogSearchFields } from '../lib/catalogSearch.js';
-import { groupCategories } from '../lib/categories.js';
-import { getCurationFlags } from '../lib/curation.js';
-import { formatNewsDate, loadNewsJournal, type NewsItem } from '../lib/news.js';
-import { sortUeVersionsDesc } from '../lib/sort.js';
+import { buildHomeRows } from '../lib/homeFeed.js';
+import { loadNewsJournal } from '../lib/news.js';
 
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 const catalog = loadCatalog();
-const categoryGroups = groupCategories(catalog.categories);
-const searchFields = catalog.resources.map(catalogSearchFields);
-
-const ueVersionCounts = new Map<string, number>();
-const moduleCounts = new Map<string, number>();
-const licenseCounts = new Map<string, number>();
-let archivedCount = 0;
-
-for (const r of catalog.resources) {
-  for (const v of r.ueVersions) {
-    ueVersionCounts.set(v, (ueVersionCounts.get(v) ?? 0) + 1);
-  }
-  moduleCounts.set(r.moduleType, (moduleCounts.get(r.moduleType) ?? 0) + 1);
-  if (r.license) {
-    licenseCounts.set(r.license, (licenseCounts.get(r.license) ?? 0) + 1);
-  }
-  if (r.isArchived) archivedCount += 1;
-}
-
-const licenses = Array.from(licenseCounts.keys()).sort();
-const ueVersions = sortUeVersionsDesc(Array.from(ueVersionCounts.keys()));
-const isPrimaryUeVersion = (v: string) => /^5\.([4-9]|\d{2,})$/.test(v) || v === '4.27';
-const primaryUeVersions = ueVersions.filter(isPrimaryUeVersion);
-const olderUeVersions = ueVersions.filter((v) => !isPrimaryUeVersion(v));
-const moduleScopes = [
-  { value: 'runtime', label: 'Runtime' },
-  { value: 'editor', label: 'Editor' },
-  { value: 'both', label: 'Both' },
-];
-
-interface MaintainerSummary {
-  slug: string;
-  owner: string;
-  displayName: string;
-  avatarUrl: string;
-  bio: string;
-  company: string;
-  location: string;
-  pluginCount: number;
-  contributedCount: number;
-  totalStars: number;
-}
-
-const maintainerMap = new Map<string, MaintainerSummary>();
-for (const r of catalog.resources) {
-  if (!r.githubOwner) continue;
-  const slug = r.githubOwner.toLowerCase();
-  const existing = maintainerMap.get(slug);
-  const createdBy = r.upluginMeta?.createdBy;
-  if (existing) {
-    existing.pluginCount += 1;
-    existing.totalStars += r.githubStars ?? 0;
-    if (r.memberProfile?.name) existing.displayName = r.memberProfile.name;
-    else if (existing.displayName === existing.owner && createdBy) existing.displayName = createdBy;
-    if (!existing.bio && r.memberProfile?.bio) existing.bio = r.memberProfile.bio;
-    if (!existing.company && r.memberProfile?.company) existing.company = r.memberProfile.company;
-    if (!existing.location && r.memberProfile?.location) existing.location = r.memberProfile.location;
-    if (r.memberProfile?.avatarUrl) existing.avatarUrl = r.memberProfile.avatarUrl;
-  } else {
-    maintainerMap.set(slug, {
-      slug,
-      owner: r.githubOwner,
-      displayName: r.memberProfile?.name || createdBy || r.githubOwner,
-      avatarUrl: r.memberProfile?.avatarUrl || `https://github.com/${r.githubOwner}.png?size=96`,
-      bio: r.memberProfile?.bio ?? '',
-      company: r.memberProfile?.company ?? '',
-      location: r.memberProfile?.location ?? '',
-      pluginCount: 1,
-      contributedCount: 0,
-      totalStars: r.githubStars ?? 0,
-    });
-  }
-}
-for (const r of catalog.resources) {
-  const ownerKey = (r.githubOwner ?? '').toLowerCase();
-  for (const c of r.contributors ?? []) {
-    if (c.isBot) continue;
-    const cKey = c.login.toLowerCase();
-    if (cKey === ownerKey) continue;
-    const existing = maintainerMap.get(cKey);
-    if (existing) {
-      existing.contributedCount += 1;
-    } else {
-      maintainerMap.set(cKey, {
-        slug: cKey,
-        owner: c.login,
-        displayName: c.login,
-        avatarUrl: c.avatarUrl || `https://github.com/${c.login}.png?size=96`,
-        bio: '',
-        company: '',
-        location: '',
-        pluginCount: 0,
-        contributedCount: 1,
-        totalStars: 0,
-      });
-    }
-  }
-}
-const maintainers = Array.from(maintainerMap.values()).sort(
-  (a, b) => b.totalStars - a.totalStars || b.contributedCount - a.contributedCount,
-);
-
-const newsJournal = loadNewsJournal();
-const newsItemMap = new Map<string, NewsItem>();
-for (const item of [
-  newsJournal.lead,
-  ...newsJournal.featured,
-  ...newsJournal.spotlight,
-  ...(newsJournal.moreFeatured ?? []),
-  ...newsJournal.sections.flatMap((s) => s.items),
-]) {
-  if (!newsItemMap.has(item.url)) {
-    newsItemMap.set(item.url, item);
-  }
-}
-const searchableNewsItems = Array.from(newsItemMap.values());
+const news = loadNewsJournal();
+const rows = buildHomeRows(catalog, news, base);
 ---
 
-<Layout title="Awesome Unreal">
-  <div class="catalog-layout">
-    <div id="mobile-sidebar-backdrop" class="mobile-sidebar-backdrop" hidden></div>
-    <aside id="filter-sidebar" class="filter-sidebar" aria-label="Filters">
-      <div class="mobile-drawer-head">
-        <span>Browse &amp; Filter</span>
-        <button id="mobile-close-sidebar-btn" type="button" class="btn btn-sm" aria-label="Close filters">✕</button>
-      </div>
-      <div class="top-sections" role="tablist" aria-label="Catalog sections">
-        <button
-          type="button"
-          class="top-section-row is-active"
-          data-section="plugins"
-          role="tab"
-          aria-selected="true"
-        >
-          <span class="tree-label">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <path d="M12 2L2 7l10 5 10-5-10-5z"></path>
-              <path d="M2 17l10 5 10-5"></path>
-              <path d="M2 12l10 5 10-5"></path>
-            </svg>
-            <span>Plugins &amp; Resources</span>
-          </span>
-          <span class="top-section-right">
-            <span class="check-badge" aria-hidden="true">✓</span>
-            <span class="pill-count">{catalog.totalCount}</span>
-          </span>
-        </button>
+<Layout title="Awesome Unreal — Discovery Feed">
+  <div class="hub-shell">
+    <aside id="hub-left-rail" class="left-rail" aria-label="Discover navigation">
+      <button
+        id="rail-toggle-btn"
+        type="button"
+        class="rail-toggle-btn"
+        aria-label="Expand navigation sidebar"
+        aria-expanded="false"
+        title="Expand sidebar"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+          <line x1="9" y1="3" x2="9" y2="21"></line>
+        </svg>
+        <span class="rail-popout">
+          <strong>Navigation</strong>
+        </span>
+      </button>
 
-        <a
-          href={`${base}/news/`}
-          class="top-section-row"
-          data-section="news"
-        >
-          <span class="tree-label">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"></path>
-              <path d="M18 14h-8"></path>
-              <path d="M15 18h-5"></path>
-              <path d="M10 6h8v4h-8V6Z"></path>
-            </svg>
-            <span>News</span>
+      <nav class="rail-nav">
+        <a href={`${base}/`} class="rail-link is-active" aria-label="Home">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+            <polyline points="9 22 9 12 15 12 15 22"></polyline>
+          </svg>
+          <span class="rail-popout">
+            <strong>Home</strong>
           </span>
-          <span class="top-section-right">
-            <span class="pill-count">Preview</span>
+        </a>
+
+        <a href={`${base}/preview/home/?categoryGroup=plugins`} class="rail-link" aria-label="Plugins">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect width="7" height="7" x="14" y="3" rx="1"></rect>
+            <path d="M10 21V8a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5a1 1 0 0 0-1-1H3"></path>
+          </svg>
+          <span class="rail-popout">
+            <strong>Plugins</strong>
           </span>
         </a>
 
         <a
-          id="sidebar-members-link"
-          href={`${base}/members/`}
-          class="top-section-row"
-          data-section="members"
-          hidden
-        >
-          <span class="tree-label">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
-              <circle cx="9" cy="7" r="4"></circle>
-              <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
-              <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-            </svg>
-            <span>Members (admin)</span>
-          </span>
-          <span class="top-section-right">
-            <span class="pill-count">{maintainers.length}</span>
-          </span>
-        </a>
-      </div>
-
-      <div id="plugin-filters">
-        <div class="sidebar-head">
-          <h2>Filters</h2>
-          <button id="clear-filters-btn" type="button" class="btn btn-sm">Clear</button>
-        </div>
-
-        <div id="category-list" class="tree-nav">
-          <details class="tree-group" data-filter-group="group">
-            <summary class="tree-row tree-group-summary">
-              <span class="tree-label">
-                <span class="chevron" aria-hidden="true">›</span>
-                <span>Resource Type</span>
-              </span>
-              <span class="pill-count">{categoryGroups.length}</span>
-            </summary>
-            <ul class="tree-children">
-              {categoryGroups.map((group) => (
-                <li>
-                  <label class="tree-row tree-subrow checkbox-row">
-                    <span class="tree-label">
-                      <input type="checkbox" name="filter-group" value={group.id} />
-                      <span>{group.label}</span>
-                    </span>
-                    <span class="pill-count">{group.totalCount}</span>
-                  </label>
-                </li>
-              ))}
-            </ul>
-          </details>
-
-          {
-            categoryGroups.map((group) => (
-              <details class="tree-group" data-group-id={group.id}>
-                <summary class="tree-row tree-group-summary">
-                  <span class="tree-label">
-                    <span class="chevron" aria-hidden="true">›</span>
-                    <span
-                      class="group-name"
-                      data-group={group.id}
-                      data-slugs={group.categories.map((c) => c.slug).join(',')}
-                    >
-                      {group.label}
-                    </span>
-                  </span>
-                  <span class="pill-count">{group.totalCount}</span>
-                </summary>
-                <ul class="tree-children">
-                  {group.categories.map((cat) => (
-                    <li>
-                      <label class="tree-row tree-subrow checkbox-row">
-                        <span class="tree-label">
-                          <input type="checkbox" name="filter-cat" value={cat.slug} />
-                          <span>{cat.name}</span>
-                        </span>
-                        <span class="pill-count">{cat.count}</span>
-                      </label>
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            ))
-          }
-
-          <details class="tree-group" data-filter-group="ue">
-            <summary class="tree-row tree-group-summary">
-              <span class="tree-label">
-                <span class="chevron" aria-hidden="true">›</span>
-                <span>UE Version</span>
-              </span>
-              <span class="pill-count">{ueVersions.length}</span>
-            </summary>
-            <ul class="tree-children" id="ue-filter-list">
-              <li>
-                <button
-                  type="button"
-                  id="ue-preset-current"
-                  class="tree-row ue-preset-row"
-                  data-versions={primaryUeVersions.join(',')}
-                >
-                  <span class="tree-label">Current versions</span>
-                </button>
-              </li>
-              <li>
-                <button type="button" id="ue-preset-all" class="tree-row ue-preset-row">
-                  <span class="tree-label">All versions</span>
-                </button>
-              </li>
-              <li>
-                <button type="button" id="ue-preset-none" class="tree-row ue-preset-row">
-                  <span class="tree-label">No versions</span>
-                </button>
-              </li>
-              {
-                primaryUeVersions.map((v) => (
-                  <li>
-                    <label class="tree-row tree-subrow checkbox-row">
-                      <span class="tree-label">
-                        <input type="checkbox" name="filter-ue" value={v} />
-                        <span>{v}</span>
-                      </span>
-                      <span class="pill-count">{ueVersionCounts.get(v) ?? 0}</span>
-                    </label>
-                  </li>
-                ))
-              }
-              {
-                olderUeVersions.length > 0 && (
-                  <li>
-                    <details class="tree-group older-ue-group">
-                      <summary class="tree-row tree-subrow">
-                        <span class="tree-label">
-                          <span class="chevron" aria-hidden="true">›</span>
-                          <span>Hidden, older versions</span>
-                        </span>
-                        <span class="pill-count">{olderUeVersions.length}</span>
-                      </summary>
-                      <ul class="tree-children">
-                        {olderUeVersions.map((v) => (
-                          <li>
-                            <label class="tree-row tree-subrow checkbox-row">
-                              <span class="tree-label">
-                                <input type="checkbox" name="filter-ue" value={v} />
-                                <span>Show {v}</span>
-                              </span>
-                              <span class="pill-count">{ueVersionCounts.get(v) ?? 0}</span>
-                            </label>
-                          </li>
-                        ))}
-                      </ul>
-                    </details>
-                  </li>
-                )
-              }
-            </ul>
-          </details>
-
-          <details class="tree-group" data-filter-group="module">
-            <summary class="tree-row tree-group-summary">
-              <span class="tree-label">
-                <span class="chevron" aria-hidden="true">›</span>
-                <span>Module Scope</span>
-              </span>
-              <span class="pill-count">{moduleScopes.length}</span>
-            </summary>
-            <ul class="tree-children" id="module-filter-list">
-              {
-                moduleScopes.map((m) => (
-                  <li>
-                    <label class="tree-row tree-subrow checkbox-row">
-                      <span class="tree-label">
-                        <input type="checkbox" name="filter-module" value={m.value} />
-                        <span>{m.label}</span>
-                      </span>
-                      <span class="pill-count">{moduleCounts.get(m.value) ?? 0}</span>
-                    </label>
-                  </li>
-                ))
-              }
-            </ul>
-          </details>
-
-          <details class="tree-group" data-filter-group="license">
-            <summary class="tree-row tree-group-summary">
-              <span class="tree-label">
-                <span class="chevron" aria-hidden="true">›</span>
-                <span>License</span>
-              </span>
-              <span class="pill-count">{licenses.length}</span>
-            </summary>
-            <ul class="tree-children" id="license-filter-list">
-              {
-                licenses.map((lic) => (
-                  <li>
-                    <label class="tree-row tree-subrow checkbox-row">
-                      <span class="tree-label">
-                        <input type="checkbox" name="filter-license" value={lic} />
-                        <span>{lic}</span>
-                      </span>
-                      <span class="pill-count">{licenseCounts.get(lic) ?? 0}</span>
-                    </label>
-                  </li>
-                ))
-              }
-            </ul>
-          </details>
-
-          <details class="tree-group" data-filter-group="status">
-            <summary class="tree-row tree-group-summary">
-              <span class="tree-label">
-                <span class="chevron" aria-hidden="true">›</span>
-                <span>Status</span>
-              </span>
-              <span class="pill-count">{archivedCount}</span>
-            </summary>
-            <div class="tree-children status-children">
-              <label class="tree-row tree-subrow checkbox-row">
-                <span class="tree-label">
-                  <input id="filter-show-archived" type="checkbox" />
-                  <span>Show archived</span>
-                </span>
-                <span class="pill-count">{archivedCount}</span>
-              </label>
-            </div>
-          </details>
-
-          <details class="tree-group" data-filter-group="sort">
-            <summary class="tree-row tree-group-summary">
-              <span class="tree-label">
-                <span class="chevron" aria-hidden="true">›</span>
-                <span>Sort by</span>
-              </span>
-              <span id="sidebar-sort-pill" class="pill-count">Updated ↓</span>
-            </summary>
-            <ul class="tree-children" id="sidebar-sort-list">
-              <li>
-                <button type="button" class="tree-row tree-subrow" data-sort-key="popular">
-                  <span>Popular</span>
-                  <span class="pill-count sort-dir-pill" hidden></span>
-                </button>
-              </li>
-              <li>
-                <button type="button" class="tree-row tree-subrow" data-sort-key="stars">
-                  <span>Stars</span>
-                  <span class="pill-count sort-dir-pill" hidden></span>
-                </button>
-              </li>
-              <li>
-                <button type="button" class="tree-row tree-subrow is-active" data-sort-key="updated">
-                  <span>Recently Updated</span>
-                  <span class="pill-count sort-dir-pill">↓</span>
-                </button>
-              </li>
-              <li>
-                <button type="button" class="tree-row tree-subrow" data-sort-key="name">
-                  <span>Name</span>
-                  <span class="pill-count sort-dir-pill" hidden></span>
-                </button>
-              </li>
-              <li>
-                <button type="button" class="tree-row tree-subrow" data-sort-key="author">
-                  <span>Author / Owner</span>
-                  <span class="pill-count sort-dir-pill" hidden></span>
-                </button>
-              </li>
-              <li>
-                <button type="button" class="tree-row tree-subrow" data-sort-key="sponsorable">
-                  <span>Sponsorable</span>
-                  <span class="pill-count sort-dir-pill" hidden></span>
-                </button>
-              </li>
-              <li>
-                <button type="button" class="tree-row tree-subrow" data-sort-key="forks">
-                  <span>Forks</span>
-                  <span class="pill-count sort-dir-pill" hidden></span>
-                </button>
-              </li>
-              <li>
-                <button type="button" class="tree-row tree-subrow" data-sort-key="created">
-                  <span>Newest Repos</span>
-                  <span class="pill-count sort-dir-pill" hidden></span>
-                </button>
-              </li>
-              <li>
-                <button type="button" class="tree-row tree-subrow" data-sort-key="ue">
-                  <span>UE Version</span>
-                  <span class="pill-count sort-dir-pill" hidden></span>
-                </button>
-              </li>
-            </ul>
-          </details>
-        </div>
-      </div>
-    </aside>
-
-    <div class="catalog-main">
-      <div class="main-toolbar">
-        <button
-          id="mobile-filters-btn"
-          type="button"
-          class="btn mobile-filters-btn"
-          aria-label="Open filters and sort"
-          aria-expanded="false"
-          aria-controls="filter-sidebar"
+          href={`${base}/preview/home/?categoryGroup=tools-and-integrations,templates-and-sample-projects,assets-and-media,documentation-and-learning`}
+          class="rail-link"
+          aria-label="Resources"
         >
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <line x1="3" y1="6" x2="21" y2="6"></line>
-            <line x1="3" y1="12" x2="21" y2="12"></line>
-            <line x1="3" y1="18" x2="21" y2="18"></line>
+            <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+            <polyline points="2 17 12 22 22 17"></polyline>
+            <polyline points="2 12 12 17 22 12"></polyline>
           </svg>
-        </button>
-        <div id="active-search-chip" class="active-search-chip" hidden>
-          <span>Search: <strong id="active-search-text"></strong></span>
-          <button id="clear-search-btn" type="button" class="chip-clear" aria-label="Clear search">✕</button>
-        </div>
-        <div id="active-filter-chips" class="active-filter-chips" hidden></div>
-        <div class="meta-right">
-          <span id="result-count">{catalog.totalCount} resources</span>
-          <a id="rss-link" href={`${base}/feeds/ai.xml`} class="badge" hidden>
-            Category RSS
-          </a>
-        </div>
+          <span class="rail-popout">
+            <strong>Resources</strong>
+          </span>
+        </a>
+
+        <a href={`${base}/news/`} class="rail-link" aria-label="Unreal News">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"></path>
+            <path d="M18 14h-8"></path>
+            <path d="M15 18h-5"></path>
+            <path d="M10 6h8v4h-8V6Z"></path>
+          </svg>
+          <span class="rail-popout">
+            <strong>Unreal News</strong>
+          </span>
+        </a>
+
+        <a href={`${base}/preview/dashboard/`} class="rail-link" aria-label="Project Stacks">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+          </svg>
+          <span class="rail-popout">
+            <strong>Project Stacks</strong>
+          </span>
+        </a>
+
+        <a href={`${base}/preview/review/`} class="rail-link" aria-label="Reviews">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+          </svg>
+          <span class="rail-popout">
+            <strong>Reviews</strong>
+          </span>
+        </a>
+
+        <a href={`${base}/network/`} class="rail-link" aria-label="Network Graph">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="18" cy="5" r="3"></circle>
+            <circle cx="6" cy="12" r="3"></circle>
+            <circle cx="18" cy="19" r="3"></circle>
+            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+            <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+          </svg>
+          <span class="rail-popout">
+            <strong>Network Graph</strong>
+          </span>
+        </a>
+
+        <a href={`${base}/underground/`} class="rail-link" aria-label="Underground">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
+          </svg>
+          <span class="rail-popout">
+            <strong>Underground</strong>
+          </span>
+        </a>
+
+        <a href={`${base}/submit/`} class="rail-link rail-cta" aria-label="Submit Resource">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="12" y1="8" x2="12" y2="16"></line>
+            <line x1="8" y1="12" x2="16" y2="12"></line>
+          </svg>
+          <span class="rail-popout">
+            <strong>Submit Resource</strong>
+          </span>
+        </a>
+      </nav>
+    </aside>
+
+    <main class="hub-main">
+      <div class="feed-tabs" role="tablist" aria-label="Feed filters">
+        <button type="button" class="feed-tab is-active" data-feed-filter="all">Discover</button>
+        <button type="button" class="feed-tab" data-feed-filter="resource">Plugins</button>
+        <button type="button" class="feed-tab" data-feed-filter="quiet-gem">Quiet Gems</button>
+        <button type="button" class="feed-tab" data-feed-filter="news">News</button>
+        <button type="button" class="feed-tab" data-feed-filter="review">Reviews</button>
+        <button type="button" class="feed-tab" data-feed-filter="stack">Stacks</button>
       </div>
 
-      <section
-        id="maintainer-results"
-        class="maintainer-results"
-        aria-label="Matching maintainers and members"
-        hidden
-      >
-        <h2 id="maintainer-results-heading" class="maintainer-results-head">Maintainers &amp; Members</h2>
-        <div class="maintainer-grid">
-          {
-            maintainers.map((m) => (
-              <a
-                href={`${base}/members/${m.slug}/`}
-                class="maintainer-card"
-                data-owner={m.owner.toLowerCase()}
-                data-name={m.displayName.toLowerCase()}
-                data-bio={m.bio.toLowerCase()}
-                data-company={m.company.toLowerCase()}
-                data-location={m.location.toLowerCase()}
-                hidden
-              >
-                <img
-                  src={m.avatarUrl}
-                  alt={m.displayName}
-                  class="maintainer-avatar"
-                  width="40"
-                  height="40"
-                  loading="lazy"
-                />
-                <div class="maintainer-info">
-                  <div class="maintainer-name">{m.displayName}</div>
-                  <div class="maintainer-meta">
-                    @{m.owner}
-                    {m.location ? ` · ${m.location}` : ''}
-                    {m.pluginCount > 0 ? ` · ${m.pluginCount} plugin${m.pluginCount === 1 ? '' : 's'}` : ''}
-                    {m.contributedCount > 0 ? ` · ${m.contributedCount} contrib${m.contributedCount === 1 ? '' : 's'}` : ''}
-                    {m.totalStars > 0 ? ` · ★ ${m.totalStars.toLocaleString()}` : ''}
-                  </div>
-                </div>
-              </a>
-            ))
-          }
-        </div>
-      </section>
-
-      <section
-        id="news-results"
-        class="maintainer-results"
-        aria-label="Matching news"
-        hidden
-      >
-        <h2 id="news-results-heading" class="maintainer-results-head">News</h2>
-        <div class="news-search-grid">
-          {
-            searchableNewsItems.map((n) => {
-              const href = n.url.startsWith('#') ? `${base}/news/${n.url}` : n.url;
-              const isExternal = !n.url.startsWith('#');
-              return (
-                <a
-                  href={href}
-                  target={isExternal ? '_blank' : undefined}
-                  rel={isExternal ? 'noopener' : undefined}
-                  class="news-search-card"
-                  data-title={n.title.toLowerCase()}
-                  data-summary={n.summary.toLowerCase()}
-                  data-source={n.source.toLowerCase()}
-                  data-author={n.author.toLowerCase()}
-                  data-section={n.sectionLabel.toLowerCase()}
-                  hidden
-                >
-                  {n.imageUrl && (
-                    <img
-                      src={n.imageUrl}
-                      alt={n.title}
-                      class="news-search-thumb"
-                      width="72"
-                      height="40"
-                      loading="lazy"
-                      onerror="this.hidden=true;"
-                    />
-                  )}
-                  <div class="maintainer-info">
-                    <div class="maintainer-name">{n.title}</div>
-                    <div class="maintainer-meta">
-                      {n.source} · {formatNewsDate(n.publishedAt)}
-                    </div>
-                  </div>
+      <div id="home-rows" class="home-rows" data-base={base}>
+        {rows.map((row) => (
+          <section class="feed-row-section" data-row-id={row.id} data-row-layout={row.layout}>
+            <div class="row-head">
+              <h2>{row.title}</h2>
+              {row.actionHref && row.actionLabel && (
+                <a href={row.actionHref} class="row-action">
+                  {row.actionLabel}
                 </a>
-              );
-            })
-          }
-        </div>
-      </section>
-
-  <section id="card-grid" class="grid" data-base={base} aria-label="Resource catalog">
-    {
-      catalog.resources.map((r, idx) => (
-        <article
-          class="card"
-          data-order={String(idx)}
-          data-stars={String(r.githubStars)}
-          data-stars-year={r.starsLastYear !== undefined ? String(r.starsLastYear) : ''}
-          data-forks={String(r.githubForks ?? 0)}
-          data-pushed={String(
-            (r.defaultBranchCommittedAt || r.lastPushedAt)
-              ? Date.parse(r.defaultBranchCommittedAt || r.lastPushedAt || '') || 0
-              : 0,
-          )}
-          data-created={String(r.repoCreatedAt ? Date.parse(r.repoCreatedAt) || 0 : 0)}
-          data-ue-list={r.ueVersions.join(',')}
-          data-author={searchFields[idx].author}
-          data-sponsorable={(r.fundingLinks ?? []).length > 0 ? '1' : '0'}
-          data-name={searchFields[idx].name}
-          data-desc={searchFields[idx].desc}
-          data-owner={searchFields[idx].owner}
-          data-contributors={searchFields[idx].contributors}
-          data-topics={searchFields[idx].topics}
-          data-category={r.categorySlug}
-          data-category-name={searchFields[idx].categoryName}
-          data-category-group={r.categoryGroupSlug ?? ''}
-          data-category-group-name={searchFields[idx].categoryGroupName}
-          data-ue={r.ueVersions.join(',')}
-          data-license={r.license ?? ''}
-          data-module={r.moduleType}
-          data-archived={r.isArchived ? '1' : '0'}
-          data-popularity-multiplier={
-            r.curation?.popularityMultiplier !== undefined
-              ? String(r.curation.popularityMultiplier)
-              : ''
-          }
-        >
-          <div class="card-header">
-            <div class="card-top">
-              <a href={`${base}/resources/${r.id}/`} class="card-title">
-                {r.name}
-              </a>
-              {r.sourceType === 'github' && (
-                <span class="badge" title="GitHub Stars">
-                  ★ {r.githubStars.toLocaleString()}
-                </span>
               )}
             </div>
-            {
-              (r.latestRelease?.tagName || r.defaultBranchCommittedAt || r.lastPushedAt) && (
-                <div class="card-subline">
-                  {r.latestRelease?.tagName && `Version ${r.latestRelease.tagName}`}
-                  {r.latestRelease?.tagName && (r.defaultBranchCommittedAt || r.lastPushedAt) && ' · '}
-                  {(r.defaultBranchCommittedAt || r.lastPushedAt) &&
-                    new Date(
-                      r.defaultBranchCommittedAt || r.lastPushedAt || '',
-                    ).toLocaleDateString('en-US', { dateStyle: 'medium' })}
-                </div>
-              )
-            }
-          </div>
-          <div class="card-thumb-wrap">
-            <a href={`${base}/resources/${r.id}/`} class="card-thumb-link" tabindex="-1">
-              {r.isArchived && <span class="archived-ribbon" aria-hidden="true">ARCHIVED</span>}
-              {
-                r.imageUrl ? (
-                  <>
-                    <img
-                      src={r.imageUrl}
-                      alt=""
-                      class="card-thumb"
-                      loading="lazy"
-                      decoding="async"
-                      onerror="this.hidden=true; var p=this.nextElementSibling; if(p) p.hidden=false;"
-                    />
-                    <div class="card-thumb card-thumb-placeholder" aria-hidden="true" hidden>
-                      <div class="banner-grid"></div>
-                      <div class="banner-glow"></div>
-                    </div>
-                  </>
-                ) : (
-                  <div class="card-thumb card-thumb-placeholder" aria-hidden="true">
-                    <div class="banner-grid"></div>
-                    <div class="banner-glow"></div>
-                  </div>
-                )
-              }
-            </a>
-            {
-              r.githubOwner && (
-                <a
-                  href={`${base}/?q=${encodeURIComponent(r.githubOwner)}`}
-                  class="card-avatar-hang"
-                  title={`Maintainer: ${r.upluginMeta?.createdBy || r.githubOwner}`}
-                  aria-label={`Filter by ${r.upluginMeta?.createdBy || r.githubOwner}`}
-                >
-                  <img
-                    src={`https://github.com/${r.githubOwner}.png?size=56`}
-                    alt=""
-                    width="28"
-                    height="28"
-                    loading="lazy"
-                    decoding="async"
-                  />
+            <div class={`feed-strip feed-strip--${row.layout}`}>
+              {row.items.map((item) => (
+                <FeedCard item={item} />
+              ))}
+              {row.actionHref && row.actionLabel && (
+                <a href={row.actionHref} class="strip-end-card">
+                  <span class="strip-end-icon" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <line x1="5" y1="12" x2="19" y2="12"></line>
+                      <polyline points="12 5 19 12 12 19"></polyline>
+                    </svg>
+                  </span>
+                  <strong>{row.actionLabel.replace(/\s*→$/, '')}</strong>
+                  <span class="strip-end-sub">Open full view</span>
                 </a>
-              )
-            }
-          </div>
-
-          <p class="card-desc">{r.description || 'No description provided.'}</p>
-
-          <div class="card-badges">
-            {r.categoryGroup && r.categoryGroupSlug && (
-              <a
-                href={`${base}/?categoryGroup=${encodeURIComponent(r.categoryGroupSlug)}`}
-                class="badge badge-accent badge-link"
-                data-filter-key="categoryGroup"
-                data-filter-val={r.categoryGroupSlug}
-              >
-                {r.categoryGroup}
-              </a>
-            )}
-            <a
-              href={`${base}/?category=${encodeURIComponent(r.categorySlug)}`}
-              class="badge badge-accent badge-link"
-              data-filter-key="category"
-              data-filter-val={r.categorySlug}
-            >
-              {r.category}
-            </a>
-            {sortUeVersionsDesc(r.ueVersions).map((v) => (
-              <a
-                href={`${base}/?ue=${encodeURIComponent(v)}`}
-                class="badge badge-green badge-link"
-                data-filter-key="ue"
-                data-filter-val={v}
-              >
-                {v}
-              </a>
-            ))}
-            {r.moduleType !== 'unknown' && (
-              <a
-                href={`${base}/?moduleType=${encodeURIComponent(r.moduleType)}`}
-                class="badge badge-link"
-                data-filter-key="moduleType"
-                data-filter-val={r.moduleType}
-              >
-                {r.moduleType}
-              </a>
-            )}
-            {r.license && (
-              <a
-                href={`${base}/?license=${encodeURIComponent(r.license)}`}
-                class="badge badge-link"
-                data-filter-key="license"
-                data-filter-val={r.license}
-              >
-                {r.license}
-              </a>
-            )}
-            {r.isArchived && <span class="badge badge-red">Archived</span>}
-            {getCurationFlags(r.curation).includes('royalty-eula') && (
-              <span class="badge badge-red" title={r.curation?.note}>Royalty EULA</span>
-            )}
-            {getCurationFlags(r.curation).some((fl) => fl !== 'standalone' && fl !== 'royalty-eula') && (
-              <span class="badge badge-amber" title={r.curation?.note}>External Dep</span>
-            )}
-            {r.isStaging && <span class="badge badge-accent">Staging</span>}
-          </div>
-        </article>
-      ))
-    }
-  </section>
-
-  <p id="empty-state" class="empty" hidden>
-    No resources match your current filters.
-  </p>
-
-  <section id="section-placeholder" class="section-placeholder" hidden>
-    <h2 id="section-placeholder-title">Coming Soon</h2>
-    <p id="section-placeholder-desc" class="muted"></p>
-    <div class="section-placeholder-actions">
-      <button id="back-to-plugins-btn" type="button" class="btn btn-primary">
-        Browse Plugins
-      </button>
-      <a id="section-placeholder-link" href={`${base}/profile/`} class="btn" hidden>
-        Open Profile
-      </a>
-    </div>
-  </section>
-    </div>
+              )}
+            </div>
+          </section>
+        ))}
+      </div>
+    </main>
   </div>
+
+  <div id="feed-toast" class="feed-toast" role="status" aria-live="polite" hidden></div>
 </Layout>
 
 <script>
   import {
-    DEFAULT_SORT,
-    defaultDirForKey,
-    sortItems,
-    ueVersionScore,
-    type SortableItem,
-    type SortDir,
-    type SortKey,
-  } from '../lib/sort.js';
-  import { matchesCatalogQuery, normalizeCatalogQuery } from '../lib/catalogSearch.js';
-  import { categoryFeedPath } from '../lib/generators.js';
-  import { hasStaffAccess } from '../lib/adminGate.js';
-  import { fetchCurrentUser, hasSignedInHint } from '../lib/authLoginUi.js';
-  import {
-    buildMemberProfileHref,
-    fetchCommunityMembers,
-    resolveMemberDisplayName,
-    resolveMissingMemberProfiles,
-    type CommunityMemberEntry,
-  } from '../lib/membersDirectory.js';
+    fetchMyWatches,
+    fetchStacks,
+    unwatchResource,
+    watchResource,
+  } from '../lib/communityCollections.js';
+  import { normalizeSubjectUrl } from '../lib/subjectUrl.js';
 
-  const SORT_LABELS: Record<SortKey, string> = {
-    popular: 'Popular',
-    readme: 'README',
-    stars: 'Stars',
-    updated: 'Updated',
-    name: 'Name',
-    author: 'Author',
-    sponsorable: 'Sponsorable',
-    forks: 'Forks',
-    created: 'Newest',
-    ue: 'UE Version',
-  };
+  (function initHomeFeed() {
+    const rowsEl = document.getElementById('home-rows');
+    const base = (rowsEl?.getAttribute('data-base') ?? '').replace(/\/+$/, '');
 
-  const gridEl = document.getElementById('card-grid') as HTMLElement;
-  const base = gridEl.dataset.base ?? '';
-  const qEl = document.getElementById('header-search-input') as HTMLInputElement;
-  const activeSearchChip = document.getElementById('active-search-chip') as HTMLElement;
-  const activeSearchText = document.getElementById('active-search-text') as HTMLElement;
-  const activeFilterChipsEl = document.getElementById('active-filter-chips') as HTMLElement;
-  const clearSearchBtn = document.getElementById('clear-search-btn') as HTMLButtonElement;
-  const uePresetCurrentBtn = document.getElementById('ue-preset-current') as HTMLButtonElement;
-  const uePresetAllBtn = document.getElementById('ue-preset-all') as HTMLButtonElement;
-  const uePresetNoneBtn = document.getElementById('ue-preset-none') as HTMLButtonElement;
-  let activeUePreset: 'current' | 'all' | 'none' | null = null;
-  const archEl = document.getElementById('filter-show-archived') as HTMLInputElement;
-  const sidebarSortPill = document.getElementById('sidebar-sort-pill') as HTMLSpanElement;
-  const sidebarSortList = document.getElementById('sidebar-sort-list') as HTMLElement;
-  const countEl = document.getElementById('result-count') as HTMLSpanElement;
-  const rssEl = document.getElementById('rss-link') as HTMLAnchorElement;
-  const emptyEl = document.getElementById('empty-state') as HTMLParagraphElement;
-  const maintainerResultsEl = document.getElementById('maintainer-results') as HTMLElement;
-  const maintainerGridEl = maintainerResultsEl.querySelector('.maintainer-grid') as HTMLElement;
-  const maintainerResultsHeading = document.getElementById('maintainer-results-heading') as HTMLElement;
-  const maintainerCards = Array.from(
-    maintainerResultsEl.querySelectorAll('.maintainer-card'),
-  ) as HTMLElement[];
-  const newsResultsEl = document.getElementById('news-results') as HTMLElement;
-  const newsResultsHeading = document.getElementById('news-results-heading') as HTMLElement;
-  const newsSearchCards = Array.from(
-    newsResultsEl.querySelectorAll('.news-search-card'),
-  ) as HTMLElement[];
-  const categoryListEl = document.getElementById('category-list') as HTMLElement;
-  const clearFiltersBtn = document.getElementById('clear-filters-btn') as HTMLButtonElement;
-  const sidebarEl = document.getElementById('filter-sidebar') as HTMLElement;
-  const mobileBackdropEl = document.getElementById('mobile-sidebar-backdrop') as HTMLElement;
-  const mobileCloseBtn = document.getElementById('mobile-close-sidebar-btn') as HTMLButtonElement;
-  const mobileFiltersBtn = document.getElementById('mobile-filters-btn') as HTMLButtonElement;
-  const pluginFiltersEl = document.getElementById('plugin-filters') as HTMLElement;
-  const toolbarEl = document.querySelector('.main-toolbar') as HTMLElement;
-  const sectionPlaceholderEl = document.getElementById('section-placeholder') as HTMLElement;
-  const sectionPlaceholderTitle = document.getElementById('section-placeholder-title') as HTMLElement;
-  const sectionPlaceholderDesc = document.getElementById('section-placeholder-desc') as HTMLElement;
-  const sectionPlaceholderLink = document.getElementById('section-placeholder-link') as HTMLAnchorElement;
-  const backToPluginsBtn = document.getElementById('back-to-plugins-btn') as HTMLButtonElement;
-  const topSectionButtons = Array.from(sidebarEl.querySelectorAll('.top-section-row')) as HTMLButtonElement[];
-
-  interface CardNode extends SortableItem {
-    el: HTMLElement;
-  }
-
-  const cards: CardNode[] = Array.from(gridEl.querySelectorAll('.card')).map((el) => {
-    const htmlEl = el as HTMLElement;
-    const ds = htmlEl.dataset;
-    return {
-      el: htmlEl,
-      order: Number(ds.order ?? 0),
-      stars: Number(ds.stars ?? 0),
-      starsLastYear:
-        ds.starsYear !== undefined && ds.starsYear !== '' ? Number(ds.starsYear) : undefined,
-      forks: Number(ds.forks ?? 0),
-      pushedAt: Number(ds.pushed ?? 0),
-      createdAt: Number(ds.created ?? 0),
-      ueScore: ueVersionScore((ds.ueList ?? '').split(',').filter(Boolean)),
-      name: ds.name ?? '',
-      author: ds.author ?? '',
-      sponsorable: Number(ds.sponsorable ?? 0),
-      isArchived: ds.archived === '1',
-      popularityMultiplier:
-        ds.popularityMultiplier !== undefined && ds.popularityMultiplier !== ''
-          ? Number(ds.popularityMultiplier)
-          : undefined,
-    };
-  });
-
-  let activeSort: SortKey = DEFAULT_SORT;
-  let activeDir: SortDir = defaultDirForKey(DEFAULT_SORT);
-
-  function updateSortButtonLabel() {
-    const arrow = activeDir === 'asc' ? '↑' : '↓';
-    sidebarSortPill.textContent = `${SORT_LABELS[activeSort]} ${arrow}`;
-    sidebarSortList.querySelectorAll('.tree-row[data-sort-key]').forEach((btn) => {
-      const isMatch = btn.getAttribute('data-sort-key') === activeSort;
-      btn.classList.toggle('is-active', isMatch);
-      const dirEl = btn.querySelector('.sort-dir-pill') as HTMLElement | null;
-      if (dirEl) {
-        dirEl.hidden = !isMatch;
-        dirEl.textContent = isMatch ? arrow : '';
-      }
-    });
-  }
-
-  function applySortOrder() {
-    const sorted = sortItems(cards, activeSort, activeDir);
-    const frag = document.createDocumentFragment();
-    for (const item of sorted) {
-      frag.appendChild(item.el);
-    }
-    gridEl.appendChild(frag);
-    updateSortButtonLabel();
-  }
-
-  function getCheckedValues(name: string): Set<string> {
-    return new Set(
-      Array.from(categoryListEl.querySelectorAll(`input[name="${name}"]:checked`)).map(
-        (el) => (el as HTMLInputElement).value,
-      ),
-    );
-  }
-
-  function setCheckedValues(name: string, values: Set<string>) {
-    categoryListEl.querySelectorAll(`input[name="${name}"]`).forEach((el) => {
-      const input = el as HTMLInputElement;
-      input.checked = values.has(input.value);
-      if (input.checked) {
-        const parentGroup = input.closest('details.tree-group');
-        if (parentGroup instanceof HTMLDetailsElement) {
-          parentGroup.open = true;
-        }
-      }
-    });
-  }
-
-  function parseMultiParam(params: URLSearchParams, key: string): Set<string> {
-    return new Set(
-      params
-        .getAll(key)
-        .flatMap((v) => v.split(','))
-        .map((v) => v.trim())
-        .filter(Boolean),
-    );
-  }
-
-  function syncFromUrl() {
-    const params = new URLSearchParams(window.location.search);
-    qEl.value = params.get('q') ?? '';
-    setCheckedValues('filter-group', parseMultiParam(params, 'categoryGroup'));
-    setCheckedValues('filter-cat', parseMultiParam(params, 'category'));
-    setCheckedValues('filter-ue', parseMultiParam(params, 'ue'));
-    setCheckedValues('filter-license', parseMultiParam(params, 'license'));
-    setCheckedValues('filter-module', parseMultiParam(params, 'moduleType'));
-    archEl.checked = params.get('showArchived') === '1';
-
-    const sortParam = params.get('sort') as SortKey | null;
-    if (sortParam && sortParam in SORT_LABELS) {
-      activeSort = sortParam;
-      activeDir =
-        params.get('dir') === 'asc' || params.get('dir') === 'desc'
-          ? (params.get('dir') as SortDir)
-          : defaultDirForKey(sortParam);
-    }
-  }
-
-  function applyFilters() {
-    const q = normalizeCatalogQuery(qEl.value);
-    const selectedGroups = getCheckedValues('filter-group');
-    const selectedCats = getCheckedValues('filter-cat');
-    const selectedUes = getCheckedValues('filter-ue');
-    const selectedLics = getCheckedValues('filter-license');
-    const selectedMods = getCheckedValues('filter-module');
-    const showArchived = archEl.checked;
-
-    const params = new URLSearchParams();
-    if (q) params.set('q', q);
-    if (selectedGroups.size > 0) params.set('categoryGroup', Array.from(selectedGroups).join(','));
-    if (selectedCats.size > 0) params.set('category', Array.from(selectedCats).join(','));
-    if (selectedUes.size > 0) params.set('ue', Array.from(selectedUes).join(','));
-    if (selectedLics.size > 0) params.set('license', Array.from(selectedLics).join(','));
-    if (selectedMods.size > 0) params.set('moduleType', Array.from(selectedMods).join(','));
-    if (showArchived) params.set('showArchived', '1');
-    if (activeSort !== DEFAULT_SORT || activeDir !== defaultDirForKey(DEFAULT_SORT)) {
-      params.set('sort', activeSort);
-      params.set('dir', activeDir);
-    }
-
-    const qs = params.toString();
-    const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
-    window.history.replaceState(null, '', nextUrl);
-    try {
-      sessionStorage.setItem('awesomeue_last_catalog_url', nextUrl);
-    } catch {
-      // Ignore storage errors
-    }
-
-    if (selectedCats.size === 1) {
-      const [onlyCat] = Array.from(selectedCats);
-      rssEl.href = `${base}/${categoryFeedPath(onlyCat)}`;
-      rssEl.hidden = false;
-    } else {
-      rssEl.hidden = true;
-    }
-
-    let visible = 0;
-    for (const item of cards) {
-      const ds = item.el.dataset;
-      const matchesQ = matchesCatalogQuery(
-        {
-          name: ds.name ?? '',
-          desc: ds.desc ?? '',
-          owner: ds.owner ?? '',
-          author: ds.author ?? '',
-          contributors: ds.contributors ?? '',
-          topics: ds.topics ?? '',
-          categoryName: ds.categoryName ?? '',
-          categoryGroupName: ds.categoryGroupName ?? '',
-        },
-        q,
-      );
-      const matchesGroup = selectedGroups.size === 0 || selectedGroups.has(ds.categoryGroup ?? '');
-      const matchesCat = selectedCats.size === 0 || selectedCats.has(ds.category ?? '');
-      const matchesUe =
-        activeUePreset === 'none'
-          ? false
-          : selectedUes.size === 0 || (ds.ue ?? '').split(',').some((v) => selectedUes.has(v));
-      const matchesLic = selectedLics.size === 0 || selectedLics.has(ds.license ?? '');
-      const matchesMod = selectedMods.size === 0 || selectedMods.has(ds.module ?? '');
-      const matchesArch = showArchived || ds.archived !== '1';
-
-      const show =
-        matchesQ && matchesGroup && matchesCat && matchesUe && matchesLic && matchesMod && matchesArch;
-      item.el.hidden = !show;
-      if (show) visible += 1;
-    }
-
-    let visibleMaintainers = 0;
-    for (const card of maintainerCards) {
-      const mds = card.dataset;
-      const matchesMaintainer =
-        Boolean(q) &&
-        ((mds.owner ?? '').includes(q) ||
-          (mds.name ?? '').includes(q) ||
-          (mds.bio ?? '').includes(q) ||
-          (mds.company ?? '').includes(q) ||
-          (mds.location ?? '').includes(q));
-      card.hidden = !matchesMaintainer;
-      if (matchesMaintainer) visibleMaintainers += 1;
-    }
-    maintainerResultsEl.hidden = visibleMaintainers === 0;
-    maintainerResultsHeading.textContent = `Maintainers & Members (${visibleMaintainers})`;
-
-    let visibleNews = 0;
-    for (const card of newsSearchCards) {
-      const nds = card.dataset;
-      const matchesNews =
-        Boolean(q) &&
-        ((nds.title ?? '').includes(q) ||
-          (nds.summary ?? '').includes(q) ||
-          (nds.source ?? '').includes(q) ||
-          (nds.author ?? '').includes(q) ||
-          (nds.section ?? '').includes(q));
-      card.hidden = !matchesNews;
-      if (matchesNews) visibleNews += 1;
-    }
-    newsResultsEl.hidden = visibleNews === 0;
-    newsResultsHeading.textContent = `News (${visibleNews})`;
-
-    countEl.textContent = `${visible} resource${visible === 1 ? '' : 's'}`;
-    emptyEl.hidden = visible > 0 || visibleMaintainers > 0 || visibleNews > 0;
-    if (q) {
-      activeSearchText.textContent = qEl.value.trim();
-      activeSearchChip.hidden = false;
-    } else {
-      activeSearchChip.hidden = true;
-    }
-
-    const chipData: Array<{ label: string; value: string; name: string }> = [
-      ...Array.from(selectedGroups).map((v) => ({ label: 'Type', value: v, name: 'filter-group' })),
-      ...Array.from(selectedCats).map((v) => ({ label: 'Category', value: v, name: 'filter-cat' })),
-      ...Array.from(selectedUes).map((v) => ({ label: 'UE', value: v, name: 'filter-ue' })),
-      ...Array.from(selectedMods).map((v) => ({ label: 'Scope', value: v, name: 'filter-module' })),
-      ...Array.from(selectedLics).map((v) => ({ label: 'License', value: v, name: 'filter-license' })),
-    ];
-    if (activeUePreset === 'none') {
-      chipData.push({ label: 'UE', value: 'No versions', name: 'filter-ue-none' });
-    }
-    if (showArchived) {
-      chipData.push({ label: 'Status', value: 'Archived', name: 'filter-show-archived' });
-    }
-    activeFilterChipsEl.replaceChildren();
-    activeFilterChipsEl.hidden = chipData.length === 0;
-    toolbarEl.classList.toggle('is-empty', !q && chipData.length === 0);
-    for (const chip of chipData) {
-      const wrap = document.createElement('span');
-      wrap.className = 'active-search-chip';
-      const txt = document.createElement('span');
-      txt.textContent = chip.value;
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'chip-clear';
-      btn.setAttribute('aria-label', `Remove ${chip.label} ${chip.value}`);
-      btn.textContent = '✕';
-      btn.addEventListener('click', () => {
-        if (chip.name === 'filter-show-archived') {
-          archEl.checked = false;
-        } else if (chip.name === 'filter-ue-none') {
-          activeUePreset = null;
-        } else {
-          if (chip.name === 'filter-ue') activeUePreset = null;
-          const input = categoryListEl.querySelector(
-            `input[name="${chip.name}"][value="${CSS.escape(chip.value)}"]`,
-          ) as HTMLInputElement | null;
-          if (input) input.checked = false;
-        }
-        applyFilters();
-      });
-      wrap.append(txt, btn);
-      activeFilterChipsEl.appendChild(wrap);
-    }
-
-    uePresetCurrentBtn.classList.toggle('is-active', activeUePreset === 'current');
-    uePresetAllBtn.classList.toggle('is-active', activeUePreset === 'all');
-    uePresetNoneBtn.classList.toggle('is-active', activeUePreset === 'none');
-    categoryListEl.querySelectorAll('details.tree-group').forEach((group) => {
-      const hasChecked =
-        Boolean(group.querySelector('input[type="checkbox"]:checked')) ||
-        (Boolean(group.querySelector('#ue-filter-list')) && activeUePreset === 'none');
-      group.querySelector(':scope > summary')?.classList.toggle('has-active-filters', hasChecked);
-    });
-  }
-
-  function setTopSection(section: string) {
-    topSectionButtons.forEach((btn) => {
-      const active = btn.dataset.section === section;
-      btn.classList.toggle('is-active', active);
-      btn.setAttribute('aria-selected', active ? 'true' : 'false');
-    });
-
-    const isPlugins = section === 'plugins';
-    pluginFiltersEl.hidden = !isPlugins;
-    toolbarEl.hidden = !isPlugins;
-    gridEl.hidden = !isPlugins;
-    sectionPlaceholderEl.hidden = isPlugins;
-
-    if (isPlugins) {
-      const hasVisibleCards = Array.from(gridEl.querySelectorAll('.card')).some(
-        (c) => !(c as HTMLElement).hidden,
-      );
-      const hasVisibleMaintainers = maintainerCards.some((c) => !c.hidden);
-      const hasVisibleNews = newsSearchCards.some((c) => !c.hidden);
-      maintainerResultsEl.hidden = !hasVisibleMaintainers;
-      newsResultsEl.hidden = !hasVisibleNews;
-      emptyEl.hidden = hasVisibleCards || hasVisibleMaintainers || hasVisibleNews;
+    // Preserve legacy catalog filter/search deep-links (e.g. /?q=..., /?category=...)
+    const initParams = new URLSearchParams(window.location.search);
+    const legacyCatalogKeys = ['q', 'categoryGroup', 'category', 'ue', 'moduleType', 'license', 'showArchived', 'sort'];
+    if (legacyCatalogKeys.some((k) => initParams.has(k))) {
+      window.location.replace(`${base}/preview/home/${window.location.search}`);
       return;
     }
 
-    maintainerResultsEl.hidden = true;
-    newsResultsEl.hidden = true;
-    emptyEl.hidden = true;
-    if (section === 'news') {
-      sectionPlaceholderTitle.textContent = 'Unreal News Aggregator';
-      sectionPlaceholderDesc.textContent =
-        'Curated Unreal Engine release notes, community feeds, and Unreal Underground updates are coming soon.';
-      sectionPlaceholderLink.hidden = true;
-    } else if (section === 'members') {
-      sectionPlaceholderTitle.textContent = 'Members Directory';
-      sectionPlaceholderDesc.textContent =
-        'Browse plugin authors, contributors, and community stacks here soon. You can preview the member profile layout now.';
-      sectionPlaceholderLink.hidden = false;
-    }
-  }
-
-  syncFromUrl();
-  applySortOrder();
-  applyFilters();
-
-  function appendUniqueTokens(existing: string | undefined, tokens: string[]): string {
-    const parts = (existing ?? '').split(/\s+/).filter(Boolean);
-    for (const token of tokens) {
-      if (token && !parts.includes(token)) {
-        parts.push(token);
-      }
-    }
-    return parts.join(' ');
-  }
-
-  function formatMemberMeta(member: CommunityMemberEntry): string {
-    const cleanHandle = member.handle?.trim().replace(/^@/, '') ?? '';
-    const githubLogin = member.githubLogin?.trim() ?? '';
-    const handleLabel = cleanHandle
-      ? `@${cleanHandle}`
-      : githubLogin
-        ? `@${githubLogin}`
-        : member.did;
-    const roleLabel = member.isMaintainer ? 'Maintainer' : 'Member';
-    return `${handleLabel} · ${roleLabel}`;
-  }
-
-  function createCommunityMaintainerCard(member: CommunityMemberEntry): HTMLElement {
-    const resolvedName = resolveMemberDisplayName(member);
-    const cleanHandle = member.handle?.trim().replace(/^@/, '') ?? '';
-    const githubLogin = member.githubLogin?.trim() ?? '';
-    const bio = member.bio?.trim() ?? '';
-
-    const card = document.createElement('a');
-    card.href = buildMemberProfileHref(base, member);
-    card.className = 'maintainer-card';
-    card.hidden = true;
-    card.dataset.owner = [cleanHandle.toLowerCase(), githubLogin.toLowerCase(), member.did.toLowerCase()]
-      .filter(Boolean)
-      .join(' ');
-    card.dataset.name = resolvedName.toLowerCase();
-    card.dataset.bio = bio.toLowerCase();
-    card.dataset.company = '';
-    card.dataset.location = '';
-
-    const avatarSrc =
-      member.avatarUrl?.trim() ||
-      (githubLogin ? `https://github.com/${encodeURIComponent(githubLogin)}.png?size=96` : '');
-
-    if (avatarSrc) {
-      const img = document.createElement('img');
-      img.src = avatarSrc;
-      img.alt = resolvedName;
-      img.className = 'maintainer-avatar';
-      img.width = 40;
-      img.height = 40;
-      img.loading = 'lazy';
-      card.appendChild(img);
-    } else {
-      const monogram = document.createElement('div');
-      monogram.className = 'maintainer-avatar maintainer-avatar-monogram';
-      monogram.setAttribute('aria-hidden', 'true');
-      const parts = resolvedName.split(/\s+/).filter(Boolean);
-      monogram.textContent =
-        parts.length >= 2
-          ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
-          : resolvedName.slice(0, 2).toUpperCase();
-      card.appendChild(monogram);
+    const leftRail = document.getElementById('hub-left-rail');
+    const railToggleBtn = document.getElementById('rail-toggle-btn');
+    if (leftRail && railToggleBtn) {
+      railToggleBtn.addEventListener('click', () => {
+        const expanded = leftRail.classList.toggle('is-expanded');
+        railToggleBtn.setAttribute('aria-expanded', String(expanded));
+      });
     }
 
-    const info = document.createElement('div');
-    info.className = 'maintainer-info';
+    const toastEl = document.getElementById('feed-toast');
+    let toastTimer: ReturnType<typeof setTimeout> | undefined;
+    function showToast(msg: string) {
+      if (!toastEl) return;
+      toastEl.textContent = msg;
+      toastEl.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toastEl.hidden = true;
+      }, 2800);
+    }
 
-    const nameEl = document.createElement('div');
-    nameEl.className = 'maintainer-name';
-    nameEl.textContent = resolvedName;
-    info.appendChild(nameEl);
+    // Feed filter tabs
+    const tabs = document.querySelectorAll<HTMLButtonElement>('.feed-tab');
+    let activeFilter = 'all';
 
-    const metaEl = document.createElement('div');
-    metaEl.className = 'maintainer-meta';
-    metaEl.textContent = formatMemberMeta(member);
-    info.appendChild(metaEl);
+    function applyTabFilter() {
+      const sections = document.querySelectorAll<HTMLElement>('.feed-row-section');
+      sections.forEach((sec) => {
+        const cards = sec.querySelectorAll<HTMLElement>('.feed-card');
+        let visibleCount = 0;
+        cards.forEach((card) => {
+          const kind = card.getAttribute('data-card-kind');
+          const show =
+            (activeFilter === 'all' || kind === activeFilter) &&
+            !card.classList.contains('is-hidden-by-user');
+          card.hidden = !show;
+          if (show) visibleCount += 1;
+        });
+        sec.hidden = visibleCount === 0;
+      });
+    }
 
-    card.appendChild(info);
-    return card;
-  }
+    tabs.forEach((tab) => {
+      tab.addEventListener('click', () => {
+        activeFilter = tab.getAttribute('data-feed-filter') || 'all';
+        tabs.forEach((t) => t.classList.toggle('is-active', t === tab));
+        applyTabFilter();
+      });
+    });
 
-  const sidebarMembersLink = document.getElementById('sidebar-members-link');
-  if (sidebarMembersLink && hasSignedInHint(document.cookie)) {
-    void fetchCurrentUser(base).then((me) => {
-      if (me.authenticated && hasStaffAccess(me)) {
-        sidebarMembersLink.hidden = false;
+    // Close open kebab menus on outside click
+    function closeAllMenus() {
+      document.querySelectorAll<HTMLElement>('.kebab-menu').forEach((m) => {
+        m.hidden = true;
+      });
+      document.querySelectorAll('.kebab-btn').forEach((b) => {
+        b.setAttribute('aria-expanded', 'false');
+      });
+    }
+    document.addEventListener('click', (e) => {
+      if (!(e.target instanceof Element) || !e.target.closest('.kebab-wrap')) {
+        closeAllMenus();
       }
     });
-  }
 
-  fetchCommunityMembers(base).then(async (liveMembers) => {
-    if (liveMembers.length === 0) return;
-    const resolvedMembers = await resolveMissingMemberProfiles(liveMembers);
+    // Live API hydration: Watches/Bookmarks, Stacks, Ratings Summary
+    function setBookmarkState(subjectUrl: string, pressed: boolean) {
+      const normalized = normalizeSubjectUrl(subjectUrl);
+      document.querySelectorAll<HTMLElement>('.feed-card').forEach((card) => {
+        const cardUrl = card.getAttribute('data-subject-url');
+        if (!cardUrl || normalizeSubjectUrl(cardUrl) !== normalized) return;
+        const btn = card.querySelector('.bookmark-btn');
+        if (btn) {
+          btn.setAttribute('aria-pressed', String(pressed));
+          btn.classList.toggle('is-active', pressed);
+        }
+      });
+    }
 
-    for (const member of resolvedMembers) {
-      const ghLogin = member.githubLogin?.trim().toLowerCase() ?? '';
-      const cleanHandle = member.handle?.trim().replace(/^@/, '') ?? '';
-      const handleLower = cleanHandle.toLowerCase();
-      const displayName = member.displayName?.trim() ?? '';
-      const displayNameLower = displayName.toLowerCase();
-      const bioLower = (member.bio?.trim() ?? '').toLowerCase();
-      const didLower = member.did.toLowerCase();
-
-      if (ghLogin) {
-        const extraSearchTokens = [displayNameLower, handleLower].filter(Boolean);
-        if (extraSearchTokens.length > 0) {
-          for (const item of cards) {
-            const ds = item.el.dataset;
-            const ownerTokens = (ds.owner ?? '').toLowerCase().split(/\s+/).filter(Boolean);
-            const contributorTokens = (ds.contributors ?? '')
-              .toLowerCase()
-              .split(',')
-              .map((c) => c.trim())
-              .filter(Boolean);
-            if (ownerTokens.includes(ghLogin) || contributorTokens.includes(ghLogin)) {
-              ds.owner = appendUniqueTokens(ds.owner, extraSearchTokens);
-              ds.author = appendUniqueTokens(ds.author, extraSearchTokens);
-            }
+    async function hydrateWatches() {
+      const watches = await fetchMyWatches(base);
+      if (!watches.length) return;
+      const watchedSet = new Set(watches.map((w) => normalizeSubjectUrl(w.subjectUrl)));
+      document.querySelectorAll<HTMLElement>('.feed-card').forEach((card) => {
+        const cardUrl = card.getAttribute('data-subject-url');
+        if (!cardUrl) return;
+        if (watchedSet.has(normalizeSubjectUrl(cardUrl))) {
+          const btn = card.querySelector('.bookmark-btn');
+          if (btn) {
+            btn.setAttribute('aria-pressed', 'true');
+            btn.classList.add('is-active');
           }
+        }
+      });
+    }
+
+    async function hydrateStacks() {
+      const stacks = await fetchStacks(base);
+      if (!stacks.length) return;
+      const strip = document.querySelector<HTMLElement>('section[data-row-id="stacks"] .feed-strip');
+      if (!strip) return;
+      const endCard = strip.querySelector('.strip-end-card');
+      strip.querySelectorAll('.feed-card').forEach((c) => c.remove());
+
+      for (const stack of stacks.slice(0, 8)) {
+        const author = stack.authorDisplayName || stack.authorHandle || '@community';
+        const handle = stack.authorHandle ? `@${stack.authorHandle.replace(/^@/, '')}` : author;
+        const tags = [
+          'Project Stack',
+          `${stack.items.length} plugin${stack.items.length === 1 ? '' : 's'}`,
+          ...(stack.targetUeVersion ? [`UE ${stack.targetUeVersion}`] : []),
+        ];
+        const detailHref = `${base}/preview/dashboard/#stacks`;
+
+        const article = document.createElement('article');
+        article.className = 'feed-card feed-card--stack';
+        article.setAttribute('data-card-id', stack.atUri);
+        article.setAttribute('data-card-kind', 'stack');
+        article.setAttribute('data-detail-href', detailHref);
+        article.setAttribute('data-external-url', detailHref);
+        article.setAttribute('data-subject-url', '');
+        article.setAttribute('data-reason', 'Live community project stack');
+        article.setAttribute('data-author', author);
+        article.setAttribute('data-primary-tag', tags[0]);
+
+        const top = document.createElement('div');
+        top.className = 'feed-card-top';
+        const authorWrap = document.createElement('div');
+        authorWrap.className = 'feed-card-author';
+        if (stack.authorAvatarUrl) {
+          const img = document.createElement('img');
+          img.src = stack.authorAvatarUrl;
+          img.alt = author;
+          img.width = 28;
+          img.height = 28;
+          img.loading = 'lazy';
+          authorWrap.appendChild(img);
+        } else {
+          const mono = document.createElement('span');
+          mono.className = 'author-monogram';
+          mono.setAttribute('aria-hidden', 'true');
+          mono.textContent = author.slice(0, 1).toUpperCase();
+          authorWrap.appendChild(mono);
+        }
+        const label = document.createElement('span');
+        label.className = 'author-label';
+        label.textContent = handle;
+        authorWrap.appendChild(label);
+
+        const actions = document.createElement('div');
+        actions.className = 'feed-card-hover-actions';
+        const openPill = document.createElement('a');
+        openPill.href = detailHref;
+        openPill.className = 'open-pill';
+        openPill.textContent = 'Open →';
+        actions.appendChild(openPill);
+        top.append(authorWrap, actions);
+
+        const body = document.createElement('a');
+        body.href = detailHref;
+        body.className = 'feed-card-body';
+        const titleEl = document.createElement('h3');
+        titleEl.className = 'feed-card-title';
+        titleEl.textContent = stack.name;
+        body.appendChild(titleEl);
+        if (stack.description) {
+          const exc = document.createElement('p');
+          exc.className = 'feed-card-excerpt';
+          exc.textContent = stack.description;
+          body.appendChild(exc);
+        }
+        const tagsEl = document.createElement('div');
+        tagsEl.className = 'feed-card-tags';
+        for (const t of tags.slice(0, 3)) {
+          const chip = document.createElement('span');
+          chip.className = 'tag-chip';
+          chip.textContent = `#${t}`;
+          tagsEl.appendChild(chip);
+        }
+        const metaEl = document.createElement('div');
+        metaEl.className = 'feed-card-meta';
+        metaEl.textContent = 'Live Stack';
+        body.append(tagsEl, metaEl);
+
+        const bottom = document.createElement('div');
+        bottom.className = 'feed-card-bottom';
+        const openCount = document.createElement('span');
+        openCount.className = 'impressions';
+        openCount.textContent = `${stack.items.length} plugins`;
+        bottom.appendChild(openCount);
+
+        article.append(top, body, bottom);
+        if (endCard) strip.insertBefore(article, endCard);
+        else strip.appendChild(article);
+      }
+      applyTabFilter();
+    }
+
+    async function hydrateRatingsSummaries() {
+      const urlSet = new Set<string>();
+      document.querySelectorAll<HTMLElement>('.feed-card[data-subject-url]').forEach((card) => {
+        const raw = card.getAttribute('data-subject-url');
+        if (raw) urlSet.add(normalizeSubjectUrl(raw));
+      });
+      const allUrls = Array.from(urlSet);
+      if (!allUrls.length) return;
+
+      const summaryMap: Record<
+        string,
+        { reviewCount?: number; averageRating?: number | null }
+      > = {};
+
+      for (let i = 0; i < allUrls.length; i += 20) {
+        const chunk = allUrls.slice(i, i + 20);
+        try {
+          const res = await fetch(
+            `${base}/api/ratings-summary?subjectUrls=${encodeURIComponent(chunk.join(','))}`,
+            { headers: { Accept: 'application/json' } },
+          );
+          if (!res.ok) continue;
+          const data = (await res.json()) as {
+            summaries?: Record<string, { reviewCount?: number; averageRating?: number | null }>;
+          } | null;
+          if (data?.summaries) {
+            Object.assign(summaryMap, data.summaries);
+          }
+        } catch {
+          // Ignore static/offline errors
         }
       }
 
-      const existingCard = ghLogin
-        ? maintainerCards.find((card) =>
-            (card.dataset.owner ?? '').toLowerCase().split(/\s+/).includes(ghLogin),
-          )
-        : undefined;
+      document.querySelectorAll<HTMLElement>('.feed-card[data-subject-url]').forEach((card) => {
+        const raw = card.getAttribute('data-subject-url');
+        if (!raw) return;
+        const summary = summaryMap[normalizeSubjectUrl(raw)];
+        if (!summary || !summary.reviewCount) return;
 
-      if (existingCard) {
-        existingCard.dataset.owner = appendUniqueTokens(existingCard.dataset.owner, [
-          handleLower,
-          ghLogin,
-          didLower,
-        ]);
-        existingCard.dataset.name = appendUniqueTokens(existingCard.dataset.name, [
-          displayNameLower,
-        ]);
-        existingCard.dataset.bio = appendUniqueTokens(existingCard.dataset.bio, [bioLower]);
-
-        if (displayName) {
-          const nameEl = existingCard.querySelector('.maintainer-name');
-          if (nameEl) nameEl.textContent = displayName;
+        const commentCountEl = card.querySelector('.comments-count');
+        if (commentCountEl) {
+          commentCountEl.textContent = String(summary.reviewCount);
         }
-
-        const liveAvatar = member.avatarUrl?.trim() ?? '';
-        if (liveAvatar) {
-          const avatarEl = existingCard.querySelector('.maintainer-avatar') as HTMLImageElement | null;
-          if (avatarEl && avatarEl.tagName === 'IMG') {
-            avatarEl.src = liveAvatar;
-            if (displayName) avatarEl.alt = displayName;
+        if (typeof summary.averageRating === 'number') {
+          const badgesEl = card.querySelector('.feed-card-badges');
+          if (badgesEl && !badgesEl.querySelector('.live-rating-badge')) {
+            const badge = document.createElement('span');
+            badge.className = 'badge badge-green live-rating-badge';
+            badge.textContent = `★ ${summary.averageRating.toFixed(1)} (${summary.reviewCount})`;
+            badgesEl.appendChild(badge);
           }
         }
+      });
+    }
 
-        const metaEl = existingCard.querySelector('.maintainer-meta');
-        if (metaEl) {
-          metaEl.textContent = formatMemberMeta(member);
-        }
-      } else {
-        const card = createCommunityMaintainerCard(member);
-        maintainerGridEl.appendChild(card);
-        maintainerCards.push(card);
+    void hydrateWatches();
+    void hydrateStacks();
+    void hydrateRatingsSummaries();
+
+    document.addEventListener('click', async (e) => {
+      const target = e.target;
+      if (!(target instanceof Element)) return;
+
+      const kebabBtn = target.closest('.kebab-btn');
+      if (kebabBtn) {
+        e.preventDefault();
+        const wrap = kebabBtn.closest('.kebab-wrap');
+        const menu = wrap?.querySelector<HTMLElement>('.kebab-menu');
+        if (!menu) return;
+        const willOpen = menu.hidden;
+        closeAllMenus();
+        menu.hidden = !willOpen;
+        kebabBtn.setAttribute('aria-expanded', String(willOpen));
+        return;
       }
-    }
 
-    applyFilters();
-  });
+      const card = target.closest<HTMLElement>('.feed-card');
+      if (!card) return;
 
-  [qEl, archEl].forEach((el) => {
-    el.addEventListener('input', applyFilters);
-    el.addEventListener('change', applyFilters);
-  });
+      const bookmarkBtn = target.closest('.bookmark-btn');
+      if (bookmarkBtn) {
+        const pressed = bookmarkBtn.getAttribute('aria-pressed') === 'true';
+        const subjectUrl = card.getAttribute('data-subject-url') || '';
+        if (!subjectUrl) {
+          bookmarkBtn.setAttribute('aria-pressed', String(!pressed));
+          bookmarkBtn.classList.toggle('is-active', !pressed);
+          showToast(!pressed ? 'Saved to Read Later' : 'Removed from Read Later');
+          return;
+        }
 
-  categoryListEl.addEventListener('change', (e) => {
-    const target = e.target as HTMLElement;
-    if (target instanceof HTMLInputElement && target.type === 'checkbox') {
-      if (target.name === 'filter-ue') activeUePreset = null;
-      applyFilters();
-    }
-  });
+        const nextPressed = !pressed;
+        setBookmarkState(subjectUrl, nextPressed);
+        const result = nextPressed
+          ? await watchResource(base, subjectUrl)
+          : await unwatchResource(base, subjectUrl);
+        if (!result.ok) {
+          setBookmarkState(subjectUrl, pressed);
+          if (result.status === 401) {
+            showToast('Sign in on your Profile to save Read Later');
+          } else {
+            showToast(result.message || 'Could not update Read Later');
+          }
+          return;
+        }
+        showToast(nextPressed ? 'Saved to Read Later' : 'Removed from Read Later');
+        return;
+      }
 
-  sidebarSortList.addEventListener('click', (e) => {
-    const btn = (e.target as HTMLElement)?.closest('.tree-row[data-sort-key]') as HTMLElement | null;
-    if (!btn) return;
-    const key = btn.getAttribute('data-sort-key') as SortKey | null;
-    if (!key || !(key in SORT_LABELS)) return;
-    if (activeSort === key) {
-      activeDir = activeDir === 'asc' ? 'desc' : 'asc';
-    } else {
-      activeSort = key;
-      activeDir = defaultDirForKey(key);
-    }
-    applySortOrder();
-    applyFilters();
-  });
+      const upvoteBtn = target.closest('.upvote-btn');
+      if (upvoteBtn) {
+        const countEl = upvoteBtn.querySelector('.upvote-count');
+        const pressed = upvoteBtn.getAttribute('aria-pressed') === 'true';
+        upvoteBtn.setAttribute('aria-pressed', String(!pressed));
+        upvoteBtn.classList.toggle('is-active', !pressed);
+        if (countEl) {
+          const cur = Number(countEl.textContent || '0');
+          countEl.textContent = String(pressed ? Math.max(0, cur - 1) : cur + 1);
+        }
+        return;
+      }
 
-  topSectionButtons.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      setTopSection(btn.dataset.section ?? 'plugins');
+      const downvoteBtn = target.closest('.downvote-btn');
+      if (downvoteBtn) {
+        const pressed = downvoteBtn.getAttribute('aria-pressed') === 'true';
+        downvoteBtn.setAttribute('aria-pressed', String(!pressed));
+        downvoteBtn.classList.toggle('is-active', !pressed);
+        return;
+      }
+
+      const copyBtn = target.closest('.copy-link-btn');
+      if (copyBtn) {
+        const href = card.getAttribute('data-detail-href') || window.location.href;
+        const fullUrl = new URL(href, window.location.origin).href;
+        try {
+          await navigator.clipboard.writeText(fullUrl);
+          showToast('Link copied');
+        } catch {
+          showToast(fullUrl);
+        }
+        return;
+      }
+
+      const menuBtn = target.closest('[data-menu-action]');
+      if (menuBtn) {
+        const action = menuBtn.getAttribute('data-menu-action');
+        closeAllMenus();
+        if (action === 'why') {
+          showToast(card.getAttribute('data-reason') || 'Recommended from the catalog');
+        } else if (action === 'hide') {
+          card.classList.add('is-hidden-by-user');
+          card.hidden = true;
+          applyTabFilter();
+          showToast('Hidden from feed');
+        } else if (action === 'share') {
+          const href = card.getAttribute('data-detail-href') || window.location.href;
+          const fullUrl = new URL(href, window.location.origin).href;
+          try {
+            await navigator.clipboard.writeText(fullUrl);
+          } catch {}
+          showToast('Share link copied');
+        } else if (action === 'bookmark') {
+          const btn = card.querySelector('.bookmark-btn');
+          btn?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        } else if (action === 'downvote') {
+          const btn = card.querySelector('.downvote-btn');
+          btn?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        } else if (action === 'follow') {
+          showToast(`Following ${card.getAttribute('data-author') || 'creator'}`);
+        } else if (action === 'block-author') {
+          card.classList.add('is-hidden-by-user');
+          card.hidden = true;
+          applyTabFilter();
+          showToast(`Blocked ${card.getAttribute('data-author') || 'creator'}`);
+        } else if (action === 'block-tag') {
+          showToast(`Muted #${card.getAttribute('data-primary-tag') || 'tag'}`);
+        } else if (action === 'report') {
+          showToast('Reported for review');
+        } else if (action === 'translate') {
+          showToast('Translation requested');
+        }
+      }
     });
-  });
-
-  backToPluginsBtn.addEventListener('click', () => {
-    setTopSection('plugins');
-  });
-
-  clearSearchBtn.addEventListener('click', () => {
-    qEl.value = '';
-    applyFilters();
-  });
-
-  uePresetCurrentBtn.addEventListener('click', () => {
-    activeUePreset = 'current';
-    setCheckedValues('filter-ue', new Set());
-    applyFilters();
-  });
-
-  uePresetAllBtn.addEventListener('click', () => {
-    const all = Array.from(categoryListEl.querySelectorAll('input[name="filter-ue"]')).map(
-      (el) => (el as HTMLInputElement).value,
-    );
-    activeUePreset = 'all';
-    setCheckedValues('filter-ue', new Set(all));
-    applyFilters();
-  });
-
-  uePresetNoneBtn.addEventListener('click', () => {
-    activeUePreset = 'none';
-    setCheckedValues('filter-ue', new Set());
-    applyFilters();
-  });
-
-  clearFiltersBtn.addEventListener('click', () => {
-    qEl.value = '';
-    activeUePreset = null;
-    setCheckedValues('filter-group', new Set());
-    setCheckedValues('filter-cat', new Set());
-    setCheckedValues('filter-ue', new Set());
-    setCheckedValues('filter-module', new Set());
-    setCheckedValues('filter-license', new Set());
-    archEl.checked = false;
-    applyFilters();
-  });
-
-  function setMobileSidebarOpen(open: boolean) {
-    sidebarEl.classList.toggle('is-open', open);
-    mobileBackdropEl.hidden = !open;
-    mobileFiltersBtn.setAttribute('aria-expanded', String(open));
-  }
-
-  mobileFiltersBtn.addEventListener('click', () => {
-    setMobileSidebarOpen(!sidebarEl.classList.contains('is-open'));
-  });
-
-  mobileCloseBtn.addEventListener('click', () => setMobileSidebarOpen(false));
-  mobileBackdropEl.addEventListener('click', () => setMobileSidebarOpen(false));
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && sidebarEl.classList.contains('is-open')) {
-      setMobileSidebarOpen(false);
-    }
-  });
-
-  const filterInputNames: Record<string, string> = {
-    categoryGroup: 'filter-group',
-    category: 'filter-cat',
-    ue: 'filter-ue',
-    license: 'filter-license',
-    moduleType: 'filter-module',
-  };
-
-  gridEl.addEventListener('click', (e) => {
-    const target = e.target;
-    if (!(target instanceof Element)) return;
-    const link = target.closest('a.badge-link');
-    if (!link) return;
-    e.preventDefault();
-    const key = link.getAttribute('data-filter-key');
-    const val = link.getAttribute('data-filter-val');
-    if (!key || !val || !Object.prototype.hasOwnProperty.call(filterInputNames, key)) return;
-    setCheckedValues(filterInputNames[key], new Set([val]));
-    applyFilters();
-  });
+  })();
 </script>
 
-<style>
-  h1 {
-    margin: 0 0 0.4rem;
-    font-size: 1.85rem;
-  }
-  .catalog-layout {
+<style is:global>
+  .hub-shell {
     display: grid;
-    grid-template-columns: 260px 1fr;
+    grid-template-columns: 56px minmax(0, 1fr);
     gap: 1.5rem;
+    padding: 1.25rem 0 3rem;
     align-items: start;
-    margin-top: 1rem;
   }
-  .filter-sidebar {
+  .left-rail {
+    position: sticky;
+    top: 4.5rem;
+    z-index: 35;
+    width: 56px;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    padding: 1rem;
-    position: sticky;
-    top: 76px;
-    max-height: calc(100vh - 96px);
-    overflow-y: auto;
-  }
-  .sidebar-head {
+    padding: 0.45rem;
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 0.6rem;
-    padding-top: 0.75rem;
-    border-top: 1px solid var(--border);
+    flex-direction: column;
+    gap: 0.35rem;
+    transition: width 0.16s ease, box-shadow 0.16s ease;
   }
-  .sidebar-head h2 {
-    margin: 0;
-    font-size: 0.9rem;
-    font-weight: 700;
-    color: var(--text);
+  .left-rail.is-expanded {
+    width: 248px;
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45);
   }
-  .top-sections {
+  .rail-nav {
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
-    margin-bottom: 0.85rem;
   }
-  .top-section-row {
-    width: 100%;
+  .rail-toggle-btn,
+  .rail-link {
+    position: relative;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    padding: 0.48rem 0.6rem;
+    gap: 0.65rem;
+    padding: 0.55rem;
     border-radius: 8px;
-    border: 1px solid transparent;
+    border: 0;
     background: transparent;
     color: var(--text-muted);
-    font-size: 0.88rem;
-    font-weight: 500;
-    text-align: left;
+    text-decoration: none;
+    font-size: 0.86rem;
     cursor: pointer;
-    transition: background 0.12s ease, color 0.12s ease;
-  }
-  .top-section-row:hover {
-    background: var(--surface-hover);
-    color: var(--text);
-  }
-  .top-section-row.is-active {
-    background: rgba(255, 255, 255, 0.1);
-    border-color: rgba(255, 255, 255, 0.08);
-    color: var(--text);
-    font-weight: 600;
-  }
-  .top-section-right {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-  }
-  .check-badge {
-    display: none;
-    width: 18px;
-    height: 18px;
-    border-radius: 999px;
-    background: var(--text);
-    color: var(--bg);
-    font-size: 0.7rem;
-    font-weight: 800;
-    align-items: center;
-    justify-content: center;
-    line-height: 1;
-  }
-  .top-section-row.is-active .check-badge {
-    display: inline-flex;
-  }
-  .status-children {
-    padding-left: 1.25rem;
-  }
-  .checkbox-row input[type='checkbox'] {
-    accent-color: var(--accent);
-    margin: 0;
-  }
-  .section-placeholder {
-    padding: 2.5rem 1.5rem;
-    text-align: center;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-  }
-  .section-placeholder h2 {
-    margin: 0 0 0.5rem;
-  }
-  .section-placeholder-actions {
-    display: flex;
-    justify-content: center;
-    gap: 0.75rem;
-    margin-top: 1.25rem;
-    flex-wrap: wrap;
-  }
-  .btn-sm {
-    padding: 0.25rem 0.6rem;
-    font-size: 0.78rem;
-  }
-  .sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-  }
-  .tree-nav {
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
-    margin-bottom: 0.75rem;
-  }
-  .tree-group {
-    border-top: 1px solid rgba(38, 43, 56, 0.7);
-    padding: 0.2rem 0;
-  }
-  .tree-group summary {
-    list-style: none;
-  }
-  .tree-group summary::-webkit-details-marker {
-    display: none;
-  }
-  .tree-row {
     width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    padding: 0.42rem 0.55rem;
-    border-radius: 7px;
-    border: 1px solid transparent;
-    background: transparent;
-    color: var(--text-muted);
-    font-size: 0.85rem;
     text-align: left;
-    cursor: pointer;
   }
-  .tree-row:hover {
-    background: var(--surface-hover);
+  .rail-link svg,
+  .rail-toggle-btn svg {
+    flex-shrink: 0;
+  }
+  .rail-toggle-btn:hover,
+  .rail-link:hover,
+  .rail-link.is-active {
+    background: var(--surface-2);
     color: var(--text);
   }
-  .tree-row.is-active {
-    background: var(--surface-hover);
-    border-color: var(--border);
-    color: var(--text);
-    font-weight: 600;
+  .rail-cta {
+    margin-top: 0.35rem;
+    color: var(--accent);
+    border: 1px solid rgba(99, 102, 241, 0.35);
   }
-  .tree-group-summary,
-  .ue-preset-row {
-    color: var(--text);
-    font-weight: 600;
-  }
-  .ue-preset-row {
-    padding: 0.32rem 0.55rem;
-  }
-  .tree-label {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    min-width: 0;
-  }
-  .chevron {
-    display: inline-block;
-    width: 14px;
-    text-align: center;
-    color: var(--text-muted);
-    transition: transform 0.15s ease;
-  }
-  .tree-group[open] .chevron {
-    transform: rotate(90deg);
-  }
-  .tree-children {
-    list-style: none;
-    margin: 0.15rem 0 0.25rem;
-    padding: 0 0 0 1.25rem;
-    display: flex;
+  .rail-popout {
+    display: none;
     flex-direction: column;
     gap: 0.1rem;
-  }
-  .tree-subrow {
-    padding: 0.32rem 0.55rem;
-    font-size: 0.82rem;
-  }
-  .pill-count {
-    flex-shrink: 0;
-    padding: 0.08rem 0.45rem;
-    border-radius: 999px;
-    background: var(--border);
-    color: var(--text-muted);
-    font-size: 0.72rem;
-    font-weight: 600;
-  }
-  .catalog-main {
     min-width: 0;
   }
-  .main-toolbar {
+  .rail-popout strong {
+    font-size: 0.85rem;
+    color: var(--text);
+    white-space: nowrap;
+  }
+  .rail-detail {
+    font-size: 0.74rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+  .left-rail:not(.is-expanded) .rail-toggle-btn:hover .rail-popout,
+  .left-rail:not(.is-expanded) .rail-toggle-btn:focus-visible .rail-popout,
+  .left-rail:not(.is-expanded) .rail-link:hover .rail-popout,
+  .left-rail:not(.is-expanded) .rail-link:focus-visible .rail-popout {
+    display: flex;
+    position: absolute;
+    left: calc(100% + 0.55rem);
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 45;
+    padding: 0.48rem 0.72rem;
+    background: #1b1f2b;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+    pointer-events: none;
+  }
+  .left-rail.is-expanded .rail-popout {
+    display: flex;
+    overflow: hidden;
+  }
+  .hub-main {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    min-width: 0;
+  }
+  .feed-tabs {
     display: flex;
     flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+  .feed-tab {
+    padding: 0.4rem 0.85rem;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-muted);
+    font-size: 0.84rem;
+    cursor: pointer;
+  }
+  .feed-tab.is-active,
+  .feed-tab:hover {
+    border-color: var(--accent);
+    color: var(--text);
+    background: rgba(99, 102, 241, 0.14);
+  }
+  .home-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 2rem;
+  }
+  .row-head {
+    display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.65rem;
-    margin-bottom: 1rem;
-    padding: 0.65rem 0.75rem;
+    margin-bottom: 0.85rem;
+  }
+  .row-head h2 {
+    margin: 0;
+    font-size: 1.15rem;
+  }
+  .row-action {
+    font-size: 0.84rem;
+    color: var(--accent);
+    text-decoration: none;
+  }
+  .feed-strip {
+    display: flex;
+    gap: 1rem;
+    overflow-x: auto;
+    padding-bottom: 0.65rem;
+    scroll-snap-type: x proximity;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  .feed-strip::-webkit-scrollbar {
+    height: 6px;
+  }
+  .feed-strip::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 999px;
+  }
+  .feed-card {
+    position: relative;
+    flex: 0 0 280px;
+    scroll-snap-align: start;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-width: 0;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: 12px;
+    padding: 0.85rem;
+    gap: 0.6rem;
+    transition: border-color 0.15s ease;
   }
-  .active-search-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    padding: 0.25rem 0.6rem;
-    border-radius: 999px;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    font-size: 0.82rem;
-    color: var(--text-muted);
+  .feed-card:hover {
+    border-color: rgba(99, 102, 241, 0.55);
   }
-  .active-search-chip strong {
-    color: var(--text);
+  .feed-card--wide {
+    flex: 0 0 420px;
   }
-  .chip-clear {
-    background: none;
-    border: none;
-    color: var(--text-muted);
-    cursor: pointer;
-    padding: 0;
-    font-size: 0.8rem;
-    line-height: 1;
-  }
-  .chip-clear:hover {
-    color: var(--text);
-  }
-  .active-filter-chips :global(.active-search-chip) {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    padding: 0.12rem 0.4rem;
-    border-radius: 999px;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    font-size: 0.72rem;
-    line-height: 1.25;
-    color: var(--text);
-  }
-  .active-filter-chips :global(.chip-clear) {
-    background: none;
-    border: none;
-    color: var(--text-muted);
-    cursor: pointer;
-    padding: 0;
-    font-size: 0.68rem;
-    line-height: 1;
-  }
-  .active-filter-chips :global(.chip-clear:hover) {
-    color: var(--text);
-  }
-  .active-filter-chips {
+  .strip-end-card {
+    flex: 0 0 180px;
+    scroll-snap-align: start;
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.2rem;
-  }
-  @media (min-width: 901px) {
-    .main-toolbar.is-empty {
-      display: none;
-    }
-  }
-  .tree-group-summary:global(.has-active-filters) .pill-count,
-  .tree-group:has(input[type='checkbox']:checked) > summary .pill-count {
-    background: var(--accent);
-    color: #fff;
-  }
-  .mobile-filters-btn {
-    display: none;
-    padding: 0.35rem 0.5rem;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
-  }
-  .mobile-drawer-head {
-    display: none;
-  }
-  .mobile-sidebar-backdrop {
-    display: none;
-  }
-  @media (max-width: 900px) {
-    .catalog-layout {
-      grid-template-columns: 1fr;
-    }
-    .mobile-sidebar-backdrop:not([hidden]) {
-      display: block;
-      position: fixed;
-      inset: 0;
-      z-index: 55;
-      background: rgba(0, 0, 0, 0.6);
-      backdrop-filter: blur(2px);
-    }
-    .filter-sidebar {
-      display: none;
-      position: fixed;
-      inset: 0 auto 0 0;
-      width: min(320px, 86vw);
-      max-height: 100dvh;
-      z-index: 60;
-      border-radius: 0 var(--radius) var(--radius) 0;
-      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.65);
-    }
-    .filter-sidebar.is-open {
-      display: block;
-    }
-    .mobile-drawer-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 0.75rem;
-      padding-bottom: 0.6rem;
-      border-bottom: 1px solid var(--border);
-      font-weight: 700;
-      font-size: 0.92rem;
-    }
-    .mobile-filters-btn {
-      display: inline-flex;
-    }
-    .main-toolbar {
-      padding: 0.5rem 0.65rem;
-    }
-  }
-  input[type='search'],
-  select {
-    width: 100%;
-    padding: 0.55rem 0.75rem;
-    border-radius: 8px;
-    border: 1px solid var(--border);
-    background: var(--bg);
-    color: var(--text);
-    font-size: 0.9rem;
-  }
-  .meta-right {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    margin-left: auto;
-  }
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
-    gap: 1rem;
-  }
-  .card {
-    display: flex;
-    flex-direction: column;
-    gap: 0.65rem;
+    gap: 0.45rem;
     padding: 1rem;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: 12px;
+    border: 1px dashed var(--border);
+    background: rgba(23, 26, 36, 0.55);
+    color: var(--text);
+    text-decoration: none;
+    text-align: center;
     transition: border-color 0.15s ease, background 0.15s ease;
   }
-  .card:hover {
+  .strip-end-card:hover {
     border-color: var(--accent);
-    background: var(--surface-hover);
+    background: rgba(99, 102, 241, 0.1);
   }
-  .card-header {
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
+  .strip-end-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--accent);
   }
-  .card-top {
+  .strip-end-sub {
+    font-size: 0.76rem;
+    color: var(--text-muted);
+  }
+  .feed-card-top {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
+    min-height: 28px;
   }
-  .card-top .badge {
+  .feed-card-author {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-width: 0;
+  }
+  .feed-card-author img,
+  .author-monogram {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
     flex-shrink: 0;
+  }
+  .author-monogram {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+  .author-label {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .feed-card-hover-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s ease;
+  }
+  .feed-card:hover .feed-card-hover-actions,
+  .feed-card:focus-within .feed-card-hover-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .open-pill {
+    padding: 0.22rem 0.55rem;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #0f1117;
+    font-size: 0.74rem;
+    font-weight: 600;
+    text-decoration: none;
     white-space: nowrap;
   }
-  .card-subline {
-    font-size: 0.72rem;
-    color: var(--text-muted);
-    line-height: 1.2;
-  }
-  .card-title {
-    font-weight: 700;
-    font-size: 1rem;
-    color: var(--text);
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-  .card-thumb-wrap {
-    position: relative;
-    margin-bottom: 0.45rem;
-  }
-  .card-thumb-link {
-    position: relative;
-    display: block;
-    border-radius: 6px;
-    overflow: hidden;
-    border: 1px solid var(--border);
-    background: var(--bg);
-  }
-  .archived-ribbon {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    z-index: 3;
-    width: 130%;
-    text-align: center;
-    padding: 0.22rem 0;
-    transform: translate(-50%, -50%) rotate(-26.5deg);
-    background: rgba(220, 38, 38, 0.88);
-    color: #fff;
-    font-size: 0.72rem;
-    font-weight: 800;
-    letter-spacing: 0.14em;
-    pointer-events: none;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
-  }
-  .older-ue-group {
-    border-top: none;
-    padding: 0;
-  }
-  .card-avatar-hang {
-    position: absolute;
-    left: 0.65rem;
-    bottom: -14px;
-    z-index: 2;
+  .icon-action {
     width: 28px;
     height: 28px;
-    border-radius: 999px;
-    border: 2px solid var(--surface);
-    background: var(--bg);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text-muted);
+    cursor: pointer;
+  }
+  .icon-action:hover,
+  .icon-action.is-active {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+  .kebab-wrap {
+    position: relative;
+  }
+  .kebab-menu {
+    position: absolute;
+    right: 0;
+    top: 32px;
+    z-index: 30;
+    min-width: 200px;
+    background: #1b1f2b;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.35rem;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+    display: flex;
+    flex-direction: column;
+  }
+  .kebab-menu[hidden] {
+    display: none;
+  }
+  .kebab-menu button {
+    text-align: left;
+    background: transparent;
+    border: 0;
+    color: var(--text);
+    padding: 0.45rem 0.65rem;
+    border-radius: 6px;
+    font-size: 0.82rem;
+    cursor: pointer;
+  }
+  .kebab-menu button:hover {
+    background: var(--surface-2);
+  }
+  .feed-card-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    min-width: 0;
+    text-decoration: none;
+    color: inherit;
+    flex: 1;
+  }
+  .feed-card-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+  .feed-card-title {
+    margin: 0;
+    font-size: 0.98rem;
+    line-height: 1.3;
+    color: var(--text);
+    overflow-wrap: anywhere;
+  }
+  .feed-card-excerpt {
+    margin: 0;
+    font-size: 0.82rem;
+    color: var(--text-muted);
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
     overflow: hidden;
-    display: block;
-    transition: transform 0.15s ease;
   }
-  .card-avatar-hang:hover {
-    transform: translateY(-2px);
+  .feed-card-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
   }
-  .card-avatar-hang img {
+  .tag-chip {
+    font-size: 0.72rem;
+    padding: 0.14rem 0.45rem;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    background: var(--surface-2);
+  }
+  .feed-card-meta {
+    font-size: 0.76rem;
+    color: var(--text-muted);
+  }
+  .feed-card-thumb {
+    margin-top: auto;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    aspect-ratio: 16 / 9;
+    background: var(--surface-2);
+  }
+  .feed-card-thumb img {
     width: 100%;
     height: 100%;
     object-fit: cover;
     display: block;
   }
-  .card-thumb {
-    width: 100%;
-    aspect-ratio: 2 / 1;
-    object-fit: cover;
-    display: block;
-  }
-  .card-thumb-placeholder {
-    position: relative;
+  .feed-card-collage {
+    margin-top: auto;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.25rem;
+    border-radius: 8px;
     overflow: hidden;
-    background:
-      radial-gradient(circle at 18% 22%, rgba(20, 184, 166, 0.28), transparent 48%),
-      radial-gradient(circle at 82% 28%, rgba(59, 130, 246, 0.26), transparent 50%),
-      linear-gradient(135deg, #0b1c24 0%, #0f2533 48%, #10192b 100%);
+    height: 82px;
   }
-  .banner-grid {
-    position: absolute;
-    inset: 0;
-    background-image:
-      linear-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
-    background-size: 28px 28px;
-    pointer-events: none;
+  .feed-card-collage img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
   }
-  .banner-glow {
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(180deg, transparent 35%, rgba(15, 17, 23, 0.72) 100%);
-    pointer-events: none;
-  }
-  .card-desc {
-    margin: 0;
-    font-size: 0.875rem;
-    color: var(--text-muted);
-    flex: 1;
-  }
-  .card-badges {
+  .feed-card-bottom {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.4rem;
-  }
-  .maintainer-results {
-    margin-bottom: 1.25rem;
-  }
-  .maintainer-results-head {
-    margin: 0 0 0.65rem;
-    font-size: 0.85rem;
-    font-weight: 600;
-    color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-  }
-  .maintainer-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
-    gap: 0.75rem;
-  }
-  :global(.maintainer-card) {
-    display: flex;
     align-items: center;
-    gap: 0.75rem;
-    padding: 0.65rem 0.8rem;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    color: var(--text);
-    text-decoration: none;
-    transition: border-color 0.15s;
-  }
-  :global(.maintainer-card:hover) {
-    border-color: var(--accent);
-    text-decoration: none;
-  }
-  :global(.maintainer-avatar) {
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    object-fit: cover;
-    flex-shrink: 0;
-    background: var(--bg);
-    border: 1px solid var(--border);
-  }
-  :global(.maintainer-avatar-monogram) {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 0.8rem;
-    font-weight: 700;
+    justify-content: space-between;
+    gap: 0.25rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--border);
     color: var(--text-muted);
+    font-size: 0.78rem;
   }
-  :global(.maintainer-info) {
-    min-width: 0;
+  .bottom-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    background: transparent;
+    border: 0;
+    color: var(--text-muted);
+    padding: 0.2rem 0.35rem;
+    border-radius: 6px;
+    cursor: pointer;
+    text-decoration: none;
+    font-size: 0.78rem;
   }
-  :global(.maintainer-name) {
-    font-size: 0.92rem;
-    font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .bottom-action:hover,
+  .bottom-action.is-active {
+    color: var(--accent);
+    background: rgba(99, 102, 241, 0.12);
   }
-  :global(.maintainer-meta) {
+  .impressions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin-left: auto;
     font-size: 0.76rem;
-    color: var(--text-muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
-  .news-search-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
-    gap: 0.75rem;
-  }
-  .news-search-card {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    padding: 0.6rem 0.75rem;
+  .feed-toast {
+    position: fixed;
+    bottom: 1.25rem;
+    right: 1.25rem;
+    z-index: 50;
     background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border: 1px solid var(--accent);
     color: var(--text);
-    text-decoration: none;
-    transition: border-color 0.15s;
+    padding: 0.6rem 0.9rem;
+    border-radius: 8px;
+    font-size: 0.84rem;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
   }
-  .news-search-card:hover {
-    border-color: var(--accent);
-    text-decoration: none;
-  }
-  .news-search-thumb {
-    width: 72px;
-    height: 40px;
-    border-radius: 5px;
-    object-fit: cover;
-    flex-shrink: 0;
-    background: var(--bg);
-    border: 1px solid var(--border);
-  }
-  .empty {
-    text-align: center;
-    padding: 3rem 1rem;
-    color: var(--text-muted);
+  @media (max-width: 820px) {
+    .hub-shell {
+      grid-template-columns: 1fr;
+    }
+    .left-rail {
+      position: static;
+      width: 100%;
+    }
+    .left-rail.is-expanded {
+      width: 100%;
+    }
+    .rail-nav {
+      flex-direction: row;
+      flex-wrap: wrap;
+    }
+    .rail-link,
+    .rail-toggle-btn {
+      width: auto;
+    }
+    .feed-card--wide {
+      flex: 0 0 300px;
+    }
   }
 </style>

@@ -201,7 +201,7 @@ describe('members.astro and profile.astro live hydration hooks', () => {
 
   it('index.astro imports fetchCommunityMembers and merges live members into #maintainer-results and searchFields', () => {
     const indexAstro = readFileSync(
-      path.resolve(process.cwd(), 'src/pages/index.astro'),
+      path.resolve(process.cwd(), 'src/pages/preview/home.astro'),
       'utf8',
     );
     expect(indexAstro).toContain('fetchCommunityMembers');
