@@ -431,7 +431,6 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
         performLogout,
         type MeUser,
       } from '../lib/authLoginUi.js';
-      import { fetchPublicBskyProfile } from '../lib/profilePage.js';
 
       const authLink = document.getElementById('auth-nav-link');
       const logoutBtn = document.getElementById('auth-logout-btn') as HTMLButtonElement | null;
@@ -575,15 +574,9 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
       }
 
       if (hasSignedInHint(document.cookie)) {
-        void fetchCurrentUser(base).then(async (me) => {
+        void fetchCurrentUser(base).then((me) => {
           if (me.authenticated) {
-            let avatarUrl = me.avatarUrl || me.avatar || readStoredAvatarUrl();
-            if (!avatarUrl && me.did) {
-              const bsky = await fetchPublicBskyProfile(me.did);
-              if (bsky?.avatar) {
-                avatarUrl = bsky.avatar;
-              }
-            }
+            const avatarUrl = me.avatarUrl || me.avatar || readStoredAvatarUrl();
             if (avatarUrl) {
               try {
                 localStorage.setItem('awesomeue_avatar_url', avatarUrl);
