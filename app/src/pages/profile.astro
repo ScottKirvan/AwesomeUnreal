@@ -2,8 +2,25 @@
 import EditProfileForm from '../components/EditProfileForm.astro';
 import MemberProfileView from '../components/MemberProfileView.astro';
 import Layout from '../layouts/Layout.astro';
+import { loadCatalog } from '../lib/catalog.js';
+import { serializeJsonForScript } from '../lib/jsonScript.js';
+import { socialGraphicDataUri } from '../lib/socialGraphic.js';
+import { normalizeSubjectUrl } from '../lib/subjectUrl.js';
 
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
+const catalog = loadCatalog();
+const stackImageByUrl = Object.fromEntries(
+  catalog.resources.map((r) => [
+    normalizeSubjectUrl(r.subjectUrl),
+    r.imageUrl ||
+      socialGraphicDataUri({
+        id: r.id,
+        name: r.name,
+        category: r.category,
+        categoryGroupSlug: r.categoryGroupSlug,
+      }),
+  ]),
+);
 ---
 
 <Layout
@@ -477,6 +494,8 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   </script>
 </Layout>
 
+<script id="profile-stack-images" type="application/json" set:html={serializeJsonForScript(stackImageByUrl)} />
+
 <script>
   import { hasStaffAccess } from '../lib/adminGate.js';
   import {
@@ -523,6 +542,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     setSubmittedStat,
   } from '../lib/memberProfileClient.js';
   import { fetchCommunityMembers } from '../lib/membersDirectory.js';
+  import { normalizeSubjectUrl } from '../lib/subjectUrl.js';
   import {
     fetchSavedProfile,
     resolveProfileViewModel,
@@ -988,19 +1008,51 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     emptyEl.hidden = true;
     listEl.hidden = false;
 
+    let stackImages: Record<string, string> = {};
+    try {
+      stackImages = JSON.parse(document.getElementById('profile-stack-images')?.textContent || '{}');
+    } catch {
+      stackImages = {};
+    }
+
     for (const stack of stacks) {
+      const stackHref = `${base}/stacks/?stack=${encodeURIComponent(stack.atUri)}`;
       const card = document.createElement('article');
-      card.className = 'card collection-card';
+      card.className = 'card stack-list-row';
+
+      const stripLink = document.createElement('a');
+      stripLink.href = stackHref;
+      stripLink.className = 'stack-row-strip';
+      stripLink.setAttribute('aria-label', `View ${stack.name}`);
+      for (let i = 0; i < 5; i += 1) {
+        const slot = document.createElement('div');
+        slot.className = 'stack-row-slot';
+        const item = stack.items[i];
+        const imgUrl = item ? stackImages[normalizeSubjectUrl(item.subjectUrl)] : undefined;
+        if (imgUrl) {
+          const img = document.createElement('img');
+          img.src = imgUrl;
+          img.alt = '';
+          img.loading = 'lazy';
+          slot.appendChild(img);
+        }
+        stripLink.appendChild(slot);
+      }
+      card.appendChild(stripLink);
+
+      const content = document.createElement('div');
+      content.className = 'stack-row-body';
 
       const head = document.createElement('div');
       head.className = 'collection-card-head';
 
       const titleGroup = document.createElement('div');
       titleGroup.className = 'collection-card-title-group';
-      const title = document.createElement('strong');
-      title.className = 'collection-card-title';
-      title.textContent = stack.name;
-      titleGroup.appendChild(title);
+      const titleLink = document.createElement('a');
+      titleLink.href = stackHref;
+      titleLink.className = 'collection-card-title stack-row-title-link';
+      titleLink.textContent = stack.name;
+      titleGroup.appendChild(titleLink);
 
       const isPublic = stack.isPublic !== false;
       const visBadge = document.createElement('span');
@@ -1020,13 +1072,12 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 
       const actions = document.createElement('div');
       actions.className = 'collection-card-actions';
-      const dateStr = formatShortDate(stack.createdAt);
-      if (dateStr) {
-        const dateEl = document.createElement('span');
-        dateEl.className = 'collection-date';
-        dateEl.textContent = dateStr;
-        actions.appendChild(dateEl);
-      }
+
+      const viewLink = document.createElement('a');
+      viewLink.href = stackHref;
+      viewLink.className = 'stack-visibility-btn';
+      viewLink.textContent = 'View Cards';
+      actions.appendChild(viewLink);
 
       const toggleBtn = document.createElement('button');
       toggleBtn.type = 'button';
@@ -1061,23 +1112,22 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
       actions.appendChild(delBtn);
 
       head.appendChild(actions);
-      card.appendChild(head);
+      content.appendChild(head);
+
+      const metaLine = document.createElement('div');
+      metaLine.className = 'collection-date';
+      const dateStr = formatShortDate(stack.createdAt);
+      metaLine.textContent = `${stack.items.length} item${stack.items.length === 1 ? '' : 's'}${dateStr ? ` · Updated ${dateStr}` : ''}`;
+      content.appendChild(metaLine);
 
       if (stack.description) {
         const desc = document.createElement('p');
         desc.className = 'collection-body';
         desc.textContent = stack.description;
-        card.appendChild(desc);
+        content.appendChild(desc);
       }
 
-      const itemsList = document.createElement('ul');
-      itemsList.className = 'collection-sublist';
-      for (const item of stack.items) {
-        const li = document.createElement('li');
-        li.appendChild(createSubjectLink(item.subjectUrl));
-        itemsList.appendChild(li);
-      }
-      card.appendChild(itemsList);
+      card.appendChild(content);
       listEl.appendChild(card);
     }
   }
@@ -2195,5 +2245,60 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     .account-nav-item {
       width: auto;
     }
+
+    :global(.stack-list-row) {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  :global(.stack-list-row) {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: 1rem;
+    align-items: center;
+  }
+
+  :global(.stack-row-strip) {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2px;
+    height: 76px;
+    border-radius: 7px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: #0d1017;
+  }
+
+  :global(.stack-row-strip:hover) {
+    border-color: var(--accent);
+  }
+
+  :global(.stack-row-slot) {
+    background: #0d1017;
+    overflow: hidden;
+  }
+
+  :global(.stack-row-slot img) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  :global(.stack-row-body) {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  :global(.stack-row-title-link) {
+    color: var(--text);
+    text-decoration: none;
+    font-weight: 700;
+  }
+
+  :global(.stack-row-title-link:hover) {
+    color: var(--accent);
   }
 </style>
