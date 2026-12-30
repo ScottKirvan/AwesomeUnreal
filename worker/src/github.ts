@@ -111,8 +111,9 @@ export async function readRepository(
   app: GitHubApp,
   outbound: Outbound,
   now: number = Date.now(),
+  timeoutMs: number = GITHUB_TIMEOUT_MS,
 ): Promise<Repository | null> {
-  const signal = AbortSignal.timeout(GITHUB_TIMEOUT_MS);
+  const signal = AbortSignal.timeout(timeoutMs);
   try {
     const token = await installationToken(app, outbound, signal, now);
     const found = await call(outbound, 'repository', `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`, token, signal);

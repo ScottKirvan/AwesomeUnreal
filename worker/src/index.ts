@@ -36,6 +36,8 @@ import {
   preview,
   submissionConfig,
   SUBMISSION_CONFIG_ROUTE,
+  SUBMISSION_DEADLINES,
+  type SubmissionDeadlines,
   SUBMISSION_PREVIEW_ROUTE,
   SUBMISSIONS_ROUTE,
   submit,
@@ -163,6 +165,7 @@ export async function handle(
   ctx: ExecutionContext,
   cache: Cache,
   outbound: Outbound = defaultOutbound,
+  deadlines: SubmissionDeadlines = SUBMISSION_DEADLINES,
 ): Promise<Response> {
   const { pathname } = new URL(request.url);
   const route =
@@ -182,8 +185,8 @@ export async function handle(
     : pathname === API_DISCORD_WEBHOOKS_ROUTE ? (r: Request, e: AuthEnv) => handleDiscordWebhooksRoute(r, e)
     : pathname === API_PROFILE_MEDIA_ROUTE ? (r: Request, e: AuthEnv) => handleProfileMediaUpload(r, e)
     : pathname.startsWith(PROFILE_MEDIA_SERVE_PREFIX) ? (r: Request, e: AuthEnv) => handleProfileMediaServe(r, e)
-    : pathname === SUBMISSIONS_ROUTE ? (r: Request, e: Env, c: ExecutionContext) => submit(r, e, outbound, c)
-    : pathname === SUBMISSION_PREVIEW_ROUTE ? (r: Request, e: Env) => preview(r, e, outbound)
+    : pathname === SUBMISSIONS_ROUTE ? (r: Request, e: Env, c: ExecutionContext) => submit(r, e, outbound, c, deadlines)
+    : pathname === SUBMISSION_PREVIEW_ROUTE ? (r: Request, e: Env) => preview(r, e, outbound, deadlines)
     : pathname.startsWith(ADMIN_API_PREFIX) ? (r: Request, e: AdminEnv) => handleAdminApi(r, e, outbound)
     : pathname.startsWith('/api/') ? api
     : null;
