@@ -47,6 +47,7 @@ export interface SavedProfileData {
   ueVersion?: string;
   ueVersions?: string[];
   platforms?: UePlatform[];
+  techStack?: string[];
   updatedAt?: string;
 }
 
@@ -84,6 +85,7 @@ export interface ProfileViewModel {
   ueVersion: string;
   ueVersions: string[];
   platforms: UePlatform[];
+  techStack: string[];
   profileSource: ProfileSource | null;
 }
 
@@ -96,6 +98,7 @@ export interface EditProfileInitialValues {
   websiteUrl: string;
   ueVersions: string[];
   platforms: UePlatform[];
+  techStack: string[];
   links: ProfileLink[];
 }
 
@@ -148,6 +151,24 @@ function sanitizeStringList(values: unknown): string[] {
     if (!trimmed || seen.has(trimmed)) continue;
     seen.add(trimmed);
     result.push(trimmed);
+  }
+  return result;
+}
+
+export const MAX_TECH_STACK_TAGS = 20;
+export const MAX_TECH_STACK_TAG_LENGTH = 64;
+
+export function sanitizeTechStack(values: unknown): string[] {
+  if (!Array.isArray(values)) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const v of values) {
+    if (typeof v !== 'string') continue;
+    const trimmed = v.trim().slice(0, MAX_TECH_STACK_TAG_LENGTH);
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    result.push(trimmed);
+    if (result.length >= MAX_TECH_STACK_TAGS) break;
   }
   return result;
 }
@@ -339,6 +360,7 @@ export function resolveProfileViewModel(
   const ueVersions = resolveUeVersions(savedProfile);
   const ueVersion = savedProfile?.ueVersion?.trim() || ueVersions[0] || '';
   const platforms = sanitizePlatforms(savedProfile?.platforms);
+  const techStack = sanitizeTechStack(savedProfile?.techStack);
   const profileSource: ProfileSource | null =
     savedProfile?.profileSource === 'custom' ||
     savedProfile?.profileSource === 'bsky' ||
@@ -360,6 +382,7 @@ export function resolveProfileViewModel(
     ueVersion,
     ueVersions,
     platforms,
+    techStack,
     profileSource,
   };
 }
@@ -383,6 +406,7 @@ export function buildEditProfileInitialValues(
     websiteUrl: safeHttpUrl(savedProfile?.websiteUrl) ?? '',
     ueVersions: resolveUeVersions(savedProfile),
     platforms: sanitizePlatforms(savedProfile?.platforms),
+    techStack: sanitizeTechStack(savedProfile?.techStack),
     links: sanitizeLinks(savedProfile?.links),
   };
 }

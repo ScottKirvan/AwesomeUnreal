@@ -146,6 +146,20 @@ const {
     </fieldset>
 
     <div class="form-field">
+      <label for="edit-tech-stack-input">Tech Stack &amp; Focus (up to 20 tags)</label>
+      <div id="edit-tech-stack-chips" class="tech-stack-chips" hidden></div>
+      <div class="tech-stack-input-row">
+        <input
+          id="edit-tech-stack-input"
+          type="text"
+          maxlength="128"
+          placeholder="Add tag (e.g. C++, GAS, Replication, Niagara) and press Enter"
+        />
+        <button id="edit-tech-stack-add-btn" type="button" class="btn-link-add">+ Add tag</button>
+      </div>
+    </div>
+
+    <div class="form-field">
       <div class="links-header">
         <label>Links (up to 8)</label>
         <button id="edit-add-link-btn" type="button" class="btn-link-add">+ Add link</button>
@@ -500,6 +514,56 @@ const {
     color: #99f6e4;
     background: rgba(20, 184, 166, 0.12);
     border: 1px solid rgba(20, 184, 166, 0.35);
+  }
+
+  .tech-stack-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin-bottom: 0.25rem;
+  }
+
+  .tech-stack-chips[hidden] {
+    display: none;
+  }
+
+  :global(.tech-stack-chip) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.24rem 0.55rem;
+    border-radius: 999px;
+    border: 1px solid rgba(20, 184, 166, 0.35);
+    background: rgba(20, 184, 166, 0.1);
+    color: #99f6e4;
+    font-size: 0.82rem;
+  }
+
+  :global(.tech-stack-chip-remove) {
+    background: none;
+    border: none;
+    padding: 0 0.15rem;
+    color: inherit;
+    font: inherit;
+    font-size: 0.95rem;
+    line-height: 1;
+    cursor: pointer;
+    opacity: 0.8;
+  }
+
+  :global(.tech-stack-chip-remove:hover) {
+    opacity: 1;
+  }
+
+  .tech-stack-input-row {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+  }
+
+  .tech-stack-input-row input {
+    flex: 1;
+    min-width: 0;
   }
 
   @media (max-width: 640px) {

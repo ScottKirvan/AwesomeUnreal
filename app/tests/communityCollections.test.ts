@@ -15,6 +15,7 @@ import {
   fetchStacks,
   fetchWatchStatus,
   unwatchResource,
+  updateStackVisibility,
   watchResource,
 } from '../src/lib/communityCollections.js';
 
@@ -209,6 +210,41 @@ describe('stacks helpers', () => {
     );
     expect(deleted.ok).toBe(true);
   });
+
+  it('fetchStacks supports includePrivate and updateStackVisibility sends PATCH /api/stacks', async () => {
+    const getMock = vi.fn(async () =>
+      new Response(JSON.stringify({ ok: true, stacks: [] }), { status: 200 }),
+    );
+    await fetchStacks('', 'did:plc:u1', getMock as unknown as typeof fetch, {
+      includePrivate: true,
+    });
+    expect(getMock).toHaveBeenCalledWith(
+      '/api/stacks?authorDid=did%3Aplc%3Au1&includePrivate=1',
+      expect.objectContaining({ credentials: 'same-origin' }),
+    );
+
+    const patchMock = vi.fn(async () =>
+      new Response(JSON.stringify({ ok: true }), { status: 200 }),
+    );
+    const updated = await updateStackVisibility(
+      '',
+      'at://did:plc:u1/org.awesomeunreal.stack/2',
+      false,
+      patchMock as unknown as typeof fetch,
+    );
+    expect(patchMock).toHaveBeenCalledWith(
+      '/api/stacks',
+      expect.objectContaining({
+        method: 'PATCH',
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          atUri: 'at://did:plc:u1/org.awesomeunreal.stack/2',
+          isPublic: false,
+        }),
+      }),
+    );
+    expect(updated.ok).toBe(true);
+  });
 });
 
 describe('feeds helpers', () => {
@@ -400,12 +436,16 @@ describe('astro page wiring', () => {
       resolve(process.cwd(), 'src/components/MemberProfileView.astro'),
       'utf8',
     );
+    expect(profileSource).toContain('data-account-view="stacks"');
     expect(profileSource).toContain('data-account-view="watchlist"');
     expect(profileSource).toContain('data-account-view="resources"');
     expect(clientSource).toContain('/api/reviews?authorDid=');
     expect(clientSource).toContain('fetchStacks');
-    expect(clientSource).toContain('createStack');
-    expect(clientSource).toContain('deleteStack');
+    expect(clientSource).not.toContain('createStack');
+    expect(clientSource).not.toContain('deleteStack');
+    expect(profileSource).toContain('createStack');
+    expect(profileSource).toContain('deleteStack');
+    expect(profileSource).toContain('updateStackVisibility');
     expect(profileSource).toContain('fetchMyWatches');
     expect(profileSource).toContain('fetchFeeds');
     expect(profileSource).toContain('createFeed');

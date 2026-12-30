@@ -728,6 +728,7 @@ describe('given the Worker test harness with the DB binding', () => {
         ['target_ue_version', 'TEXT', 0, null, 0],
         ['items_json', 'TEXT', 1, null, 0],
         ['created_at', 'TEXT', 1, null, 0],
+        ['is_public', 'INTEGER', 1, '1', 0],
       ]);
       expect(await tableInfo('profiles')).toEqual([
         ['author_did', 'TEXT', 0, null, 1],

@@ -27,6 +27,7 @@ export interface EnrichedStack {
   description: string | null;
   targetUeVersion: string | null;
   items: StackItem[];
+  isPublic: boolean;
   createdAt: string;
 }
 
@@ -40,6 +41,7 @@ interface RawStackRow {
   description: string | null;
   target_ue_version: string | null;
   items_json: string;
+  is_public: number;
   created_at: string;
 }
 
@@ -95,9 +97,22 @@ async function handleGetStacks(request: Request, env: AuthEnv): Promise<Response
   const url = new URL(request.url);
   const authorDid = url.searchParams.get('authorDid')?.trim() ?? '';
   const atUri = url.searchParams.get('atUri')?.trim() ?? '';
+  const includePrivate = url.searchParams.get('includePrivate') === '1';
 
   const conditions = [`a.status = 'active'`];
   const bindings: Array<string | number> = [];
+
+  if (includePrivate) {
+    const session = await resolveSessionFromRequest(request, env.DB, env.SESSION_SECRET);
+    if (session?.did) {
+      conditions.push('(s.is_public = 1 OR s.author_did = ?)');
+      bindings.push(session.did);
+    } else {
+      conditions.push('s.is_public = 1');
+    }
+  } else {
+    conditions.push('s.is_public = 1');
+  }
 
   if (atUri) {
     conditions.push('s.at_uri = ?');
@@ -129,6 +144,7 @@ async function handleGetStacks(request: Request, env: AuthEnv): Promise<Response
        s.description,
        s.target_ue_version,
        s.items_json,
+       s.is_public,
        s.created_at
      FROM stacks s
      JOIN accounts a ON a.did = s.author_did
@@ -154,6 +170,7 @@ async function handleGetStacks(request: Request, env: AuthEnv): Promise<Response
       description: row.description,
       targetUeVersion: row.target_ue_version,
       items: parseItemsJson(row.items_json),
+      isPublic: row.is_public !== 0,
       createdAt: row.created_at,
     };
   });
@@ -199,6 +216,8 @@ async function handlePostStack(
   }
 
   const inputObj = parsed as Record<string, unknown>;
+  const isPublic = typeof inputObj.isPublic === 'boolean' ? inputObj.isPublic : true;
+  const { isPublic: _ignoredIsPublic, ...recordFields } = inputObj;
   const normalizedItems = Array.isArray(inputObj.items)
     ? inputObj.items.map((item) => {
         if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
@@ -217,7 +236,7 @@ async function handlePostStack(
   const createdAt = new Date().toISOString();
   const collection = LEXICON_NSIDS.stack;
   const payload = {
-    ...inputObj,
+    ...recordFields,
     $type: inputObj.$type ?? collection,
     items: normalizedItems,
     createdAt,
@@ -248,8 +267,8 @@ async function handlePostStack(
 
   await env.DB.prepare(
     `INSERT INTO stacks (
-       at_uri, author_did, name, description, target_ue_version, items_json, created_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+       at_uri, author_did, name, description, target_ue_version, items_json, is_public, created_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       pdsResult.uri,
@@ -258,6 +277,7 @@ async function handlePostStack(
       description,
       targetUeVersion,
       itemsJson,
+      isPublic ? 1 : 0,
       stack.createdAt,
     )
     .run();
@@ -273,6 +293,7 @@ async function handlePostStack(
         description,
         targetUeVersion,
         items: stack.items,
+        isPublic,
         createdAt: stack.createdAt,
       },
     },
@@ -344,8 +365,74 @@ async function handleDeleteStack(
   return json({ ok: true }, { headers: { 'cache-control': 'no-store' } });
 }
 
+async function handlePatchStack(request: Request, env: AuthEnv): Promise<Response> {
+  const session = await resolveSessionFromRequest(request, env.DB, env.SESSION_SECRET, {
+    allowSuspended: true,
+  });
+  if (!session) {
+    return apiError(401, 'unauthenticated', { message: 'Authentication required' });
+  }
+
+  const subject = await loadSubject(env.DB, session.did);
+  const decision = evaluatePermission(subject, 'member:atproto_write');
+  if (!decision.allowed) {
+    return apiError(
+      403,
+      decision.reason === 'account_suspended' ? 'account_suspended' : 'forbidden',
+      { message: 'Account is not permitted to update stacks' },
+    );
+  }
+
+  const rawBody = await readBody(request, MAX_STACK_BODY_BYTES);
+  if (rawBody === null) {
+    return apiError(413, 'too_large', { message: 'Stack payload exceeds 64 KB limit' });
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawBody);
+  } catch {
+    return apiError(400, 'invalid_json', { message: 'Body must be valid JSON' });
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return apiError(400, 'invalid_json', { message: 'Body must be a JSON object' });
+  }
+
+  const body = parsed as Record<string, unknown>;
+  const url = new URL(request.url);
+  const atUri =
+    typeof body.atUri === 'string' && body.atUri.trim()
+      ? body.atUri.trim()
+      : (url.searchParams.get('atUri')?.trim() ?? '');
+  if (!atUri) {
+    return apiError(400, 'invalid_parameter', { message: 'atUri is required' });
+  }
+  if (typeof body.isPublic !== 'boolean') {
+    return apiError(400, 'invalid_parameter', { message: 'isPublic boolean is required' });
+  }
+  const isPublic = body.isPublic;
+
+  const row = await env.DB.prepare(`SELECT at_uri, author_did FROM stacks WHERE at_uri = ?`)
+    .bind(atUri)
+    .first<{ at_uri: string; author_did: string }>();
+
+  if (!row) {
+    return apiError(404, 'not_found', { message: 'Stack not found' });
+  }
+
+  if (row.author_did !== session.did) {
+    return apiError(403, 'forbidden', { message: 'Not permitted to update this stack' });
+  }
+
+  await env.DB.prepare(`UPDATE stacks SET is_public = ? WHERE at_uri = ? AND author_did = ?`)
+    .bind(isPublic ? 1 : 0, atUri, session.did)
+    .run();
+
+  return json({ ok: true, atUri, isPublic }, { headers: { 'cache-control': 'no-store' } });
+}
+
 /**
- * Handles `GET /api/stacks`, `POST /api/stacks`, and `DELETE /api/stacks`.
+ * Handles `GET /api/stacks`, `POST /api/stacks`, `PATCH /api/stacks`, and `DELETE /api/stacks`.
  */
 export async function handleStacksRoute(
   request: Request,
@@ -358,10 +445,13 @@ export async function handleStacksRoute(
   if (request.method === 'POST') {
     return handlePostStack(request, env, outbound);
   }
+  if (request.method === 'PATCH') {
+    return handlePatchStack(request, env);
+  }
   if (request.method === 'DELETE') {
     return handleDeleteStack(request, env, outbound);
   }
   const response = apiError(405, 'method_not_allowed');
-  response.headers.set('allow', 'GET, HEAD, POST, DELETE');
+  response.headers.set('allow', 'GET, HEAD, POST, PATCH, DELETE');
   return response;
 }

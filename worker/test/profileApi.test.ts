@@ -498,5 +498,68 @@ describe('Profile API (/api/profile) with PDS write-through and D1 upsert', () =
         refresh_token: 'refresh-tok-2',
       });
     });
+
+    it('persists normalized techStack tags in PUT /api/profile and rejects > 20 tags', async () => {
+      const { cookieHeader } = await seedAuthenticatedSession();
+      const outbound: Outbound = async (url) => {
+        if (url === `${TEST_PDS}/xrpc/com.atproto.repo.putRecord`) {
+          return new Response(
+            JSON.stringify({
+              uri: `at://${TEST_DID}/org.awesomeunreal.profile/self`,
+              cid: 'bafyreitechstackcid',
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        return new Response('Not Found', { status: 404 });
+      };
+
+      const tooManyRes = await handle(
+        new Request(`${ORIGIN}/api/profile`, {
+          method: 'PUT',
+          headers: { cookie: cookieHeader, 'content-type': 'application/json' },
+          body: JSON.stringify({
+            techStack: Array.from({ length: 21 }, (_, i) => `Tag-${i}`),
+          }),
+        }),
+        baseEnv,
+        makeCtx(),
+        dummyCache,
+        outbound,
+      );
+      expect(tooManyRes.status).toBe(400);
+      expect(await tooManyRes.json()).toMatchObject({ error: 'validation_error' });
+
+      const putRes = await handle(
+        new Request(`${ORIGIN}/api/profile`, {
+          method: 'PUT',
+          headers: { cookie: cookieHeader, 'content-type': 'application/json' },
+          body: JSON.stringify({
+            displayName: 'Tech Dev',
+            techStack: [' C++ ', 'GAS', 'C++', '', 'Replication'],
+          }),
+        }),
+        baseEnv,
+        makeCtx(),
+        dummyCache,
+        outbound,
+      );
+      expect(putRes.status).toBe(200);
+      const putBody = (await putRes.json()) as {
+        ok: boolean;
+        profile: { techStack?: string[] };
+      };
+      expect(putBody.profile.techStack).toEqual(['C++', 'GAS', 'Replication']);
+
+      const getRes = await handle(
+        new Request(`${ORIGIN}/api/profile?did=${encodeURIComponent(TEST_DID)}`),
+        baseEnv,
+        makeCtx(),
+        dummyCache,
+      );
+      expect(getRes.status).toBe(200);
+      const getBody = (await getRes.json()) as { profile: { techStack?: string[] } | null };
+      expect(getBody.profile?.techStack).toEqual(['C++', 'GAS', 'Replication']);
+    });
   });
 });

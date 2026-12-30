@@ -73,6 +73,7 @@ export interface ProfileRecord {
   ueVersions?: string[];
   platforms?: UePlatform[];
   allowedLicenses?: string[];
+  techStack?: string[];
   updatedAt?: string;
 }
 
