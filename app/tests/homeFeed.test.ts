@@ -7,9 +7,9 @@ import {
   removeHiddenFeedEntry,
 } from '../src/lib/hiddenFeed.js';
 import {
+  buildCodeReviewStandouts,
   buildHomeRows,
-  pickActiveCreators,
-  pickCodeReviewStandouts,
+  buildUndergroundSpotlight,
   pickQuietGems,
 } from '../src/lib/homeFeed.js';
 import { loadNewsJournal } from '../src/lib/news.js';
@@ -78,24 +78,12 @@ describe('homeFeed & FeedCard', () => {
     const news = loadNewsJournal();
 
     const defaultRows = buildHomeRows(catalog, news, '');
-    expect(defaultRows.map((r) => r.id)).toEqual([
-      'spotlight',
-      'mixed-feed',
-      'stacks',
-      'creators',
-      'underground-picks',
-    ]);
+    expect(defaultRows.map((r) => r.id)).toEqual(['spotlight', 'mixed-feed', 'stacks', 'creators']);
 
     const reordered = buildHomeRows(catalog, news, '', {
-      rowOrder: ['stacks', 'mixed-feed', 'spotlight', 'underground-picks', 'creators'],
+      rowOrder: ['stacks', 'mixed-feed', 'spotlight'],
     });
-    expect(reordered.map((r) => r.id)).toEqual([
-      'stacks',
-      'mixed-feed',
-      'spotlight',
-      'underground-picks',
-      'creators',
-    ]);
+    expect(reordered.map((r) => r.id)).toEqual(['stacks', 'mixed-feed', 'spotlight', 'creators']);
   });
 
   it('renders FeedCard with top hover menu and bottom engagement bar', () => {
@@ -115,8 +103,6 @@ describe('homeFeed & FeedCard', () => {
     expect(card).toContain('UE Underground');
     expect(card).toContain("item.resourceType === 'plugin' ? 'Plugin' : 'Resource'");
     expect(card).toContain('data-menu-action="toggle-pin"');
-    expect(card).toContain("item.kind === 'creator'");
-    expect(card).toContain('>Creator<');
     expect(card).toContain("item.authorName === 'Au' ? 'Au'");
     expect(card).toContain('ug-card-headlines');
     expect(card).toContain('{!isUndergroundHeadlines && (');
@@ -266,105 +252,94 @@ describe('homeFeed & FeedCard', () => {
     expect(home).toContain('fetchMyWatches');
     expect(home).toContain('fetchStacks');
     expect(home).toContain('/api/ratings-summary');
-    expect(home).toContain('data-feed-filter="creator"');
-    expect(home).toContain('data-feed-filter="underground"');
-    expect(home).toContain('.feed-strip--creators-row');
-    expect(home).toContain('.feed-strip--underground-picks');
+    expect(home).toContain('feed-strip--mixed-bento');
+    expect(home).toContain('grid-auto-flow: column');
+    expect(home).toContain('underground-picks-section');
+    expect(home).toContain('Code Review Standouts');
+    expect(home).toContain('From the Underground');
+    expect(home).toContain('Explore Underground →');
   });
 
-  it('derives Active Creators & Maintainers row sorted by stars and plugin count', () => {
-    const resources: CatalogResource[] = [
-      makeResource({ id: 'a1', name: 'AlphaOne', githubOwner: 'AliceDev', githubStars: 120 }),
-      makeResource({ id: 'a2', name: 'AlphaTwo', githubOwner: 'AliceDev', githubStars: 80 }),
-      makeResource({ id: 'b1', name: 'BetaTop', githubOwner: 'BobDev', githubStars: 300 }),
-      makeResource({
-        id: 'arch',
-        name: 'ArchivedPlugin',
-        githubOwner: 'GhostDev',
-        githubStars: 999,
-        isArchived: true,
-      }),
-    ];
-
-    const creators = pickActiveCreators(resources, '/base');
-    expect(creators.map((c) => c.authorHandle)).toEqual(['@BobDev', '@AliceDev']);
-    expect(creators[0].kind).toBe('creator');
-    expect(creators[0].detailHref).toBe('/base/members/bobdev/');
-    expect(creators[0].metaText).toBe('Top: BetaTop');
-    expect(creators[1].detailHref).toBe('/base/members/alicedev/');
-    expect(creators[1].metaText).toBe('Top: AlphaOne');
-
+  it('builds creators row with Sponsor tag and Top plugin, plus standouts and underground spotlight', () => {
     const catalog: CatalogOutput = {
-      generatedAt: '2026-12-30T00:00:00Z',
+      generatedAt: '2026-12-24T00:00:00Z',
       sourceRepo: 'ScottKirvan/awesome-unreal',
-      totalCount: resources.length,
-      categories: [{ name: 'Utilities', slug: 'utilities', count: resources.length }],
-      resources,
+      totalCount: 2,
+      categories: [{ name: 'Utilities', slug: 'utilities', count: 2 }],
+      resources: [
+        makeResource({
+          id: 'p-1',
+          name: 'AsyncLoadingScreen',
+          githubOwner: 'trdwll',
+          githubStars: 600,
+          hasBuildCs: true,
+          license: 'MIT',
+          codeReview: { scope: 'full', evaluatedAt: '2026-12-20T00:00:00Z', overallScore: 92, buckets: [] },
+          memberProfile: {
+            login: 'trdwll',
+            name: 'Truong Bui',
+            bio: 'UE5 loading & UI systems',
+            company: null,
+            location: null,
+            websiteUrl: null,
+            avatarUrl: 'https://example.com/avatar.png',
+            socialAccounts: [],
+            hasSponsorsListing: true,
+          },
+        }),
+        makeResource({
+          id: 'p-2',
+          name: 'FlowGraph',
+          githubOwner: 'MothCocoon',
+          githubStars: 950,
+          hasBuildCs: true,
+          license: 'MIT',
+          codeReview: { scope: 'full', evaluatedAt: '2026-12-20T00:00:00Z', overallScore: 89, buckets: [] },
+        }),
+      ],
     };
-    const row = buildHomeRows(catalog, loadNewsJournal(), '/base').find((r) => r.id === 'creators');
-    expect(row?.layout).toBe('creators-row');
-    expect(row?.actionLabel).toBe('All Creators →');
-    expect(row?.actionHref).toBe('/base/members/');
-    expect(row?.items).toHaveLength(2);
-  });
+    const news = loadNewsJournal();
+    const rows = buildHomeRows(catalog, news, '/app');
+    const creatorsRow = rows.find((r) => r.id === 'creators');
+    expect(creatorsRow?.layout).toBe('creators-row');
+    expect(creatorsRow?.items[0].title).toBe('Truong Bui');
+    expect(creatorsRow?.items[0].metaText).toBe('Top: AsyncLoadingScreen');
+    expect(creatorsRow?.items[0].tags).toContain('Sponsor');
 
-  it('builds Underground & Code-Reviewed Picks row with full-score standouts and underground entries', () => {
-    const resources: CatalogResource[] = [
-      makeResource({
-        id: 's1',
-        name: 'StandoutLow',
-        categoryGroupSlug: 'plugins',
-        moduleType: 'runtime',
-        license: 'MIT',
-        codeReview: { scope: 'full', evaluatedAt: '2026-12-20T00:00:00Z', overallScore: 84, buckets: [] },
-      }),
-      makeResource({
-        id: 's2',
-        name: 'StandoutHigh',
-        categoryGroupSlug: 'plugins',
-        moduleType: 'editor',
-        license: 'Apache-2.0',
-        codeReview: { scope: 'full', evaluatedAt: '2026-12-21T00:00:00Z', overallScore: 95, buckets: [] },
-      }),
-      makeResource({
-        id: 'tree-only',
-        name: 'TreeOnly',
-        categoryGroupSlug: 'plugins',
-        codeReview: { scope: 'tree', evaluatedAt: '2026-12-21T00:00:00Z', overallScore: 99, buckets: [] },
-      }),
-    ];
+    const standouts = buildCodeReviewStandouts(catalog, '/app', 4);
+    expect(standouts).toHaveLength(2);
+    expect(standouts[0]).toMatchObject({
+      id: 'p-1',
+      name: 'AsyncLoadingScreen',
+      score: 92,
+      lang: 'C++',
+      license: 'MIT',
+      detailHref: '/app/resources/p-1/',
+    });
 
-    const standouts = pickCodeReviewStandouts(resources);
-    expect(standouts.map((r) => r.name)).toEqual(['StandoutHigh', 'StandoutLow']);
-
-    const catalog: CatalogOutput = {
-      generatedAt: '2026-12-30T00:00:00Z',
-      sourceRepo: 'ScottKirvan/awesome-unreal',
-      totalCount: resources.length,
-      categories: [{ name: 'Utilities', slug: 'utilities', count: resources.length }],
-      resources,
-    };
-    const undergroundEntries = [
-      {
-        id: 'release:v1',
-        kind: 'release' as const,
-        kindLabel: 'Plugin Release',
-        title: 'VoxelCore 2.0',
-        body: ['Major Nanite update.'],
-        at: '2026-12-29',
-        by: 'AwesomeUnreal',
-        href: '/underground/',
-        links: [],
-      },
-    ];
-
-    const row = buildHomeRows(catalog, loadNewsJournal(), '/base', { undergroundEntries }).find(
-      (r) => r.id === 'underground-picks',
+    const spotlight = buildUndergroundSpotlight(
+      [
+        {
+          id: 'site:v1',
+          kind: 'site',
+          kindLabel: 'Site Update',
+          title: 'Procedural Nanite Wind',
+          body: ['Procedural wind vectors applied dynamically.'],
+          at: '2026-12-29',
+          by: 'AwesomeUnreal',
+          href: '/underground/',
+          links: [],
+        },
+      ],
+      catalog,
+      news,
+      '/app',
     );
-    expect(row?.layout).toBe('underground-picks');
-    expect(row?.actionLabel).toBe('Explore Underground →');
-    expect(row?.actionHref).toBe('/base/underground/');
-    expect(row?.items.some((i) => i.kind === 'resource' && i.resourceType === 'plugin' && i.score === 95)).toBe(true);
-    expect(row?.items.some((i) => i.kind === 'underground' && i.detailHref === '/base/underground/')).toBe(true);
+    expect(spotlight).toMatchObject({
+      id: 'site:v1',
+      title: 'Procedural Nanite Wind',
+      excerpt: 'Procedural wind vectors applied dynamically.',
+      href: '/app/underground/#ug-site-v1',
+    });
   });
 });
