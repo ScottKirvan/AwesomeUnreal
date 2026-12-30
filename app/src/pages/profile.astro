@@ -72,8 +72,14 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
             <button type="button" class="account-nav-item" data-view="stacks">
               My Stacks
             </button>
+            <button type="button" class="account-nav-item" data-view="bookmarks">
+              Bookmarks
+            </button>
             <button type="button" class="account-nav-item" data-view="watchlist">
               Watchlist
+            </button>
+            <button type="button" class="account-nav-item" data-view="activity">
+              Activity
             </button>
             <a href={`${base}/hidden/`} class="account-nav-item">
               Hidden
@@ -149,6 +155,111 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
               <button type="button" class="inline-link-btn" data-jump-view="edit">Edit Profile</button>.
             </p>
           </div>
+
+          <section id="settings-api-keys-section" class="card settings-api-keys-section" aria-label="API Keys">
+            <div class="panel-header">
+              <h3>API Keys</h3>
+              <span class="muted-note">Generate personal tokens for MCP and API access</span>
+            </div>
+
+            <form id="api-key-create-form" class="api-key-form">
+              <div class="api-key-form-row">
+                <input
+                  type="text"
+                  id="api-key-label-input"
+                  required
+                  maxlength="80"
+                  placeholder="Key label (e.g. Local MCP Client)"
+                  aria-label="API Key Label"
+                />
+                <button type="submit" class="btn btn-primary" id="api-key-create-btn">
+                  Generate API Key
+                </button>
+              </div>
+              <span id="api-key-form-status" class="form-status" role="status" aria-live="polite"></span>
+            </form>
+
+            <div id="api-key-secret-banner" class="api-key-secret-banner" hidden>
+              <p class="api-key-secret-note">
+                Copy your new API key now — it will only be shown once:
+              </p>
+              <div class="api-key-secret-row">
+                <code id="api-key-secret-value" class="mono-value"></code>
+                <button type="button" class="btn" id="api-key-copy-btn">Copy</button>
+              </div>
+            </div>
+
+            <div id="api-keys-list" class="collection-list" hidden></div>
+            <div id="api-keys-empty" class="empty-state-card">
+              <p class="empty-title">No API keys yet</p>
+              <p class="muted-note">
+                Generate a key above to authenticate API or MCP requests under your account.
+              </p>
+            </div>
+          </section>
+        </div>
+
+        <!-- Bookmarks view -->
+        <div class="account-view" data-account-view="bookmarks" hidden>
+          <div class="panel-header">
+            <h2>Bookmarks</h2>
+            <span class="muted-note">Saved resources from your catalog watchlist</span>
+          </div>
+          <div id="profile-bookmarks-list" class="collection-list" hidden></div>
+          <div class="card empty-state-card" id="profile-bookmarks-empty">
+            <p class="empty-title">No bookmarks yet</p>
+            <p class="muted-note">
+              Click Watch or Bookmark on any resource page to save it here.
+            </p>
+          </div>
+        </div>
+
+        <!-- Activity view -->
+        <div class="account-view" data-account-view="activity" hidden>
+          <div class="panel-header">
+            <h2>Activity</h2>
+            <span class="muted-note">Your visit &amp; API streak and recent actions</span>
+          </div>
+
+          <section class="card activity-streak-card" aria-label="Activity Streak">
+            <div class="streak-header">
+              <div>
+                <h3>Activity Streak</h3>
+                <p class="muted-note">Last 52 weeks of site visits and API requests</p>
+              </div>
+              <div class="streak-stats">
+                <div class="streak-stat">
+                  <span class="streak-stat-label">Current Streak</span>
+                  <strong id="activity-current-streak" class="streak-stat-value">0 days</strong>
+                </div>
+                <div class="streak-stat">
+                  <span class="streak-stat-label">Longest Streak</span>
+                  <strong id="activity-longest-streak" class="streak-stat-value">0 days</strong>
+                </div>
+              </div>
+            </div>
+            <div id="activity-streak-grid" class="streak-grid" role="img" aria-label="52-week activity streak calendar"></div>
+            <div class="streak-legend" aria-hidden="true">
+              <span>Less</span>
+              <span class="streak-cell" data-level="0"></span>
+              <span class="streak-cell" data-level="1"></span>
+              <span class="streak-cell" data-level="2"></span>
+              <span class="streak-cell" data-level="3"></span>
+              <span class="streak-cell" data-level="4"></span>
+              <span>More</span>
+            </div>
+          </section>
+
+          <section class="activity-feed-section" aria-label="Personal Activity Feed">
+            <h3 class="section-subtitle">Personal Activity Feed</h3>
+            <div id="activity-feed-list" class="collection-list" hidden></div>
+            <div id="activity-feed-empty" class="card empty-state-card">
+              <p class="empty-title">No recent activity yet</p>
+              <p class="muted-note">
+                Your reviews, bookmarks, project stacks, and submissions will appear here.
+              </p>
+            </div>
+          </section>
         </div>
 
         <!-- My Stacks view -->
@@ -223,6 +334,17 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
           <div class="panel-header">
             <h2>Watchlist</h2>
           </div>
+
+          <section class="watchlist-section" aria-label="Notifications">
+            <h3 class="section-subtitle">Notifications</h3>
+            <div id="profile-watch-notifications-list" class="collection-list" hidden></div>
+            <div class="card empty-state-card" id="profile-watch-notifications-empty">
+              <p class="empty-title">No notifications yet</p>
+              <p class="muted-note">
+                Recent releases, repository updates, and reviews for your watched resources appear here.
+              </p>
+            </div>
+          </section>
 
           <section class="watchlist-section" aria-label="Watched Resources">
             <h3 class="section-subtitle">Watched Resources</h3>
@@ -356,6 +478,17 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 
 <script>
   import { hasStaffAccess } from '../lib/adminGate.js';
+  import {
+    buildStreakGrid,
+    createApiKey,
+    fetchApiKeys,
+    fetchMyActivity,
+    pingVisitActivity,
+    revokeApiKey,
+    type ActivityFeedItem,
+    type ActivityResponse,
+    type ApiKeyMetadata,
+  } from '../lib/accountClient.js';
   import { fetchCurrentUser, type MeResponse, normalizeBase, performLogout } from '../lib/authLoginUi.js';
   import {
     createDiscordWebhook,
@@ -369,6 +502,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     fetchMaintainedPlugins,
     fetchMyWatches,
     fetchStacks,
+    fetchWatchlistWithNotifications,
     unwatchResource,
     updateStackVisibility,
     type CommunityFeedItem,
@@ -376,6 +510,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     type DiscordWebhookItem,
     type MaintainedPluginSummary,
     type WatchItem,
+    type WatchNotificationItem,
   } from '../lib/communityCollections.js';
   import { mountEditProfileForm } from '../lib/editProfileClient.js';
   import {
@@ -405,7 +540,15 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   const navResourcesItem = document.getElementById('nav-item-resources');
   const accountLogoutBtn = document.getElementById('account-logout-btn') as HTMLButtonElement | null;
 
-  type AccountView = 'public' | 'edit' | 'resources' | 'stacks' | 'watchlist' | 'settings';
+  type AccountView =
+    | 'public'
+    | 'edit'
+    | 'resources'
+    | 'stacks'
+    | 'bookmarks'
+    | 'watchlist'
+    | 'activity'
+    | 'settings';
 
   function setAccountView(view: AccountView, updateUrl = true) {
     const navButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.account-nav-item[data-view]'));
@@ -542,9 +685,14 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     }
   }
 
-  function renderWatchesList(watches: WatchItem[], onRefresh: () => Promise<void>) {
-    const listEl = document.getElementById('profile-watches-list');
-    const emptyEl = document.getElementById('profile-watches-empty');
+  function renderWatchCards(
+    listEl: HTMLElement | null,
+    emptyEl: HTMLElement | null,
+    watches: WatchItem[],
+    onRefresh: () => Promise<void>,
+    buttonLabel: string,
+    datePrefix: string,
+  ) {
     if (!listEl || !emptyEl) return;
 
     listEl.replaceChildren();
@@ -568,7 +716,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
       const unwatchBtn = document.createElement('button');
       unwatchBtn.type = 'button';
       unwatchBtn.className = 'collection-delete-btn';
-      unwatchBtn.textContent = 'Unwatch';
+      unwatchBtn.textContent = buttonLabel;
       unwatchBtn.addEventListener('click', async () => {
         unwatchBtn.disabled = true;
         unwatchBtn.textContent = 'Removing…';
@@ -577,7 +725,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
           await onRefresh();
         } else {
           unwatchBtn.disabled = false;
-          unwatchBtn.textContent = 'Unwatch';
+          unwatchBtn.textContent = buttonLabel;
         }
       });
       head.appendChild(unwatchBtn);
@@ -587,8 +735,96 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
       if (dateStr) {
         const meta = document.createElement('div');
         meta.className = 'collection-date';
-        meta.textContent = `Watched ${dateStr}`;
+        meta.textContent = `${datePrefix} ${dateStr}`;
         card.appendChild(meta);
+      }
+
+      listEl.appendChild(card);
+    }
+  }
+
+  function renderWatchesList(watches: WatchItem[], onRefresh: () => Promise<void>) {
+    renderWatchCards(
+      document.getElementById('profile-watches-list'),
+      document.getElementById('profile-watches-empty'),
+      watches,
+      onRefresh,
+      'Unwatch',
+      'Watched',
+    );
+  }
+
+  async function hydrateBookmarks() {
+    const refreshBookmarks = async () => {
+      const watches = await fetchMyWatches(base);
+      renderWatchCards(
+        document.getElementById('profile-bookmarks-list'),
+        document.getElementById('profile-bookmarks-empty'),
+        watches,
+        refreshBookmarks,
+        'Remove',
+        'Bookmarked',
+      );
+    };
+    await refreshBookmarks();
+  }
+
+  function renderWatchNotificationsList(notifications: WatchNotificationItem[]) {
+    const listEl = document.getElementById('profile-watch-notifications-list');
+    const emptyEl = document.getElementById('profile-watch-notifications-empty');
+    if (!listEl || !emptyEl) return;
+
+    listEl.replaceChildren();
+    if (notifications.length === 0) {
+      listEl.hidden = true;
+      emptyEl.hidden = false;
+      return;
+    }
+
+    emptyEl.hidden = true;
+    listEl.hidden = false;
+
+    for (const item of notifications) {
+      const card = document.createElement('article');
+      card.className = 'card collection-card';
+
+      const head = document.createElement('div');
+      head.className = 'collection-card-head';
+
+      const titleWrap = document.createElement('div');
+      const badge = document.createElement('span');
+      badge.className = 'badge';
+      badge.textContent =
+        item.kind === 'release' ? 'Release' : item.kind === 'review' ? 'Review' : 'Update';
+      titleWrap.appendChild(badge);
+
+      const link = document.createElement('a');
+      link.href = item.url || (item.resourceId ? `${base}/resources/${item.resourceId}/` : item.subjectUrl);
+      if (link.href.startsWith('http')) {
+        link.target = '_blank';
+        link.rel = 'noopener';
+      }
+      link.className = 'collection-title';
+      link.style.marginLeft = '0.5rem';
+      link.textContent = item.title;
+      titleWrap.appendChild(link);
+      head.appendChild(titleWrap);
+
+      const dateStr = formatShortDate(item.timestamp);
+      if (dateStr) {
+        const timeEl = document.createElement('span');
+        timeEl.className = 'collection-date';
+        timeEl.textContent = dateStr;
+        head.appendChild(timeEl);
+      }
+
+      card.appendChild(head);
+
+      if (item.detail) {
+        const detailEl = document.createElement('p');
+        detailEl.className = 'collection-desc';
+        detailEl.textContent = item.detail;
+        card.appendChild(detailEl);
       }
 
       listEl.appendChild(card);
@@ -935,11 +1171,12 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     if (!targetDid) return;
 
     const refreshAll = async () => {
-      const [watches, feeds, webhooks] = await Promise.all([
-        fetchMyWatches(base),
+      const [{ watches, notifications }, feeds, webhooks] = await Promise.all([
+        fetchWatchlistWithNotifications(base),
         canManageAlerts ? fetchFeeds(base, targetDid) : Promise.resolve([] as CommunityFeedItem[]),
         canManageAlerts ? fetchDiscordWebhooks(base) : Promise.resolve([] as DiscordWebhookItem[]),
       ]);
+      renderWatchNotificationsList(notifications);
       renderWatchesList(watches, refreshAll);
       if (canManageAlerts) {
         const feedsByUri = new Map(feeds.map((f) => [f.atUri, f]));
@@ -1032,6 +1269,244 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     await refreshAll();
   }
 
+  function renderActivityView(activity: ActivityResponse) {
+    const currentStreakEl = document.getElementById('activity-current-streak');
+    const longestStreakEl = document.getElementById('activity-longest-streak');
+    const gridEl = document.getElementById('activity-streak-grid');
+    const feedListEl = document.getElementById('activity-feed-list');
+    const feedEmptyEl = document.getElementById('activity-feed-empty');
+
+    if (currentStreakEl) {
+      currentStreakEl.textContent = `${activity.currentStreak} ${activity.currentStreak === 1 ? 'day' : 'days'}`;
+    }
+    if (longestStreakEl) {
+      longestStreakEl.textContent = `${activity.longestStreak} ${activity.longestStreak === 1 ? 'day' : 'days'}`;
+    }
+
+    if (gridEl) {
+      gridEl.replaceChildren();
+      const cells = buildStreakGrid(activity.days);
+      for (const cell of cells) {
+        const el = document.createElement('span');
+        el.className = 'streak-cell';
+        el.setAttribute('data-level', String(cell.level));
+        el.setAttribute('data-date', cell.date);
+        el.title = `${cell.date}: ${cell.count} ${cell.count === 1 ? 'action' : 'actions'}`;
+        gridEl.appendChild(el);
+      }
+    }
+
+    if (feedListEl && feedEmptyEl) {
+      feedListEl.replaceChildren();
+      if (activity.feed.length === 0) {
+        feedListEl.hidden = true;
+        feedEmptyEl.hidden = false;
+      } else {
+        feedEmptyEl.hidden = true;
+        feedListEl.hidden = false;
+        for (const item of activity.feed as ActivityFeedItem[]) {
+          const card = document.createElement('article');
+          card.className = 'card collection-card';
+
+          const head = document.createElement('div');
+          head.className = 'collection-card-head';
+
+          const titleWrap = document.createElement('div');
+          const badge = document.createElement('span');
+          badge.className = 'badge';
+          badge.textContent = item.kind;
+          titleWrap.appendChild(badge);
+
+          const titleEl = document.createElement('span');
+          titleEl.className = 'collection-title';
+          titleEl.style.marginLeft = '0.5rem';
+          titleEl.textContent = item.title;
+          titleWrap.appendChild(titleEl);
+          head.appendChild(titleWrap);
+
+          const dateStr = formatShortDate(item.createdAt);
+          if (dateStr) {
+            const dateEl = document.createElement('span');
+            dateEl.className = 'collection-date';
+            dateEl.textContent = dateStr;
+            head.appendChild(dateEl);
+          }
+
+          card.appendChild(head);
+
+          if (item.subjectUrl) {
+            card.appendChild(createSubjectLink(item.subjectUrl));
+          }
+          if (item.detail) {
+            const detailEl = document.createElement('p');
+            detailEl.className = 'collection-desc';
+            detailEl.textContent = item.detail;
+            card.appendChild(detailEl);
+          }
+
+          feedListEl.appendChild(card);
+        }
+      }
+    }
+  }
+
+  function showGeneratedApiKeySecret(secret: string) {
+    const banner = document.getElementById('api-key-secret-banner');
+    const valueEl = document.getElementById('api-key-secret-value');
+    const copyBtn = document.getElementById('api-key-copy-btn') as HTMLButtonElement | null;
+    if (!banner || !valueEl) return;
+    valueEl.textContent = secret;
+    banner.hidden = false;
+    if (copyBtn) {
+      copyBtn.textContent = 'Copy';
+      copyBtn.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(secret);
+          copyBtn.textContent = 'Copied';
+        } catch {
+          copyBtn.textContent = 'Copy failed';
+        }
+      };
+    }
+  }
+
+  function renderApiKeysList(keys: ApiKeyMetadata[], onRefresh: () => Promise<void>) {
+    const listEl = document.getElementById('api-keys-list');
+    const emptyEl = document.getElementById('api-keys-empty');
+    if (!listEl || !emptyEl) return;
+
+    listEl.replaceChildren();
+    if (keys.length === 0) {
+      listEl.hidden = true;
+      emptyEl.hidden = false;
+      return;
+    }
+
+    emptyEl.hidden = true;
+    listEl.hidden = false;
+
+    for (const key of keys) {
+      const card = document.createElement('article');
+      card.className = 'card collection-card';
+
+      const head = document.createElement('div');
+      head.className = 'collection-card-head';
+
+      const info = document.createElement('div');
+      const titleEl = document.createElement('strong');
+      titleEl.className = 'collection-title';
+      titleEl.textContent = key.label;
+      info.appendChild(titleEl);
+
+      const prefixEl = document.createElement('code');
+      prefixEl.className = 'mono-value';
+      prefixEl.style.marginLeft = '0.5rem';
+      prefixEl.textContent = `${key.keyPrefix}…`;
+      info.appendChild(prefixEl);
+
+      const statusBadge = document.createElement('span');
+      statusBadge.className = key.revokedAt ? 'badge' : 'badge badge-green';
+      statusBadge.style.marginLeft = '0.5rem';
+      statusBadge.textContent = key.revokedAt ? 'Revoked' : 'Active';
+      info.appendChild(statusBadge);
+      head.appendChild(info);
+
+      if (!key.revokedAt) {
+        const actions = document.createElement('div');
+        actions.className = 'api-key-actions';
+
+        const reissueBtn = document.createElement('button');
+        reissueBtn.type = 'button';
+        reissueBtn.className = 'collection-action-btn';
+        reissueBtn.textContent = 'Reissue';
+        reissueBtn.addEventListener('click', async () => {
+          reissueBtn.disabled = true;
+          reissueBtn.textContent = 'Reissuing…';
+          const result = await createApiKey(base, key.label, key.id);
+          if (result.ok) {
+            showGeneratedApiKeySecret(result.secret);
+            await onRefresh();
+          } else {
+            reissueBtn.disabled = false;
+            reissueBtn.textContent = 'Reissue';
+          }
+        });
+        actions.appendChild(reissueBtn);
+
+        const revokeBtn = document.createElement('button');
+        revokeBtn.type = 'button';
+        revokeBtn.className = 'collection-delete-btn';
+        revokeBtn.textContent = 'Revoke';
+        revokeBtn.addEventListener('click', async () => {
+          revokeBtn.disabled = true;
+          revokeBtn.textContent = 'Revoking…';
+          const result = await revokeApiKey(base, key.id);
+          if (result.ok) {
+            await onRefresh();
+          } else {
+            revokeBtn.disabled = false;
+            revokeBtn.textContent = 'Revoke';
+          }
+        });
+        actions.appendChild(revokeBtn);
+
+        head.appendChild(actions);
+      }
+
+      card.appendChild(head);
+
+      const metaParts = [`Created ${formatShortDate(key.createdAt)}`];
+      if (key.lastUsedAt) metaParts.push(`Last used ${formatShortDate(key.lastUsedAt)}`);
+      if (key.revokedAt) metaParts.push(`Revoked ${formatShortDate(key.revokedAt)}`);
+      const meta = document.createElement('div');
+      meta.className = 'collection-date';
+      meta.textContent = metaParts.join(' · ');
+      card.appendChild(meta);
+
+      listEl.appendChild(card);
+    }
+  }
+
+  let apiKeyFormBound = false;
+  async function hydrateActivityAndKeys() {
+    const refreshKeys = async () => {
+      const keys = await fetchApiKeys(base);
+      renderApiKeysList(keys, refreshKeys);
+    };
+
+    if (!apiKeyFormBound) {
+      apiKeyFormBound = true;
+      const form = document.getElementById('api-key-create-form') as HTMLFormElement | null;
+      form?.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const labelInput = document.getElementById('api-key-label-input') as HTMLInputElement | null;
+        const submitBtn = document.getElementById('api-key-create-btn') as HTMLButtonElement | null;
+        const statusEl = document.getElementById('api-key-form-status');
+        const label = labelInput?.value.trim() ?? '';
+        if (!label) {
+          if (statusEl) statusEl.textContent = 'Key label is required.';
+          return;
+        }
+        if (submitBtn) submitBtn.disabled = true;
+        if (statusEl) statusEl.textContent = 'Generating…';
+        const result = await createApiKey(base, label);
+        if (submitBtn) submitBtn.disabled = false;
+        if (!result.ok) {
+          if (statusEl) statusEl.textContent = result.message || result.error || 'Failed to generate API key.';
+          return;
+        }
+        form.reset();
+        if (statusEl) statusEl.textContent = 'API key generated.';
+        showGeneratedApiKeySecret(result.secret);
+        await refreshKeys();
+      });
+    }
+
+    await pingVisitActivity(base);
+    const [activity] = await Promise.all([fetchMyActivity(base), refreshKeys()]);
+    renderActivityView(activity);
+  }
+
   async function initSelfShell(me: MeResponse, saved: Awaited<ReturnType<typeof fetchSavedProfile>>) {
     const canManageAlerts = hasStaffAccess(me);
     if (accountNav) accountNav.hidden = false;
@@ -1055,7 +1530,9 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
       requestedView === 'edit' ||
       requestedView === 'resources' ||
       requestedView === 'stacks' ||
+      requestedView === 'bookmarks' ||
       requestedView === 'watchlist' ||
+      requestedView === 'activity' ||
       requestedView === 'settings'
         ? requestedView
         : 'public';
@@ -1132,7 +1609,9 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
         await initSelfShell(me, saved);
         await Promise.all([
           hydrateMyStacks(targetDid),
+          hydrateBookmarks(),
           hydrateWatchlistAndAlerts(targetDid, hasStaffAccess(me)),
+          hydrateActivityAndKeys(),
           fetchCommunityMembers(base).then((members) => {
             setSubmittedStat(members.find((m) => m.did === targetDid)?.submittedCount);
           }),
@@ -1185,7 +1664,9 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     if (ownDid) {
       await Promise.all([
         hydrateMyStacks(ownDid),
+        hydrateBookmarks(),
         hydrateWatchlistAndAlerts(ownDid, hasStaffAccess(me)),
+        hydrateActivityAndKeys(),
       ]);
     }
   }
@@ -1592,6 +2073,140 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 0.78rem;
     color: var(--text-muted);
+  }
+
+  .activity-streak-card {
+    margin-bottom: 1.5rem;
+  }
+
+  .streak-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1rem;
+  }
+
+  .streak-stats {
+    display: flex;
+    gap: 1.5rem;
+  }
+
+  .streak-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+
+  .streak-stat-label {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+  }
+
+  .streak-stat-value {
+    font-size: 1.1rem;
+    color: var(--text);
+  }
+
+  .streak-grid {
+    display: grid;
+    grid-template-rows: repeat(7, 11px);
+    grid-auto-flow: column;
+    grid-auto-columns: 11px;
+    gap: 3px;
+    overflow-x: auto;
+    padding-bottom: 0.25rem;
+  }
+
+  .streak-cell {
+    display: inline-block;
+    width: 11px;
+    height: 11px;
+    border-radius: 2px;
+    background: #0f1117;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+  }
+
+  .streak-cell[data-level="0"] {
+    background: #0f1117;
+  }
+
+  .streak-cell[data-level="1"] {
+    background: #0e4429;
+  }
+
+  .streak-cell[data-level="2"] {
+    background: #006d32;
+  }
+
+  .streak-cell[data-level="3"] {
+    background: #26a641;
+  }
+
+  .streak-cell[data-level="4"] {
+    background: #39d353;
+  }
+
+  .streak-legend {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    margin-top: 0.65rem;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
+
+  .activity-feed-section {
+    margin-top: 1.25rem;
+  }
+
+  .settings-api-keys-section {
+    margin-top: 1.5rem;
+  }
+
+  .api-key-form {
+    margin-bottom: 1rem;
+  }
+
+  .api-key-form-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: center;
+  }
+
+  .api-key-form-row input {
+    flex: 1 1 220px;
+    min-width: 0;
+  }
+
+  .api-key-secret-banner {
+    margin-bottom: 1rem;
+    padding: 0.85rem 1rem;
+    border-radius: var(--radius);
+    border: 1px solid #26a641;
+    background: rgba(38, 166, 65, 0.1);
+  }
+
+  .api-key-secret-note {
+    margin: 0 0 0.5rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+
+  .api-key-secret-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .api-key-actions {
+    display: flex;
+    gap: 0.5rem;
   }
 
   @media (max-width: 900px) {

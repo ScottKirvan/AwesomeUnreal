@@ -1,4 +1,13 @@
 import { ADMIN_API_PREFIX, type AdminEnv, handleAdminApi } from './admin/routes.js';
+import {
+  API_ACTIVITY_PING_ROUTE,
+  API_ACTIVITY_ROUTE,
+  API_KEYS_ROUTE,
+  handleActivityRoute,
+  handleKeysRoute,
+  recordApiActivity,
+  resolveApiKeyAuthor,
+} from './account/routes.js';
 import { API_AUTHOR_META_ROUTE, handleAuthorMetaRoute } from './authorMeta/routes.js';
 import { API_GITHUB_LINK_ROUTE, handleGitHubLinkRoute } from './auth/githubOAuth.js';
 import { API_ME_ROUTE, type AuthEnv, handleApiMe, handleOAuthRoute } from './auth/routes.js';
@@ -200,6 +209,9 @@ export async function handle(
     : pathname === API_STACKS_ROUTE ? (r: Request, e: AuthEnv) => handleStacksRoute(r, e, outbound)
     : pathname === API_FEEDS_ROUTE ? (r: Request, e: AuthEnv) => handleFeedsRoute(r, e, outbound)
     : pathname === API_DISCORD_WEBHOOKS_ROUTE ? (r: Request, e: AuthEnv) => handleDiscordWebhooksRoute(r, e)
+    : pathname === API_ACTIVITY_ROUTE || pathname === API_ACTIVITY_PING_ROUTE
+      ? (r: Request, e: AuthEnv) => handleActivityRoute(r, e)
+    : pathname === API_KEYS_ROUTE ? (r: Request, e: AuthEnv) => handleKeysRoute(r, e)
     : pathname === API_PROFILE_MEDIA_ROUTE ? (r: Request, e: AuthEnv) => handleProfileMediaUpload(r, e)
     : pathname.startsWith(PROFILE_MEDIA_SERVE_PREFIX) ? (r: Request, e: AuthEnv) => handleProfileMediaServe(r, e)
     : pathname === SUBMISSIONS_ROUTE ? (r: Request, e: Env, c: ExecutionContext) => submit(r, e, outbound, c, deadlines)
@@ -209,7 +221,19 @@ export async function handle(
     : null;
   if (route) {
     try {
-      return forMethod(request, await route(request, env, ctx, cache));
+      const response = forMethod(request, await route(request, env, ctx, cache));
+      if (
+        response.ok &&
+        pathname !== API_ACTIVITY_ROUTE &&
+        pathname !== API_ACTIVITY_PING_ROUTE &&
+        (pathname === MCP_ROUTE || pathname.startsWith('/api/'))
+      ) {
+        const apiKeyDid = await resolveApiKeyAuthor(request, env.DB);
+        if (apiKeyDid) {
+          await recordApiActivity(env.DB, apiKeyDid);
+        }
+      }
+      return response;
     } catch (error) {
       console.error(error);
       return apiError(500, 'internal_error');

@@ -20,6 +20,18 @@ export interface WatchItem {
   createdAt: string;
 }
 
+export interface WatchNotificationItem {
+  id: string;
+  kind: 'release' | 'update' | 'review';
+  subjectUrl: string;
+  resourceId?: string;
+  resourceName: string;
+  title: string;
+  detail?: string;
+  timestamp: string;
+  url?: string;
+}
+
 interface RawWatchRow {
   at_uri: string;
   author_did: string;
@@ -102,7 +114,114 @@ async function handleGetWatch(request: Request, env: AuthEnv): Promise<Response>
     createdAt: row.created_at,
   }));
 
+  if (url.searchParams.get('notifications') === '1') {
+    const notifications = await fetchWatchNotifications(env.DB, session.did);
+    return json({ ok: true, watches, notifications }, { headers: { 'cache-control': 'no-store' } });
+  }
+
   return json({ ok: true, watches }, { headers: { 'cache-control': 'no-store' } });
+}
+
+async function fetchWatchNotifications(
+  db: D1Database,
+  authorDid: string,
+): Promise<WatchNotificationItem[]> {
+  const [resourcesRes, reviewsRes] = await Promise.all([
+    db
+      .prepare(
+        `SELECT r.id, r.name, r.subject_url, r.last_pushed_at, r.default_branch_committed_at,
+                r.record_json ->> '$.latestRelease.tagName' AS release_tag,
+                r.record_json ->> '$.latestRelease.name' AS release_name,
+                r.record_json ->> '$.latestRelease.publishedAt' AS release_published_at,
+                r.record_json ->> '$.latestRelease.url' AS release_url
+         FROM watches w
+         JOIN resources r ON r.subject_url = w.subject_url
+         WHERE w.author_did = ?
+         LIMIT 50`,
+      )
+      .bind(authorDid)
+      .all<{
+        id: string;
+        name: string;
+        subject_url: string;
+        last_pushed_at: string | null;
+        default_branch_committed_at: string | null;
+        release_tag: string | null;
+        release_name: string | null;
+        release_published_at: string | null;
+        release_url: string | null;
+      }>(),
+    db
+      .prepare(
+        `SELECT rv.at_uri, rv.subject_url, rv.rating, rv.title, rv.created_at,
+                r.id AS resource_id, r.name AS resource_name
+         FROM watches w
+         JOIN reviews rv ON rv.subject_url = w.subject_url
+         LEFT JOIN resources r ON r.subject_url = w.subject_url
+         WHERE w.author_did = ? AND rv.author_did != ?
+         ORDER BY rv.created_at DESC
+         LIMIT 25`,
+      )
+      .bind(authorDid, authorDid)
+      .all<{
+        at_uri: string;
+        subject_url: string;
+        rating: number | null;
+        title: string | null;
+        created_at: string;
+        resource_id: string | null;
+        resource_name: string | null;
+      }>(),
+  ]);
+
+  const notifications: WatchNotificationItem[] = [];
+
+  for (const row of resourcesRes.results ?? []) {
+    if (row.release_published_at && row.release_tag) {
+      notifications.push({
+        id: `release:${row.id}:${row.release_tag}`,
+        kind: 'release',
+        subjectUrl: row.subject_url,
+        resourceId: row.id,
+        resourceName: row.name,
+        title: `New release ${row.release_tag} for ${row.name}`,
+        detail: row.release_name?.trim() || undefined,
+        timestamp: row.release_published_at,
+        url: row.release_url ?? undefined,
+      });
+    }
+    const pushedAt = row.default_branch_committed_at ?? row.last_pushed_at;
+    if (pushedAt) {
+      notifications.push({
+        id: `update:${row.id}:${pushedAt}`,
+        kind: 'update',
+        subjectUrl: row.subject_url,
+        resourceId: row.id,
+        resourceName: row.name,
+        title: `${row.name} repository updated`,
+        timestamp: pushedAt,
+      });
+    }
+  }
+
+  for (const rv of reviewsRes.results ?? []) {
+    const resourceName = rv.resource_name ?? rv.subject_url;
+    const stars = typeof rv.rating === 'number' ? `${rv.rating}/5` : '';
+    const detail = [stars, rv.title?.trim() ?? ''].filter(Boolean).join(' · ') || undefined;
+    notifications.push({
+      id: `review:${rv.at_uri}`,
+      kind: 'review',
+      subjectUrl: rv.subject_url,
+      resourceId: rv.resource_id ?? undefined,
+      resourceName,
+      title: `New review on ${resourceName}`,
+      detail,
+      timestamp: rv.created_at,
+    });
+  }
+
+  notifications.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+  return notifications.slice(0, 30);
 }
 
 async function handlePostWatch(
