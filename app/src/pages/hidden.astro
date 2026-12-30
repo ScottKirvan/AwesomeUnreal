@@ -4,21 +4,20 @@ import Layout from '../layouts/Layout.astro';
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 ---
 
-<Layout title="Hidden Feed Items — Awesome Unreal">
+<Layout title="Hidden — Awesome Unreal">
   <section class="hidden-page" data-base={base}>
     <div class="hidden-head">
       <div>
-        <h1>Hidden Items</h1>
-        <p class="hidden-sub">Cards you hid from the home feed. Unhide any item to show it again.</p>
+        <h1>Hidden</h1>
+        <p class="hidden-sub">Items you have hidden. Unhide any item to show it again.</p>
       </div>
       <div class="hidden-actions">
         <button id="unhide-all-btn" type="button" class="btn btn-sm" hidden>Unhide all</button>
-        <a href={`${base}/`} class="btn btn-sm btn-primary">Back to Home</a>
       </div>
     </div>
 
     <div id="hidden-empty" class="hidden-empty" hidden>
-      <p>You haven&apos;t hidden any feed items yet.</p>
+      <p>You haven&apos;t hidden any items yet.</p>
     </div>
 
     <ul id="hidden-list" class="hidden-list"></ul>
