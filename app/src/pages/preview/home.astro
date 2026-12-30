@@ -144,43 +144,13 @@ const rows = buildHomeRows(catalog, news, base);
     </aside>
 
     <main class="hub-main">
-      <div class="feed-toolbar">
-        <div class="feed-tabs" role="tablist" aria-label="Feed filters">
-          <button type="button" class="feed-tab is-active" data-feed-filter="all">Discover</button>
-          <button type="button" class="feed-tab" data-feed-filter="resource">Plugins</button>
-          <button type="button" class="feed-tab" data-feed-filter="quiet-gem">Quiet Gems</button>
-          <button type="button" class="feed-tab" data-feed-filter="news">News</button>
-          <button type="button" class="feed-tab" data-feed-filter="review">Reviews</button>
-          <button type="button" class="feed-tab" data-feed-filter="stack">Stacks</button>
-        </div>
-
-        <div class="feed-search-wrap">
-          <svg class="feed-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="11" cy="11" r="8"></circle>
-            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-          </svg>
-          <input
-            id="feed-search-input"
-            type="search"
-            class="feed-search-input"
-            placeholder="Filter feed by name, tag, author, UE version…"
-            aria-label="Filter discovery feed"
-          />
-          <button
-            id="feed-search-clear"
-            type="button"
-            class="feed-search-clear"
-            aria-label="Clear feed filter"
-            hidden
-          >
-            ✕
-          </button>
-        </div>
-      </div>
-
-      <div id="feed-filter-status" class="feed-filter-status" hidden>
-        <span id="feed-filter-summary"></span>
-        <a id="feed-full-catalog-link" href={`${base}/`} class="feed-catalog-jump">Search full catalog →</a>
+      <div class="feed-tabs" role="tablist" aria-label="Feed filters">
+        <button type="button" class="feed-tab is-active" data-feed-filter="all">Discover</button>
+        <button type="button" class="feed-tab" data-feed-filter="resource">Plugins</button>
+        <button type="button" class="feed-tab" data-feed-filter="quiet-gem">Quiet Gems</button>
+        <button type="button" class="feed-tab" data-feed-filter="news">News</button>
+        <button type="button" class="feed-tab" data-feed-filter="review">Reviews</button>
+        <button type="button" class="feed-tab" data-feed-filter="stack">Stacks</button>
       </div>
 
       <div id="home-rows" class="home-rows" data-base={base}>
@@ -214,14 +184,6 @@ const rows = buildHomeRows(catalog, news, base);
           </section>
         ))}
       </div>
-
-      <div id="feed-empty-state" class="feed-empty-state" hidden>
-        <p>No feed cards match your current filter.</p>
-        <div class="feed-empty-actions">
-          <button id="feed-empty-clear-btn" type="button" class="btn btn-sm">Clear filters</button>
-          <a id="feed-empty-catalog-link" href={`${base}/`} class="btn btn-sm btn-primary">Search full catalog →</a>
-        </div>
-      </div>
     </main>
   </div>
 
@@ -229,11 +191,6 @@ const rows = buildHomeRows(catalog, news, base);
 </Layout>
 
 <script>
-  import {
-    buildCardSearchText,
-    matchesFeedCardFilter,
-    normalizeFeedQuery,
-  } from '../../lib/homeFeed.js';
   import {
     fetchMyWatches,
     fetchStacks,
@@ -267,141 +224,34 @@ const rows = buildHomeRows(catalog, news, base);
       }, 2800);
     }
 
-    // Search & Feed filter state
+    // Feed filter tabs
     const tabs = document.querySelectorAll<HTMLButtonElement>('.feed-tab');
-    const feedSearchInput = document.getElementById('feed-search-input') as HTMLInputElement | null;
-    const feedSearchClear = document.getElementById('feed-search-clear') as HTMLButtonElement | null;
-    const headerSearchInput = document.getElementById('header-search-input') as HTMLInputElement | null;
-    const filterStatusEl = document.getElementById('feed-filter-status');
-    const filterSummaryEl = document.getElementById('feed-filter-summary');
-    const fullCatalogLink = document.getElementById('feed-full-catalog-link') as HTMLAnchorElement | null;
-    const emptyStateEl = document.getElementById('feed-empty-state');
-    const emptyClearBtn = document.getElementById('feed-empty-clear-btn');
-    const emptyCatalogLink = document.getElementById('feed-empty-catalog-link') as HTMLAnchorElement | null;
-
     let activeFilter = 'all';
-    let activeQuery = '';
 
-    function syncUrlParams() {
-      const params = new URLSearchParams(window.location.search);
-      if (activeFilter !== 'all') params.set('tab', activeFilter);
-      else params.delete('tab');
-      if (activeQuery) params.set('q', activeQuery);
-      else params.delete('q');
-      const qs = params.toString();
-      const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
-      window.history.replaceState(null, '', nextUrl);
-    }
-
-    function applyFeedFilters() {
+    function applyTabFilter() {
       const sections = document.querySelectorAll<HTMLElement>('.feed-row-section');
-      const normalizedQ = normalizeFeedQuery(activeQuery);
-      let visibleTotal = 0;
-
       sections.forEach((sec) => {
         const cards = sec.querySelectorAll<HTMLElement>('.feed-card');
         let visibleCount = 0;
         cards.forEach((card) => {
-          const kind = card.getAttribute('data-card-kind') || '';
-          const searchText = card.getAttribute('data-search-text') || '';
-          const hiddenByUser = card.classList.contains('is-hidden-by-user');
-          const show = matchesFeedCardFilter(
-            { kind, searchText, hiddenByUser },
-            { kind: activeFilter, query: normalizedQ },
-          );
+          const kind = card.getAttribute('data-card-kind');
+          const show =
+            (activeFilter === 'all' || kind === activeFilter) &&
+            !card.classList.contains('is-hidden-by-user');
           card.hidden = !show;
-          if (show) {
-            visibleCount += 1;
-            visibleTotal += 1;
-          }
+          if (show) visibleCount += 1;
         });
         sec.hidden = visibleCount === 0;
       });
-
-      if (feedSearchClear) {
-        feedSearchClear.hidden = activeQuery.length === 0;
-      }
-
-      const catalogHref = normalizedQ
-        ? `${base}/?q=${encodeURIComponent(activeQuery.trim())}`
-        : `${base}/`;
-      if (fullCatalogLink) fullCatalogLink.href = catalogHref;
-      if (emptyCatalogLink) emptyCatalogLink.href = catalogHref;
-
-      const hasFilter = activeFilter !== 'all' || normalizedQ.length > 0;
-      if (filterStatusEl && filterSummaryEl) {
-        filterStatusEl.hidden = !hasFilter;
-        if (hasFilter) {
-          const label = normalizedQ ? ` for “${activeQuery.trim()}”` : '';
-          filterSummaryEl.textContent = `Showing ${visibleTotal} item${visibleTotal === 1 ? '' : 's'}${label}`;
-        }
-      }
-      if (emptyStateEl) {
-        emptyStateEl.hidden = visibleTotal > 0;
-      }
-      syncUrlParams();
-    }
-
-    function setSearchValue(val: string) {
-      activeQuery = val;
-      if (feedSearchInput && feedSearchInput.value !== val) {
-        feedSearchInput.value = val;
-      }
-      if (headerSearchInput && headerSearchInput.value !== val) {
-        headerSearchInput.value = val;
-      }
-      applyFeedFilters();
-    }
-
-    function setActiveTab(filter: string) {
-      activeFilter = filter || 'all';
-      tabs.forEach((t) => {
-        t.classList.toggle('is-active', t.getAttribute('data-feed-filter') === activeFilter);
-      });
-      applyFeedFilters();
     }
 
     tabs.forEach((tab) => {
       tab.addEventListener('click', () => {
-        setActiveTab(tab.getAttribute('data-feed-filter') || 'all');
+        activeFilter = tab.getAttribute('data-feed-filter') || 'all';
+        tabs.forEach((t) => t.classList.toggle('is-active', t === tab));
+        applyTabFilter();
       });
     });
-
-    feedSearchInput?.addEventListener('input', () => {
-      setSearchValue(feedSearchInput.value);
-    });
-
-    headerSearchInput?.addEventListener('input', () => {
-      setSearchValue(headerSearchInput.value);
-    });
-
-    feedSearchClear?.addEventListener('click', () => {
-      setSearchValue('');
-      feedSearchInput?.focus();
-    });
-
-    emptyClearBtn?.addEventListener('click', () => {
-      activeFilter = 'all';
-      tabs.forEach((t) => t.classList.toggle('is-active', t.getAttribute('data-feed-filter') === 'all'));
-      setSearchValue('');
-    });
-
-    // Hydrate initial ?q= and ?tab= from URL
-    const initParams = new URLSearchParams(window.location.search);
-    const initTab = initParams.get('tab');
-    const initQ = initParams.get('q');
-    if (initTab) {
-      activeFilter = initTab;
-      tabs.forEach((t) => t.classList.toggle('is-active', t.getAttribute('data-feed-filter') === activeFilter));
-    }
-    if (initQ) {
-      activeQuery = initQ;
-      if (feedSearchInput) feedSearchInput.value = initQ;
-      if (headerSearchInput) headerSearchInput.value = initQ;
-    }
-    if (initTab || initQ) {
-      applyFeedFilters();
-    }
 
     // Close open kebab menus on outside click
     function closeAllMenus() {
@@ -466,19 +316,6 @@ const rows = buildHomeRows(catalog, news, base);
           ...(stack.targetUeVersion ? [`UE ${stack.targetUeVersion}`] : []),
         ];
         const detailHref = `${base}/preview/dashboard/#stacks`;
-        const searchText = buildCardSearchText({
-          id: stack.atUri,
-          kind: 'stack',
-          title: stack.name,
-          excerpt: stack.description ?? '',
-          detailHref,
-          authorName: author,
-          authorHandle: handle,
-          tags,
-          metaText: 'Live Stack',
-          stats: { upvotes: stack.items.length, comments: 0, impressions: '—' },
-          reason: 'Live community project stack',
-        });
 
         const article = document.createElement('article');
         article.className = 'feed-card feed-card--stack';
@@ -487,7 +324,6 @@ const rows = buildHomeRows(catalog, news, base);
         article.setAttribute('data-detail-href', detailHref);
         article.setAttribute('data-external-url', detailHref);
         article.setAttribute('data-subject-url', '');
-        article.setAttribute('data-search-text', searchText);
         article.setAttribute('data-reason', 'Live community project stack');
         article.setAttribute('data-author', author);
         article.setAttribute('data-primary-tag', tags[0]);
@@ -562,7 +398,7 @@ const rows = buildHomeRows(catalog, news, base);
         if (endCard) strip.insertBefore(article, endCard);
         else strip.appendChild(article);
       }
-      applyFeedFilters();
+      applyTabFilter();
     }
 
     async function hydrateRatingsSummaries() {
@@ -716,7 +552,7 @@ const rows = buildHomeRows(catalog, news, base);
         } else if (action === 'hide') {
           card.classList.add('is-hidden-by-user');
           card.hidden = true;
-          applyFeedFilters();
+          applyTabFilter();
           showToast('Hidden from feed');
         } else if (action === 'share') {
           const href = card.getAttribute('data-detail-href') || window.location.href;
@@ -736,7 +572,7 @@ const rows = buildHomeRows(catalog, news, base);
         } else if (action === 'block-author') {
           card.classList.add('is-hidden-by-user');
           card.hidden = true;
-          applyFeedFilters();
+          applyTabFilter();
           showToast(`Blocked ${card.getAttribute('data-author') || 'creator'}`);
         } else if (action === 'block-tag') {
           showToast(`Muted #${card.getAttribute('data-primary-tag') || 'tag'}`);
@@ -856,88 +692,10 @@ const rows = buildHomeRows(catalog, news, base);
     gap: 1.5rem;
     min-width: 0;
   }
-  .feed-toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-  }
   .feed-tabs {
     display: flex;
     flex-wrap: wrap;
     gap: 0.45rem;
-  }
-  .feed-search-wrap {
-    position: relative;
-    display: flex;
-    align-items: center;
-    flex: 1 1 240px;
-    max-width: 340px;
-  }
-  .feed-search-icon {
-    position: absolute;
-    left: 0.7rem;
-    color: var(--text-muted);
-    pointer-events: none;
-  }
-  .feed-search-input {
-    width: 100%;
-    padding: 0.42rem 2rem 0.42rem 2.15rem;
-    border-radius: 999px;
-    border: 1px solid var(--border);
-    background: var(--surface);
-    color: var(--text);
-    font-size: 0.84rem;
-  }
-  .feed-search-input:focus {
-    outline: none;
-    border-color: var(--accent);
-  }
-  .feed-search-clear {
-    position: absolute;
-    right: 0.55rem;
-    background: transparent;
-    border: 0;
-    color: var(--text-muted);
-    cursor: pointer;
-    font-size: 0.8rem;
-    padding: 0.15rem 0.3rem;
-  }
-  .feed-filter-status {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    font-size: 0.84rem;
-    color: var(--text-muted);
-    padding: 0.45rem 0.75rem;
-    border-radius: 8px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-  }
-  .feed-catalog-jump {
-    color: var(--accent);
-    text-decoration: none;
-    font-weight: 500;
-  }
-  .feed-catalog-jump:hover {
-    text-decoration: underline;
-  }
-  .feed-empty-state {
-    padding: 2rem 1.25rem;
-    text-align: center;
-    border: 1px dashed var(--border);
-    border-radius: 12px;
-    background: var(--surface);
-    color: var(--text-muted);
-  }
-  .feed-empty-actions {
-    display: flex;
-    justify-content: center;
-    gap: 0.65rem;
-    margin-top: 0.9rem;
   }
   .feed-tab {
     padding: 0.4rem 0.85rem;
