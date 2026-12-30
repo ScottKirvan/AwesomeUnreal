@@ -1,5 +1,5 @@
 ---
-import { buildCardSearchText, type FeedCardItem } from '../lib/homeFeed.js';
+import type { FeedCardItem } from '../lib/homeFeed.js';
 
 interface Props {
   item: FeedCardItem;
@@ -18,7 +18,6 @@ const primaryTag = visibleTags[0] ?? 'unreal';
   data-detail-href={item.detailHref}
   data-external-url={item.externalUrl ?? item.detailHref}
   data-subject-url={item.subjectUrl ?? ''}
-  data-search-text={buildCardSearchText(item)}
   data-reason={item.reason}
   data-author={item.authorName}
   data-primary-tag={primaryTag}

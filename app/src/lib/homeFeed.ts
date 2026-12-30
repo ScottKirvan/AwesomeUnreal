@@ -52,37 +52,6 @@ export interface HomeFeedOptions {
   signedIn?: boolean;
 }
 
-export function buildCardSearchText(item: FeedCardItem): string {
-  return [
-    item.title,
-    item.excerpt ?? '',
-    item.authorName,
-    item.authorHandle ?? '',
-    item.tags.join(' '),
-    item.metaText,
-    item.reason,
-  ]
-    .join(' ')
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-export function normalizeFeedQuery(q: string): string {
-  return q.trim().toLowerCase();
-}
-
-export function matchesFeedCardFilter(
-  card: { kind: string; searchText: string; hiddenByUser?: boolean },
-  filter: { kind: string; query: string },
-): boolean {
-  if (card.hiddenByUser) return false;
-  if (filter.kind !== 'all' && card.kind !== filter.kind) return false;
-  if (!filter.query) return true;
-  const terms = filter.query.split(/\s+/).filter(Boolean);
-  return terms.every((term) => card.searchText.includes(term));
-}
-
 function formatImpressions(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
   if (n >= 1_000) return `${(n / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
