@@ -47,7 +47,14 @@ describe('header navigation and site footer', () => {
   it('renders the Underground ticker bar linking entries to /underground/#ug-...', () => {
     const layout = layoutSource();
     expect(layout).toContain('class="ug-ticker"');
+    expect(layout).not.toContain('ug-ticker-badge');
     expect(layout).toContain('`${base}/underground/#${undergroundAnchorId(entry.id)}`');
+  });
+
+  it('renders the public /stacks/ page linking management to /profile/?view=stacks', () => {
+    const stacks = readFileSync(path.resolve(process.cwd(), 'src/pages/stacks.astro'), 'utf8');
+    expect(stacks).toContain('href={`${base}/profile/?view=stacks`}');
+    expect(stacks).toContain('fetchStacks');
   });
 
   it('given the site footer, then it has the brand, tagline, link row and attribution', () => {

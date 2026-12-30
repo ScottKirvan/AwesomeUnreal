@@ -1,0 +1,200 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { loadCatalog } from '../lib/catalog.js';
+import { buildHomeRows } from '../lib/homeFeed.js';
+import { loadNewsJournal } from '../lib/news.js';
+import { normalizeSubjectUrl } from '../lib/subjectUrl.js';
+import { serializeJsonForScript } from '../lib/jsonScript.js';
+
+const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
+const catalog = loadCatalog();
+const news = loadNewsJournal();
+const rows = buildHomeRows(catalog, news, base);
+const seededStacks = rows.find((r) => r.id === 'stacks')?.items ?? [];
+const resourceByUrl = Object.fromEntries(
+  catalog.resources.map((r) => [
+    normalizeSubjectUrl(r.subjectUrl),
+    {
+      id: r.id,
+      name: r.name,
+      category: r.category,
+      href: `${base}/resources/${r.id}/`,
+    },
+  ]),
+);
+---
+
+<Layout title="Project Stacks — Awesome Unreal" description="Community-curated Unreal Engine plugin stacks.">
+  <div class="stacks-page" data-base={base}>
+    <div class="stacks-head">
+      <div>
+        <h1>Project Stacks</h1>
+      </div>
+      <a href={`${base}/profile/?view=stacks`} class="btn btn-primary">Manage My Stacks</a>
+    </div>
+
+    <div id="stacks-list" class="stacks-grid">
+      {
+        seededStacks.map((s) => (
+          <article id={s.id} class="card stack-card">
+            <div class="stack-card-head">
+              <h2>{s.title}</h2>
+              <span class="badge">{s.metaText}</span>
+            </div>
+            {s.excerpt && <p class="stack-desc">{s.excerpt}</p>}
+            <p class="stack-curator">Curated by {s.authorHandle || s.authorName}</p>
+          </article>
+        ))
+      }
+    </div>
+  </div>
+</Layout>
+
+<script id="stacks-catalog-map" type="application/json" set:html={serializeJsonForScript(resourceByUrl)} />
+
+<script>
+  import { fetchStacks } from '../lib/communityCollections.js';
+  import { normalizeSubjectUrl } from '../lib/subjectUrl.js';
+
+  (async function initStacksPage() {
+    const pageEl = document.querySelector<HTMLElement>('.stacks-page');
+    const base = (pageEl?.getAttribute('data-base') ?? '').replace(/\/+$/, '');
+    const listEl = document.getElementById('stacks-list');
+    const mapScript = document.getElementById('stacks-catalog-map');
+    let resourceMap: Record<string, { id: string; name: string; category: string; href: string }> = {};
+    try {
+      resourceMap = JSON.parse(mapScript?.textContent || '{}');
+    } catch {
+      resourceMap = {};
+    }
+
+    const stacks = await fetchStacks(base);
+    if (!listEl || stacks.length === 0) return;
+
+    listEl.replaceChildren();
+    for (const stack of stacks) {
+      const card = document.createElement('article');
+      card.id = stack.atUri;
+      card.className = 'card stack-card';
+
+      const head = document.createElement('div');
+      head.className = 'stack-card-head';
+      const title = document.createElement('h2');
+      title.textContent = stack.name;
+      const count = document.createElement('span');
+      count.className = 'badge';
+      count.textContent = `${stack.items.length} plugin${stack.items.length === 1 ? '' : 's'}${stack.targetUeVersion ? ` · UE ${stack.targetUeVersion}` : ''}`;
+      head.append(title, count);
+
+      card.appendChild(head);
+
+      if (stack.description) {
+        const desc = document.createElement('p');
+        desc.className = 'stack-desc';
+        desc.textContent = stack.description;
+        card.appendChild(desc);
+      }
+
+      const itemsUl = document.createElement('ul');
+      itemsUl.className = 'stack-items-list';
+      for (const item of stack.items) {
+        const li = document.createElement('li');
+        const normalized = normalizeSubjectUrl(item.subjectUrl);
+        const match = resourceMap[normalized];
+        const link = document.createElement('a');
+        link.href = match ? match.href : item.subjectUrl;
+        if (!match) {
+          link.target = '_blank';
+          link.rel = 'noopener';
+        }
+        link.textContent = match ? match.name : item.subjectUrl;
+        li.appendChild(link);
+        if (item.note) {
+          const note = document.createElement('span');
+          note.className = 'stack-item-note';
+          note.textContent = ` — ${item.note}`;
+          li.appendChild(note);
+        }
+        itemsUl.appendChild(li);
+      }
+      card.appendChild(itemsUl);
+
+      const curator = document.createElement('p');
+      curator.className = 'stack-curator';
+      const handle = stack.authorHandle ? `@${stack.authorHandle.replace(/^@/, '')}` : stack.authorDisplayName || 'Community';
+      curator.textContent = `Curated by ${handle}`;
+      card.appendChild(curator);
+
+      listEl.appendChild(card);
+    }
+
+    const hash = decodeURIComponent(window.location.hash.replace(/^#/, ''));
+    if (hash) {
+      const target = document.getElementById(hash);
+      target?.scrollIntoView({ block: 'start' });
+    }
+  })();
+</script>
+
+<style>
+  .stacks-page {
+    padding: 1.5rem 0 2.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+  }
+  .stacks-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+  .stacks-head h1 {
+    margin: 0;
+    font-size: 1.5rem;
+  }
+  .stacks-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 1rem;
+  }
+  .stack-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    scroll-margin-top: 5.5rem;
+  }
+  .stack-card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.6rem;
+  }
+  .stack-card-head h2 {
+    margin: 0;
+    font-size: 1.05rem;
+  }
+  .stack-desc {
+    margin: 0;
+    font-size: 0.88rem;
+    color: var(--text-muted);
+  }
+  .stack-items-list {
+    margin: 0;
+    padding-left: 1.15rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    font-size: 0.88rem;
+  }
+  .stack-item-note {
+    color: var(--text-muted);
+    font-size: 0.82rem;
+  }
+  .stack-curator {
+    margin: auto 0 0;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+  }
+</style>

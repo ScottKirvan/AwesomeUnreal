@@ -190,21 +190,6 @@ const heroImageUrl = resource.imageUrl || fallbackSocialImage;
         </div>
 
         <div class="header-actions">
-          {
-            codeReview && codeReviewScore !== null && codeReviewLetter && codeReviewSymbol && codeReviewColor && (
-              <a
-                href={`${base}/code-review/${resource.id}/`}
-                class="cr-periodic-chit"
-                style={`border-color: ${codeReviewColor};`}
-                title={`Code Review: Grade ${codeReviewLetter} (${codeReviewScore}/100) — click for full breakdown and .uplugin summary`}
-                aria-label={`Code Review Grade ${codeReviewLetter}, ${codeReviewScore} out of 100. View full code review details.`}
-              >
-                <span class="cr-chit-grade" style={`color: ${codeReviewColor};`}>{codeReviewLetter}</span>
-                <span class="cr-chit-symbol">{codeReviewSymbol}</span>
-                <span class="cr-chit-score" style={`color: ${codeReviewColor};`}>{codeReviewScore}/100</span>
-              </a>
-            )
-          }
           <a href={resource.subjectUrl} target="_blank" rel="noopener" class="btn btn-primary">
             Open Repository ↗
           </a>
@@ -293,6 +278,20 @@ const heroImageUrl = resource.imageUrl || fallbackSocialImage;
               })}
             </span>
           )}
+          {
+            codeReview && codeReviewScore !== null && codeReviewLetter && codeReviewSymbol && (
+              <a
+                href={`${base}/code-review/${resource.id}/`}
+                class="cr-periodic-chit"
+                title={`Code Review: Grade ${codeReviewLetter} (${codeReviewScore}/100) — click for full breakdown and .uplugin summary`}
+                aria-label={`Code Review Grade ${codeReviewLetter}, ${codeReviewScore} out of 100. View full code review details.`}
+              >
+                <span class="cr-chit-grade">{codeReviewLetter}</span>
+                <span class="cr-chit-symbol">{codeReviewSymbol}</span>
+                <span class="cr-chit-score">{codeReviewScore}/100</span>
+              </a>
+            )
+          }
         </div>
       </header>
 
@@ -1278,6 +1277,7 @@ const heroImageUrl = resource.imageUrl || fallbackSocialImage;
     gap: 0.45rem;
   }
   .cr-periodic-chit {
+    margin-top: auto;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -1285,23 +1285,25 @@ const heroImageUrl = resource.imageUrl || fallbackSocialImage;
     width: 68px;
     height: 72px;
     padding: 0.35rem 0.4rem;
-    border: 2px solid var(--border);
+    border: 1px solid var(--border);
     border-radius: 8px;
-    background: var(--bg);
+    background: var(--surface);
     text-decoration: none;
-    color: inherit;
+    color: var(--text);
     line-height: 1;
-    transition: transform 0.12s ease, box-shadow 0.12s ease;
+    transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
   }
   .cr-periodic-chit:hover {
     transform: translateY(-1px);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    border-color: var(--accent);
+    background: var(--surface-2);
     text-decoration: none;
   }
   .cr-chit-grade {
     align-self: flex-start;
     font-size: 0.72rem;
     font-weight: 800;
+    color: var(--text-muted);
   }
   .cr-chit-symbol {
     font-size: 1.45rem;
@@ -1313,6 +1315,7 @@ const heroImageUrl = resource.imageUrl || fallbackSocialImage;
     font-size: 0.7rem;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
   }
   .funding-links {
     display: flex;
