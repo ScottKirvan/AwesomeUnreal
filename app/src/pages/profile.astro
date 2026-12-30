@@ -89,6 +89,9 @@ const stackImageByUrl = Object.fromEntries(
             <button type="button" class="account-nav-item" data-view="stacks">
               My Stacks
             </button>
+            <button type="button" class="account-nav-item" data-view="reviews">
+              My Reviews
+            </button>
             <button type="button" class="account-nav-item" data-view="bookmarks">
               Bookmarks
             </button>
@@ -345,6 +348,22 @@ const stackImageByUrl = Object.fromEntries(
           </div>
         </div>
 
+        <!-- My Reviews management view -->
+        <div class="account-view" data-account-view="reviews" hidden>
+          <div class="panel-header">
+            <h2>My Reviews</h2>
+            <a href={`${base}/write-review/`} class="btn btn-primary">+ Write a Review</a>
+          </div>
+
+          <div id="my-reviews-list" class="collection-list" hidden></div>
+          <div class="card empty-state-card" id="my-reviews-empty">
+            <p class="empty-title">No reviews published yet</p>
+            <p class="muted-note">
+              Share compatibility reports and star ratings on plugins you use—your published reviews will appear here.
+            </p>
+          </div>
+        </div>
+
         <!-- Watchlist & Staff Alerts view -->
         <div class="account-view" data-account-view="watchlist" hidden>
           <div class="panel-header">
@@ -472,6 +491,7 @@ const stackImageByUrl = Object.fromEntries(
           reqView === 'edit' ||
           reqView === 'resources' ||
           reqView === 'stacks' ||
+          reqView === 'reviews' ||
           reqView === 'bookmarks' ||
           reqView === 'watchlist' ||
           reqView === 'activity' ||
@@ -542,6 +562,7 @@ const stackImageByUrl = Object.fromEntries(
     setSubmittedStat,
   } from '../lib/memberProfileClient.js';
   import { fetchCommunityMembers } from '../lib/membersDirectory.js';
+  import { deleteReview, type CommunityReviewItem } from '../lib/reviews.js';
   import { normalizeSubjectUrl } from '../lib/subjectUrl.js';
   import {
     fetchSavedProfile,
@@ -566,6 +587,7 @@ const stackImageByUrl = Object.fromEntries(
     | 'edit'
     | 'resources'
     | 'stacks'
+    | 'reviews'
     | 'bookmarks'
     | 'watchlist'
     | 'activity'
@@ -1368,7 +1390,22 @@ const stackImageByUrl = Object.fromEntries(
           card.appendChild(head);
 
           if (item.subjectUrl) {
-            card.appendChild(createSubjectLink(item.subjectUrl));
+            let resourceMap: Record<string, { id: string; name: string; href: string }> = {};
+            try {
+              resourceMap = JSON.parse(document.getElementById('mpv-resource-map')?.textContent || '{}');
+            } catch {
+              resourceMap = {};
+            }
+            const match = resourceMap[normalizeSubjectUrl(item.subjectUrl)];
+            if (item.kind === 'review' && match) {
+              const pubLink = document.createElement('a');
+              pubLink.className = 'collection-link';
+              pubLink.href = `${match.href}#community-reviews`;
+              pubLink.textContent = `Published review on ${match.name} →`;
+              card.appendChild(pubLink);
+            } else {
+              card.appendChild(createSubjectLink(item.subjectUrl));
+            }
           }
           if (item.detail) {
             const detailEl = document.createElement('p');
@@ -1591,6 +1628,158 @@ const stackImageByUrl = Object.fromEntries(
     });
   }
 
+  async function hydrateMyReviews(targetDid: string) {
+    const listEl = document.getElementById('my-reviews-list');
+    const emptyEl = document.getElementById('my-reviews-empty');
+    if (!targetDid || !listEl || !emptyEl) return;
+
+    let resourceMap: Record<string, { id: string; name: string; href: string }> = {};
+    try {
+      resourceMap = JSON.parse(document.getElementById('mpv-resource-map')?.textContent || '{}');
+    } catch {
+      resourceMap = {};
+    }
+
+    const loadAndRender = async () => {
+      try {
+        const res = await fetch(`${base}/api/reviews?authorDid=${encodeURIComponent(targetDid)}`, {
+          credentials: 'same-origin',
+          headers: { Accept: 'application/json' },
+        });
+        const data = res.ok ? ((await res.json()) as { reviews?: unknown }) : null;
+        const reviews = Array.isArray(data?.reviews) ? (data.reviews as CommunityReviewItem[]) : [];
+
+        listEl.replaceChildren();
+        if (reviews.length === 0) {
+          listEl.hidden = true;
+          emptyEl.hidden = false;
+          return;
+        }
+
+        emptyEl.hidden = true;
+        listEl.hidden = false;
+
+        for (const rev of reviews) {
+          const match = resourceMap[normalizeSubjectUrl(rev.subjectUrl)];
+          const publishedHref = match ? `${match.href}#community-reviews` : '';
+
+          const card = document.createElement('article');
+          card.className = 'card collection-card';
+
+          const head = document.createElement('div');
+          head.className = 'collection-card-head';
+
+          const titleGroup = document.createElement('div');
+          titleGroup.className = 'collection-card-title-group';
+          if (typeof rev.rating === 'number' && rev.rating >= 1 && rev.rating <= 5) {
+            const stars = document.createElement('span');
+            stars.className = 'collection-stars';
+            const n = Math.round(rev.rating);
+            stars.textContent = '★'.repeat(n) + '☆'.repeat(5 - n);
+            titleGroup.appendChild(stars);
+          }
+
+          if (publishedHref) {
+            const titleLink = document.createElement('a');
+            titleLink.className = 'collection-card-title stack-row-title-link';
+            titleLink.href = publishedHref;
+            titleLink.textContent = rev.title?.trim() || 'Community Review';
+            titleGroup.appendChild(titleLink);
+          } else {
+            const title = document.createElement('strong');
+            title.className = 'collection-card-title';
+            title.textContent = rev.title?.trim() || 'Community Review';
+            titleGroup.appendChild(title);
+          }
+
+          if (rev.ueVersion) {
+            const ueBadge = document.createElement('span');
+            ueBadge.className = 'collection-badge';
+            ueBadge.textContent = `UE ${rev.ueVersion}`;
+            titleGroup.appendChild(ueBadge);
+          }
+          if (rev.compatStatus) {
+            const compatBadge = document.createElement('span');
+            compatBadge.className = 'collection-badge';
+            compatBadge.textContent = rev.compatStatus;
+            titleGroup.appendChild(compatBadge);
+          }
+          head.appendChild(titleGroup);
+
+          const actions = document.createElement('div');
+          actions.className = 'collection-card-actions';
+          const dateStr = formatShortDate(rev.createdAt);
+          if (dateStr) {
+            const dateEl = document.createElement('span');
+            dateEl.className = 'collection-date';
+            dateEl.textContent = dateStr;
+            actions.appendChild(dateEl);
+          }
+
+          if (publishedHref) {
+            const viewLink = document.createElement('a');
+            viewLink.href = publishedHref;
+            viewLink.className = 'stack-visibility-btn';
+            viewLink.textContent = 'View Published';
+            actions.appendChild(viewLink);
+          }
+          if (match) {
+            const editLink = document.createElement('a');
+            editLink.href = `${base}/write-review/?id=${encodeURIComponent(match.id)}`;
+            editLink.className = 'stack-visibility-btn';
+            editLink.textContent = 'Edit';
+            actions.appendChild(editLink);
+          }
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'collection-delete-btn';
+          delBtn.textContent = 'Delete';
+          delBtn.addEventListener('click', async () => {
+            delBtn.disabled = true;
+            delBtn.textContent = 'Deleting…';
+            const result = await deleteReview(base, rev.atUri);
+            if (result.ok) {
+              await Promise.all([loadAndRender(), hydrateMemberReviews(base, targetDid)]);
+            } else {
+              delBtn.disabled = false;
+              delBtn.textContent = 'Delete';
+            }
+          });
+          actions.appendChild(delBtn);
+
+          head.appendChild(actions);
+          card.appendChild(head);
+
+          if (rev.body) {
+            const bodyEl = document.createElement('p');
+            bodyEl.className = 'collection-body';
+            bodyEl.textContent = rev.body;
+            card.appendChild(bodyEl);
+          }
+
+          const meta = document.createElement('div');
+          meta.className = 'collection-card-meta';
+          if (publishedHref && match) {
+            const pubLink = document.createElement('a');
+            pubLink.className = 'collection-link';
+            pubLink.href = publishedHref;
+            pubLink.textContent = `Published review on ${match.name} →`;
+            meta.appendChild(pubLink);
+          } else {
+            meta.appendChild(createSubjectLink(rev.subjectUrl));
+          }
+          card.appendChild(meta);
+          listEl.appendChild(card);
+        }
+      } catch {
+        // Keep current list on transient error
+      }
+    };
+
+    await loadAndRender();
+  }
+
   async function hydrateProfile() {
     const params = new URLSearchParams(window.location.search);
     const targetDid = params.get('did')?.trim() ?? '';
@@ -1697,6 +1886,7 @@ const stackImageByUrl = Object.fromEntries(
     if (ownDid) {
       await Promise.all([
         hydrateMyStacks(ownDid),
+        hydrateMyReviews(ownDid),
         hydrateBookmarks(),
         hydrateWatchlistAndAlerts(ownDid, hasStaffAccess(me)),
         hydrateActivityAndKeys(),

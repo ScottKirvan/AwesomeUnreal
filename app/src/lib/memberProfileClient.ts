@@ -6,6 +6,7 @@ import {
   type MaintainedPluginSummary,
 } from './communityCollections.js';
 import { fetchCommunityMembers } from './membersDirectory.js';
+import { normalizeSubjectUrl } from './subjectUrl.js';
 import {
   fetchSavedProfile,
   resolveProfileViewModel,
@@ -408,8 +409,18 @@ export async function hydrateMemberReviews(base: string, targetDid: string) {
       return;
     }
 
+    let resourceMap: Record<string, { id: string; name: string; href: string }> = {};
+    try {
+      resourceMap = JSON.parse(document.getElementById('mpv-resource-map')?.textContent || '{}');
+    } catch {
+      resourceMap = {};
+    }
+
     section.hidden = false;
     for (const rev of reviews) {
+      const match = resourceMap[normalizeSubjectUrl(rev.subjectUrl)];
+      const publishedHref = match ? `${match.href}#community-reviews` : '';
+
       const card = document.createElement('article');
       card.className = 'card collection-card';
 
@@ -425,10 +436,18 @@ export async function hydrateMemberReviews(base: string, targetDid: string) {
         stars.textContent = '★'.repeat(n) + '☆'.repeat(5 - n);
         titleGroup.appendChild(stars);
       }
-      const title = document.createElement('strong');
-      title.className = 'collection-card-title';
-      title.textContent = rev.title?.trim() || 'Community Review';
-      titleGroup.appendChild(title);
+      if (publishedHref) {
+        const titleLink = document.createElement('a');
+        titleLink.className = 'collection-card-title collection-link';
+        titleLink.href = publishedHref;
+        titleLink.textContent = rev.title?.trim() || 'Community Review';
+        titleGroup.appendChild(titleLink);
+      } else {
+        const title = document.createElement('strong');
+        title.className = 'collection-card-title';
+        title.textContent = rev.title?.trim() || 'Community Review';
+        titleGroup.appendChild(title);
+      }
       head.appendChild(titleGroup);
 
       const dateStr = formatShortDate(rev.createdAt);
@@ -445,7 +464,15 @@ export async function hydrateMemberReviews(base: string, targetDid: string) {
 
       const meta = document.createElement('div');
       meta.className = 'collection-meta';
-      meta.appendChild(createSubjectLink(rev.subjectUrl));
+      if (publishedHref && match) {
+        const pubLink = document.createElement('a');
+        pubLink.className = 'collection-link';
+        pubLink.href = publishedHref;
+        pubLink.textContent = `Published review on ${match.name} →`;
+        meta.appendChild(pubLink);
+      } else {
+        meta.appendChild(createSubjectLink(rev.subjectUrl));
+      }
       if (rev.ueVersion) {
         const badge = document.createElement('span');
         badge.className = 'collection-badge';
