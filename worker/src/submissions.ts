@@ -9,7 +9,7 @@ import {
 } from '../../app/src/lib/submissionForm.js';
 import { normalizeSubjectUrl } from '../../app/src/lib/subjectUrl.js';
 import { siteAddress } from '../../site-address.mjs';
-import { configuredApp, type GitHubApp, type Outbound, readRepository } from './github.js';
+import { configuredApp, type GitHubApp, GITHUB_TIMEOUT_MS, type Outbound, readRepository } from './github.js';
 import { apiError, isReadMethod, json, methodNotAllowed, readBody } from './http.js';
 import { startWorkflow, type WorkflowEnv } from './workflows.js';
 
@@ -24,6 +24,13 @@ export const LIMITS = { ...SUBMISSION_LIMITS, token: 2048, bodyBytes: 16 * 1024 
 export const MAX_REDIRECTS = 5;
 export const REACHABILITY_TIMEOUT_MS = 8000;
 export const SITEVERIFY_TIMEOUT_MS = 5000;
+
+export interface SubmissionDeadlines {
+  reachabilityMs: number;
+  githubMs: number;
+}
+export const SUBMISSION_DEADLINES: SubmissionDeadlines = { reachabilityMs: REACHABILITY_TIMEOUT_MS, githubMs: GITHUB_TIMEOUT_MS };
+
 export const TURNSTILE_ACTION = 'submit-resource';
 
 // Cloudflare's documented test secrets
@@ -152,8 +159,8 @@ async function verifyTurnstile(
 
 // Follows redirects by hand so each hop can be checked and counted against the Worker's
 // subrequest limit; one deadline covers the whole chain.
-async function checkReachable(url: string, outbound: Outbound): Promise<Refusal | null> {
-  const signal = AbortSignal.timeout(REACHABILITY_TIMEOUT_MS);
+async function checkReachable(url: string, outbound: Outbound, timeoutMs: number): Promise<Refusal | null> {
+  const signal = AbortSignal.timeout(timeoutMs);
   const unreachable = (why: string) => invalidField('url', `url could not be reached: ${why}`);
   let current = new URL(url);
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
@@ -166,7 +173,7 @@ async function checkReachable(url: string, outbound: Outbound): Promise<Refusal 
         headers: { 'user-agent': 'AwesomeUnreal-submission-check', accept: 'text/html,*/*' },
       });
     } catch {
-      return unreachable(signal.aborted ? `no answer within ${REACHABILITY_TIMEOUT_MS / 1000} seconds` : 'the request failed');
+      return unreachable(signal.aborted ? `no answer within ${timeoutMs / 1000} seconds` : 'the request failed');
     }
     await response.body?.cancel();
     const location = response.headers.get('location');
@@ -188,17 +195,22 @@ const UNIQUE_PENDING = /UNIQUE constraint failed: submissions\.subject_key/;
 
 // A GitHub repository is named as GitHub spells it, or from its URL when GitHub can't be
 // read; any other resource is named by its submitter.
-async function previewFor(url: string, app: GitHubApp, outbound: Outbound): Promise<SubmissionPreview> {
+async function previewFor(url: string, app: GitHubApp, outbound: Outbound, githubMs: number): Promise<SubmissionPreview> {
   const repository = githubRepository(url);
   if (!repository) return fallbackPreview(url);
-  const found = await readRepository(repository.owner, repository.repo, app, outbound);
+  const found = await readRepository(repository.owner, repository.repo, app, outbound, Date.now(), githubMs);
   return found ? { nameSource: 'github', name: found.name, description: found.description } : fallbackPreview(url);
 }
 
 // GET /api/submissions/preview?url=. Stores nothing; the IP address is the rate limit key only.
 const notConfigured = () => apiError(503, 'not_configured', { message: 'Submissions are not configured on this site yet.' });
 
-export async function preview(request: Request, env: SubmissionEnv, outbound: Outbound): Promise<Response> {
+export async function preview(
+  request: Request,
+  env: SubmissionEnv,
+  outbound: Outbound,
+  deadlines: SubmissionDeadlines = SUBMISSION_DEADLINES,
+): Promise<Response> {
   if (!isReadMethod(request)) return methodNotAllowed();
   const app = configuredApp(env);
   if (!app) return notConfigured();
@@ -211,7 +223,7 @@ export async function preview(request: Request, env: SubmissionEnv, outbound: Ou
   const values = new URL(request.url).searchParams.getAll('url');
   const problem = values.length > 1 ? 'url must be given once' : urlProblem(values[0]);
   if (problem !== null) return apiError(400, 'invalid_parameter', { parameter: 'url', message: problem });
-  return json(await previewFor(values[0].trim(), app, outbound), { headers: { 'cache-control': 'no-store' } });
+  return json(await previewFor(values[0].trim(), app, outbound, deadlines.githubMs), { headers: { 'cache-control': 'no-store' } });
 }
 
 export function submissionConfig(env: SubmissionEnv): Response {
@@ -223,7 +235,13 @@ export function submissionConfig(env: SubmissionEnv): Response {
 
 // POST /api/submissions. IP addresses are used for the rate limit and siteverify only:
 // never stored, logged or echoed.
-export async function submit(request: Request, env: SubmissionEnv, outbound: Outbound, ctx?: ExecutionContext): Promise<Response> {
+export async function submit(
+  request: Request,
+  env: SubmissionEnv,
+  outbound: Outbound,
+  ctx?: ExecutionContext,
+  deadlines: SubmissionDeadlines = SUBMISSION_DEADLINES,
+): Promise<Response> {
   if (request.method !== 'POST') {
     const response = apiError(405, 'method_not_allowed');
     response.headers.set('allow', 'POST');
@@ -267,10 +285,10 @@ export async function submit(request: Request, env: SubmissionEnv, outbound: Out
   const host = new URL(siteAddress(env.SITE_ENV).origin).hostname;
   const turnstile = await verifyTurnstile(secret, submission.token, ip, host, outbound);
   if (turnstile) return turnstile;
-  const reachability = await checkReachable(submission.url, outbound);
+  const reachability = await checkReachable(submission.url, outbound, deadlines.reachabilityMs);
   if (reachability) return reachability;
   const named: { nameSource: NameSource; name: string | null } =
-    submission.name !== null ? { nameSource: 'submitter', name: submission.name } : await previewFor(submission.url, app, outbound);
+    submission.name !== null ? { nameSource: 'submitter', name: submission.name } : await previewFor(submission.url, app, outbound, deadlines.githubMs);
 
   const id = crypto.randomUUID();
   const now = new Date().toISOString();

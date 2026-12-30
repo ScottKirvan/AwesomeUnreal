@@ -5,9 +5,18 @@ import type { D1Database } from '@cloudflare/workers-types';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestHarness, type TestHarness } from 'wrangler';
 import { normalizeSubjectUrl } from '../../app/src/lib/subjectUrl.js';
-import { forgetInstallationToken, GITHUB_API } from '../src/github.js';
+import { forgetInstallationToken, GITHUB_API, GITHUB_TIMEOUT_MS } from '../src/github.js';
 import { handle } from '../src/index.js';
-import { LIMITS, MAX_REDIRECTS, type Outbound, REACHABILITY_TIMEOUT_MS, SITEVERIFY_URL, type SubmissionEnv } from '../src/submissions.js';
+import {
+  LIMITS,
+  MAX_REDIRECTS,
+  type Outbound,
+  REACHABILITY_TIMEOUT_MS,
+  SITEVERIFY_TIMEOUT_MS,
+  SITEVERIFY_URL,
+  SUBMISSION_DEADLINES,
+  type SubmissionEnv,
+} from '../src/submissions.js';
 import { catalogRecords } from './catalogRecords.js';
 import { appKey, CLIENT_ID, githubStub, INSTALLATION_TOKEN, type RepositoryAnswer } from './githubStub.js';
 import { withinOneWindow } from './rateLimitWindow.js';
@@ -36,6 +45,8 @@ const DUMMY_TOKEN = 'XXXX.DUMMY.TOKEN.XXXX';
 const ORIGIN = 'https://awesomeunreal.scottkirvan.com';
 const CLIENT_IP = '203.0.113.77';
 const LISTED_URL = 'https://github.com/Listed/Plugin';
+// Stands in for a production deadline, so a test sees one pass without waiting seconds.
+const SHORT_DEADLINE_MS = 100;
 
 interface Call {
   url: string;
@@ -316,11 +327,15 @@ describe('given POST /api/submissions on local D1, with the network stubbed', ()
         url.startsWith(GITHUB_API)
           ? new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(init.signal?.reason)))
           : net.outbound(url, init);
+      const deadlines = { ...SUBMISSION_DEADLINES, githubMs: SHORT_DEADLINE_MS };
 
-      const response = await handle(post(valid()), { ...env, ...WITH_APP, TURNSTILE_SECRET_KEY: PASSING_SECRET } as SubmissionEnv, context(), {} as Cache, hanging);
+      const started = Date.now();
+      const response = await handle(post(valid()), { ...env, ...WITH_APP, TURNSTILE_SECRET_KEY: PASSING_SECRET } as SubmissionEnv, context(), {} as Cache, hanging, deadlines);
 
       expect(response.status).toBe(201);
       expect((await rows())[0]).toMatchObject({ name: 'rope-physics', name_source: 'url_path' });
+      expect(Date.now() - started).toBeGreaterThanOrEqual(SHORT_DEADLINE_MS);
+      expect(Date.now() - started).toBeLessThan(SHORT_DEADLINE_MS + 2000);
     });
 
     it('then, with the GitHub App configured, the name is read with an installation token from the App\'s key', async () => {
@@ -654,6 +669,37 @@ describe('given POST /api/submissions on local D1, with the network stubbed', ()
     });
   });
 
+  describe('when no deadlines are passed, as in production', () => {
+    it('then the deadlines are 5 seconds for siteverify, 8 for the submitted URL and 5 for GitHub', () => {
+      expect([SITEVERIFY_TIMEOUT_MS, REACHABILITY_TIMEOUT_MS, GITHUB_TIMEOUT_MS]).toEqual([5000, 8000, 5000]);
+      expect(SUBMISSION_DEADLINES).toEqual({ reachabilityMs: REACHABILITY_TIMEOUT_MS, githubMs: GITHUB_TIMEOUT_MS });
+    });
+
+    it('then a submission gives siteverify, the submitted URL and GitHub those deadlines', async () => {
+      const timeouts = vi.spyOn(AbortSignal, 'timeout');
+      try {
+        const { response } = await submit(valid());
+
+        expect(response.status).toBe(201);
+        expect(timeouts.mock.calls.map(([ms]) => ms)).toEqual([SITEVERIFY_TIMEOUT_MS, REACHABILITY_TIMEOUT_MS, GITHUB_TIMEOUT_MS]);
+      } finally {
+        timeouts.mockRestore();
+      }
+    });
+
+    it('then a preview gives GitHub its deadline', async () => {
+      const timeouts = vi.spyOn(AbortSignal, 'timeout');
+      try {
+        const { response } = await previewOf('https://github.com/someone/rope-physics');
+
+        expect(response.status).toBe(200);
+        expect(timeouts.mock.calls.map(([ms]) => ms)).toEqual([GITHUB_TIMEOUT_MS]);
+      } finally {
+        timeouts.mockRestore();
+      }
+    });
+  });
+
   describe('when the Turnstile secret is not configured', () => {
     it('then every submission is refused with 503 not_configured, before any request or write', async () => {
       const { response, body, net } = await submit(valid(), { secret: null });
@@ -758,12 +804,15 @@ describe('given POST /api/submissions on local D1, with the network stubbed', ()
           ? new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(init.signal?.reason)))
           : net.outbound(target, init);
 
+      const deadlines = { ...SUBMISSION_DEADLINES, reachabilityMs: SHORT_DEADLINE_MS };
+
       const started = Date.now();
-      const response = await handle(post(valid({ url })), { ...env, ...WITH_APP, TURNSTILE_SECRET_KEY: PASSING_SECRET } as SubmissionEnv, context(), {} as Cache, hanging);
+      const response = await handle(post(valid({ url })), { ...env, ...WITH_APP, TURNSTILE_SECRET_KEY: PASSING_SECRET } as SubmissionEnv, context(), {} as Cache, hanging, deadlines);
 
       expect(response.status).toBe(400);
-      expect(await response.json()).toMatchObject({ message: `url could not be reached: no answer within ${REACHABILITY_TIMEOUT_MS / 1000} seconds` });
-      expect(Date.now() - started).toBeLessThan(REACHABILITY_TIMEOUT_MS + 2000);
+      expect(await response.json()).toMatchObject({ message: `url could not be reached: no answer within ${SHORT_DEADLINE_MS / 1000} seconds` });
+      expect(Date.now() - started).toBeGreaterThanOrEqual(SHORT_DEADLINE_MS);
+      expect(Date.now() - started).toBeLessThan(SHORT_DEADLINE_MS + 2000);
     });
 
     it('then redirects are followed by hand, and a chain ending in 200 is accepted', async () => {
