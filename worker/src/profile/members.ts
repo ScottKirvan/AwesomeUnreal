@@ -1,7 +1,7 @@
 import type { FetchLike } from '../auth/atprotoOAuth.js';
 import type { AuthEnv } from '../auth/routes.js';
 import { backfillMissingAccountHandles } from '../auth/session.js';
-import { isReadMethod, json, methodNotAllowed } from '../http.js';
+import { apiError, isReadMethod, json, methodNotAllowed } from '../http.js';
 
 export const API_MEMBERS_ROUTE = '/api/members';
 const MAX_MEMBERS_LIMIT = 200;
@@ -164,5 +164,50 @@ export async function handleMembersRoute(
       members,
     },
     { headers: { 'cache-control': 'no-store' } },
+  );
+}
+
+export const API_DEVRANK_HISTORY_ROUTE = '/api/devrank-history';
+
+interface DevRankHistoryRow {
+  dev_rank: number;
+  score: number;
+  recorded_at: number;
+}
+
+/**
+ * Handles `GET /api/devrank-history?owner=<slug>` returning chronological DEVmeter rank
+ * snapshots recorded whenever the owner's rank changed.
+ */
+export async function handleDevRankHistoryRoute(request: Request, env: AuthEnv): Promise<Response> {
+  if (!isReadMethod(request)) return methodNotAllowed();
+  const owner = new URL(request.url).searchParams.get('owner')?.trim().toLowerCase() ?? '';
+  if (!owner) {
+    return apiError(400, 'invalid_parameter', {
+      parameter: 'owner',
+      message: 'owner query parameter is required',
+    });
+  }
+
+  const { results } = await env.DB.prepare(
+    `SELECT dev_rank, score, recorded_at
+     FROM devrank_history
+     WHERE owner_slug = ?
+     ORDER BY recorded_at ASC, id ASC`,
+  )
+    .bind(owner)
+    .all<DevRankHistoryRow>();
+
+  return json(
+    {
+      ok: true,
+      owner,
+      history: (results ?? []).map((r) => ({
+        devRank: Number(r.dev_rank),
+        score: Number(r.score),
+        recordedAt: Number(r.recorded_at),
+      })),
+    },
+    { headers: { 'cache-control': 'public, max-age=300' } },
   );
 }

@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer';
 import { catalogSearchFields } from '../../app/src/lib/catalogSearch.js';
+import { computeDevRanks } from '../../app/src/lib/devRank.js';
 import { LISTED_STATUSES } from '../../app/src/lib/submittedListings.js';
 
 // D1's "Maximum SQL statement length" (https://developers.cloudflare.com/d1/platform/limits/).
@@ -11,6 +12,7 @@ export const MAX_STATEMENT_BYTES = 100_000;
  *   records: { id: string, recordJson: string, searchJson: string, catalogOrder: number }[],
  *   pendingKeys: string[],
  *   protectedIds?: string[],
+ *   latestDevRanks?: Record<string, number>,
  * }} DatabaseState
  */
 /**
@@ -284,6 +286,46 @@ export function planCatalogLoad(records, state) {
 // What planCatalogLoad compares each catalog record against.
 export const READ_STATE_SQL = 'SELECT id, record_json, search_json, catalog_order FROM resources';
 
+export const READ_DEVRANK_STATE_SQL =
+  'SELECT owner_slug, dev_rank FROM devrank_history WHERE id IN (SELECT MAX(id) FROM devrank_history GROUP BY owner_slug)';
+
+/**
+ * Emits INSERT statements for `devrank_history` only for owners whose rank changed since
+ * their last recorded entry (or who have no prior entry).
+ * @param {CatalogRecord[]} records
+ * @param {Record<string, number> | undefined} latestDevRanks
+ * @param {number} [recordedAtMs]
+ * @returns {string[]}
+ */
+export function planDevRankHistoryStatements(records, latestDevRanks, recordedAtMs = Date.now()) {
+  if (!latestDevRanks) return [];
+  const computed = computeDevRanks(
+    /** @type {import('../../app/src/lib/types.js').CatalogResource[]} */ (/** @type {unknown} */ (records)),
+    recordedAtMs,
+  );
+  const changed = computed.filter((entry) => latestDevRanks[entry.ownerSlug] !== entry.devRank);
+  if (changed.length === 0) return [];
+
+  const statements = [];
+  const prefix = 'INSERT INTO devrank_history (owner_slug, dev_rank, score, recorded_at) VALUES ';
+  let batch = [];
+  let bytes = prefix.length;
+
+  for (const entry of changed) {
+    const tuple = `(${sqlText(entry.ownerSlug)}, ${Math.trunc(entry.devRank)}, ${Number(entry.score.toFixed(6))}, ${Math.trunc(recordedAtMs)})`;
+    const added = Buffer.byteLength(tuple, 'utf8') + 2;
+    if (batch.length > 0 && bytes + added > MAX_STATEMENT_BYTES) {
+      statements.push(`${prefix}${batch.join(', ')}`);
+      batch = [];
+      bytes = prefix.length;
+    }
+    batch.push(tuple);
+    bytes += added;
+  }
+  if (batch.length > 0) statements.push(`${prefix}${batch.join(', ')}`);
+  return statements;
+}
+
 /**
  * @param {Record<string, unknown>[]} rows the rows of READ_STATE_SQL
  * @returns {DatabaseState['records']}
@@ -358,11 +400,15 @@ async function drainPending(target, keys) {
 export async function loadCatalog({ records, target }) {
   const state = await target.readState();
   const plan = planCatalogLoad(records, state);
+  const devRankStatements = planDevRankHistoryStatements(records, state.latestDevRanks);
+  const allStatements = [...plan.statements, ...devRankStatements];
 
   let rowsWritten = await drainPending(target, state.pendingKeys);
   let objectsDeleted = state.pendingKeys.length;
 
-  if (plan.statements.length > 0) rowsWritten = addRows(rowsWritten, (await target.execute(plan.statements)).rowsWritten);
+  if (allStatements.length > 0) {
+    rowsWritten = addRows(rowsWritten, (await target.execute(allStatements)).rowsWritten);
+  }
 
   if (plan.deletes.length > 0) {
     const queued = await target.readPendingKeys();

@@ -14,7 +14,12 @@ import {
   handleProfileMediaUpload,
   PROFILE_MEDIA_SERVE_PREFIX,
 } from './profile/media.js';
-import { API_MEMBERS_ROUTE, handleMembersRoute } from './profile/members.js';
+import {
+  API_DEVRANK_HISTORY_ROUTE,
+  API_MEMBERS_ROUTE,
+  handleDevRankHistoryRoute,
+  handleMembersRoute,
+} from './profile/members.js';
 import { API_PROFILE_ROUTE, handleProfileRoute } from './profile/routes.js';
 import {
   API_RATINGS_SUMMARY_ROUTE,
@@ -174,6 +179,7 @@ export async function handle(
     : pathname.startsWith('/oauth/') ? (r: Request, e: AuthEnv) => handleOAuthRoute(r, e, outbound)
     : pathname === API_GITHUB_LINK_ROUTE ? (r: Request, e: AuthEnv) => handleGitHubLinkRoute(r, e)
     : pathname === API_MEMBERS_ROUTE ? (r: Request, e: AuthEnv) => handleMembersRoute(r, e, outbound)
+    : pathname === API_DEVRANK_HISTORY_ROUTE ? (r: Request, e: AuthEnv) => handleDevRankHistoryRoute(r, e)
     : pathname === API_PROFILE_ROUTE ? (r: Request, e: AuthEnv) => handleProfileRoute(r, e, outbound)
     : pathname === API_AUTHOR_META_ROUTE ? (r: Request, e: AuthEnv) => handleAuthorMetaRoute(r, e, outbound)
     : pathname === API_PETITIONS_ROUTE ? (r: Request, e: AuthEnv) => handlePetitionsRoute(r, e)

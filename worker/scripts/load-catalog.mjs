@@ -5,7 +5,14 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { siteResources } from '../../app/src/lib/catalog.js';
 import { loadCurationData } from '../../app/src/lib/curation.js';
-import { PROTECTED_IDS_SQL, READ_STATE_SQL, catalogRecords, loadCatalog, storedRecords } from './catalog-load.mjs';
+import {
+  PROTECTED_IDS_SQL,
+  READ_DEVRANK_STATE_SQL,
+  READ_STATE_SQL,
+  catalogRecords,
+  loadCatalog,
+  storedRecords,
+} from './catalog-load.mjs';
 import { d1Query, parseWranglerJson, whereFlags, wrangler } from './wrangler-d1.mjs';
 
 export { parseWranglerJson };
@@ -107,10 +114,21 @@ export function wranglerTarget({ remote, persistTo, env, database, bucket }) {
       const [records, pending, protectedRows] = await query(
         `${READ_STATE_SQL}; SELECT r2_key FROM r2_pending_deletes; ${PROTECTED_IDS_SQL}`,
       );
+      /** @type {Record<string, number>} */
+      const latestDevRanks = {};
+      try {
+        const [rankRows] = await query(READ_DEVRANK_STATE_SQL);
+        for (const row of rankRows) {
+          latestDevRanks[String(row.owner_slug)] = Number(row.dev_rank);
+        }
+      } catch {
+        // Ignore if devrank_history migration hasn't been applied yet
+      }
       return {
         records: storedRecords(records),
         pendingKeys: keysOf(pending),
         protectedIds: protectedRows.map((r) => String(r.resource_id)),
+        latestDevRanks,
       };
     },
 
