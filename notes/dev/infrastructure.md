@@ -2,10 +2,11 @@
 
 What actually exists for AwesomeUnreal, what each piece is for, and where pieces are extra,
 overlap or are missing. It was taken from the live Cloudflare account, the GitHub repositories
-and `main` (`17869fc`) on 2026-12-29. The plan is in `cloudflare.md`. This file records what is
-there; where the two differ, this file says so.
+and `main` (`17869fc`) on 2026-12-29, then updated on 2026-12-30 with the author's decisions on
+the findings. The plan is in `cloudflare.md`. This file records what is there; where the two
+differ, this file says so.
 
-Nothing listed under **Findings** has been changed. Each needs the author's decision.
+Each item under **Findings** gives the author's decision and where it was carried out.
 
 ## At a glance
 
@@ -16,7 +17,7 @@ Nothing listed under **Findings** has been changed. Each needs the author's deci
 | Edge protection | Workers Rate Limiting (four limiters per environment), Cloudflare Turnstile (one widget per environment) |
 | Identity | ATProto OAuth (Bluesky and any PDS) for sign-in; a GitHub OAuth App for linking a GitHub account; site roles and permissions in D1 |
 | Automation | GitHub Actions in this repo (8 workflows plus Dependabot), in the Data Fork (6 workflows), and two shared repos |
-| GitHub Apps | The submission App (on the Data Fork); the refresh App (on this repo, being set up) |
+| GitHub Apps | The submission App (on the Data Fork); the refresh App (on this repo) |
 | Source of the catalog | The Data Fork's `README.md` (`ScottKirvan/awesome-unreal`) |
 
 ```mermaid
@@ -47,7 +48,7 @@ All of it is on one Cloudflare account, on the Free plan.
 
 - Both serve the Astro app at `/` and the VitePress docs at `/docs/` as Static Assets.
 - The Worker answers first for `/api/*`, `/oauth/*`, `/feeds/rss.xml`, `/mcp` and `/*.html`.
-- `workers_dev` and preview URLs are off, and so is Workers observability (logs), pending `cloudflare.md` §8.
+- `workers_dev` and preview URLs are off. Workers Logs keeps only the Worker's own output: invocation logs, which record request headers and so client IP addresses, are off, and query strings are redacted (`cloudflare.md` §7).
 - **Worker routes:** catalog and resources, images, RSS, MCP, submissions (preview and intake), OAuth (ATProto and GitHub), the session and `/api/me`, profiles and members, reviews, stacks, watches, feeds, petitions, author metadata, Discord webhooks, and admin (the editor queue, users, roles, ops scopes, moderation).
 
 ### Bindings, per environment
@@ -75,7 +76,7 @@ All of it is on one Cloudflare account, on the Free plan.
 | `ATPROTO_OAUTH_JWK` | ✓ | ✓ | ATProto OAuth client key (`private_key_jwt`) |
 | `SESSION_SECRET` | ✓ | ✓ | Signing session cookies |
 | `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET` | ✓ | **missing** | Linking a GitHub account (`worker/src/auth/githubOAuth.ts`) |
-| `GITHUB_REFRESH_APP_CLIENT_ID`, `GITHUB_REFRESH_APP_PRIVATE_KEY` | being set up | being set up | Starting deploys from the editor queue |
+| `GITHUB_REFRESH_APP_CLIENT_ID`, `GITHUB_REFRESH_APP_PRIVATE_KEY` | ✓ | ✓ | Starting deploys from the editor queue, and autoQA after intake |
 
 ### D1
 
@@ -84,7 +85,7 @@ All of it is on one Cloudflare account, on the Free plan.
 | `awesome-unreal` | `9db4b8d2-44fc-430c-8f88-a154390b9ac5` |
 | `awesome-unreal-staging` | `12c9dfad-8a85-49d6-9918-bb080a388f24` |
 
-`worker/migrations/0001`–`0008` are applied by `deploy.yml`, with `0009` arriving with the editor queue. The tables, grouped:
+`worker/migrations/0001`–`0009` are applied by `deploy.yml`. The tables, grouped:
 - **Catalog:** `resources` (with FTS), `cache_generation`, `resource_images`, `r2_pending_deletes`.
 - **Submissions:** `submissions` (also the blacklist, as `status = 'unpublished'`).
 - **Identity:** `accounts`, `oauth_state`, `oauth_sessions`.
@@ -124,9 +125,9 @@ A custom token, as the `CLOUDFLARE_API_TOKEN` Actions secret, scoped to this acc
 |---|---|---|
 | `deploy.yml` | push to `main`, every 6 h (`30 */6`), `data-fork-updated`, by hand | Enrich the catalog, build app and docs, apply D1 migrations, load the catalog, deploy. By hand, it defaults to staging |
 | `autoqa.yml` | hourly (`17 * * * *`), by hand | Vet one waiting submission: claim, pass 1, scan, verdict; start a deploy when published |
-| `code-review.yml` | by hand, `autoqa-code-review` | Code-review a listed resource and save the report in `app/data/code-reviews/` |
+| `code-review.yml` | by hand (also from `deploy.yml`) | Code-review a listed resource and save the report in `app/data/code-reviews/` |
 | `app-ci.yml`, `worker-ci.yml` | pull requests | Tests, builds and checks |
-| `release.yml` | push, by hand | release-please, then the shared release-notes and changelog workflows |
+| `release.yml` | push, by hand | release-please, then the shared release-notes, changelog and Discord-notify workflows |
 | `pre-release-staging.yml` | by hand | Drafts release notes before a release (shared workflow). It doesn't deploy anything |
 | `update-starline.yml` | weekly, by hand | Updates the star-history chart on the `starlines` branch |
 | Dependabot | monthly | Grouped GitHub Actions updates |
@@ -137,7 +138,7 @@ A custom token, as the `CLOUDFLARE_API_TOKEN` Actions secret, scoped to this acc
 |---|---|
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | `deploy.yml`, `autoqa.yml` |
 | `GEMINI_API_KEY` | The shared release-notes workflows in `ScottKirvan/.github`, through `secrets: inherit` in `release.yml` and `pre-release-staging.yml` |
-| `DISCORD_WEBHOOK` | **Nothing found** (see Findings) |
+| `DISCORD_WEBHOOK` | `release.yml`'s `discord-notify` job: the shared `reusable-discord-notify.yml` posts each release's blurb to Discord, through `secrets: inherit` |
 
 The built-in `GITHUB_TOKEN` starts the follow-on runs: autoQA's next run, autoQA's deploy, and code reviews.
 
@@ -146,18 +147,18 @@ The built-in `GITHUB_TOKEN` starts the follow-on runs: autoQA's next run, autoQA
 | Workflow | Job |
 |---|---|
 | `notify-app.yml` | On a push to `main` that changes `README.md`, sends `data-fork-updated` to this repo, using the `APP_DISPATCH_TOKEN` secret (a personal access token) |
-| `issue-to-pr.yml` and the `submit-resource.yml` Issue Form | The Stage 1 way to submit: an issue becomes a PR |
+| `issue-to-pr.yml` and the `submit-resource.yml` Issue Form | The Stage 1 way to submit, being retired (awesome-unreal#18) |
 | `vet-submission.yml` | Checks the format of PRs that change the README |
 | `awesome-lint.yml` | awesome-lint on the README |
 | `sync-upstream.yml` | Keeps the fork in step with `insthync/awesome-unreal` |
-| `push-upstream.yml` | Opens a PR upstream for a merged fork PR, using `UPSTREAM_PR_TOKEN` |
+| `push-upstream.yml` | Opens a PR upstream for a merged fork PR, using `UPSTREAM_PR_TOKEN`; by hand only (awesome-unreal#19) |
 
 ### GitHub Apps and OAuth
 
 | Identity | Installed on | Permissions | Used by |
 |---|---|---|---|
 | The submission App | `ScottKirvan/awesome-unreal` | Contents read/write, Metadata read | The Worker reads repository metadata for the submission preview and intake. Planned: sending `submission v1` to the fork |
-| The refresh App (being set up) | `ScottKirvan/AwesomeUnreal` | Actions read/write, Metadata read | The Worker starts `deploy.yml` from the editor queue. Planned: starting autoQA when a submission arrives, and Refresh |
+| The refresh App | `ScottKirvan/AwesomeUnreal` | Actions read/write, Metadata read | The Worker starts `deploy.yml` from the editor queue, and `autoqa.yml` after intake (#197). Planned: Refresh |
 | A GitHub OAuth App | n/a | Users' GitHub identity | Linking a GitHub account to a site account; grants `maintainer` for repos the account owns |
 
 ## ATProto: identity and user data
@@ -191,23 +192,24 @@ The public explanation is [Data & Identity Architecture](../../docs/architecture
 
 ## Findings
 
-These are things that are extra, overlapping, missing or inconsistent, with the evidence for each. None has been acted on.
+These are things that are extra, overlapping, missing or inconsistent, with the evidence for each. Each ends with the author's decision.
 
 ### Extra (candidates to remove)
-1. **The `github-pages` environment**, with its `pages-build-deployment` workflow still listed. GitHub Pages is off (the Pages API answers 404) since the move to Cloudflare. The environment can be deleted in the repo's settings.
-2. **The `DISCORD_WEBHOOK` Actions secret.** No workflow in this repo, the fork or `ScottKirvan/.github` reads it; the shared release workflows write a Discord blurb into the release notes but post nothing. The Worker's Discord code is the Stage 3 user-webhooks feature and doesn't use it. Remove it, unless it's kept as a standard secret on purpose (`BojuStudio_devops_agent/notes/repo-standardization.md` mentions it).
-3. **The `autoqa-code-review` trigger on `code-review.yml`.** Nothing sends that event: the deploy starts code reviews with `gh workflow run`, and autoQA calls the scanner directly. Only a test checks the trigger exists. Remove it, or say what should send it.
+1. **The `github-pages` environment**, with its `pages-build-deployment` workflow still listed. GitHub Pages is off (the Pages API answers 404) since the move to Cloudflare. The environment can be deleted in the repo's settings. **Decision: removed.** The environment was deleted on 2026-12-30.
+2. **The `DISCORD_WEBHOOK` Actions secret.** No workflow in this repo, the fork or `ScottKirvan/.github` reads it; the shared release workflows write a Discord blurb into the release notes but post nothing. The Worker's Discord code is the Stage 3 user-webhooks feature and doesn't use it. Remove it, unless it's kept as a standard secret on purpose (`BojuStudio_devops_agent/notes/repo-standardization.md` mentions it). **Correction: it is used.** `release.yml`'s `discord-notify` job calls `reusable-discord-notify.yml` in `ScottKirvan/.github`, which posts with it; the first audit missed that job. Kept.
+3. **The `autoqa-code-review` trigger on `code-review.yml`.** Nothing sends that event: the deploy starts code reviews with `gh workflow run`, and autoQA calls the scanner directly. Only a test checks the trigger exists. Remove it, or say what should send it. **Decision: removed** (#198).
 
 ### Overlap
-4. **Two ways to submit a resource:** the in-app form (`/submit/`, vetted by autoQA) and the fork's Stage 1 Issue Form (`submit-resource.yml` → `issue-to-pr.yml`). The last Issue-Form submission was on 2026-12-19. Retire the Issue Form, or decide it stays as a second route.
-5. **Two "staging" stores of unlisted entries:** `app/src/data/curation.json` `stagingEntries` (3 entries, merged by enrichment as `isStaging`) and published submissions in D1 (also merged as `isStaging`). Both put Staging listings on the site. Move the three into submissions, or keep `curation.json` for hand-curated entries only.
-6. **Two places code reviews are kept:** listed resources' reports are committed to `app/data/code-reviews/` by `code-review.yml`, while submissions' reports go into D1 (`submissions.autoqa_json`) and the record. Both run the same scanner, and both are intended. When the README takes over a submission, the review comes from the record. Worth knowing, but not necessarily a problem.
-7. **The Stage 1 admin token:** `app/src/pages/settings.astro` and the Refresh button still use a personal token stored in the browser. This is planned to go once the dashboard's Refresh exists (`cloudflare.md` §6).
+4. **Two ways to submit a resource:** the in-app form (`/submit/`, vetted by autoQA) and the fork's Stage 1 Issue Form (`submit-resource.yml` → `issue-to-pr.yml`). The last Issue-Form submission was on 2026-12-19. Retire the Issue Form, or decide it stays as a second route. **Decision: retire the Issue Form** (awesome-unreal#18, which also points `contributing.md` at the submit form).
+5. **Two "staging" stores of unlisted entries:** `app/src/data/curation.json` `stagingEntries` (3 entries, merged by enrichment as `isStaging`) and published submissions in D1 (also merged as `isStaging`). Both put Staging listings on the site. Move the three into submissions, or keep `curation.json` for hand-curated entries only. **Decision: one store.** The three entries were already in the README, so `stagingEntries` and its code path were removed (#201); published submissions are the only Staging listings.
+6. **Two places code reviews are kept:** listed resources' reports are committed to `app/data/code-reviews/` by `code-review.yml`, while submissions' reports go into D1 (`submissions.autoqa_json`) and the record. Both run the same scanner, and both are intended. When the README takes over a submission, the review comes from the record. Worth knowing, but not necessarily a problem. **Decision: intended;** no change.
+7. **The Stage 1 admin token:** `app/src/pages/settings.astro` and the Refresh button still use a personal token stored in the browser. This is planned to go once the dashboard's Refresh exists (`cloudflare.md` §6). **Decision: retire it** once the dashboard's Refresh exists (roadmap item 2).
 
 ### Missing or inconsistent
-8. **Staging has no GitHub OAuth secrets** (`GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`), so linking GitHub can't work on staging. Production has both.
-9. **The fork's `push-upstream.yml` needs `UPSTREAM_PR_TOKEN`, which isn't set** (the fork's only secret is `APP_DISPATCH_TOKEN`; see fork issue #8). Its runs report success, so it's most likely skipping quietly, and no upstream PRs to `insthync/awesome-unreal` are opened.
-10. **The autoQA schedule barely fires:** one scheduled run in about 11 hours after it merged, against GitHub's documented delays and drops at the top of the hour. The refresh App will let the Worker start autoQA when a submission arrives (planned).
-11. **No Jetstream consumer:** the plan has a Durable Object reading the firehose (`cloudflare.md` §1). Without it, the D1 AppView holds only records written through this site.
-12. **The fork's `APP_DISPATCH_TOKEN` is a personal access token.** It works, but it's tied to one account and its scopes and expiry aren't visible from here. The refresh App can't replace it: a `repository_dispatch` needs Contents write on this repo.
-13. **Workers logs are off** (`observability.enabled: false`) until the decision in `cloudflare.md` §8. Failures in the Worker, such as a GitHub lookup that fails, leave no record.
+8. **Staging has no GitHub OAuth secrets** (`GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`), so linking GitHub can't work on staging. Production has both. **Decision: deferred** while staging isn't in use.
+9. **The fork's `push-upstream.yml` needs `UPSTREAM_PR_TOKEN`, which isn't set** (the fork's only secret is `APP_DISPATCH_TOKEN`; see fork issue #8). Its runs report success, so it's most likely skipping quietly, and no upstream PRs to `insthync/awesome-unreal` are opened. **Decision: by hand only** (awesome-unreal#19); a missing token now fails the run instead of skipping quietly.
+10. **The autoQA schedule barely fires:** one scheduled run in about 11 hours after it merged, against GitHub's documented delays and drops at the top of the hour. The refresh App will let the Worker start autoQA when a submission arrives (planned). **Decision: fixed** by starting autoQA from intake through the refresh App (#197), with the schedule as the backstop.
+11. **No Jetstream consumer:** the plan has a Durable Object reading the firehose (`cloudflare.md` §1). Without it, the D1 AppView holds only records written through this site. **Decision: deferred** to Stage 3. Until then, records other apps write to a user's PDS never reach the site; they aren't merely slow.
+12. **The fork's `APP_DISPATCH_TOKEN` is a personal access token.** It works, but it's tied to one account and its scopes and expiry aren't visible from here. The refresh App can't replace it: a `repository_dispatch` needs Contents write on this repo. **Checked:** the fork's dispatch on 2026-12-26 09:27:02 started a deploy 9 seconds later, so the token works. Its expiry isn't visible from a secret; check it in the owner's token settings.
+13. **Workers logs are off** (`observability.enabled: false`) until the decision in `cloudflare.md` §8. Failures in the Worker, such as a GitHub lookup that fails, leave no record. **Decision: on, without IP addresses** (#200): only the Worker's own output, no invocation logs, query strings redacted.
+14. **Release notes linked to the retired GitHub Pages site:** the footer's "User Guide" link pointed to `<owner>.github.io/<repo>/`. Found while checking finding 2. **Fixed** (#199): it links to the docs site, checked against `site-address.mjs` by a test.
