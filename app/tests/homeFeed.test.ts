@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buildHomeRows, pickQuietGems } from '../src/lib/homeFeed.js';
+import {
+  buildCardSearchText,
+  buildHomeRows,
+  matchesFeedCardFilter,
+  normalizeFeedQuery,
+  pickQuietGems,
+} from '../src/lib/homeFeed.js';
 import { loadNewsJournal } from '../src/lib/news.js';
 import type { CatalogOutput, CatalogResource } from '../src/lib/types.js';
 
@@ -105,5 +111,51 @@ describe('homeFeed & FeedCard', () => {
     expect(home).toContain(
       '?categoryGroup=tools-and-integrations,templates-and-sample-projects,assets-and-media,documentation-and-learning',
     );
+    expect(home).toContain('id="feed-search-input"');
+    expect(home).toContain('fetchMyWatches');
+    expect(home).toContain('fetchStacks');
+    expect(home).toContain('/api/ratings-summary');
+  });
+
+  it('matches feed cards across title, tags, author, and active tab filter', () => {
+    const catalog: CatalogOutput = {
+      generatedAt: '2026-12-24T00:00:00Z',
+      sourceRepo: 'ScottKirvan/awesome-unreal',
+      totalCount: 1,
+      categories: [{ name: 'AI & Agents', slug: 'ai-and-agents', count: 1 }],
+      resources: [
+        makeResource({
+          id: 'mcp-1',
+          name: 'UnrealMCP',
+          category: 'AI & Agents',
+          description: 'Model Context Protocol bridge for UE5',
+          githubOwner: 'ScottKirvan',
+          ueVersions: ['5.7'],
+        }),
+      ],
+    };
+    const rows = buildHomeRows(catalog, loadNewsJournal(), '');
+    const spotlightCard = rows[0].items[0];
+    expect(spotlightCard.subjectUrl).toBe('https://github.com/Foo/Bar');
+
+    const searchText = buildCardSearchText(spotlightCard);
+    expect(
+      matchesFeedCardFilter(
+        { kind: spotlightCard.kind, searchText },
+        { kind: 'all', query: normalizeFeedQuery('  UnrealMCP   5.7 ') },
+      ),
+    ).toBe(true);
+    expect(
+      matchesFeedCardFilter(
+        { kind: spotlightCard.kind, searchText },
+        { kind: 'news', query: normalizeFeedQuery('UnrealMCP') },
+      ),
+    ).toBe(false);
+    expect(
+      matchesFeedCardFilter(
+        { kind: spotlightCard.kind, searchText, hiddenByUser: true },
+        { kind: 'all', query: '' },
+      ),
+    ).toBe(false);
   });
 });
