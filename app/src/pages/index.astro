@@ -158,6 +158,8 @@ const rows = buildHomeRows(catalog, news, base, { undergroundEntries });
         <button type="button" class="feed-tab" data-feed-filter="news">News</button>
         <button type="button" class="feed-tab" data-feed-filter="review">Reviews</button>
         <button type="button" class="feed-tab" data-feed-filter="stack">Stacks</button>
+        <button type="button" class="feed-tab" data-feed-filter="creator">Creators</button>
+        <button type="button" class="feed-tab" data-feed-filter="underground">Underground</button>
       </div>
 
       <div id="home-rows" class="home-rows" data-base={base}>
@@ -846,6 +848,15 @@ const rows = buildHomeRows(catalog, news, base, { undergroundEntries });
   .feed-card--wide {
     flex: 0 0 420px;
   }
+  .feed-strip--creators-row .feed-card--creator {
+    flex: 0 0 265px;
+  }
+  .feed-strip--underground-picks .feed-card {
+    flex: 0 0 295px;
+  }
+  .feed-strip--underground-picks .feed-card--underground {
+    border-color: rgba(99, 102, 241, 0.35);
+  }
   .strip-end-card {
     flex: 0 0 180px;
     scroll-snap-align: start;
@@ -1137,6 +1148,10 @@ const rows = buildHomeRows(catalog, news, base, { undergroundEntries });
     }
     .feed-card--wide {
       flex: 0 0 300px;
+    }
+    .feed-strip--creators-row .feed-card--creator,
+    .feed-strip--underground-picks .feed-card {
+      flex: 0 0 260px;
     }
   }
 </style>

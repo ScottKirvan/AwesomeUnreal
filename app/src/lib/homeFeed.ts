@@ -13,7 +13,12 @@ export type FeedCardKind =
   | 'stack'
   | 'creator'
   | 'underground';
-export type HomeRowLayout = 'poster-row' | 'mixed-bento' | 'stacks-row' | 'creators-row';
+export type HomeRowLayout =
+  | 'poster-row'
+  | 'mixed-bento'
+  | 'stacks-row'
+  | 'creators-row'
+  | 'underground-picks';
 export type HomeRowAudience = 'all' | 'signed-in' | 'signed-out';
 
 export interface FeedCardStats {
@@ -97,6 +102,116 @@ export function pickQuietGems(resources: CatalogResource[], limit = 3): CatalogR
       return scoreB - scoreA || activityMs(b) - activityMs(a);
     })
     .slice(0, limit);
+}
+
+export function pickCodeReviewStandouts(resources: CatalogResource[], limit = 3): CatalogResource[] {
+  return resources
+    .filter(
+      (r) =>
+        !r.isArchived &&
+        (r.categoryGroupSlug === 'plugins' || Boolean(r.upluginMeta)) &&
+        r.codeReview?.scope === 'full' &&
+        typeof r.codeReview.overallScore === 'number',
+    )
+    .sort(
+      (a, b) =>
+        (b.codeReview?.overallScore ?? 0) - (a.codeReview?.overallScore ?? 0) ||
+        (b.githubStars || 0) - (a.githubStars || 0) ||
+        activityMs(b) - activityMs(a),
+    )
+    .slice(0, limit);
+}
+
+export function pickActiveCreators(
+  resources: CatalogResource[],
+  base: string,
+  limit = 6,
+): FeedCardItem[] {
+  const cleanBase = base.replace(/\/+$/, '');
+  const byOwner = new Map<
+    string,
+    {
+      owner: string;
+      slug: string;
+      displayName: string;
+      bio: string | null;
+      avatarUrl: string;
+      hasSponsors: boolean;
+      totalStars: number;
+      resources: CatalogResource[];
+    }
+  >();
+
+  for (const r of resources) {
+    if (r.isArchived || !r.githubOwner) continue;
+    const slug = r.githubOwner.toLowerCase();
+    const displayCandidate = r.memberProfile?.name || r.upluginMeta?.createdBy || r.githubOwner;
+    const avatarCandidate =
+      r.memberProfile?.avatarUrl || `https://github.com/${r.githubOwner}.png?size=64`;
+    const hasSponsors = Boolean(r.memberProfile?.hasSponsorsListing || r.fundingLinks.length > 0);
+    const existing = byOwner.get(slug);
+    if (existing) {
+      existing.resources.push(r);
+      existing.totalStars += r.githubStars || 0;
+      if (r.memberProfile?.name) existing.displayName = r.memberProfile.name;
+      if (!existing.bio && r.memberProfile?.bio) existing.bio = r.memberProfile.bio;
+      if (r.memberProfile?.avatarUrl) existing.avatarUrl = r.memberProfile.avatarUrl;
+      if (hasSponsors) existing.hasSponsors = true;
+    } else {
+      byOwner.set(slug, {
+        owner: r.githubOwner,
+        slug,
+        displayName: displayCandidate,
+        bio: r.memberProfile?.bio ?? null,
+        avatarUrl: avatarCandidate,
+        hasSponsors,
+        totalStars: r.githubStars || 0,
+        resources: [r],
+      });
+    }
+  }
+
+  return Array.from(byOwner.values())
+    .sort(
+      (a, b) =>
+        b.totalStars - a.totalStars ||
+        b.resources.length - a.resources.length ||
+        a.slug.localeCompare(b.slug),
+    )
+    .slice(0, limit)
+    .map((creator) => {
+      const topPlugin = creator.resources
+        .slice()
+        .sort((a, b) => (b.githubStars || 0) - (a.githubStars || 0) || activityMs(b) - activityMs(a))[0];
+      const categories = Array.from(new Set(creator.resources.map((r) => r.category).filter(Boolean))).slice(0, 2);
+      const pluginCountLabel = `${creator.resources.length} ${creator.resources.length === 1 ? 'plugin' : 'plugins'}`;
+      const tags = [
+        ...categories,
+        pluginCountLabel,
+        ...(creator.hasSponsors ? ['Sponsor'] : []),
+      ];
+
+      return {
+        id: `creator-${creator.slug}`,
+        kind: 'creator',
+        title: creator.displayName,
+        excerpt:
+          creator.bio ||
+          `Maintains ${creator.resources.length} open-source Unreal ${creator.resources.length === 1 ? 'project' : 'projects'}.`,
+        detailHref: `${cleanBase}/members/${creator.slug}/`,
+        authorName: creator.displayName,
+        authorHandle: `@${creator.owner}`,
+        authorAvatarUrl: creator.avatarUrl,
+        tags,
+        metaText: `Top: ${topPlugin.name}`,
+        stats: {
+          upvotes: creator.totalStars || 12,
+          comments: creator.resources.length,
+          impressions: formatImpressions(Math.max(420, (creator.totalStars || 15) * 28)),
+        },
+        reason: 'Active Unreal Engine creator & maintainer',
+      };
+    });
 }
 
 function resourceToCard(
@@ -192,6 +307,53 @@ function buildUndergroundCard(entries: UndergroundEntry[], base: string): FeedCa
       impressions: formatImpressions(Math.max(420, entries.length * 85)),
     },
     reason: 'Top dispatches from Unreal Underground',
+  };
+}
+
+function codeReviewStandoutToCard(r: CatalogResource, base: string): FeedCardItem {
+  const baseCard = resourceToCard(
+    r,
+    base,
+    'resource',
+    'Code Review Standout: full code-review score',
+  );
+  const langTag = r.hasBuildCs ? 'C++' : null;
+  const moduleTag = r.moduleType && r.moduleType !== 'unknown' ? r.moduleType : null;
+  const tags = [langTag, moduleTag, r.license, r.category].filter((t): t is string => Boolean(t));
+  const metaParts = [
+    moduleTag,
+    r.license,
+    shortDate(r.codeReview?.evaluatedAt || r.defaultBranchCommittedAt || r.lastPushedAt),
+  ].filter(Boolean);
+
+  return {
+    ...baseCard,
+    id: `standout-${r.id}`,
+    resourceType: 'plugin',
+    tags,
+    metaText: metaParts.join(' · '),
+    score: r.codeReview?.overallScore ?? null,
+  };
+}
+
+function undergroundEntryToCard(entry: UndergroundEntry, base: string): FeedCardItem {
+  const handle = entry.by?.startsWith('@') ? entry.by : '@ueunderground.bsky.social';
+  return {
+    id: `ug-pick-${entry.id}`,
+    kind: 'underground',
+    title: entry.title,
+    excerpt: entry.body[0] || `${entry.kindLabel} dispatch from Unreal Underground.`,
+    detailHref: `${base}/underground/`,
+    authorName: entry.by || 'AwesomeUnreal',
+    authorHandle: handle,
+    tags: ['Underground', entry.kindLabel].filter(Boolean),
+    metaText: `${shortDate(entry.at)} · ${entry.kindLabel}`,
+    stats: {
+      upvotes: 14,
+      comments: Math.max(1, entry.links.length),
+      impressions: '680',
+    },
+    reason: `From the Underground (${entry.kindLabel})`,
   };
 }
 
@@ -324,6 +486,18 @@ export function buildHomeRows(
     reason: 'Popular community project stack',
   }));
 
+  const creatorCards = pickActiveCreators(active, cleanBase, 6);
+
+  const standoutCards = pickCodeReviewStandouts(active, 3).map((r) =>
+    codeReviewStandoutToCard(r, cleanBase),
+  );
+  const undergroundEntries = options.undergroundEntries ?? [];
+  const undergroundPickCards =
+    undergroundEntries.length > 0
+      ? undergroundEntries.slice(0, 3).map((e) => undergroundEntryToCard(e, cleanBase))
+      : [buildUndergroundCard([], cleanBase)];
+  const undergroundPicksItems: FeedCardItem[] = [...standoutCards, ...undergroundPickCards];
+
   const rows: HomeRowConfig[] = [
     {
       id: 'spotlight',
@@ -351,6 +525,24 @@ export function buildHomeRows(
       layout: 'stacks-row',
       audience: 'all',
       items: stackCards,
+    },
+    {
+      id: 'creators',
+      title: 'Active Creators & Maintainers',
+      actionLabel: 'All Creators →',
+      actionHref: `${cleanBase}/members/`,
+      layout: 'creators-row',
+      audience: 'all',
+      items: creatorCards,
+    },
+    {
+      id: 'underground-picks',
+      title: 'Underground & Code-Reviewed Picks',
+      actionLabel: 'Explore Underground →',
+      actionHref: `${cleanBase}/underground/`,
+      layout: 'underground-picks',
+      audience: 'all',
+      items: undergroundPicksItems,
     },
   ];
 
