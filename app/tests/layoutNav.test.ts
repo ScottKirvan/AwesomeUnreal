@@ -17,6 +17,8 @@ describe('header navigation and site footer', () => {
     expect(layout).not.toContain('class="dev-banner"');
     expect(layout).toContain('This material is not official and is not endorsed by Epic.');
     expect(layout).toContain('id="header-search-bar"');
+    expect(layout).toContain("document.getElementById('home-catalog-panel')");
+    expect(layout).toContain("document.getElementById('home-rows')");
     expect(layout).toContain('id="hamburger-btn"');
     expect(layout).toContain('>Home</a>');
     expect(layout).toContain('href={`${base}/preview/home/`}');

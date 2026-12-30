@@ -4,12 +4,16 @@ import path from 'node:path';
 import Layout from '../layouts/Layout.astro';
 import FeedCard from '../components/FeedCard.astro';
 import { loadCatalog } from '../lib/catalog.js';
+import { catalogSearchFields } from '../lib/catalogSearch.js';
+import { groupCategories } from '../lib/categories.js';
+import { getCurationFlags } from '../lib/curation.js';
 import {
   buildCodeReviewStandouts,
   buildHomeRows,
   buildUndergroundSpotlight,
 } from '../lib/homeFeed.js';
 import { loadNewsJournal } from '../lib/news.js';
+import { sortUeVersionsDesc } from '../lib/sort.js';
 import {
   buildUndergroundEntries,
   parseReleasePleaseChangelog,
@@ -32,6 +36,36 @@ const undergroundEntries = buildUndergroundEntries({
 const rows = buildHomeRows(catalog, news, base, { undergroundEntries });
 const standouts = buildCodeReviewStandouts(catalog, base, 4);
 const undergroundSpotlight = buildUndergroundSpotlight(undergroundEntries, catalog, news, base);
+
+const categoryGroups = groupCategories(catalog.categories);
+const searchFields = catalog.resources.map(catalogSearchFields);
+
+const ueVersionCounts = new Map<string, number>();
+const moduleCounts = new Map<string, number>();
+const licenseCounts = new Map<string, number>();
+let archivedCount = 0;
+
+for (const r of catalog.resources) {
+  for (const v of r.ueVersions) {
+    ueVersionCounts.set(v, (ueVersionCounts.get(v) ?? 0) + 1);
+  }
+  moduleCounts.set(r.moduleType, (moduleCounts.get(r.moduleType) ?? 0) + 1);
+  if (r.license) {
+    licenseCounts.set(r.license, (licenseCounts.get(r.license) ?? 0) + 1);
+  }
+  if (r.isArchived) archivedCount += 1;
+}
+
+const licenses = Array.from(licenseCounts.keys()).sort();
+const ueVersions = sortUeVersionsDesc(Array.from(ueVersionCounts.keys()));
+const isPrimaryUeVersion = (v: string) => /^5\.([4-9]|\d{2,})$/.test(v) || v === '4.27';
+const primaryUeVersions = ueVersions.filter(isPrimaryUeVersion);
+const olderUeVersions = ueVersions.filter((v) => !isPrimaryUeVersion(v));
+const moduleScopes = [
+  { value: 'runtime', label: 'Runtime' },
+  { value: 'editor', label: 'Editor' },
+  { value: 'both', label: 'Both' },
+];
 ---
 
 <Layout title="Awesome Unreal — Discovery Feed">
@@ -55,7 +89,7 @@ const undergroundSpotlight = buildUndergroundSpotlight(undergroundEntries, catal
       </button>
 
       <nav class="rail-nav">
-        <a href={`${base}/`} class="rail-link is-active" aria-label="Home">
+        <a href={`${base}/`} class="rail-link is-active" aria-label="Home" data-rail-view="home">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
             <polyline points="9 22 9 12 15 12 15 22"></polyline>
@@ -65,7 +99,7 @@ const undergroundSpotlight = buildUndergroundSpotlight(undergroundEntries, catal
           </span>
         </a>
 
-        <a href={`${base}/preview/home/?categoryGroup=plugins`} class="rail-link" aria-label="Plugins">
+        <a href={`${base}/?categoryGroup=plugins`} class="rail-link" aria-label="Plugins" data-rail-view="plugins">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect width="7" height="7" x="14" y="3" rx="1"></rect>
             <path d="M10 21V8a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5a1 1 0 0 0-1-1H3"></path>
@@ -76,9 +110,10 @@ const undergroundSpotlight = buildUndergroundSpotlight(undergroundEntries, catal
         </a>
 
         <a
-          href={`${base}/preview/home/?categoryGroup=tools-and-integrations,templates-and-sample-projects,assets-and-media,documentation-and-learning`}
+          href={`${base}/?categoryGroup=tools-and-integrations,templates-and-sample-projects,assets-and-media,documentation-and-learning`}
           class="rail-link"
           aria-label="Resources"
+          data-rail-view="resources"
         >
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
@@ -271,13 +306,349 @@ const undergroundSpotlight = buildUndergroundSpotlight(undergroundEntries, catal
           </section>
         )}
       </div>
+
+      <section id="home-catalog-panel" class="home-catalog-panel" hidden aria-label="Catalog explorer">
+        <div class="catalog-panel-header">
+          <div class="catalog-panel-title-wrap">
+            <h1 id="catalog-panel-title" class="catalog-panel-title">Plugins</h1>
+            <span id="catalog-count" class="catalog-count">{catalog.resources.length} resources</span>
+          </div>
+          <div class="catalog-panel-actions">
+            <button
+              id="catalog-filters-btn"
+              type="button"
+              class="catalog-filters-btn"
+              aria-haspopup="dialog"
+              aria-controls="catalog-filter-dialog"
+              aria-expanded="false"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+              </svg>
+              <span>Filters</span>
+              <span id="catalog-filters-count" class="catalog-filters-count" hidden>0</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="catalog-active-bar" class="catalog-active-bar" hidden>
+          <span id="catalog-active-search-chip" class="active-search-chip" hidden>
+            Search: <strong id="catalog-active-search-text"></strong>
+            <button type="button" id="catalog-clear-search-btn" class="chip-clear" aria-label="Clear search">✕</button>
+          </span>
+          <div id="catalog-active-filter-chips" class="active-filter-chips" hidden></div>
+          <button type="button" id="catalog-inline-clear-btn" class="catalog-inline-clear" hidden>Clear all</button>
+        </div>
+
+        <p id="catalog-empty" class="catalog-empty" hidden>
+          No resources match the current search or filters.
+        </p>
+
+        <div id="home-catalog-grid" class="grid" data-base={base}>
+          {catalog.resources.map((r, idx) => (
+            <article
+              class="card"
+              data-order={String(idx)}
+              data-stars={String(r.githubStars)}
+              data-stars-year={r.starsLastYear !== undefined ? String(r.starsLastYear) : ''}
+              data-forks={String(r.githubForks ?? 0)}
+              data-pushed={String(
+                (r.defaultBranchCommittedAt || r.lastPushedAt)
+                  ? Date.parse(r.defaultBranchCommittedAt || r.lastPushedAt || '') || 0
+                  : 0,
+              )}
+              data-created={String(r.repoCreatedAt ? Date.parse(r.repoCreatedAt) || 0 : 0)}
+              data-ue-list={r.ueVersions.join(',')}
+              data-author={searchFields[idx].author}
+              data-sponsorable={(r.fundingLinks ?? []).length > 0 ? '1' : '0'}
+              data-name={searchFields[idx].name}
+              data-desc={searchFields[idx].desc}
+              data-owner={searchFields[idx].owner}
+              data-contributors={searchFields[idx].contributors}
+              data-topics={searchFields[idx].topics}
+              data-category={r.categorySlug}
+              data-category-name={searchFields[idx].categoryName}
+              data-category-group={r.categoryGroupSlug ?? ''}
+              data-category-group-name={searchFields[idx].categoryGroupName}
+              data-ue={r.ueVersions.join(',')}
+              data-license={r.license ?? ''}
+              data-module={r.moduleType}
+              data-archived={r.isArchived ? '1' : '0'}
+              data-popularity-multiplier={
+                r.curation?.popularityMultiplier !== undefined
+                  ? String(r.curation.popularityMultiplier)
+                  : ''
+              }
+            >
+              <div class="card-header">
+                <div class="card-top">
+                  <a href={`${base}/resources/${r.id}/`} class="card-title">
+                    {r.name}
+                  </a>
+                  {r.sourceType === 'github' && (
+                    <span class="badge" title="GitHub Stars">
+                      ★ {r.githubStars.toLocaleString()}
+                    </span>
+                  )}
+                </div>
+                {(r.latestRelease?.tagName || r.defaultBranchCommittedAt || r.lastPushedAt) && (
+                  <div class="card-subline">
+                    {r.latestRelease?.tagName && `Version ${r.latestRelease.tagName}`}
+                    {r.latestRelease?.tagName && (r.defaultBranchCommittedAt || r.lastPushedAt) && ' · '}
+                    {(r.defaultBranchCommittedAt || r.lastPushedAt) &&
+                      new Date(
+                        r.defaultBranchCommittedAt || r.lastPushedAt || '',
+                      ).toLocaleDateString('en-US', { dateStyle: 'medium' })}
+                  </div>
+                )}
+              </div>
+
+              <div class="card-thumb-wrap">
+                <a href={`${base}/resources/${r.id}/`} class="card-thumb-link" tabindex="-1">
+                  {r.isArchived && <span class="archived-ribbon" aria-hidden="true">ARCHIVED</span>}
+                  {r.imageUrl ? (
+                    <>
+                      <img
+                        src={r.imageUrl}
+                        alt=""
+                        class="card-thumb"
+                        loading="lazy"
+                        decoding="async"
+                        onerror="this.hidden=true; var p=this.nextElementSibling; if(p) p.hidden=false;"
+                      />
+                      <div class="card-thumb card-thumb-placeholder" aria-hidden="true" hidden>
+                        <div class="banner-grid"></div>
+                        <div class="banner-glow"></div>
+                      </div>
+                    </>
+                  ) : (
+                    <div class="card-thumb card-thumb-placeholder" aria-hidden="true">
+                      <div class="banner-grid"></div>
+                      <div class="banner-glow"></div>
+                    </div>
+                  )}
+                </a>
+                {r.githubOwner && (
+                  <a
+                    href={`${base}/?q=${encodeURIComponent(r.githubOwner)}`}
+                    class="card-avatar-hang"
+                    data-filter-owner={r.githubOwner}
+                    title={`Maintainer: ${r.upluginMeta?.createdBy || r.githubOwner}`}
+                    aria-label={`Filter by ${r.upluginMeta?.createdBy || r.githubOwner}`}
+                  >
+                    <img
+                      src={`https://github.com/${r.githubOwner}.png?size=56`}
+                      alt=""
+                      width="28"
+                      height="28"
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  </a>
+                )}
+              </div>
+
+              <p class="card-desc">{r.description || 'No description provided.'}</p>
+
+              <div class="card-badges">
+                {r.categoryGroup && r.categoryGroupSlug && (
+                  <a
+                    href={`${base}/?categoryGroup=${encodeURIComponent(r.categoryGroupSlug)}`}
+                    class="badge badge-accent badge-link"
+                    data-filter-key="categoryGroup"
+                    data-filter-val={r.categoryGroupSlug}
+                  >
+                    {r.categoryGroup}
+                  </a>
+                )}
+                <a
+                  href={`${base}/?category=${encodeURIComponent(r.categorySlug)}`}
+                  class="badge badge-accent badge-link"
+                  data-filter-key="category"
+                  data-filter-val={r.categorySlug}
+                >
+                  {r.category}
+                </a>
+                {sortUeVersionsDesc(r.ueVersions).map((v) => (
+                  <a
+                    href={`${base}/?ue=${encodeURIComponent(v)}`}
+                    class="badge badge-green badge-link"
+                    data-filter-key="ue"
+                    data-filter-val={v}
+                  >
+                    {v}
+                  </a>
+                ))}
+                {r.moduleType !== 'unknown' && (
+                  <a
+                    href={`${base}/?moduleType=${encodeURIComponent(r.moduleType)}`}
+                    class="badge badge-link"
+                    data-filter-key="moduleType"
+                    data-filter-val={r.moduleType}
+                  >
+                    {r.moduleType}
+                  </a>
+                )}
+                {r.license && (
+                  <a
+                    href={`${base}/?license=${encodeURIComponent(r.license)}`}
+                    class="badge badge-link"
+                    data-filter-key="license"
+                    data-filter-val={r.license}
+                  >
+                    {r.license}
+                  </a>
+                )}
+                {r.isArchived && <span class="badge badge-red">Archived</span>}
+                {getCurationFlags(r.curation).includes('royalty-eula') && (
+                  <span class="badge badge-red" title={r.curation?.note}>Royalty EULA</span>
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
     </main>
   </div>
+
+  <dialog id="catalog-filter-dialog" class="catalog-filter-dialog" aria-labelledby="catalog-filter-title">
+    <div id="catalog-filter-popover" class="catalog-filter-popover">
+      <div class="filter-dialog-header">
+        <h2 id="catalog-filter-title">Filter &amp; Sort</h2>
+        <button id="catalog-filter-close-btn" type="button" class="filter-dialog-close" aria-label="Close filters">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <div class="filter-dialog-body">
+        <div class="filter-section">
+          <label for="catalog-sort-select" class="filter-section-label">Sort by</label>
+          <div class="filter-sort-row">
+            <select id="catalog-sort-select" class="filter-select">
+              <option value="updated">Updated</option>
+              <option value="popular">Popular</option>
+              <option value="stars">GitHub Stars</option>
+              <option value="name">Name</option>
+              <option value="author">Author</option>
+              <option value="ue">UE Version</option>
+              <option value="created">Created</option>
+              <option value="forks">Forks</option>
+              <option value="readme">README Order</option>
+            </select>
+            <button
+              id="catalog-sort-dir-btn"
+              type="button"
+              class="filter-dir-btn"
+              title="Toggle sort direction"
+              aria-label="Toggle sort direction"
+            >
+              ↓
+            </button>
+          </div>
+        </div>
+
+        <div class="filter-section">
+          <div class="filter-section-label">Categories</div>
+          <div id="catalog-category-list" class="filter-tree">
+            {categoryGroups.map((group) => (
+              <details class="filter-group" open={group.id === 'plugins'}>
+                <summary class="filter-group-summary">
+                  <label class="filter-check filter-group-check" onclick="event.stopPropagation()">
+                    <input type="checkbox" name="catalog-filter-group" value={group.id} />
+                    <span>{group.label}</span>
+                  </label>
+                  <span class="filter-pill-count">{group.totalCount}</span>
+                </summary>
+                <div class="filter-group-items">
+                  {group.categories.map((cat) => (
+                    <label class="filter-check">
+                      <input type="checkbox" name="catalog-filter-cat" value={cat.slug} />
+                      <span>{cat.name}</span>
+                      <span class="filter-item-count">{cat.count}</span>
+                    </label>
+                  ))}
+                </div>
+              </details>
+            ))}
+          </div>
+        </div>
+
+        <div class="filter-section">
+          <div class="filter-section-label">Unreal Engine Version</div>
+          <div class="filter-check-grid">
+            {primaryUeVersions.map((v) => (
+              <label class="filter-check">
+                <input type="checkbox" name="catalog-filter-ue" value={v} />
+                <span>{v}</span>
+                <span class="filter-item-count">{ueVersionCounts.get(v)}</span>
+              </label>
+            ))}
+          </div>
+          {olderUeVersions.length > 0 && (
+            <details class="filter-older-ue">
+              <summary class="filter-older-summary">Older versions ({olderUeVersions.length})</summary>
+              <div class="filter-check-grid">
+                {olderUeVersions.map((v) => (
+                  <label class="filter-check">
+                    <input type="checkbox" name="catalog-filter-ue" value={v} />
+                    <span>{v}</span>
+                    <span class="filter-item-count">{ueVersionCounts.get(v)}</span>
+                  </label>
+                ))}
+              </div>
+            </details>
+          )}
+        </div>
+
+        <div class="filter-section">
+          <div class="filter-section-label">Module Type</div>
+          <div class="filter-check-row">
+            {moduleScopes.map((m) => (
+              <label class="filter-check">
+                <input type="checkbox" name="catalog-filter-module" value={m.value} />
+                <span>{m.label}</span>
+                <span class="filter-item-count">{moduleCounts.get(m.value) ?? 0}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+
+        <div class="filter-section">
+          <div class="filter-section-label">License</div>
+          <div class="filter-check-grid">
+            {licenses.map((lic) => (
+              <label class="filter-check">
+                <input type="checkbox" name="catalog-filter-license" value={lic} />
+                <span>{lic}</span>
+                <span class="filter-item-count">{licenseCounts.get(lic)}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+
+        <div class="filter-section">
+          <label class="filter-check">
+            <input id="catalog-filter-archived" type="checkbox" />
+            <span>Show archived ({archivedCount})</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="filter-dialog-footer">
+        <button id="catalog-clear-filters-btn" type="button" class="btn-secondary">Clear filters</button>
+        <button id="catalog-filter-done-btn" type="button" class="btn btn-primary">Done</button>
+      </div>
+    </div>
+  </dialog>
 
   <div id="feed-toast" class="feed-toast" role="status" aria-live="polite" hidden></div>
 </Layout>
 
 <script>
+  import { matchesCatalogQuery, normalizeCatalogQuery } from '../lib/catalogSearch.js';
   import {
     fetchMyWatches,
     fetchStacks,
@@ -300,18 +671,538 @@ const undergroundSpotlight = buildUndergroundSpotlight(undergroundEntries, catal
     setUndergroundPinned,
     writeHiddenFeedEntries,
   } from '../lib/hiddenFeed.js';
+  import {
+    compareByKey,
+    DEFAULT_SORT,
+    defaultDirForKey,
+    ueVersionScore,
+    type SortDir,
+    type SortKey,
+    type SortableItem,
+  } from '../lib/sort.js';
   import { normalizeSubjectUrl } from '../lib/subjectUrl.js';
 
   (function initHomeFeed() {
     const rowsEl = document.getElementById('home-rows');
-    const base = (rowsEl?.getAttribute('data-base') ?? '').replace(/\/+$/, '');
+    const feedTabsEl = document.querySelector<HTMLElement>('.feed-tabs');
+    const catalogPanelEl = document.getElementById('home-catalog-panel');
+    const catalogGridEl = document.getElementById('home-catalog-grid');
+    const catalogTitleEl = document.getElementById('catalog-panel-title');
+    const catalogCountEl = document.getElementById('catalog-count');
+    const catalogEmptyEl = document.getElementById('catalog-empty');
+    const catalogActiveBarEl = document.getElementById('catalog-active-bar');
+    const catalogActiveSearchChipEl = document.getElementById('catalog-active-search-chip');
+    const catalogActiveSearchTextEl = document.getElementById('catalog-active-search-text');
+    const catalogClearSearchBtn = document.getElementById('catalog-clear-search-btn');
+    const catalogActiveFilterChipsEl = document.getElementById('catalog-active-filter-chips');
+    const catalogInlineClearBtn = document.getElementById('catalog-inline-clear-btn');
 
-    // Preserve legacy catalog filter/search deep-links (e.g. /?q=..., /?category=...)
+    const filtersBtn = document.getElementById('catalog-filters-btn');
+    const filtersCountEl = document.getElementById('catalog-filters-count');
+    const filterDialog = document.getElementById('catalog-filter-dialog');
+    const filterCloseBtn = document.getElementById('catalog-filter-close-btn');
+    const filterDoneBtn = document.getElementById('catalog-filter-done-btn');
+    const clearFiltersBtn = document.getElementById('catalog-clear-filters-btn');
+    const sortSelectEl = document.getElementById('catalog-sort-select') as HTMLSelectElement | null;
+    const sortDirBtn = document.getElementById('catalog-sort-dir-btn') as HTMLButtonElement | null;
+    const archEl = document.getElementById('catalog-filter-archived') as HTMLInputElement | null;
+
+    const headerSearchInput = document.getElementById('header-search-input') as HTMLInputElement | null;
+    const headerSearchBar = document.getElementById('header-search-bar');
+    const headerSearchBtn = document.getElementById('search-toggle-btn');
+
+    const base = (rowsEl?.getAttribute('data-base') ?? '').replace(/\/+$/, '');
+    const RESOURCE_GROUPS = [
+      'tools-and-integrations',
+      'templates-and-sample-projects',
+      'assets-and-media',
+      'documentation-and-learning',
+    ];
+    const VALID_SORTS = new Set<SortKey>([
+      'popular',
+      'readme',
+      'stars',
+      'updated',
+      'name',
+      'author',
+      'sponsorable',
+      'forks',
+      'created',
+      'ue',
+    ]);
+
+    type RailView = 'home' | 'plugins' | 'resources' | 'catalog';
+    let activeRailView: RailView = 'home';
+    let activeSort: SortKey = DEFAULT_SORT;
+    let activeDir: SortDir = defaultDirForKey(DEFAULT_SORT);
+
+    interface CatalogCardItem extends SortableItem {
+      el: HTMLElement;
+    }
+
+    const catalogCards: CatalogCardItem[] = catalogGridEl
+      ? Array.from(catalogGridEl.querySelectorAll<HTMLElement>('.card')).map((el) => {
+          const ds = el.dataset;
+          return {
+            el,
+            order: Number(ds.order || '0'),
+            stars: Number(ds.stars || '0'),
+            starsLastYear: ds.starsYear ? Number(ds.starsYear) : undefined,
+            forks: Number(ds.forks || '0'),
+            pushedAt: Number(ds.pushed || '0'),
+            createdAt: Number(ds.created || '0'),
+            ueScore: ueVersionScore((ds.ueList ?? '').split(',').filter(Boolean)),
+            name: ds.name ?? '',
+            author: ds.author ?? '',
+            sponsorable: Number(ds.sponsorable || '0'),
+            isArchived: ds.archived === '1',
+            popularityMultiplier: ds.popularityMultiplier
+              ? Number(ds.popularityMultiplier)
+              : undefined,
+          };
+        })
+      : [];
+
+    function getCheckedValues(name: string): Set<string> {
+      if (!filterDialog) return new Set();
+      return new Set(
+        Array.from(filterDialog.querySelectorAll<HTMLInputElement>(`input[name="${name}"]:checked`)).map(
+          (el) => el.value,
+        ),
+      );
+    }
+
+    function setCheckedValues(name: string, values: Iterable<string>) {
+      if (!filterDialog) return;
+      const set = new Set(values);
+      filterDialog.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`).forEach((el) => {
+        el.checked = set.has(el.value);
+      });
+    }
+
+    function clearAllCatalogFilters(keepSort = false) {
+      if (filterDialog) {
+        filterDialog.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach((el) => {
+          el.checked = false;
+        });
+      }
+      if (!keepSort) {
+        activeSort = DEFAULT_SORT;
+        activeDir = defaultDirForKey(DEFAULT_SORT);
+        if (sortSelectEl) sortSelectEl.value = activeSort;
+        updateSortDirButton();
+      }
+    }
+
+    function updateSortDirButton() {
+      if (!sortDirBtn) return;
+      sortDirBtn.textContent = activeDir === 'asc' ? '↑' : '↓';
+      sortDirBtn.setAttribute(
+        'aria-label',
+        activeDir === 'asc' ? 'Sort ascending' : 'Sort descending',
+      );
+    }
+
+    function setRailActive(view: RailView) {
+      document.querySelectorAll<HTMLElement>('#hub-left-rail [data-rail-view]').forEach((link) => {
+        const v = link.getAttribute('data-rail-view');
+        link.classList.toggle('is-active', v === view);
+      });
+    }
+
+    function showHomeView(syncUrl = true) {
+      activeRailView = 'home';
+      setRailActive('home');
+      if (rowsEl) rowsEl.hidden = false;
+      if (feedTabsEl) feedTabsEl.hidden = false;
+      if (catalogPanelEl) catalogPanelEl.hidden = true;
+      if (syncUrl && window.location.search) {
+        window.history.replaceState(null, '', `${base}/`);
+      }
+    }
+
+    function showCatalogPanel(title: string) {
+      if (rowsEl) rowsEl.hidden = true;
+      if (feedTabsEl) feedTabsEl.hidden = true;
+      if (catalogPanelEl) catalogPanelEl.hidden = false;
+      if (catalogTitleEl) catalogTitleEl.textContent = title;
+    }
+
+    function sortCatalogCards() {
+      if (!catalogGridEl || catalogCards.length === 0) return;
+      const sorted = [...catalogCards].sort((a, b) => compareByKey(a, b, activeSort, activeDir));
+      const frag = document.createDocumentFragment();
+      for (const item of sorted) {
+        frag.appendChild(item.el);
+      }
+      catalogGridEl.appendChild(frag);
+    }
+
+    function hasAnyActiveFilterCheckbox(): boolean {
+      if (!filterDialog) return false;
+      return Boolean(filterDialog.querySelector('input[type="checkbox"]:checked'));
+    }
+
+    function applyCatalogFilters(options: { syncUrl?: boolean } = {}) {
+      const q = normalizeCatalogQuery(headerSearchInput?.value ?? '');
+      const selectedGroups = getCheckedValues('catalog-filter-group');
+      const selectedCats = getCheckedValues('catalog-filter-cat');
+      const selectedUes = getCheckedValues('catalog-filter-ue');
+      const selectedMods = getCheckedValues('catalog-filter-module');
+      const selectedLics = getCheckedValues('catalog-filter-license');
+      const showArchived = Boolean(archEl?.checked);
+
+      const filterCount =
+        selectedGroups.size +
+        selectedCats.size +
+        selectedUes.size +
+        selectedMods.size +
+        selectedLics.size +
+        (showArchived ? 1 : 0);
+
+      if (filtersCountEl) {
+        filtersCountEl.textContent = String(filterCount);
+        filtersCountEl.hidden = filterCount === 0;
+      }
+
+      if (options.syncUrl !== false) {
+        const params = new URLSearchParams();
+        if (q) params.set('q', headerSearchInput?.value.trim() ?? q);
+        if (selectedGroups.size > 0) params.set('categoryGroup', Array.from(selectedGroups).join(','));
+        if (selectedCats.size > 0) params.set('category', Array.from(selectedCats).join(','));
+        if (selectedUes.size > 0) params.set('ue', Array.from(selectedUes).join(','));
+        if (selectedMods.size > 0) params.set('moduleType', Array.from(selectedMods).join(','));
+        if (selectedLics.size > 0) params.set('license', Array.from(selectedLics).join(','));
+        if (showArchived) params.set('showArchived', '1');
+        if (activeSort !== DEFAULT_SORT || activeDir !== defaultDirForKey(DEFAULT_SORT)) {
+          params.set('sort', activeSort);
+          params.set('dir', activeDir);
+        }
+        const qs = params.toString();
+        const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+        window.history.replaceState(null, '', nextUrl);
+      }
+
+      sortCatalogCards();
+
+      let visible = 0;
+      for (const item of catalogCards) {
+        const ds = item.el.dataset;
+        const matchesQ = matchesCatalogQuery(
+          {
+            name: ds.name ?? '',
+            desc: ds.desc ?? '',
+            owner: ds.owner ?? '',
+            author: ds.author ?? '',
+            contributors: ds.contributors ?? '',
+            topics: ds.topics ?? '',
+            categoryName: ds.categoryName ?? '',
+            categoryGroupName: ds.categoryGroupName ?? '',
+          },
+          q,
+        );
+        const matchesGroup = selectedGroups.size === 0 || selectedGroups.has(ds.categoryGroup ?? '');
+        const matchesCat = selectedCats.size === 0 || selectedCats.has(ds.category ?? '');
+        const matchesUe =
+          selectedUes.size === 0 || (ds.ue ?? '').split(',').some((v) => selectedUes.has(v));
+        const matchesMod = selectedMods.size === 0 || selectedMods.has(ds.module ?? '');
+        const matchesLic = selectedLics.size === 0 || selectedLics.has(ds.license ?? '');
+        const matchesArch = showArchived || ds.archived !== '1';
+
+        const show =
+          matchesQ && matchesGroup && matchesCat && matchesUe && matchesMod && matchesLic && matchesArch;
+        item.el.hidden = !show;
+        if (show) visible += 1;
+      }
+
+      if (catalogCountEl) {
+        catalogCountEl.textContent = `${visible} resource${visible === 1 ? '' : 's'}`;
+      }
+      if (catalogEmptyEl) {
+        catalogEmptyEl.hidden = visible > 0;
+      }
+
+      if (catalogActiveSearchChipEl && catalogActiveSearchTextEl) {
+        if (q) {
+          catalogActiveSearchTextEl.textContent = headerSearchInput?.value.trim() ?? q;
+          catalogActiveSearchChipEl.hidden = false;
+        } else {
+          catalogActiveSearchChipEl.hidden = true;
+        }
+      }
+
+      if (catalogActiveFilterChipsEl) {
+        const chipData: Array<{ label: string; value: string; name: string }> = [
+          ...Array.from(selectedGroups).map((v) => ({ label: 'Type', value: v, name: 'catalog-filter-group' })),
+          ...Array.from(selectedCats).map((v) => ({ label: 'Category', value: v, name: 'catalog-filter-cat' })),
+          ...Array.from(selectedUes).map((v) => ({ label: 'UE', value: v, name: 'catalog-filter-ue' })),
+          ...Array.from(selectedMods).map((v) => ({ label: 'Scope', value: v, name: 'catalog-filter-module' })),
+          ...Array.from(selectedLics).map((v) => ({ label: 'License', value: v, name: 'catalog-filter-license' })),
+        ];
+        if (showArchived) {
+          chipData.push({ label: 'Status', value: 'Archived', name: 'catalog-filter-archived' });
+        }
+
+        catalogActiveFilterChipsEl.replaceChildren();
+        catalogActiveFilterChipsEl.hidden = chipData.length === 0;
+        for (const chip of chipData) {
+          const wrap = document.createElement('span');
+          wrap.className = 'active-search-chip';
+          const txt = document.createElement('span');
+          txt.textContent = `${chip.label}: ${chip.value}`;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'chip-clear';
+          btn.setAttribute('aria-label', `Remove ${chip.label} ${chip.value}`);
+          btn.textContent = '✕';
+          btn.addEventListener('click', () => {
+            if (chip.name === 'catalog-filter-archived') {
+              if (archEl) archEl.checked = false;
+            } else if (filterDialog) {
+              const input = filterDialog.querySelector<HTMLInputElement>(
+                `input[name="${chip.name}"][value="${CSS.escape(chip.value)}"]`,
+              );
+              if (input) input.checked = false;
+            }
+            if (activeRailView === 'catalog' && !normalizeCatalogQuery(headerSearchInput?.value ?? '') && !hasAnyActiveFilterCheckbox()) {
+              showHomeView();
+            } else {
+              applyCatalogFilters();
+            }
+          });
+          wrap.append(txt, btn);
+          catalogActiveFilterChipsEl.appendChild(wrap);
+        }
+
+        const hasAnyBarContent = Boolean(q) || chipData.length > 0;
+        if (catalogActiveBarEl) catalogActiveBarEl.hidden = !hasAnyBarContent;
+        if (catalogInlineClearBtn) catalogInlineClearBtn.hidden = !hasAnyBarContent;
+      }
+    }
+
+    function activateRailCatalog(view: 'plugins' | 'resources') {
+      activeRailView = view;
+      setRailActive(view);
+      clearAllCatalogFilters(true);
+      if (view === 'plugins') {
+        setCheckedValues('catalog-filter-group', ['plugins']);
+        showCatalogPanel('Plugins');
+      } else {
+        setCheckedValues('catalog-filter-group', RESOURCE_GROUPS);
+        showCatalogPanel('Resources');
+      }
+      applyCatalogFilters();
+    }
+
+    // Left rail in-page navigation for Home / Plugins / Resources
+    document.querySelectorAll<HTMLAnchorElement>('#hub-left-rail [data-rail-view]').forEach((link) => {
+      link.addEventListener('click', (e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+        const view = link.getAttribute('data-rail-view');
+        if (view === 'home') {
+          e.preventDefault();
+          if (headerSearchInput) headerSearchInput.value = '';
+          clearAllCatalogFilters();
+          showHomeView();
+        } else if (view === 'plugins' || view === 'resources') {
+          e.preventDefault();
+          activateRailCatalog(view);
+        }
+      });
+    });
+
+    // Pop-out filter dialog
+    if (filtersBtn && filterDialog instanceof HTMLDialogElement) {
+      filtersBtn.addEventListener('click', () => {
+        filterDialog.showModal();
+        filtersBtn.setAttribute('aria-expanded', 'true');
+      });
+      filterCloseBtn?.addEventListener('click', () => filterDialog.close());
+      filterDoneBtn?.addEventListener('click', () => filterDialog.close());
+      filterDialog.addEventListener('click', (e) => {
+        if (e.target === filterDialog) filterDialog.close();
+      });
+      filterDialog.addEventListener('close', () => {
+        filtersBtn.setAttribute('aria-expanded', 'false');
+      });
+
+      filterDialog.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach((cb) => {
+        cb.addEventListener('change', () => {
+          applyCatalogFilters();
+        });
+      });
+    }
+
+    if (sortSelectEl) {
+      sortSelectEl.value = activeSort;
+      sortSelectEl.addEventListener('change', () => {
+        const val = sortSelectEl.value as SortKey;
+        activeSort = VALID_SORTS.has(val) ? val : DEFAULT_SORT;
+        activeDir = defaultDirForKey(activeSort);
+        updateSortDirButton();
+        applyCatalogFilters();
+      });
+    }
+
+    if (sortDirBtn) {
+      updateSortDirButton();
+      sortDirBtn.addEventListener('click', () => {
+        activeDir = activeDir === 'asc' ? 'desc' : 'asc';
+        updateSortDirButton();
+        applyCatalogFilters();
+      });
+    }
+
+    clearFiltersBtn?.addEventListener('click', () => {
+      clearAllCatalogFilters();
+      if (activeRailView === 'plugins' || activeRailView === 'resources') {
+        activeRailView = 'catalog';
+        setRailActive('catalog');
+        if (catalogTitleEl) catalogTitleEl.textContent = 'Catalog';
+      }
+      applyCatalogFilters();
+    });
+
+    catalogClearSearchBtn?.addEventListener('click', () => {
+      if (headerSearchInput) headerSearchInput.value = '';
+      if (activeRailView === 'catalog' && !hasAnyActiveFilterCheckbox()) {
+        showHomeView();
+      } else {
+        applyCatalogFilters();
+      }
+    });
+
+    catalogInlineClearBtn?.addEventListener('click', () => {
+      if (headerSearchInput) headerSearchInput.value = '';
+      clearAllCatalogFilters();
+      if (activeRailView === 'plugins' || activeRailView === 'resources') {
+        activateRailCatalog(activeRailView);
+      } else {
+        showHomeView();
+      }
+    });
+
+    // Interactive search on `/`
+    headerSearchInput?.addEventListener('input', () => {
+      const q = normalizeCatalogQuery(headerSearchInput.value);
+      if (q) {
+        if (activeRailView === 'home') {
+          activeRailView = 'catalog';
+          setRailActive('catalog');
+          showCatalogPanel('Search Results');
+        }
+        applyCatalogFilters();
+      } else if (activeRailView === 'catalog' && !hasAnyActiveFilterCheckbox()) {
+        showHomeView();
+      } else if (activeRailView !== 'home') {
+        applyCatalogFilters();
+      }
+    });
+
+    // Badge and maintainer avatar clicks inside catalog grid filter in-page
+    catalogGridEl?.addEventListener('click', (e) => {
+      if (!(e.target instanceof Element)) return;
+      if (
+        e instanceof MouseEvent &&
+        (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0)
+      ) {
+        return;
+      }
+
+      const avatarLink = e.target.closest<HTMLAnchorElement>('.card-avatar-hang');
+      if (avatarLink) {
+        const owner = avatarLink.getAttribute('data-filter-owner');
+        if (owner && headerSearchInput) {
+          e.preventDefault();
+          headerSearchInput.value = owner;
+          if (headerSearchBar) headerSearchBar.hidden = false;
+          headerSearchBtn?.setAttribute('aria-expanded', 'true');
+          applyCatalogFilters();
+        }
+        return;
+      }
+
+      const badgeLink = e.target.closest<HTMLAnchorElement>('.badge-link[data-filter-key]');
+      if (badgeLink) {
+        const key = badgeLink.getAttribute('data-filter-key');
+        const val = badgeLink.getAttribute('data-filter-val');
+        if (!key || !val) return;
+        e.preventDefault();
+        const inputNameMap: Record<string, string> = {
+          categoryGroup: 'catalog-filter-group',
+          category: 'catalog-filter-cat',
+          ue: 'catalog-filter-ue',
+          moduleType: 'catalog-filter-module',
+          license: 'catalog-filter-license',
+        };
+        const inputName = inputNameMap[key];
+        if (inputName && filterDialog) {
+          const input = filterDialog.querySelector<HTMLInputElement>(
+            `input[name="${inputName}"][value="${CSS.escape(val)}"]`,
+          );
+          if (input) {
+            input.checked = true;
+            applyCatalogFilters();
+          }
+        }
+      }
+    });
+
+    // Activate in-page catalog view for query-param deep-links (e.g. /?q=..., /?category=..., /?categoryGroup=plugins)
     const initParams = new URLSearchParams(window.location.search);
-    const legacyCatalogKeys = ['q', 'categoryGroup', 'category', 'ue', 'moduleType', 'license', 'showArchived', 'sort'];
-    if (legacyCatalogKeys.some((k) => initParams.has(k))) {
-      window.location.replace(`${base}/preview/home/${window.location.search}`);
-      return;
+    const catalogQueryKeys = ['q', 'categoryGroup', 'category', 'ue', 'moduleType', 'license', 'showArchived', 'sort', 'dir'];
+    if (catalogQueryKeys.some((k) => initParams.has(k))) {
+      const qParam = initParams.get('q') ?? '';
+      if (qParam && headerSearchInput) {
+        headerSearchInput.value = qParam;
+        if (headerSearchBar) headerSearchBar.hidden = false;
+        headerSearchBtn?.setAttribute('aria-expanded', 'true');
+      }
+
+      const splitParam = (key: string) =>
+        (initParams.get(key) ?? '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+
+      const groupParams = splitParam('categoryGroup');
+      setCheckedValues('catalog-filter-group', groupParams);
+      setCheckedValues('catalog-filter-cat', splitParam('category'));
+      setCheckedValues('catalog-filter-ue', splitParam('ue'));
+      setCheckedValues('catalog-filter-module', splitParam('moduleType'));
+      setCheckedValues('catalog-filter-license', splitParam('license'));
+      if (archEl) archEl.checked = initParams.get('showArchived') === '1';
+
+      const sortParam = initParams.get('sort') as SortKey | null;
+      if (sortParam && VALID_SORTS.has(sortParam)) {
+        activeSort = sortParam;
+        const dirParam = initParams.get('dir');
+        activeDir =
+          dirParam === 'asc' || dirParam === 'desc' ? dirParam : defaultDirForKey(sortParam);
+        if (sortSelectEl) sortSelectEl.value = activeSort;
+        updateSortDirButton();
+      }
+
+      const isPluginsView = groupParams.length === 1 && groupParams[0] === 'plugins';
+      const isResourcesView =
+        groupParams.length === RESOURCE_GROUPS.length &&
+        RESOURCE_GROUPS.every((g) => groupParams.includes(g));
+
+      if (isPluginsView) {
+        activeRailView = 'plugins';
+        setRailActive('plugins');
+        showCatalogPanel('Plugins');
+      } else if (isResourcesView) {
+        activeRailView = 'resources';
+        setRailActive('resources');
+        showCatalogPanel('Resources');
+      } else {
+        activeRailView = 'catalog';
+        setRailActive('catalog');
+        showCatalogPanel(qParam ? 'Search Results' : 'Catalog');
+      }
+
+      applyCatalogFilters({ syncUrl: false });
     }
 
     const leftRail = document.getElementById('hub-left-rail');
@@ -1845,5 +2736,465 @@ const undergroundSpotlight = buildUndergroundSpotlight(undergroundEntries, catal
       width: 100%;
       flex: none;
     }
+  }
+
+  /* In-page catalog panel */
+  .home-catalog-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    min-width: 0;
+  }
+  .catalog-panel-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-bottom: 0.65rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .catalog-panel-title-wrap {
+    display: flex;
+    align-items: baseline;
+    gap: 0.65rem;
+  }
+  .catalog-panel-title {
+    margin: 0;
+    font-size: 1.35rem;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .catalog-count {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+  }
+  .catalog-panel-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .catalog-filters-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.45rem 0.8rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.86rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  .catalog-filters-btn:hover {
+    border-color: var(--accent);
+    background: var(--surface-hover);
+  }
+  .catalog-filters-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.25rem;
+    height: 1.25rem;
+    padding: 0 0.35rem;
+    border-radius: 999px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 0.72rem;
+    font-weight: 700;
+  }
+  .catalog-active-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.55rem 0.75rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .active-search-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.18rem 0.5rem;
+    border-radius: 999px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    font-size: 0.78rem;
+    color: var(--text-muted);
+  }
+  .active-search-chip strong {
+    color: var(--text);
+  }
+  .active-filter-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+  }
+  .chip-clear {
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    padding: 0;
+    font-size: 0.75rem;
+    line-height: 1;
+  }
+  .chip-clear:hover {
+    color: var(--text);
+  }
+  .catalog-inline-clear {
+    margin-left: auto;
+    background: none;
+    border: none;
+    color: var(--accent);
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 0.15rem 0.35rem;
+  }
+  .catalog-inline-clear:hover {
+    text-decoration: underline;
+  }
+  .catalog-empty {
+    margin: 1rem 0;
+    padding: 2rem 1rem;
+    text-align: center;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text-muted);
+  }
+
+  /* Catalog grid & cards */
+  .home-catalog-panel .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+    gap: 1rem;
+  }
+  .home-catalog-panel .card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    padding: 1rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  .home-catalog-panel .card:hover {
+    border-color: var(--accent);
+    background: var(--surface-hover);
+  }
+  .home-catalog-panel .card-header {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+  .home-catalog-panel .card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .home-catalog-panel .card-top .badge {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  .home-catalog-panel .card-subline {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    line-height: 1.2;
+  }
+  .home-catalog-panel .card-title {
+    font-weight: 700;
+    font-size: 1rem;
+    color: var(--text);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .home-catalog-panel .card-thumb-wrap {
+    position: relative;
+    margin-bottom: 0.45rem;
+  }
+  .home-catalog-panel .card-thumb-link {
+    position: relative;
+    display: block;
+    border-radius: 6px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: var(--bg);
+  }
+  .home-catalog-panel .archived-ribbon {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 3;
+    width: 130%;
+    text-align: center;
+    padding: 0.22rem 0;
+    transform: translate(-50%, -50%) rotate(-26.5deg);
+    background: rgba(220, 38, 38, 0.88);
+    color: #fff;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    pointer-events: none;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  }
+  .home-catalog-panel .card-avatar-hang {
+    position: absolute;
+    left: 0.65rem;
+    bottom: -14px;
+    z-index: 2;
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    border: 2px solid var(--surface);
+    background: var(--bg);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+    overflow: hidden;
+    display: block;
+    transition: transform 0.15s ease;
+  }
+  .home-catalog-panel .card-avatar-hang:hover {
+    transform: translateY(-2px);
+  }
+  .home-catalog-panel .card-avatar-hang img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .home-catalog-panel .card-thumb {
+    width: 100%;
+    aspect-ratio: 2 / 1;
+    object-fit: cover;
+    display: block;
+  }
+  .home-catalog-panel .card-thumb-placeholder {
+    position: relative;
+    overflow: hidden;
+    background:
+      radial-gradient(circle at 18% 22%, rgba(20, 184, 166, 0.28), transparent 48%),
+      radial-gradient(circle at 82% 28%, rgba(59, 130, 246, 0.26), transparent 50%),
+      linear-gradient(135deg, #0b1c24 0%, #0f2533 48%, #10192b 100%);
+  }
+  .home-catalog-panel .banner-grid {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+    background-size: 28px 28px;
+    pointer-events: none;
+  }
+  .home-catalog-panel .banner-glow {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, transparent 35%, rgba(15, 17, 23, 0.72) 100%);
+    pointer-events: none;
+  }
+  .home-catalog-panel .card-desc {
+    margin: 0;
+    font-size: 0.875rem;
+    color: var(--text-muted);
+    flex: 1;
+  }
+  .home-catalog-panel .card-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  /* Pop-out filter dialog */
+  .catalog-filter-dialog {
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
+    width: min(560px, 94vw);
+    max-height: 85dvh;
+    box-shadow: 0 20px 48px rgba(0, 0, 0, 0.6);
+  }
+  .catalog-filter-dialog::backdrop {
+    background: rgba(0, 0, 0, 0.65);
+    backdrop-filter: blur(2px);
+  }
+  .catalog-filter-popover {
+    display: flex;
+    flex-direction: column;
+    max-height: 85dvh;
+  }
+  .filter-dialog-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.85rem 1rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .filter-dialog-header h2 {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 700;
+  }
+  .filter-dialog-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+  }
+  .filter-dialog-close:hover {
+    color: var(--text);
+    background: var(--surface-hover);
+  }
+  .filter-dialog-body {
+    overflow-y: auto;
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+  .filter-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+  .filter-section-label {
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+  }
+  .filter-sort-row {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+  }
+  .filter-select {
+    flex: 1;
+    padding: 0.45rem 0.65rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.88rem;
+  }
+  .filter-dir-btn {
+    padding: 0.45rem 0.75rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.9rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .filter-dir-btn:hover {
+    border-color: var(--accent);
+  }
+  .filter-tree {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+  .filter-group {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+    padding: 0.35rem 0.6rem;
+  }
+  .filter-group-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    list-style: none;
+    padding: 0.2rem 0;
+  }
+  .filter-group-check {
+    font-weight: 600;
+  }
+  .filter-pill-count {
+    font-size: 0.74rem;
+    color: var(--text-muted);
+    background: var(--surface);
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+  }
+  .filter-group-items {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 0.25rem 0.75rem;
+    padding: 0.4rem 0 0.25rem 1.1rem;
+    border-top: 1px solid var(--border);
+    margin-top: 0.35rem;
+  }
+  .filter-check-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 0.3rem 0.75rem;
+  }
+  .filter-check-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem 1rem;
+  }
+  .filter-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.85rem;
+    color: var(--text);
+    cursor: pointer;
+  }
+  .filter-item-count {
+    font-size: 0.74rem;
+    color: var(--text-muted);
+  }
+  .filter-older-ue {
+    margin-top: 0.25rem;
+  }
+  .filter-older-summary {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    cursor: pointer;
+    margin-bottom: 0.35rem;
+  }
+  .filter-dialog-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.75rem 1rem;
+    border-top: 1px solid var(--border);
+  }
+  .btn-secondary {
+    padding: 0.45rem 0.8rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 0.86rem;
+    cursor: pointer;
+  }
+  .btn-secondary:hover {
+    background: var(--surface-hover);
   }
 </style>
