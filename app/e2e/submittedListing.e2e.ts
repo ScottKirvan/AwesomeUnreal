@@ -50,11 +50,11 @@ test('given a search that excludes it, then it is hidden', async ({ page }) => {
   await expect(page.locator(`#home-catalog-grid .card:has(a.card-title[href$="/resources/${submitted!.id}/"])`)).toBeHidden();
 });
 
-test('given its resource page, then it shows the listing with the Staging badge and autoQA\'s code review', async ({ page }) => {
+test('given its resource page, then it shows the listing and autoQA\'s code review', async ({ page }) => {
   const response = await page.goto(`${site.origin}${base}resources/${submitted!.id}/`);
   expect(response?.status()).toBe(200);
   await expect(page.locator('h1')).toContainText(submitted!.name);
-  await expect(page.locator('.badge', { hasText: 'Staging / Test' })).toBeVisible();
+  await expect(page.locator('.badge', { hasText: 'Staging / Test' })).toHaveCount(0);
   await expect(page.locator('.cr-periodic-chit')).toContainText(`${submitted!.codeReview!.overallScore}/100`);
 });
 
