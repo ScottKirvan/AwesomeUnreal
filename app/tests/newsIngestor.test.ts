@@ -450,7 +450,75 @@ describe('GitHub Releases to News', () => {
     const journal = loadNewsJournal({ resources });
     const releasesSection = journal.sections.find((s) => s.id === 'releases');
     expect(releasesSection?.items).toHaveLength(1);
+    expect(releaseItems[0].id).toBe('release:acme-plugin:v2.1.0');
     expect(releasesSection?.items[0].id).toBe('release:acme-plugin:v2.1.0');
     expect(JSON.stringify(journal)).not.toContain('WIP commit churn');
+  });
+});
+
+describe('Unreal Engine YouTube Shorts routing', () => {
+  it('routes Unreal Engine YouTube Shorts to underground while keeping regular videos in headline news', () => {
+    const feed = CANDIDATE_NEWS_FEEDS.find((f) => f.id === 'unreal-engine-yt');
+    expect(feed).toBeDefined();
+    expect(feed?.sendShortsToUnderground).toBe(true);
+
+    const atom = `<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:yt="http://www.youtube.com/xml/schemas/2015">
+  <entry>
+    <yt:videoId>short123</yt:videoId>
+    <title>Quick Niagara Tip</title>
+    <link rel="alternate" href="https://www.youtube.com/shorts/short123"/>
+    <author><name>Unreal Engine</name></author>
+    <published>2026-12-30T10:00:00+00:00</published>
+    <media:description>A quick 30-second Niagara particle trick in Unreal Engine 5.7 for artists and devs.</media:description>
+  </entry>
+  <entry>
+    <yt:videoId>long456</yt:videoId>
+    <title>Unreal Engine 5.7 Deep Dive</title>
+    <link rel="alternate" href="https://www.youtube.com/watch?v=long456"/>
+    <author><name>Unreal Engine</name></author>
+    <published>2026-12-29T10:00:00+00:00</published>
+    <media:description>Full technical walkthrough of Unreal Engine 5.7 rendering and animation features.</media:description>
+  </entry>
+</feed>`;
+
+    const parsed = parseFeedXml(atom, feed!);
+    expect(parsed).toHaveLength(2);
+    const shortItem = parsed.find((i) => i.url.includes('/shorts/'))!;
+    const longItem = parsed.find((i) => i.url.includes('/watch?'))!;
+    expect(shortItem.section).toBe('underground');
+    expect(shortItem.sectionLabel).toBe('Underground');
+    expect(longItem.section).toBe('official');
+
+    const ranked = rankNewsItems(parsed, Date.parse('2026-12-30T12:00:00Z'));
+    const fallbackItem = newsItem({ id: 'fallback', title: 'Fallback News.', url: 'https://example.com/fallback', imageUrl: 'https://example.com/fb.jpg' });
+    const journal = buildJournalLayout(
+      ranked,
+      {
+        lead: fallbackItem,
+        featured: [fallbackItem],
+        quote: {
+          quote: 'Quote',
+          attribution: 'Attr',
+          sectionLabel: 'Official & Engine',
+          articleTitle: 'Fallback',
+          url: fallbackItem.url,
+        },
+        spotlight: [fallbackItem],
+        sections: NEWS_SECTIONS,
+      },
+      { sourcesOk: ['Unreal Engine (YouTube)'], sourcesFailed: [] },
+    );
+
+    expect(journal.lead.url).toBe('https://www.youtube.com/watch?v=long456');
+    expect(journal.featured.some((i) => i.url.includes('/shorts/'))).toBe(false);
+    expect(journal.spotlight.some((i) => i.url.includes('/shorts/'))).toBe(false);
+    expect((journal.moreFeatured ?? []).some((i) => i.url.includes('/shorts/'))).toBe(false);
+    expect(journal.quote.url).not.toContain('/shorts/');
+    expect(journal.sections.find((s) => s.id === 'official')?.items.some((i) => i.url.includes('/shorts/'))).toBe(false);
+    expect(journal.sections.find((s) => s.id === 'underground')?.items.map((i) => i.url)).toEqual([
+      'https://www.youtube.com/shorts/short123',
+    ]);
+    expect(journal.items?.some((i) => i.url === 'https://www.youtube.com/shorts/short123')).toBe(true);
   });
 });

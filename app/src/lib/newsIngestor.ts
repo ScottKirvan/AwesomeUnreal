@@ -9,6 +9,8 @@ export interface NewsFeedSource {
   section: NewsSectionId;
   sectionLabel: string;
   filterUnrealKeyword?: boolean;
+  /** Route YouTube Shorts (`/shorts/...`) to Underground instead of headline news. */
+  sendShortsToUnderground?: boolean;
   sourceWeight: number;
 }
 
@@ -91,6 +93,7 @@ export const CANDIDATE_NEWS_FEEDS: NewsFeedSource[] = [
     url: 'https://www.youtube.com/feeds/videos.xml?channel_id=UCBobmJyzsJ6Ll7UbfhI4iwQ',
     section: 'official',
     sectionLabel: 'Official & Engine',
+    sendShortsToUnderground: true,
     sourceWeight: 1.5,
   },
   {
@@ -225,6 +228,19 @@ function findImageUrl(block: string): string | undefined {
   return undefined;
 }
 
+export function isYouTubeShortUrl(url: string): boolean {
+  try {
+    const u = new URL(url.trim());
+    const host = u.hostname.toLowerCase();
+    return (
+      (host === 'youtube.com' || host.endsWith('.youtube.com')) &&
+      /^\/shorts(?:\/|$)/i.test(u.pathname)
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function canonicalNewsUrl(url: string): string {
   try {
     const u = new URL(url.trim());
@@ -312,12 +328,13 @@ function buildNewsItem(
 ): NewsItem {
   const { title, url, summary, publishedAt, imageUrl } = fields;
   const author = stripHtmlAndTruncate(fields.author ?? feed.name, 48) || feed.name;
+  const routeToUnderground = Boolean(feed.sendShortsToUnderground && isYouTubeShortUrl(url));
   return {
     id: `${feed.id}-${index}`,
     title: /[.?!]$/.test(title) ? title : `${title}.`,
     summary: summary || `Latest update from ${feed.name}.`,
-    section: feed.section,
-    sectionLabel: feed.sectionLabel,
+    section: routeToUnderground ? 'underground' : feed.section,
+    sectionLabel: routeToUnderground ? 'Underground' : feed.sectionLabel,
     source: feed.name,
     author,
     publishedAt,
@@ -491,16 +508,17 @@ export function buildJournalLayout(
   meta: { sourcesOk: string[]; sourcesFailed: string[]; generatedAt?: string },
 ): NewsJournalData {
   const usedIds = new Set<string>();
-  const withImages = ranked.filter((i) => Boolean(i.imageUrl));
-  const lead = withImages[0] ?? ranked[0] ?? fallback.lead;
+  const headlinePool = ranked.filter((i) => i.section !== 'underground');
+  const withImages = headlinePool.filter((i) => Boolean(i.imageUrl));
+  const lead = withImages[0] ?? headlinePool[0] ?? fallback.lead;
   usedIds.add(lead.id);
 
-  const featured = pickDiverseItems(ranked, 6, usedIds, true, [lead.source]);
+  const featured = pickDiverseItems(headlinePool, 6, usedIds, true, [lead.source]);
   while (featured.length < 3 && fallback.featured[featured.length]) {
     featured.push(fallback.featured[featured.length]);
   }
 
-  const spotlight = pickDiverseItems(ranked, 6, usedIds, true, [
+  const spotlight = pickDiverseItems(headlinePool, 6, usedIds, true, [
     lead.source,
     ...featured.map((f) => f.source),
   ]);
@@ -508,13 +526,13 @@ export function buildJournalLayout(
     spotlight.push(fallback.spotlight[spotlight.length]);
   }
 
-  const moreFeatured = pickDiverseItems(ranked, 6, usedIds, true, [
+  const moreFeatured = pickDiverseItems(headlinePool, 6, usedIds, true, [
     lead.source,
     ...spotlight.map((s) => s.source),
   ]);
 
   const quoteItem =
-    ranked.find((i) => !usedIds.has(i.id) && i.summary.length >= 60) ?? null;
+    headlinePool.find((i) => !usedIds.has(i.id) && i.summary.length >= 60) ?? null;
   const quote: NewsQuote = quoteItem
     ? {
         quote: `“${quoteItem.summary}”`,
