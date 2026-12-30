@@ -8,6 +8,7 @@ import { loadCurationData } from '../../app/src/lib/curation.js';
 import {
   PROTECTED_IDS_SQL,
   READ_DEVRANK_STATE_SQL,
+  READ_PLUGIN_RANK_STATE_SQL,
   READ_STATE_SQL,
   catalogRecords,
   loadCatalog,
@@ -124,11 +125,22 @@ export function wranglerTarget({ remote, persistTo, env, database, bucket }) {
       } catch {
         // Ignore if devrank_history migration hasn't been applied yet
       }
+      /** @type {Record<string, number>} */
+      const latestPluginRanks = {};
+      try {
+        const [pluginRows] = await query(READ_PLUGIN_RANK_STATE_SQL);
+        for (const row of pluginRows) {
+          latestPluginRanks[String(row.resource_id)] = Number(row.popularity_rank);
+        }
+      } catch {
+        // Ignore if plugin_rank_history migration hasn't been applied yet
+      }
       return {
         records: storedRecords(records),
         pendingKeys: keysOf(pending),
         protectedIds: protectedRows.map((r) => String(r.resource_id)),
         latestDevRanks,
+        latestPluginRanks,
       };
     },
 

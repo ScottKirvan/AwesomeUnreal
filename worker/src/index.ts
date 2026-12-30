@@ -17,8 +17,10 @@ import {
 import {
   API_DEVRANK_HISTORY_ROUTE,
   API_MEMBERS_ROUTE,
+  API_PLUGIN_RANK_HISTORY_ROUTE,
   handleDevRankHistoryRoute,
   handleMembersRoute,
+  handlePluginRankHistoryRoute,
 } from './profile/members.js';
 import { API_PROFILE_ROUTE, handleProfileRoute } from './profile/routes.js';
 import {
@@ -180,6 +182,7 @@ export async function handle(
     : pathname === API_GITHUB_LINK_ROUTE ? (r: Request, e: AuthEnv) => handleGitHubLinkRoute(r, e)
     : pathname === API_MEMBERS_ROUTE ? (r: Request, e: AuthEnv) => handleMembersRoute(r, e, outbound)
     : pathname === API_DEVRANK_HISTORY_ROUTE ? (r: Request, e: AuthEnv) => handleDevRankHistoryRoute(r, e)
+    : pathname === API_PLUGIN_RANK_HISTORY_ROUTE ? (r: Request, e: AuthEnv) => handlePluginRankHistoryRoute(r, e)
     : pathname === API_PROFILE_ROUTE ? (r: Request, e: AuthEnv) => handleProfileRoute(r, e, outbound)
     : pathname === API_AUTHOR_META_ROUTE ? (r: Request, e: AuthEnv) => handleAuthorMetaRoute(r, e, outbound)
     : pathname === API_PETITIONS_ROUTE ? (r: Request, e: AuthEnv) => handlePetitionsRoute(r, e)

@@ -211,3 +211,53 @@ export async function handleDevRankHistoryRoute(request: Request, env: AuthEnv):
     { headers: { 'cache-control': 'public, max-age=300' } },
   );
 }
+
+export const API_PLUGIN_RANK_HISTORY_ROUTE = '/api/plugin-rank-history';
+
+interface PluginRankHistoryRow {
+  popularity_rank: number;
+  score: number;
+  stars: number;
+  recorded_at: number;
+}
+
+/**
+ * Handles `GET /api/plugin-rank-history?id=<resourceId>` returning chronological popularity rank
+ * snapshots recorded whenever the resource's rank changed.
+ */
+export async function handlePluginRankHistoryRoute(
+  request: Request,
+  env: AuthEnv,
+): Promise<Response> {
+  if (!isReadMethod(request)) return methodNotAllowed();
+  const resourceId = new URL(request.url).searchParams.get('id')?.trim() ?? '';
+  if (!resourceId) {
+    return apiError(400, 'invalid_parameter', {
+      parameter: 'id',
+      message: 'id query parameter is required',
+    });
+  }
+
+  const { results } = await env.DB.prepare(
+    `SELECT popularity_rank, score, stars, recorded_at
+     FROM plugin_rank_history
+     WHERE resource_id = ?
+     ORDER BY recorded_at ASC, id ASC`,
+  )
+    .bind(resourceId)
+    .all<PluginRankHistoryRow>();
+
+  return json(
+    {
+      ok: true,
+      id: resourceId,
+      history: (results ?? []).map((r) => ({
+        popularityRank: Number(r.popularity_rank),
+        score: Number(r.score),
+        stars: Number(r.stars),
+        recordedAt: Number(r.recorded_at),
+      })),
+    },
+    { headers: { 'cache-control': 'public, max-age=300' } },
+  );
+}

@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer';
 import { catalogSearchFields } from '../../app/src/lib/catalogSearch.js';
-import { computeDevRanks } from '../../app/src/lib/devRank.js';
+import { computeDevRanks, computePluginPopularityRanks } from '../../app/src/lib/devRank.js';
 import { LISTED_STATUSES } from '../../app/src/lib/submittedListings.js';
 
 // D1's "Maximum SQL statement length" (https://developers.cloudflare.com/d1/platform/limits/).
@@ -13,6 +13,7 @@ export const MAX_STATEMENT_BYTES = 100_000;
  *   pendingKeys: string[],
  *   protectedIds?: string[],
  *   latestDevRanks?: Record<string, number>,
+ *   latestPluginRanks?: Record<string, number>,
  * }} DatabaseState
  */
 /**
@@ -289,6 +290,9 @@ export const READ_STATE_SQL = 'SELECT id, record_json, search_json, catalog_orde
 export const READ_DEVRANK_STATE_SQL =
   'SELECT owner_slug, dev_rank FROM devrank_history WHERE id IN (SELECT MAX(id) FROM devrank_history GROUP BY owner_slug)';
 
+export const READ_PLUGIN_RANK_STATE_SQL =
+  'SELECT resource_id, popularity_rank FROM plugin_rank_history WHERE id IN (SELECT MAX(id) FROM plugin_rank_history GROUP BY resource_id)';
+
 /**
  * Emits INSERT statements for `devrank_history` only for owners whose rank changed since
  * their last recorded entry (or who have no prior entry).
@@ -313,6 +317,44 @@ export function planDevRankHistoryStatements(records, latestDevRanks, recordedAt
 
   for (const entry of changed) {
     const tuple = `(${sqlText(entry.ownerSlug)}, ${Math.trunc(entry.devRank)}, ${Number(entry.score.toFixed(6))}, ${Math.trunc(recordedAtMs)})`;
+    const added = Buffer.byteLength(tuple, 'utf8') + 2;
+    if (batch.length > 0 && bytes + added > MAX_STATEMENT_BYTES) {
+      statements.push(`${prefix}${batch.join(', ')}`);
+      batch = [];
+      bytes = prefix.length;
+    }
+    batch.push(tuple);
+    bytes += added;
+  }
+  if (batch.length > 0) statements.push(`${prefix}${batch.join(', ')}`);
+  return statements;
+}
+
+/**
+ * Emits INSERT statements for `plugin_rank_history` only for resources whose popularity rank
+ * changed since their last recorded entry (or who have no prior entry).
+ * @param {CatalogRecord[]} records
+ * @param {Record<string, number> | undefined} latestPluginRanks
+ * @param {number} [recordedAtMs]
+ * @returns {string[]}
+ */
+export function planPluginRankHistoryStatements(records, latestPluginRanks, recordedAtMs = Date.now()) {
+  if (!latestPluginRanks) return [];
+  const computed = computePluginPopularityRanks(
+    /** @type {import('../../app/src/lib/types.js').CatalogResource[]} */ (/** @type {unknown} */ (records)),
+    recordedAtMs,
+  );
+  const changed = computed.filter((entry) => latestPluginRanks[entry.resourceId] !== entry.popularityRank);
+  if (changed.length === 0) return [];
+
+  const statements = [];
+  const prefix =
+    'INSERT INTO plugin_rank_history (resource_id, popularity_rank, score, stars, recorded_at) VALUES ';
+  let batch = [];
+  let bytes = prefix.length;
+
+  for (const entry of changed) {
+    const tuple = `(${sqlText(entry.resourceId)}, ${Math.trunc(entry.popularityRank)}, ${Number(entry.score.toFixed(6))}, ${Math.trunc(entry.stars)}, ${Math.trunc(recordedAtMs)})`;
     const added = Buffer.byteLength(tuple, 'utf8') + 2;
     if (batch.length > 0 && bytes + added > MAX_STATEMENT_BYTES) {
       statements.push(`${prefix}${batch.join(', ')}`);
@@ -401,7 +443,8 @@ export async function loadCatalog({ records, target }) {
   const state = await target.readState();
   const plan = planCatalogLoad(records, state);
   const devRankStatements = planDevRankHistoryStatements(records, state.latestDevRanks);
-  const allStatements = [...plan.statements, ...devRankStatements];
+  const pluginRankStatements = planPluginRankHistoryStatements(records, state.latestPluginRanks);
+  const allStatements = [...plan.statements, ...devRankStatements, ...pluginRankStatements];
 
   let rowsWritten = await drainPending(target, state.pendingKeys);
   let objectsDeleted = state.pendingKeys.length;
