@@ -221,7 +221,7 @@ const resolvedAvatar =
           </div>
           <div class="stat-row" id="mpv-stat-stars-row" hidden={resources.length === 0}>
             <dt>Total Stars</dt>
-            <dd id="mpv-stat-stars">★ {totalStars.toLocaleString()}</dd>
+            <dd id="mpv-stat-stars"><span class="star-gold">★</span> {totalStars.toLocaleString()}</dd>
           </div>
           <div class="stat-row" id="mpv-stat-forks-row" hidden={resources.length === 0}>
             <dt>Total Forks</dt>
@@ -311,7 +311,7 @@ const resolvedAvatar =
                   </a>
                   {r.sourceType === 'github' && (
                     <span class="badge" title="GitHub Stars">
-                      ★ {r.githubStars.toLocaleString()}
+                      <span class="star-gold">★</span> {r.githubStars.toLocaleString()}
                     </span>
                   )}
                 </div>
@@ -400,7 +400,7 @@ const resolvedAvatar =
                     </span>
                   </div>
                   <div class="card-subline">
-                    by {r.githubOwner} · ★ {r.githubStars.toLocaleString()}
+                    by {r.githubOwner} · <span class="star-gold">★</span> {r.githubStars.toLocaleString()}
                   </div>
                 </div>
                 <p class="card-desc">{r.description || 'No description provided.'}</p>
