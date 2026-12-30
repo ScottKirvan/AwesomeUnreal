@@ -481,6 +481,30 @@ describe('worker-ci.yml', () => {
     expect(script.indexOf('npm run stage')).toBeLessThan(script.indexOf('test/acceptance.test.ts'));
     expect(script.indexOf('test/acceptance.test.ts')).toBeLessThan(script.indexOf('wrangler deploy --dry-run'));
   });
+
+  it('given the Worker test suite, then it is split across parallel shard jobs that together run every test once', () => {
+    const workflow = readWorkflow('worker-ci.yml') as FullWorkflow & {
+      jobs: Record<string, FullJob & { strategy?: { matrix?: { shard?: number[] }; 'fail-fast'?: boolean } }>;
+    };
+    const sharded = Object.values(workflow.jobs).filter((job) => job.strategy?.matrix?.shard);
+    expect(sharded).toHaveLength(1);
+    const [job] = sharded;
+    const shards = job.strategy!.matrix!.shard!;
+    expect(shards).toEqual(Array.from({ length: shards.length }, (_, i) => i + 1));
+    expect(shards.length).toBeGreaterThan(1);
+    expect(job.strategy!['fail-fast']).toBe(false);
+    const runSteps = (job.steps ?? []).filter((step) => /vitest run/.test(runText(step)));
+    expect(runSteps).toHaveLength(1);
+    expect(runText(runSteps[0])).toContain(`vitest run --shard="$SHARD/${shards.length}"`);
+    expect(runSteps[0].env?.SHARD).toBe('${{ matrix.shard }}');
+    expect(steps.some((s) => /npm test\b/.test(runText(s)))).toBe(false);
+  });
+
+  it('given a newer push to the same pull request, then the older Worker CI run is cancelled', () => {
+    const workflow = readWorkflow('worker-ci.yml');
+    expect(workflow.concurrency?.['cancel-in-progress']).toBe(true);
+    expect(workflow.concurrency?.group).toContain('github.ref');
+  });
 });
 
 describe('workflows that start deploy.yml', () => {
