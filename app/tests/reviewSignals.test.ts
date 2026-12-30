@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyCurationOverrides,
-  buildStagingParsedEntries,
   getCurationFlags,
   loadCurationData,
 } from '../src/lib/curation.js';
@@ -82,18 +81,25 @@ describe('detectReviewSignals', () => {
   });
 });
 
-describe('curation data & staging entries', () => {
-  it('includes Seele-art-unreal and RedwoodPlugins as staging entries with overrides', () => {
+describe('curation overrides', () => {
+  it('applies the curated overrides for Seele-art-unreal and RedwoodPlugins to their README listings', () => {
     const curation = loadCurationData();
-    const staging = buildStagingParsedEntries(curation);
-    expect(staging.some((s) => s.githubOwner === 'SeeleAI' && s.githubRepo === 'Seele-art-unreal' && s.isStaging)).toBe(
-      true,
-    );
-    expect(staging.some((s) => s.githubOwner === 'RedwoodMMO' && s.githubRepo === 'RedwoodPlugins' && s.isStaging)).toBe(
-      true,
-    );
+    const readmeEntries = [
+      { owner: 'SeeleAI', repo: 'Seele-art-unreal', category: 'Utilities' },
+      { owner: 'RedwoodMMO', repo: 'RedwoodPlugins', category: 'Utilities' },
+    ].map(({ owner, repo, category }) => ({
+      id: `${owner}-${repo}`.toLowerCase(),
+      subjectUrl: `https://github.com/${owner}/${repo}`,
+      name: repo,
+      category,
+      categorySlug: category.toLowerCase(),
+      description: `${repo} description.`,
+      sourceType: 'github' as const,
+      githubOwner: owner,
+      githubRepo: repo,
+    }));
 
-    const mockResources = staging.map(
+    const mockResources = readmeEntries.map(
       (entry) =>
         ({
           ...entry,
@@ -124,7 +130,6 @@ describe('curation data & staging entries', () => {
 
     // Verify enrichment field overrides take effect
     const withFieldEdits = applyCurationOverrides(mockResources, {
-      stagingEntries: [],
       overrides: {
         'seeleai/seele-art-unreal': {
           status: 'approved',

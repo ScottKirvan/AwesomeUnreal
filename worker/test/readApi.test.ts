@@ -346,7 +346,6 @@ describe('given the read API on local D1 and R2', () => {
       appRoot = mkdtempSync(path.join(tmpdir(), 'site-records-'));
       mkdirSync(path.join(appRoot, 'src/data'), { recursive: true });
       writeFileSync(path.join(appRoot, 'src/data/curation.json'), JSON.stringify({
-        stagingEntries: [],
         overrides: {
           [edited.id]: { status: 'approved', note: '', reviewedAt: NOW, fields: { license: 'Zlib', name: 'Edited Name' } },
           [rejected.id]: { status: 'rejected', note: 'Not a UE resource', reviewedAt: NOW },
