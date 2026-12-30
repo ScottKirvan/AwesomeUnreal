@@ -1,6 +1,9 @@
 ---
 import HeartIcon from './HeartIcon.astro';
+import { loadCatalog } from '../lib/catalog.js';
+import { serializeJsonForScript } from '../lib/jsonScript.js';
 import { sortUeVersionsDesc } from '../lib/sort.js';
+import { normalizeSubjectUrl } from '../lib/subjectUrl.js';
 import type { CatalogResource, FundingLink, MemberProfile } from '../lib/types.js';
 
 interface Props {
@@ -30,6 +33,18 @@ const {
   submittedCount = 0,
   hasGalaxy = false,
 } = Astro.props;
+
+const cleanBase = base.replace(/\/+$/, '');
+const mpvResourceMap = Object.fromEntries(
+  loadCatalog().resources.map((r) => [
+    normalizeSubjectUrl(r.subjectUrl),
+    {
+      id: r.id,
+      name: r.name,
+      href: `${cleanBase}/resources/${r.id}/`,
+    },
+  ]),
+);
 
 const totalStars = resources.reduce((sum, r) => sum + (r.githubStars ?? 0), 0);
 const totalForks = resources.reduce((sum, r) => sum + (r.githubForks ?? 0), 0);
@@ -445,6 +460,8 @@ const resolvedAvatar =
     </section>
   </div>
 </div>
+
+<script id="mpv-resource-map" type="application/json" set:html={serializeJsonForScript(mpvResourceMap)} />
 
 <style>
   .profile-hero {
