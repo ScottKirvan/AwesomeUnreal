@@ -144,16 +144,46 @@ const rows = buildHomeRows(catalog, news, base);
     </aside>
 
     <main class="hub-main">
-      <div class="feed-tabs" role="tablist" aria-label="Feed filters">
-        <button type="button" class="feed-tab is-active" data-feed-filter="all">Discover</button>
-        <button type="button" class="feed-tab" data-feed-filter="resource">Plugins</button>
-        <button type="button" class="feed-tab" data-feed-filter="quiet-gem">Quiet Gems</button>
-        <button type="button" class="feed-tab" data-feed-filter="news">News</button>
-        <button type="button" class="feed-tab" data-feed-filter="review">Reviews</button>
-        <button type="button" class="feed-tab" data-feed-filter="stack">Stacks</button>
+      <div class="feed-toolbar">
+        <div class="feed-tabs" role="tablist" aria-label="Feed filters">
+          <button type="button" class="feed-tab is-active" data-feed-filter="all">Discover</button>
+          <button type="button" class="feed-tab" data-feed-filter="resource">Plugins</button>
+          <button type="button" class="feed-tab" data-feed-filter="quiet-gem">Quiet Gems</button>
+          <button type="button" class="feed-tab" data-feed-filter="news">News</button>
+          <button type="button" class="feed-tab" data-feed-filter="review">Reviews</button>
+          <button type="button" class="feed-tab" data-feed-filter="stack">Stacks</button>
+        </div>
+
+        <div class="feed-search-wrap">
+          <svg class="feed-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input
+            id="feed-search-input"
+            type="search"
+            class="feed-search-input"
+            placeholder="Filter feed by name, tag, author, UE version…"
+            aria-label="Filter discovery feed"
+          />
+          <button
+            id="feed-search-clear"
+            type="button"
+            class="feed-search-clear"
+            aria-label="Clear feed filter"
+            hidden
+          >
+            ✕
+          </button>
+        </div>
       </div>
 
-      <div id="home-rows" class="home-rows">
+      <div id="feed-filter-status" class="feed-filter-status" hidden>
+        <span id="feed-filter-summary"></span>
+        <a id="feed-full-catalog-link" href={`${base}/`} class="feed-catalog-jump">Search full catalog →</a>
+      </div>
+
+      <div id="home-rows" class="home-rows" data-base={base}>
         {rows.map((row) => (
           <section class="feed-row-section" data-row-id={row.id} data-row-layout={row.layout}>
             <div class="row-head">
@@ -184,14 +214,38 @@ const rows = buildHomeRows(catalog, news, base);
           </section>
         ))}
       </div>
+
+      <div id="feed-empty-state" class="feed-empty-state" hidden>
+        <p>No feed cards match your current filter.</p>
+        <div class="feed-empty-actions">
+          <button id="feed-empty-clear-btn" type="button" class="btn btn-sm">Clear filters</button>
+          <a id="feed-empty-catalog-link" href={`${base}/`} class="btn btn-sm btn-primary">Search full catalog →</a>
+        </div>
+      </div>
     </main>
   </div>
 
   <div id="feed-toast" class="feed-toast" role="status" aria-live="polite" hidden></div>
 </Layout>
 
-<script is:inline>
+<script>
+  import {
+    buildCardSearchText,
+    matchesFeedCardFilter,
+    normalizeFeedQuery,
+  } from '../../lib/homeFeed.js';
+  import {
+    fetchMyWatches,
+    fetchStacks,
+    unwatchResource,
+    watchResource,
+  } from '../../lib/communityCollections.js';
+  import { normalizeSubjectUrl } from '../../lib/subjectUrl.js';
+
   (function initHomeFeed() {
+    const rowsEl = document.getElementById('home-rows');
+    const base = (rowsEl?.getAttribute('data-base') ?? '').replace(/\/+$/, '');
+
     const leftRail = document.getElementById('hub-left-rail');
     const railToggleBtn = document.getElementById('rail-toggle-btn');
     if (leftRail && railToggleBtn) {
@@ -202,43 +256,156 @@ const rows = buildHomeRows(catalog, news, base);
     }
 
     const toastEl = document.getElementById('feed-toast');
-    let toastTimer = null;
-    function showToast(msg) {
+    let toastTimer: ReturnType<typeof setTimeout> | undefined;
+    function showToast(msg: string) {
       if (!toastEl) return;
       toastEl.textContent = msg;
       toastEl.hidden = false;
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => {
         toastEl.hidden = true;
-      }, 2600);
+      }, 2800);
     }
 
-    // Feed filter tabs
-    const tabs = document.querySelectorAll('.feed-tab');
-    const sections = document.querySelectorAll('.feed-row-section');
+    // Search & Feed filter state
+    const tabs = document.querySelectorAll<HTMLButtonElement>('.feed-tab');
+    const feedSearchInput = document.getElementById('feed-search-input') as HTMLInputElement | null;
+    const feedSearchClear = document.getElementById('feed-search-clear') as HTMLButtonElement | null;
+    const headerSearchInput = document.getElementById('header-search-input') as HTMLInputElement | null;
+    const filterStatusEl = document.getElementById('feed-filter-status');
+    const filterSummaryEl = document.getElementById('feed-filter-summary');
+    const fullCatalogLink = document.getElementById('feed-full-catalog-link') as HTMLAnchorElement | null;
+    const emptyStateEl = document.getElementById('feed-empty-state');
+    const emptyClearBtn = document.getElementById('feed-empty-clear-btn');
+    const emptyCatalogLink = document.getElementById('feed-empty-catalog-link') as HTMLAnchorElement | null;
+
+    let activeFilter = 'all';
+    let activeQuery = '';
+
+    function syncUrlParams() {
+      const params = new URLSearchParams(window.location.search);
+      if (activeFilter !== 'all') params.set('tab', activeFilter);
+      else params.delete('tab');
+      if (activeQuery) params.set('q', activeQuery);
+      else params.delete('q');
+      const qs = params.toString();
+      const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+      window.history.replaceState(null, '', nextUrl);
+    }
+
+    function applyFeedFilters() {
+      const sections = document.querySelectorAll<HTMLElement>('.feed-row-section');
+      const normalizedQ = normalizeFeedQuery(activeQuery);
+      let visibleTotal = 0;
+
+      sections.forEach((sec) => {
+        const cards = sec.querySelectorAll<HTMLElement>('.feed-card');
+        let visibleCount = 0;
+        cards.forEach((card) => {
+          const kind = card.getAttribute('data-card-kind') || '';
+          const searchText = card.getAttribute('data-search-text') || '';
+          const hiddenByUser = card.classList.contains('is-hidden-by-user');
+          const show = matchesFeedCardFilter(
+            { kind, searchText, hiddenByUser },
+            { kind: activeFilter, query: normalizedQ },
+          );
+          card.hidden = !show;
+          if (show) {
+            visibleCount += 1;
+            visibleTotal += 1;
+          }
+        });
+        sec.hidden = visibleCount === 0;
+      });
+
+      if (feedSearchClear) {
+        feedSearchClear.hidden = activeQuery.length === 0;
+      }
+
+      const catalogHref = normalizedQ
+        ? `${base}/?q=${encodeURIComponent(activeQuery.trim())}`
+        : `${base}/`;
+      if (fullCatalogLink) fullCatalogLink.href = catalogHref;
+      if (emptyCatalogLink) emptyCatalogLink.href = catalogHref;
+
+      const hasFilter = activeFilter !== 'all' || normalizedQ.length > 0;
+      if (filterStatusEl && filterSummaryEl) {
+        filterStatusEl.hidden = !hasFilter;
+        if (hasFilter) {
+          const label = normalizedQ ? ` for “${activeQuery.trim()}”` : '';
+          filterSummaryEl.textContent = `Showing ${visibleTotal} item${visibleTotal === 1 ? '' : 's'}${label}`;
+        }
+      }
+      if (emptyStateEl) {
+        emptyStateEl.hidden = visibleTotal > 0;
+      }
+      syncUrlParams();
+    }
+
+    function setSearchValue(val: string) {
+      activeQuery = val;
+      if (feedSearchInput && feedSearchInput.value !== val) {
+        feedSearchInput.value = val;
+      }
+      if (headerSearchInput && headerSearchInput.value !== val) {
+        headerSearchInput.value = val;
+      }
+      applyFeedFilters();
+    }
+
+    function setActiveTab(filter: string) {
+      activeFilter = filter || 'all';
+      tabs.forEach((t) => {
+        t.classList.toggle('is-active', t.getAttribute('data-feed-filter') === activeFilter);
+      });
+      applyFeedFilters();
+    }
+
     tabs.forEach((tab) => {
       tab.addEventListener('click', () => {
-        const filter = tab.getAttribute('data-feed-filter') || 'all';
-        tabs.forEach((t) => t.classList.toggle('is-active', t === tab));
-        sections.forEach((sec) => {
-          const cards = sec.querySelectorAll('.feed-card');
-          let visibleCount = 0;
-          cards.forEach((card) => {
-            const kind = card.getAttribute('data-card-kind');
-            const show =
-              (filter === 'all' || kind === filter) &&
-              !card.classList.contains('is-hidden-by-user');
-            card.hidden = !show;
-            if (show) visibleCount += 1;
-          });
-          sec.hidden = visibleCount === 0;
-        });
+        setActiveTab(tab.getAttribute('data-feed-filter') || 'all');
       });
     });
 
+    feedSearchInput?.addEventListener('input', () => {
+      setSearchValue(feedSearchInput.value);
+    });
+
+    headerSearchInput?.addEventListener('input', () => {
+      setSearchValue(headerSearchInput.value);
+    });
+
+    feedSearchClear?.addEventListener('click', () => {
+      setSearchValue('');
+      feedSearchInput?.focus();
+    });
+
+    emptyClearBtn?.addEventListener('click', () => {
+      activeFilter = 'all';
+      tabs.forEach((t) => t.classList.toggle('is-active', t.getAttribute('data-feed-filter') === 'all'));
+      setSearchValue('');
+    });
+
+    // Hydrate initial ?q= and ?tab= from URL
+    const initParams = new URLSearchParams(window.location.search);
+    const initTab = initParams.get('tab');
+    const initQ = initParams.get('q');
+    if (initTab) {
+      activeFilter = initTab;
+      tabs.forEach((t) => t.classList.toggle('is-active', t.getAttribute('data-feed-filter') === activeFilter));
+    }
+    if (initQ) {
+      activeQuery = initQ;
+      if (feedSearchInput) feedSearchInput.value = initQ;
+      if (headerSearchInput) headerSearchInput.value = initQ;
+    }
+    if (initTab || initQ) {
+      applyFeedFilters();
+    }
+
     // Close open kebab menus on outside click
     function closeAllMenus() {
-      document.querySelectorAll('.kebab-menu').forEach((m) => {
+      document.querySelectorAll<HTMLElement>('.kebab-menu').forEach((m) => {
         m.hidden = true;
       });
       document.querySelectorAll('.kebab-btn').forEach((b) => {
@@ -251,6 +418,212 @@ const rows = buildHomeRows(catalog, news, base);
       }
     });
 
+    // Live API hydration: Watches/Bookmarks, Stacks, Ratings Summary
+    function setBookmarkState(subjectUrl: string, pressed: boolean) {
+      const normalized = normalizeSubjectUrl(subjectUrl);
+      document.querySelectorAll<HTMLElement>('.feed-card').forEach((card) => {
+        const cardUrl = card.getAttribute('data-subject-url');
+        if (!cardUrl || normalizeSubjectUrl(cardUrl) !== normalized) return;
+        const btn = card.querySelector('.bookmark-btn');
+        if (btn) {
+          btn.setAttribute('aria-pressed', String(pressed));
+          btn.classList.toggle('is-active', pressed);
+        }
+      });
+    }
+
+    async function hydrateWatches() {
+      const watches = await fetchMyWatches(base);
+      if (!watches.length) return;
+      const watchedSet = new Set(watches.map((w) => normalizeSubjectUrl(w.subjectUrl)));
+      document.querySelectorAll<HTMLElement>('.feed-card').forEach((card) => {
+        const cardUrl = card.getAttribute('data-subject-url');
+        if (!cardUrl) return;
+        if (watchedSet.has(normalizeSubjectUrl(cardUrl))) {
+          const btn = card.querySelector('.bookmark-btn');
+          if (btn) {
+            btn.setAttribute('aria-pressed', 'true');
+            btn.classList.add('is-active');
+          }
+        }
+      });
+    }
+
+    async function hydrateStacks() {
+      const stacks = await fetchStacks(base);
+      if (!stacks.length) return;
+      const strip = document.querySelector<HTMLElement>('section[data-row-id="stacks"] .feed-strip');
+      if (!strip) return;
+      const endCard = strip.querySelector('.strip-end-card');
+      strip.querySelectorAll('.feed-card').forEach((c) => c.remove());
+
+      for (const stack of stacks.slice(0, 8)) {
+        const author = stack.authorDisplayName || stack.authorHandle || '@community';
+        const handle = stack.authorHandle ? `@${stack.authorHandle.replace(/^@/, '')}` : author;
+        const tags = [
+          'Project Stack',
+          `${stack.items.length} plugin${stack.items.length === 1 ? '' : 's'}`,
+          ...(stack.targetUeVersion ? [`UE ${stack.targetUeVersion}`] : []),
+        ];
+        const detailHref = `${base}/preview/dashboard/#stacks`;
+        const searchText = buildCardSearchText({
+          id: stack.atUri,
+          kind: 'stack',
+          title: stack.name,
+          excerpt: stack.description ?? '',
+          detailHref,
+          authorName: author,
+          authorHandle: handle,
+          tags,
+          metaText: 'Live Stack',
+          stats: { upvotes: stack.items.length, comments: 0, impressions: '—' },
+          reason: 'Live community project stack',
+        });
+
+        const article = document.createElement('article');
+        article.className = 'feed-card feed-card--stack';
+        article.setAttribute('data-card-id', stack.atUri);
+        article.setAttribute('data-card-kind', 'stack');
+        article.setAttribute('data-detail-href', detailHref);
+        article.setAttribute('data-external-url', detailHref);
+        article.setAttribute('data-subject-url', '');
+        article.setAttribute('data-search-text', searchText);
+        article.setAttribute('data-reason', 'Live community project stack');
+        article.setAttribute('data-author', author);
+        article.setAttribute('data-primary-tag', tags[0]);
+
+        const top = document.createElement('div');
+        top.className = 'feed-card-top';
+        const authorWrap = document.createElement('div');
+        authorWrap.className = 'feed-card-author';
+        if (stack.authorAvatarUrl) {
+          const img = document.createElement('img');
+          img.src = stack.authorAvatarUrl;
+          img.alt = author;
+          img.width = 28;
+          img.height = 28;
+          img.loading = 'lazy';
+          authorWrap.appendChild(img);
+        } else {
+          const mono = document.createElement('span');
+          mono.className = 'author-monogram';
+          mono.setAttribute('aria-hidden', 'true');
+          mono.textContent = author.slice(0, 1).toUpperCase();
+          authorWrap.appendChild(mono);
+        }
+        const label = document.createElement('span');
+        label.className = 'author-label';
+        label.textContent = handle;
+        authorWrap.appendChild(label);
+
+        const actions = document.createElement('div');
+        actions.className = 'feed-card-hover-actions';
+        const openPill = document.createElement('a');
+        openPill.href = detailHref;
+        openPill.className = 'open-pill';
+        openPill.textContent = 'Open →';
+        actions.appendChild(openPill);
+        top.append(authorWrap, actions);
+
+        const body = document.createElement('a');
+        body.href = detailHref;
+        body.className = 'feed-card-body';
+        const titleEl = document.createElement('h3');
+        titleEl.className = 'feed-card-title';
+        titleEl.textContent = stack.name;
+        body.appendChild(titleEl);
+        if (stack.description) {
+          const exc = document.createElement('p');
+          exc.className = 'feed-card-excerpt';
+          exc.textContent = stack.description;
+          body.appendChild(exc);
+        }
+        const tagsEl = document.createElement('div');
+        tagsEl.className = 'feed-card-tags';
+        for (const t of tags.slice(0, 3)) {
+          const chip = document.createElement('span');
+          chip.className = 'tag-chip';
+          chip.textContent = `#${t}`;
+          tagsEl.appendChild(chip);
+        }
+        const metaEl = document.createElement('div');
+        metaEl.className = 'feed-card-meta';
+        metaEl.textContent = 'Live Stack';
+        body.append(tagsEl, metaEl);
+
+        const bottom = document.createElement('div');
+        bottom.className = 'feed-card-bottom';
+        const openCount = document.createElement('span');
+        openCount.className = 'impressions';
+        openCount.textContent = `${stack.items.length} plugins`;
+        bottom.appendChild(openCount);
+
+        article.append(top, body, bottom);
+        if (endCard) strip.insertBefore(article, endCard);
+        else strip.appendChild(article);
+      }
+      applyFeedFilters();
+    }
+
+    async function hydrateRatingsSummaries() {
+      const urlSet = new Set<string>();
+      document.querySelectorAll<HTMLElement>('.feed-card[data-subject-url]').forEach((card) => {
+        const raw = card.getAttribute('data-subject-url');
+        if (raw) urlSet.add(normalizeSubjectUrl(raw));
+      });
+      const allUrls = Array.from(urlSet);
+      if (!allUrls.length) return;
+
+      const summaryMap: Record<
+        string,
+        { reviewCount?: number; averageRating?: number | null }
+      > = {};
+
+      for (let i = 0; i < allUrls.length; i += 20) {
+        const chunk = allUrls.slice(i, i + 20);
+        try {
+          const res = await fetch(
+            `${base}/api/ratings-summary?subjectUrls=${encodeURIComponent(chunk.join(','))}`,
+            { headers: { Accept: 'application/json' } },
+          );
+          if (!res.ok) continue;
+          const data = (await res.json()) as {
+            summaries?: Record<string, { reviewCount?: number; averageRating?: number | null }>;
+          } | null;
+          if (data?.summaries) {
+            Object.assign(summaryMap, data.summaries);
+          }
+        } catch {
+          // Ignore static/offline errors
+        }
+      }
+
+      document.querySelectorAll<HTMLElement>('.feed-card[data-subject-url]').forEach((card) => {
+        const raw = card.getAttribute('data-subject-url');
+        if (!raw) return;
+        const summary = summaryMap[normalizeSubjectUrl(raw)];
+        if (!summary || !summary.reviewCount) return;
+
+        const commentCountEl = card.querySelector('.comments-count');
+        if (commentCountEl) {
+          commentCountEl.textContent = String(summary.reviewCount);
+        }
+        if (typeof summary.averageRating === 'number') {
+          const badgesEl = card.querySelector('.feed-card-badges');
+          if (badgesEl && !badgesEl.querySelector('.live-rating-badge')) {
+            const badge = document.createElement('span');
+            badge.className = 'badge badge-green live-rating-badge';
+            badge.textContent = `★ ${summary.averageRating.toFixed(1)} (${summary.reviewCount})`;
+            badgesEl.appendChild(badge);
+          }
+        }
+      });
+    }
+
+    void hydrateWatches();
+    void hydrateStacks();
+    void hydrateRatingsSummaries();
+
     document.addEventListener('click', async (e) => {
       const target = e.target;
       if (!(target instanceof Element)) return;
@@ -259,7 +632,7 @@ const rows = buildHomeRows(catalog, news, base);
       if (kebabBtn) {
         e.preventDefault();
         const wrap = kebabBtn.closest('.kebab-wrap');
-        const menu = wrap?.querySelector('.kebab-menu');
+        const menu = wrap?.querySelector<HTMLElement>('.kebab-menu');
         if (!menu) return;
         const willOpen = menu.hidden;
         closeAllMenus();
@@ -268,15 +641,35 @@ const rows = buildHomeRows(catalog, news, base);
         return;
       }
 
-      const card = target.closest('.feed-card');
+      const card = target.closest<HTMLElement>('.feed-card');
       if (!card) return;
 
       const bookmarkBtn = target.closest('.bookmark-btn');
       if (bookmarkBtn) {
         const pressed = bookmarkBtn.getAttribute('aria-pressed') === 'true';
-        bookmarkBtn.setAttribute('aria-pressed', String(!pressed));
-        bookmarkBtn.classList.toggle('is-active', !pressed);
-        showToast(!pressed ? 'Saved to Read Later' : 'Removed from Read Later');
+        const subjectUrl = card.getAttribute('data-subject-url') || '';
+        if (!subjectUrl) {
+          bookmarkBtn.setAttribute('aria-pressed', String(!pressed));
+          bookmarkBtn.classList.toggle('is-active', !pressed);
+          showToast(!pressed ? 'Saved to Read Later' : 'Removed from Read Later');
+          return;
+        }
+
+        const nextPressed = !pressed;
+        setBookmarkState(subjectUrl, nextPressed);
+        const result = nextPressed
+          ? await watchResource(base, subjectUrl)
+          : await unwatchResource(base, subjectUrl);
+        if (!result.ok) {
+          setBookmarkState(subjectUrl, pressed);
+          if (result.status === 401) {
+            showToast('Sign in on your Profile to save Read Later');
+          } else {
+            showToast(result.message || 'Could not update Read Later');
+          }
+          return;
+        }
+        showToast(nextPressed ? 'Saved to Read Later' : 'Removed from Read Later');
         return;
       }
 
@@ -323,6 +716,7 @@ const rows = buildHomeRows(catalog, news, base);
         } else if (action === 'hide') {
           card.classList.add('is-hidden-by-user');
           card.hidden = true;
+          applyFeedFilters();
           showToast('Hidden from feed');
         } else if (action === 'share') {
           const href = card.getAttribute('data-detail-href') || window.location.href;
@@ -342,6 +736,7 @@ const rows = buildHomeRows(catalog, news, base);
         } else if (action === 'block-author') {
           card.classList.add('is-hidden-by-user');
           card.hidden = true;
+          applyFeedFilters();
           showToast(`Blocked ${card.getAttribute('data-author') || 'creator'}`);
         } else if (action === 'block-tag') {
           showToast(`Muted #${card.getAttribute('data-primary-tag') || 'tag'}`);
@@ -461,10 +856,88 @@ const rows = buildHomeRows(catalog, news, base);
     gap: 1.5rem;
     min-width: 0;
   }
+  .feed-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
   .feed-tabs {
     display: flex;
     flex-wrap: wrap;
     gap: 0.45rem;
+  }
+  .feed-search-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    flex: 1 1 240px;
+    max-width: 340px;
+  }
+  .feed-search-icon {
+    position: absolute;
+    left: 0.7rem;
+    color: var(--text-muted);
+    pointer-events: none;
+  }
+  .feed-search-input {
+    width: 100%;
+    padding: 0.42rem 2rem 0.42rem 2.15rem;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 0.84rem;
+  }
+  .feed-search-input:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  .feed-search-clear {
+    position: absolute;
+    right: 0.55rem;
+    background: transparent;
+    border: 0;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 0.8rem;
+    padding: 0.15rem 0.3rem;
+  }
+  .feed-filter-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.84rem;
+    color: var(--text-muted);
+    padding: 0.45rem 0.75rem;
+    border-radius: 8px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+  }
+  .feed-catalog-jump {
+    color: var(--accent);
+    text-decoration: none;
+    font-weight: 500;
+  }
+  .feed-catalog-jump:hover {
+    text-decoration: underline;
+  }
+  .feed-empty-state {
+    padding: 2rem 1.25rem;
+    text-align: center;
+    border: 1px dashed var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--text-muted);
+  }
+  .feed-empty-actions {
+    display: flex;
+    justify-content: center;
+    gap: 0.65rem;
+    margin-top: 0.9rem;
   }
   .feed-tab {
     padding: 0.4rem 0.85rem;

@@ -653,7 +653,7 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
           searchForm.addEventListener('submit', (e) => {
             e.preventDefault();
             const q = searchInput.value.trim();
-            if (document.getElementById('card-grid')) {
+            if (document.getElementById('card-grid') || document.getElementById('home-rows')) {
               searchInput.dispatchEvent(new Event('input', { bubbles: true }));
               return;
             }

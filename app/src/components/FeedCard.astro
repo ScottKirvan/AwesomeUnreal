@@ -1,5 +1,5 @@
 ---
-import type { FeedCardItem } from '../lib/homeFeed.js';
+import { buildCardSearchText, type FeedCardItem } from '../lib/homeFeed.js';
 
 interface Props {
   item: FeedCardItem;
@@ -17,6 +17,8 @@ const primaryTag = visibleTags[0] ?? 'unreal';
   data-card-kind={item.kind}
   data-detail-href={item.detailHref}
   data-external-url={item.externalUrl ?? item.detailHref}
+  data-subject-url={item.subjectUrl ?? ''}
+  data-search-text={buildCardSearchText(item)}
   data-reason={item.reason}
   data-author={item.authorName}
   data-primary-tag={primaryTag}
@@ -138,7 +140,7 @@ const primaryTag = visibleTags[0] ?? 'unreal';
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
       </svg>
-      <span>{item.stats.comments}</span>
+      <span class="comments-count">{item.stats.comments}</span>
     </a>
 
     <button type="button" class="bottom-action downvote-btn" aria-pressed="false" title="Downvote">
