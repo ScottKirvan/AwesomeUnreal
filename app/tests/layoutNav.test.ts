@@ -72,8 +72,8 @@ function escapeRe(s: string): string {
 
 describe('left filter sidebar', () => {
 
-  it('renders the left-hand filter sidebar in index.astro', () => {
-    const index = readFileSync(path.resolve(process.cwd(), 'src/pages/index.astro'), 'utf8');
+  it('renders the left-hand filter sidebar in preview/home.astro', () => {
+    const index = readFileSync(path.resolve(process.cwd(), 'src/pages/preview/home.astro'), 'utf8');
     expect(index).toContain('id="filter-sidebar"');
     expect(index).toContain('id="category-list"');
     expect(index).toContain('id="clear-filters-btn"');

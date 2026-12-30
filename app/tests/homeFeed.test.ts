@@ -93,7 +93,7 @@ describe('homeFeed & FeedCard', () => {
 
   it('splits Full Catalog into Plugins and Resources in the collapsible icon ribbon', () => {
     const home = readFileSync(
-      resolve(import.meta.dirname, '../src/pages/preview/home.astro'),
+      resolve(import.meta.dirname, '../src/pages/index.astro'),
       'utf8',
     );
     expect(home).not.toContain('Full Catalog');

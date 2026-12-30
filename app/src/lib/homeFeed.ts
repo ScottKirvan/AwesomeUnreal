@@ -280,7 +280,7 @@ export function buildHomeRows(
       id: 'spotlight',
       title: 'Spotlight & New This Week',
       actionLabel: 'Browse Catalog →',
-      actionHref: `${cleanBase}/`,
+      actionHref: `${cleanBase}/preview/home/`,
       layout: 'poster-row',
       audience: 'all',
       items: spotlight,
