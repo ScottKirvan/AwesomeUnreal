@@ -407,14 +407,37 @@ async function handlePatchStack(request: Request, env: AuthEnv): Promise<Respons
   if (!atUri) {
     return apiError(400, 'invalid_parameter', { message: 'atUri is required' });
   }
-  if (typeof body.isPublic !== 'boolean') {
-    return apiError(400, 'invalid_parameter', { message: 'isPublic boolean is required' });
+  const hasIsPublic = typeof body.isPublic === 'boolean';
+  const hasItems = Array.isArray(body.items);
+  if (!hasIsPublic && !hasItems) {
+    return apiError(400, 'invalid_parameter', {
+      message: 'isPublic boolean or items array is required',
+    });
   }
-  const isPublic = body.isPublic;
 
-  const row = await env.DB.prepare(`SELECT at_uri, author_did FROM stacks WHERE at_uri = ?`)
+  let normalizedItems: StackItem[] | null = null;
+  if (hasItems) {
+    const rawItems = body.items as unknown[];
+    const seen = new Set<string>();
+    const collected: StackItem[] = [];
+    for (const raw of rawItems) {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+      const obj = raw as Record<string, unknown>;
+      if (typeof obj.subjectUrl !== 'string' || !obj.subjectUrl.trim()) continue;
+      const normalizedUrl = normalizeSubjectUrl(obj.subjectUrl);
+      if (seen.has(normalizedUrl)) continue;
+      seen.add(normalizedUrl);
+      const note = typeof obj.note === 'string' && obj.note.trim() ? obj.note.trim() : undefined;
+      collected.push({ subjectUrl: normalizedUrl, ...(note ? { note } : {}) });
+    }
+    normalizedItems = collected;
+  }
+
+  const row = await env.DB.prepare(
+    `SELECT at_uri, author_did, is_public, items_json FROM stacks WHERE at_uri = ?`,
+  )
     .bind(atUri)
-    .first<{ at_uri: string; author_did: string }>();
+    .first<{ at_uri: string; author_did: string; is_public: number; items_json: string }>();
 
   if (!row) {
     return apiError(404, 'not_found', { message: 'Stack not found' });
@@ -424,11 +447,24 @@ async function handlePatchStack(request: Request, env: AuthEnv): Promise<Respons
     return apiError(403, 'forbidden', { message: 'Not permitted to update this stack' });
   }
 
-  await env.DB.prepare(`UPDATE stacks SET is_public = ? WHERE at_uri = ? AND author_did = ?`)
-    .bind(isPublic ? 1 : 0, atUri, session.did)
+  const nextPublic = hasIsPublic ? Boolean(body.isPublic) : row.is_public === 1;
+  const nextItemsJson = normalizedItems ? JSON.stringify(normalizedItems) : row.items_json;
+
+  await env.DB.prepare(
+    `UPDATE stacks SET is_public = ?, items_json = ? WHERE at_uri = ? AND author_did = ?`,
+  )
+    .bind(nextPublic ? 1 : 0, nextItemsJson, atUri, session.did)
     .run();
 
-  return json({ ok: true, atUri, isPublic }, { headers: { 'cache-control': 'no-store' } });
+  return json(
+    {
+      ok: true,
+      atUri,
+      isPublic: nextPublic,
+      ...(normalizedItems ? { items: normalizedItems } : {}),
+    },
+    { headers: { 'cache-control': 'no-store' } },
+  );
 }
 
 /**

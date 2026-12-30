@@ -388,6 +388,40 @@ export async function updateStackVisibility(
 }
 
 /**
+ * Updates stack items (`items`) via `PATCH /api/stacks`.
+ */
+export async function updateStackItems(
+  base: string,
+  atUri: string,
+  items: StackItem[],
+  fetchFn: typeof fetch = fetch,
+): Promise<StackMutationResult> {
+  try {
+    const res = await fetchFn(`${normalizeBase(base)}/api/stacks`, {
+      method: 'PATCH',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({ atUri, items }),
+    });
+    if (!res.ok) {
+      const err = await parseErrorResponse(res, 'Failed to update stack items.');
+      return { ok: false, ...err };
+    }
+    return { ok: true, atUri };
+  } catch {
+    return {
+      ok: false,
+      status: 0,
+      error: 'network_error',
+      message: 'Network error while updating stack items.',
+    };
+  }
+}
+
+/**
  * Deletes a project stack via `DELETE /api/stacks?atUri=...`.
  */
 export async function deleteStack(

@@ -593,6 +593,57 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
       </div>
     </dialog>
 
+    <dialog id="add-to-stack-dialog" class="stack-modal" aria-labelledby="stack-modal-title">
+      <div class="stack-modal-inner">
+        <div class="stack-modal-head">
+          <h2 id="stack-modal-title" class="stack-modal-title">Add to stacks</h2>
+          <button id="stack-modal-close" type="button" class="stack-modal-close" aria-label="Close">×</button>
+        </div>
+
+        <div class="stack-modal-vis-tabs" role="tablist" aria-label="Stack visibility">
+          <button id="stack-modal-tab-public" type="button" class="stack-modal-vis-tab is-active" role="tab">
+            Public
+          </button>
+          <button id="stack-modal-tab-private" type="button" class="stack-modal-vis-tab" role="tab">
+            Private
+          </button>
+        </div>
+
+        <div class="stack-modal-toolbar">
+          <button id="stack-modal-new-toggle" type="button" class="stack-modal-new-btn">
+            + New stack…
+          </button>
+          <input
+            id="stack-modal-search"
+            type="search"
+            class="stack-modal-search"
+            placeholder="Type to search"
+            aria-label="Filter your stacks"
+          />
+        </div>
+
+        <div id="stack-modal-new-row" class="stack-modal-new-row" hidden>
+          <input
+            id="stack-modal-new-name"
+            type="text"
+            class="stack-modal-new-input"
+            maxlength="100"
+            placeholder="New stack name"
+          />
+          <button id="stack-modal-new-create" type="button" class="btn btn-primary btn-sm">
+            Create &amp; Add
+          </button>
+        </div>
+
+        <div id="stack-modal-list" class="stack-modal-list"></div>
+
+        <div class="stack-modal-footer">
+          <span id="stack-modal-status" class="stack-modal-status" role="status" aria-live="polite"></span>
+          <button id="stack-modal-add-btn" type="button" class="stack-modal-add-btn">Add</button>
+        </div>
+      </div>
+    </dialog>
+
     <footer class="site-footer">
       <div class="container">
         <div class="footer-brand">
@@ -636,6 +687,7 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
 
     <script>
       import { hasEditorAccess, hasStaffAccess } from '../lib/adminGate.js';
+      import { mountAddToStackModal } from '../lib/stackModal.js';
       import {
         buildOAuthLoginUrl,
         consumeAuthErrorFromUrl,
@@ -939,6 +991,16 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
           railToggleBtn.setAttribute('aria-expanded', String(expanded));
         });
       }
+
+      mountAddToStackModal(base);
+      document.addEventListener('click', (e) => {
+        const trigger = (e.target as Element | null)?.closest('[data-add-to-stack]');
+        if (!trigger) return;
+        const subjectUrl = trigger.getAttribute('data-subject-url') || '';
+        const title = trigger.getAttribute('data-title') || 'Item';
+        if (!subjectUrl) return;
+        window.dispatchEvent(new CustomEvent('au:add-to-stack', { detail: { title, subjectUrl } }));
+      });
     </script>
     <style>
       .dropdown-item-btn {

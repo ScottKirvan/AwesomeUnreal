@@ -796,3 +796,237 @@ a.badge-link:hover {
     width: auto;
   }
 }
+
+.stack-modal {
+  margin: auto;
+  width: min(92vw, 480px);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #2b323b;
+  color: var(--text);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+}
+
+.stack-modal::backdrop {
+  background: rgba(6, 9, 14, 0.72);
+  backdrop-filter: blur(3px);
+}
+
+.stack-modal-inner {
+  display: flex;
+  flex-direction: column;
+}
+
+.stack-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1rem 1.15rem 0.75rem;
+}
+
+.stack-modal-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.stack-modal-close {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 1.35rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0.15rem 0.35rem;
+}
+
+.stack-modal-close:hover {
+  color: var(--text);
+}
+
+.stack-modal-vis-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 0 1.15rem 0.75rem;
+  padding: 2px;
+  border-radius: 999px;
+  background: #1d232b;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.stack-modal-vis-tab {
+  border: 0;
+  border-radius: 999px;
+  padding: 0.38rem 0.75rem;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.stack-modal-vis-tab.is-active {
+  background: #6c7a89;
+  color: #fff;
+}
+
+.stack-modal-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.55rem 1.15rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.stack-modal-new-btn {
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0.25rem 0;
+}
+
+.stack-modal-new-btn:hover {
+  color: var(--accent);
+}
+
+.stack-modal-search {
+  width: 170px;
+  padding: 0.28rem 0.55rem;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #1d232b;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.84rem;
+}
+
+.stack-modal-new-row {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.65rem 1.15rem;
+  background: #232a32;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.stack-modal-new-row[hidden] {
+  display: none;
+}
+
+.stack-modal-new-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.38rem 0.6rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: #181d24;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.86rem;
+}
+
+.stack-modal-list {
+  max-height: 290px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.stack-modal-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.62rem 1.15rem;
+  border: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.88rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.stack-modal-row:hover,
+.stack-modal-row.is-checked {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.stack-modal-row-left {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.stack-modal-check {
+  width: 1rem;
+  color: #4ade80;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.stack-modal-row-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stack-modal-row-count {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.stack-modal-empty {
+  padding: 1.5rem 1.15rem;
+  text-align: center;
+  font-size: 0.86rem;
+  color: var(--text-muted);
+}
+
+.stack-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1.15rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: #232a32;
+}
+
+.stack-modal-status {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.stack-modal-add-btn {
+  padding: 0.42rem 1rem;
+  border: 0;
+  border-radius: 6px;
+  background: #00b020;
+  color: #fff;
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.stack-modal-add-btn:hover {
+  background: #00991b;
+}
+
+.stack-modal-add-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
