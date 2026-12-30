@@ -7,6 +7,18 @@ export interface WatchItem {
   authorDid?: string;
 }
 
+export interface WatchNotificationItem {
+  id: string;
+  kind: 'release' | 'update' | 'review';
+  subjectUrl: string;
+  resourceId?: string;
+  resourceName: string;
+  title: string;
+  detail?: string;
+  timestamp: string;
+  url?: string;
+}
+
 export interface WatchStatusResponse {
   ok: boolean;
   watching: boolean;
@@ -184,6 +196,35 @@ export async function fetchMyWatches(
     return Array.isArray(data?.watches) ? (data.watches as WatchItem[]) : [];
   } catch {
     return [];
+  }
+}
+
+/**
+ * Fetches the authenticated user's watched resources and matching notifications from `GET /api/watch?notifications=1`.
+ */
+export async function fetchWatchlistWithNotifications(
+  base: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<{ watches: WatchItem[]; notifications: WatchNotificationItem[] }> {
+  try {
+    const url = `${normalizeBase(base)}/api/watch?notifications=1`;
+    const res = await fetchFn(url, {
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) return { watches: [], notifications: [] };
+    const data = (await res.json()) as {
+      watches?: unknown;
+      notifications?: unknown;
+    } | null;
+    return {
+      watches: Array.isArray(data?.watches) ? (data.watches as WatchItem[]) : [],
+      notifications: Array.isArray(data?.notifications)
+        ? (data.notifications as WatchNotificationItem[])
+        : [],
+    };
+  } catch {
+    return { watches: [], notifications: [] };
   }
 }
 

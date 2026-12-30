@@ -19,6 +19,7 @@ const STAGE3_TABLES = [
   'github_links', 'author_meta', 'role_grants', 'ops_scopes', 'entitlements',
   'cohorts', 'item_maintainers', 'petitions', 'did_moderation', 'devrank_history',
   'plugin_rank_history', 'feed_votes', 'feed_impressions',
+  'user_activity_days', 'api_keys',
 ];
 const ALL_TABLES = [...STAGE2_TABLES, ...STAGE3_AUTH_TABLES, ...STAGE3_TABLES].sort();
 const NOW = '2026-12-20T00:00:00Z';

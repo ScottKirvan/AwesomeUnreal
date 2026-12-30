@@ -18,6 +18,15 @@ import {
   unlinkGitHubAccount,
   uploadProfileMedia,
 } from '../src/lib/profilePage.js';
+import {
+  activityLevelForCount,
+  buildStreakGrid,
+  createApiKey,
+  fetchApiKeys,
+  fetchMyActivity,
+  pingVisitActivity,
+  revokeApiKey,
+} from '../src/lib/accountClient.js';
 import { fetchCurrentUser } from '../src/lib/authLoginUi.js';
 
 function readProfilePage(): string {
@@ -617,5 +626,105 @@ describe('GitHub account linking UI helpers', () => {
     const mpv = readMemberProfileView();
     expect(mpv).toContain('id="mpv-github-pill"');
     expect(mpv).toContain('id="mpv-maintainer-badge"');
+  });
+
+  it('includes Bookmarks, Watchlist Notifications, Activity Streak & Feed, API Keys in Settings, and read-only Public Stacks', () => {
+    const profile = readProfilePage();
+    const mpv = readMemberProfileView();
+
+    // Account nav items & views
+    expect(profile).toContain('data-view="bookmarks"');
+    expect(profile).toContain('id="profile-bookmarks-list"');
+    expect(profile).toContain('data-view="activity"');
+    expect(profile).toContain('id="activity-streak-grid"');
+    expect(profile).toContain('id="activity-current-streak"');
+    expect(profile).toContain('id="activity-longest-streak"');
+    expect(profile).toContain('id="activity-feed-list"');
+    expect(profile).toContain('#0f1117');
+    expect(profile).toContain('pingVisitActivity');
+
+    // Watchlist Notifications
+    expect(profile).toContain('id="profile-watch-notifications-list"');
+    expect(profile).toContain('fetchWatchlistWithNotifications');
+
+    // Settings API Keys
+    expect(profile).toContain('id="settings-api-keys-section"');
+    expect(profile).toContain('id="api-key-create-form"');
+    expect(profile).toContain('id="api-key-secret-banner"');
+    expect(profile).toContain('id="api-keys-list"');
+
+    // Activity is personal-only (not on MemberProfileView) and Project Stacks is read-only on MemberProfileView
+    expect(mpv).not.toContain('activity-streak-grid');
+    expect(mpv).not.toContain('my-stacks-form');
+    expect(mpv).toContain('id="mpv-stacks-section"');
+    expect(profile).toContain('id="my-stacks-form"');
+  });
+});
+
+describe('accountClient helpers', () => {
+  it('computes 4 green intensity levels and builds a 52-week streak grid', () => {
+    expect(activityLevelForCount(0)).toBe(0);
+    expect(activityLevelForCount(1)).toBe(1);
+    expect(activityLevelForCount(3)).toBe(2);
+    expect(activityLevelForCount(6)).toBe(3);
+    expect(activityLevelForCount(7)).toBe(4);
+
+    const grid = buildStreakGrid(
+      [
+        { date: '2026-12-30', visitCount: 2, apiCount: 5, total: 7 },
+        { date: '2026-12-29', visitCount: 1, apiCount: 0, total: 1 },
+      ],
+      '2026-12-30',
+    );
+    expect(grid).toHaveLength(364);
+    expect(grid[grid.length - 1]).toEqual({ date: '2026-12-30', count: 7, level: 4 });
+    expect(grid[grid.length - 2]).toEqual({ date: '2026-12-29', count: 1, level: 1 });
+    expect(grid[0].level).toBe(0);
+  });
+
+  it('fetches activity, pings visits, and manages API keys via fetch', async () => {
+    const activityFetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        ok: true,
+        days: [{ date: '2026-12-30', visitCount: 1, apiCount: 0, total: 1 }],
+        currentStreak: 1,
+        longestStreak: 1,
+        feed: [{ id: 'w1', kind: 'watch', title: 'Bookmarked', createdAt: '2026-12-30T00:00:00Z' }],
+      }),
+    })) as unknown as typeof fetch;
+
+    const activity = await fetchMyActivity('', activityFetch);
+    expect(activity.ok).toBe(true);
+    expect(activity.currentStreak).toBe(1);
+    expect(activity.feed).toHaveLength(1);
+
+    const pingFetch = vi.fn(async () => ({ ok: true })) as unknown as typeof fetch;
+    expect(await pingVisitActivity('', pingFetch)).toBe(true);
+    expect(pingFetch).toHaveBeenCalledWith('/api/activity/ping', expect.objectContaining({ method: 'POST' }));
+
+    const keyFetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        ok: true,
+        key: { id: 'k1', label: 'MCP', keyPrefix: 'au_live_12345678', createdAt: '2026-12-30T00:00:00Z', lastUsedAt: null, revokedAt: null },
+        secret: 'au_live_1234567890abcdef',
+      }),
+    })) as unknown as typeof fetch;
+    const created = await createApiKey('', 'MCP', undefined, keyFetch);
+    expect(created.ok).toBe(true);
+
+    const listFetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ ok: true, keys: [{ id: 'k1', label: 'MCP', keyPrefix: 'au_live_12345678', createdAt: '2026-12-30T00:00:00Z', lastUsedAt: null, revokedAt: null }] }),
+    })) as unknown as typeof fetch;
+    expect(await fetchApiKeys('', listFetch)).toHaveLength(1);
+
+    const revokeFetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ ok: true, id: 'k1', revokedAt: '2026-12-30T01:00:00Z' }),
+    })) as unknown as typeof fetch;
+    const revoked = await revokeApiKey('', 'k1', revokeFetch);
+    expect(revoked.ok).toBe(true);
   });
 });
