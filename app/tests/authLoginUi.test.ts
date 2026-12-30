@@ -170,9 +170,8 @@ describe('performLogout (/oauth/logout button)', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it('clears legacy admin PAT, awesomeue_session, and awesomeue_avatar_url on logout', async () => {
+  it('clears awesomeue_session and awesomeue_avatar_url on logout', async () => {
     const store = new Map<string, string>([
-      ['awesomeue_gh_pat', 'ghp_test123'],
       ['awesomeue_session', '1'],
       ['awesomeue_avatar_url', 'https://example.com/a.png'],
     ]);
@@ -190,7 +189,6 @@ describe('performLogout (/oauth/logout button)', () => {
 
     await performLogout('', mockFetch, reload, storage);
 
-    expect(store.has('awesomeue_gh_pat')).toBe(false);
     expect(store.has('awesomeue_session')).toBe(false);
     expect(store.has('awesomeue_avatar_url')).toBe(false);
     expect(reload).toHaveBeenCalledTimes(1);
@@ -237,3 +235,4 @@ describe('hasSignedInHint and consumeAuthErrorFromUrl', () => {
     expect(() => clearLegacyAuthState(null)).not.toThrow();
   });
 });
+

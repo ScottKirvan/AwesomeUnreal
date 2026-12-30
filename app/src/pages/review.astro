@@ -92,7 +92,13 @@ const counts = {
 ---
 
 <Layout title="Review Queue — Awesome Unreal">
-  <div class="review-shell">
+  <section id="review-gate" class="panel gate-panel" role="status" aria-live="polite">
+    <h1>Curation Queue</h1>
+    <p id="review-gate-msg" class="muted">Checking permissions…</p>
+    <button id="review-sign-in-btn" type="button" class="btn btn-primary" hidden>Sign in with Bluesky</button>
+  </section>
+
+  <div id="review-workspace" class="review-shell" hidden>
     <header class="review-topbar">
       <div class="topbar-title">
         <h1>Review Queue</h1>
@@ -375,6 +381,37 @@ const counts = {
 </Layout>
 
 <script>
+  import { hasEditorAccess } from '../lib/adminGate.js';
+  import { fetchCurrentUser, normalizeBase } from '../lib/authLoginUi.js';
+
+  const reviewGate = document.getElementById('review-gate') as HTMLElement | null;
+  const reviewGateMsg = document.getElementById('review-gate-msg') as HTMLParagraphElement | null;
+  const reviewSignInBtn = document.getElementById('review-sign-in-btn') as HTMLButtonElement | null;
+  const reviewWorkspace = document.getElementById('review-workspace') as HTMLElement | null;
+
+  reviewSignInBtn?.addEventListener('click', () => {
+    const dialog = document.getElementById('login-dialog');
+    if (dialog instanceof HTMLDialogElement) {
+      dialog.showModal();
+      (document.getElementById('login-handle-input') as HTMLInputElement | null)?.focus();
+    }
+  });
+
+  const base = normalizeBase(import.meta.env.BASE_URL ?? '');
+  void fetchCurrentUser(base).then((me) => {
+    if (!me.authenticated) {
+      if (reviewGateMsg) reviewGateMsg.textContent = 'Sign in with Bluesky to access the Curation Queue.';
+      if (reviewSignInBtn) reviewSignInBtn.hidden = false;
+      return;
+    }
+    if (!hasEditorAccess(me)) {
+      if (reviewGateMsg) reviewGateMsg.textContent = 'This page requires Editor or Admin permissions.';
+      return;
+    }
+    if (reviewGate) reviewGate.hidden = true;
+    if (reviewWorkspace) reviewWorkspace.hidden = false;
+  });
+
   const DRAFT_KEY = 'awesomeue_curation_drafts_v2';
 
   interface ReviewItem {
@@ -888,6 +925,21 @@ const counts = {
 </script>
 
 <style is:global>
+  .gate-panel {
+    margin: 1.25rem 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+  .gate-panel h1 {
+    margin: 0;
+    font-size: 1.35rem;
+  }
+  .gate-panel[hidden],
+  .review-shell[hidden] {
+    display: none;
+  }
   .review-shell {
     padding: 1rem 0 2.5rem;
   }

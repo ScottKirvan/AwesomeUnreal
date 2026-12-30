@@ -35,6 +35,11 @@ export function githubStub(options: {
   publicKey?: string;
   repositories?: Record<string, RepositoryAnswer | (() => Promise<Response>)>;
   installation?: () => Response;
+  // The repository the App is installed on and its client ID: the submission App's by default.
+  installationRepo?: string;
+  clientId?: string;
+  // Answers POST /repos/{installationRepo}/actions/workflows/{id}/dispatches (204 by default).
+  dispatch?: () => Response;
   tokenExpiresAt?: () => string;
   now?: () => number;
 }) {
@@ -48,7 +53,7 @@ export function githubStub(options: {
     const { alg } = decode(header);
     const { iss, iat, exp } = decode(payload) as { iss?: string; iat: number; exp: number };
     const seconds = Math.floor((options.now?.() ?? Date.now()) / 1000);
-    return signed && alg === 'RS256' && iss === CLIENT_ID && iat <= seconds && exp > seconds && exp - iat <= 600;
+    return signed && alg === 'RS256' && iss === (options.clientId ?? CLIENT_ID) && iat <= seconds && exp > seconds && exp - iat <= 600;
   };
 
   const outbound: Outbound = async (url, init) => {
@@ -58,7 +63,12 @@ export function githubStub(options: {
     const authorization = headers.get('authorization');
     requests.push({ method: init.method ?? 'GET', path, authorization, body: init.body ? JSON.parse(String(init.body)) : undefined });
     if (init.signal?.aborted) throw init.signal.reason;
-    if (path === `/repos/${APP_INSTALLATION_REPO}/installation`) {
+    const installedOn = options.installationRepo ?? APP_INSTALLATION_REPO;
+    if (new RegExp(`^/repos/${installedOn}/actions/workflows/[^/]+\\.yml/dispatches$`).test(path) && init.method === 'POST') {
+      if (authorization !== `Bearer ${INSTALLATION_TOKEN}`) return Response.json({ message: 'Bad credentials' }, { status: 401 });
+      return options.dispatch?.() ?? new Response(null, { status: 204 });
+    }
+    if (path === `/repos/${installedOn}/installation`) {
       if (!validJwt(authorization)) return Response.json({ message: 'A JSON web token could not be decoded' }, { status: 401 });
       return options.installation?.() ?? Response.json({ id: INSTALLATION_ID });
     }

@@ -27,7 +27,7 @@ flowchart LR
   - `community.obsidian.md`-style app grid with instant client-side search and URL-driven filters (35 categories, UE4/UE5, license, runtime/editor, health).
   - Detail pages with sanitized `README.md` previews, `.uplugin` inspector, AI code-review summaries, and 1-click `git submodule add` / `.uproject` JSON snippets.
   - **"Submit a Resource" (No-Backend Flow):** Links to a pre-filled **GitHub Issue Form** on the Data Fork; a GitHub Action validates it and opens the `submit/<slug>` PR automatically.
-  - **[TEMPORARY — Clean up in Stage 2/3] Admin "Refresh Now" (`/settings/`):** Saving a fine-grained PAT in browser `localStorage` on `/settings/` enables the Refresh button on resource pages to trigger `workflow_dispatch`. Replaced in Stage 2 by the Cloudflare Worker's `POST /api/admin/refresh`, gated by Cloudflare Access; Stage 3 moves the gate to `atproto` roles.
+  - **Admin "Refresh Now" (`/settings/`), removed 2026-12-28:** the PAT saved in browser `localStorage` on `/settings/` is gone, and the Refresh and Run Code Review buttons stay hidden behind `__MISSING_ADMIN_GATE__`. A single plugin is refreshed from GitHub Actions until the Cloudflare Worker's `POST /api/admin/refresh`, controlled by the site's permissions (`editor:curate`) like the rest of the admin routes, is built.
 
 ### Stage 1 "Done Looks Like"
 - Live public PWA on GitHub Pages with installability. Offline use is not a design goal: the service worker precaches only the app shell, and pages opened before are available offline.
@@ -42,13 +42,13 @@ flowchart LR
 
 ### What Ships
 - **Hosting Migration:** Deploy the Astro app and the VitePress docs onto **Cloudflare Workers with Static Assets** (`wrangler.jsonc`) at `https://awesomeunreal.scottkirvan.com`, with the app at `/` and the docs at `/docs/`. `catalog.json`, `llms.txt` and README previews ship as static assets with the site.
-- **Storage & Edge Services:** Enable **Cloudflare D1** (`resources`, `submissions`, `resource_images`, `admin_actions`), **R2** (resource images), the Workers **Rate Limiting** binding for write routes, **Turnstile**, and **Cloudflare Access** for the admin routes. KV waits for Stage 3 OAuth sessions (see `cloudflare.md` §7).
+- **Storage & Edge Services:** Enable **Cloudflare D1** (`resources`, `submissions`, `resource_images`, `admin_actions`), **R2** (resource images), the Workers **Rate Limiting** binding for write routes, and **Turnstile**. Admin routes are controlled by the site's own permissions: a signed-in account that `can(subject, 'editor:curate')` allows. KV waits for Stage 3 OAuth sessions (see `cloudflare.md` §7).
 - **Automated Sync Upgrade:**
   - The GitHub Actions enrichment job (four sliced runs a day; see `enrichment.md`) loads the updated catalog into D1 with `wrangler` and redeploys the site with the fresh data files. Enrichment stays in Actions because a Worker on the Free plan is limited to 10 ms CPU and 50 subrequests per request (see `cloudflare.md` §7).
   - `POST /api/webhooks/github` updates submission PR statuses and triggers syncs on `fork:main` pushes.
 - **New Dynamic Capabilities:**
   - **In-App Submission Form:** Replaces the GitHub Issue Form link. Anyone can submit, logged in or not, through Turnstile-protected `POST /api/submissions`. autoQA vets the submission and publishes it in D1. The vetted submission is then handed to the Data Fork as a versioned payload, and the Data Fork opens its own PR, applying its own README rules (`au_vetting.md`, `cloudflare.md` §3).
-  - **Admin Dashboard:** `/admin/` behind Cloudflare Access (one allow-list, same powers for everyone on it): enrichment failures, submissions, and image uploads for any listing that take effect immediately. It replaces the Stage 1 PAT-based Refresh button.
+  - **Admin Dashboard:** `/admin/`, for signed-in accounts the site's permissions allow (`editor:curate`: editors, admins and the owner): enrichment failures, submissions, and image uploads for any listing that take effect immediately. It replaces the Stage 1 PAT-based Refresh button.
   - **Dynamic Custom-Query RSS Feeds:** `GET /feeds/rss.xml?...` turns any URL filter combination into an edge-cached custom RSS feed.
   - **Live API & MCP Server:** `GET /api/catalog` and read-only **`POST /mcp`** endpoint for UE 5.9 and IDE coding agents.
 

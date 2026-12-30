@@ -10,7 +10,7 @@ Move the existing Stage 1 app and docs off GitHub Pages onto **Cloudflare Worker
 - custom-query RSS feeds;
 - a read-only MCP endpoint for coding agents;
 - in-app resource submissions, open to anyone: autoQA vets and publishes them in D1, then hands them to the Data Fork, which opens its own PR (`au_vetting.md`);
-- an admin dashboard behind Cloudflare Access, showing enrichment failures and submissions, where admins and editors can add images to listings.
+- an admin dashboard for accounts the site's permissions allow (`editor:curate`), showing enrichment failures and submissions, where admins and editors can add images to listings.
 
 No user accounts yet. `atproto` is Stage 3.
 
@@ -25,7 +25,7 @@ The full list is `cloudflare.md` §6. In short:
      - the public read routes, including `/mcp`;
      - `POST /api/submissions` (with Turnstile and rate limiting);
      - `POST /api/webhooks/github`;
-     - the admin routes behind Cloudflare Access.
+     - the admin routes, controlled by the site's permissions (`editor:curate`).
 2. **D1 migration `0001_stage2.sql`:** `resources` (with `resources_fts`), `submissions`, `resource_images`, `r2_pending_deletes`, `admin_actions` and `cache_generation`, exactly as specified in `cloudflare.md` §4.
 3. **Data publishing:** extend the GitHub Actions enrichment pipeline to load catalog rows into D1 (batched upserts; never delete and re-insert every row).
 4. **In-app submission form**, replacing the link to the GitHub Issue Form.
@@ -46,7 +46,7 @@ The full list is `cloudflare.md` §6. In short:
 - **Enrichment stays in GitHub Actions.** A Free-plan Worker can't do it within 10 ms CPU and 50 subrequests per request (`cloudflare.md` §7).
 - **The D1 schema in `cloudflare.md` §4 is the contract** that Stage 3 builds on. Don't rename columns or tables; propose changes instead.
 - **Au doesn't edit the Data Fork or follow its README schema.** Vetted submissions reach `ScottKirvan/awesome-unreal` only as the versioned `submission v1` payload (`cloudflare.md` §3). The Data Fork's own workflow validates and formats the entry and opens the PR, and its existing workflows (`vet-submission.yml` and the rest) must keep working on those PRs. Read those workflows on the fork itself; this repo keeps no copy.
-- **No user login and no KV in Stage 2.** Admin routes are gated by Cloudflare Access, and the Worker verifies the Access JWT. `atproto` OAuth, Jetstream and the Stage 3 tables wait.
+- **No KV in Stage 2.** Admin routes are controlled by the site's own permissions: the `atproto` sign-in session and `can(subject, 'editor:curate')` (`worker/src/permissions.ts`), which replaced the planned Cloudflare Access gate. Jetstream waits for Stage 3.
 - **Secrets only via `wrangler secret` and GitHub Actions secrets,** never committed. Local values go in `.dev.vars`, which is git-ignored.
 
 ## Open questions

@@ -24,6 +24,13 @@
     "test/authOAuth.test.ts",
     "test/subjectLoader.test.ts",
     "test/profileApi.test.ts",
-    "test/profileMedia.test.ts"
+    "test/profileMedia.test.ts",
+    "test/githubOAuth.test.ts",
+    "test/membersApi.test.ts",
+    "test/reviewsApi.test.ts",
+    "test/watchesStacksApi.test.ts",
+    "test/feedsWebhooksApi.test.ts",
+    "test/adminPermissionsApi.test.ts",
+    "test/authorMetaPetitionsApi.test.ts"
   ]
 }

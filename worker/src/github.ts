@@ -19,16 +19,27 @@ export interface Repository {
   description: string;
 }
 
+// Where an App is installed and the least its installation token needs there. A token is
+// narrowed to that one repository and those permissions.
+export interface InstallationScope {
+  repository: string;
+  permissions: Record<string, 'read' | 'write'>;
+}
+
+// Public repositories need no permission; the token is narrowed to the least it can hold.
+export const SUBMISSION_SCOPE: InstallationScope = { repository: APP_INSTALLATION_REPO, permissions: { metadata: 'read' } };
+
 export class GitHubError extends Error {
-  constructor(readonly step: 'installation' | 'token' | 'repository', readonly status: number) {
+  constructor(readonly step: 'installation' | 'token' | 'repository' | 'dispatch', readonly status: number) {
     super(`GitHub ${step} request failed with status ${status}`);
   }
 }
 
-let cachedToken: { clientId: string; token: string; refreshAt: number } | null = null;
+// Per App and repository, so two Apps never share a token.
+const cachedTokens = new Map<string, { token: string; refreshAt: number }>();
 
 export function forgetInstallationToken(): void {
-  cachedToken = null;
+  cachedTokens.clear();
 }
 
 function headers(bearer: string | null): Record<string, string> {
@@ -40,7 +51,7 @@ function headers(bearer: string | null): Record<string, string> {
   };
 }
 
-async function call(
+export async function call(
   outbound: Outbound,
   step: GitHubError['step'],
   path: string,
@@ -58,6 +69,7 @@ async function call(
     await response.body?.cancel();
     throw new GitHubError(step, response.status);
   }
+  if (response.status === 204) return {};
   const json: unknown = await response.json().catch(() => undefined);
   if (typeof json !== 'object' || json === null) throw new GitHubError(step, response.status);
   return json as Record<string, unknown>;
@@ -65,19 +77,26 @@ async function call(
 
 // The installation token, exchanged as report-relay's fileIssue does, then kept for its
 // lifetime (cloudflare.md §7).
-export async function installationToken(app: GitHubApp, outbound: Outbound, signal: AbortSignal, now: number): Promise<string> {
-  if (cachedToken && cachedToken.clientId === app.clientId && now < cachedToken.refreshAt) return cachedToken.token;
+export async function installationToken(
+  app: GitHubApp,
+  outbound: Outbound,
+  signal: AbortSignal,
+  now: number,
+  scope: InstallationScope = SUBMISSION_SCOPE,
+): Promise<string> {
+  const cacheKey = `${app.clientId} ${scope.repository}`;
+  const cached = cachedTokens.get(cacheKey);
+  if (cached && now < cached.refreshAt) return cached.token;
   const jwt = await createAppJwt(app.clientId, app.privateKey, now);
-  const installation = await call(outbound, 'installation', `/repos/${APP_INSTALLATION_REPO}/installation`, jwt, signal);
+  const installation = await call(outbound, 'installation', `/repos/${scope.repository}/installation`, jwt, signal);
   if (typeof installation.id !== 'number') throw new GitHubError('installation', 200);
-  // Public repositories need no permission; the token is narrowed to the least it can hold.
   const access = await call(outbound, 'token', `/app/installations/${installation.id}/access_tokens`, jwt, signal, {
-    repositories: [APP_INSTALLATION_REPO.split('/')[1]],
-    permissions: { metadata: 'read' },
+    repositories: [scope.repository.split('/')[1]],
+    permissions: scope.permissions,
   });
   if (typeof access.token !== 'string') throw new GitHubError('token', 201);
   const expiresAt = typeof access.expires_at === 'string' ? Date.parse(access.expires_at) : NaN;
-  if (Number.isFinite(expiresAt)) cachedToken = { clientId: app.clientId, token: access.token, refreshAt: expiresAt - TOKEN_REFRESH_MARGIN_MS };
+  if (Number.isFinite(expiresAt)) cachedTokens.set(cacheKey, { token: access.token, refreshAt: expiresAt - TOKEN_REFRESH_MARGIN_MS });
   return access.token;
 }
 
@@ -92,8 +111,9 @@ export async function readRepository(
   app: GitHubApp,
   outbound: Outbound,
   now: number = Date.now(),
+  timeoutMs: number = GITHUB_TIMEOUT_MS,
 ): Promise<Repository | null> {
-  const signal = AbortSignal.timeout(GITHUB_TIMEOUT_MS);
+  const signal = AbortSignal.timeout(timeoutMs);
   try {
     const token = await installationToken(app, outbound, signal, now);
     const found = await call(outbound, 'repository', `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`, token, signal);

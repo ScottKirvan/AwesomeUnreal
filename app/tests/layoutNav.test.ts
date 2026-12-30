@@ -9,6 +9,8 @@ describe('header navigation and site footer', () => {
     expect(layout).toContain('id="auth-nav-link"');
     expect(layout).toContain('nav-avatar');
     expect(layout).toContain('awesomeue_avatar_url');
+    expect(layout).toContain('renderAvatarFallbackSvg');
+    expect(layout).not.toContain('fetchPublicBskyProfile');
     expect(layout).toContain('id="search-toggle-btn"');
     expect(layout).toContain('id="about-btn"');
     expect(layout).toContain('id="about-dialog"');
@@ -17,9 +19,8 @@ describe('header navigation and site footer', () => {
     expect(layout).toContain('id="header-search-bar"');
     expect(layout).toContain('id="hamburger-btn"');
     expect(layout).toContain('>Home</a>');
-    expect(layout).toContain('>Members</a>');
+    expect(layout).toContain('>Members (admin)</a>');
     expect(layout).toContain('Suggest New');
-    expect(layout).toContain('>Settings</a>');
   });
 
   const layoutSource = () =>
@@ -54,7 +55,6 @@ describe('header navigation and site footer', () => {
       ["What's New", '"https://github.com/ScottKirvan/AwesomeUnreal/releases"'],
       ['catalog.json', '{`${base}/catalog.json`}'],
       ['llms.txt', '{`${base}/llms.txt`}'],
-      ['Settings', '{`${base}/settings/`}'],
       ['Privacy Policy', "{docsHref('privacy')}"],
       ['Support', '"https://ko-fi.com/ScottKirvan"'],
     ]) {

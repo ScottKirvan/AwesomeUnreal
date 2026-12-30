@@ -132,7 +132,10 @@ found. A commit or PR isn't finished until that check has run.
   base (`/`) and docs base (`/docs/`) of each environment (`production`, `staging`);
   every build and the Worker read it. Builds pick one with `SITE_ENV` (unset means
   production) and record it in `site-environment.json` (`build-environment.mjs`);
-  `npm run stage` refuses a build made for another environment.
+  `npm run stage` refuses a build made for another environment. It also holds each
+  environment's Cloudflare Web Analytics token (production only); `web-analytics.mjs` turns it
+  into the loader the app layout and the docs add, which loads the beacon only at that
+  environment's own address.
 - **Docs (`docs/`):** VitePress site, served at `/docs/`.
 - **App (`app/`):** Astro static PWA. Run from `app/`: `npm run typecheck`, `npm test`,
   `npm run build` (renders `llms.txt` and feeds, then the static output and service worker
@@ -141,7 +144,10 @@ found. A commit or PR isn't finished until that check has run.
 - **Worker (`worker/`):** Cloudflare Worker (Static Assets, D1 `DB`, R2 `BUCKET`), serving
   the app, docs and API. Run from `worker/` after building the app and docs:
   `npm run typecheck`, `npm test`, `npm run stage`, `npm run dev`, `npm run types`
-  (regenerate after editing `wrangler.jsonc`), and `npm run load-catalog`.
+  (regenerate after editing `wrangler.jsonc`), and `npm run load-catalog`. A test file
+  starts workerd once and restores the migrated D1 before each test with
+  `worker/test/freshState.ts` rather than `server.reset()`; rate-limit counts are kept
+  apart with `freshRateLimiter` (`worker/test/rateLimitWindow.ts`) [Proposed — unconfirmed].
 - **Submissions:** the form is `app/src/pages/submit.astro` (`/submit/`); `POST
   /api/submissions` and `GET /api/submissions/preview` (the form's prefill from the URL)
   are `worker/src/submissions.ts`, sharing `app/src/lib/submissionForm.ts` with the form.
@@ -150,13 +156,23 @@ found. A commit or PR isn't finished until that check has run.
   (`cloudflare.md` §5). `worker/src/github.ts` reads GitHub only with the submission GitHub
   App: without the secrets `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_PRIVATE_KEY`, the
   preview and intake refuse with 503 `not_configured` (locally, put them in `.dev.vars`).
-- **autoQA:** `.github/workflows/autoqa.yml` (hourly schedule for production, or by hand)
+- **autoQA:** `.github/workflows/autoqa.yml` (started by intake through the refresh GitHub App
+  (`worker/src/workflows.ts`), with an hourly schedule for production as the backstop, or by hand)
   vets one `received` submission per run: claim, pass 1 (the app's enrichment and the fork
   rules), the reusable scanner, then the verdict (`published`, `held` or `autoqa_failed`)
   in D1, starting a deploy when published. The steps are `npm run autoqa -- claim | pass1 |
   finish | listed` (`worker/scripts/autoqa.mjs`); the logic is `app/src/lib/autoqa.ts`,
   and `app/src/lib/submittedListings.ts` merges published submissions into enrichment
   (`enrich.ts --submissions`). Spec: `cloudflare.md` §3, `au_vetting.md`.
+- **Editor queue:** the page is `app/src/pages/admin/index.astro` (`/admin/`); `GET
+  /api/admin/queue` and the accept, reject, undo-reject and edit routes are `worker/src/admin/`,
+  sharing `app/src/lib/adminQueue.ts` with the page. Site permissions control it: every
+  admin route needs a signed-in session (`worker/src/auth/`) whose subject
+  `can(subject, 'editor:curate')` allows (`worker/src/permissions.ts`), else 401 or 403;
+  `admin_actions` records the editor's DID and handle. Roles other than `maintainer` are
+  granted by hand in D1 (`role_grants`, `ops_scopes`). It starts deploys only with the refresh GitHub
+  App's optional secrets `GITHUB_REFRESH_APP_CLIENT_ID` and `GITHUB_REFRESH_APP_PRIVATE_KEY`
+  (`cloudflare.md` §3, §5).
 - **Deploy:** `.github/workflows/deploy.yml` enriches once (`enrich` job), then the
   `cloudflare` job builds `app/` and `docs/` into one Workers Static Assets directory,
   applies D1 migrations, loads the catalog and runs `wrangler deploy`. Push to `main`, the

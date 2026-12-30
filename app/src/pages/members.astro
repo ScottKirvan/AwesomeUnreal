@@ -165,7 +165,13 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
   title="Members & Maintainers · Awesome Unreal"
   description="Browse claimed members and open-source Unreal Engine maintainers."
 >
-  <div class="members-page">
+  <section id="members-gate" class="panel members-gate" role="status" aria-live="polite">
+    <h1>Members &amp; Maintainers</h1>
+    <p id="members-gate-msg" class="muted">Checking permissions…</p>
+    <button id="members-sign-in" type="button" class="btn btn-primary" hidden>Sign in with Bluesky</button>
+  </section>
+
+  <div id="members-workspace" class="members-page" data-base={base} hidden>
     <section class="members-hero-band" aria-label="Featured members and maintainers">
       <div class="members-subbar">
         <div class="members-kicker">MEMBERS &amp; MAINTAINERS</div>
@@ -279,6 +285,7 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
               data-popular={String(m.popularScore)}
               data-stars={String(m.totalStars)}
               data-plugins={String(m.pluginCount)}
+              data-plugin-thumbs={JSON.stringify(m.topPlugins)}
               data-name={m.displayName.toLowerCase()}
               data-handle={m.handle.toLowerCase()}
               data-bio={`${m.bio} ${m.company}`.toLowerCase()}
@@ -367,9 +374,33 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
       </p>
     </section>
   </div>
+
+  <script is:inline>
+    (() => {
+      const els = document.querySelectorAll('.featured-members-grid, #members-grid');
+      els.forEach((el) => el.classList.add('is-hydrating'));
+      setTimeout(() => {
+        els.forEach((el) => el.classList.remove('is-hydrating'));
+      }, 600);
+    })();
+  </script>
 </Layout>
 
 <script>
+  import { hasStaffAccess } from '../lib/adminGate.js';
+  import { fetchCurrentUser, normalizeBase } from '../lib/authLoginUi.js';
+  import {
+    buildMemberProfileHref,
+    type CommunityMemberEntry,
+    fetchCommunityMembers,
+    resolveMemberDisplayName,
+    resolveMissingMemberProfiles,
+  } from '../lib/membersDirectory.js';
+  import { getInitials } from '../lib/profilePage.js';
+
+  const pageEl = document.querySelector('.members-page');
+  const base = normalizeBase(pageEl?.getAttribute('data-base') ?? import.meta.env.BASE_URL ?? '');
+
   const searchEl = document.getElementById('member-search-input') as HTMLInputElement;
   const sortEl = document.getElementById('member-sort') as HTMLSelectElement;
   const countEl = document.getElementById('member-count') as HTMLSpanElement;
@@ -393,6 +424,8 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
       if (sortBy === 'name') {
         return (a.dataset.name ?? '').localeCompare(b.dataset.name ?? '');
       }
+      const claimedDiff = Number(b.dataset.claimed === '1') - Number(a.dataset.claimed === '1');
+      if (claimedDiff !== 0) return claimedDiff;
       return Number(b.dataset.popular ?? 0) - Number(a.dataset.popular ?? 0);
     });
     for (const card of sorted) {
@@ -424,6 +457,348 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
     emptyEl.hidden = visible > 0;
   }
 
+  function enrichExistingCard(card: HTMLElement, member: CommunityMemberEntry) {
+    card.dataset.claimed = '1';
+
+    const liveName = member.displayName?.trim() || '';
+    if (liveName) {
+      card.dataset.name = `${card.dataset.name ?? ''} ${liveName.toLowerCase()}`.trim();
+      const nameEl = card.querySelector('.member-card-name');
+      if (nameEl) nameEl.textContent = liveName;
+    }
+
+    const liveHandle = member.handle?.trim().replace(/^@/, '') || '';
+    if (liveHandle) {
+      card.dataset.handle = `${card.dataset.handle ?? ''} ${liveHandle.toLowerCase()}`.trim();
+    }
+
+    const liveBio = member.bio?.trim() || '';
+    if (liveBio) {
+      card.dataset.bio = `${card.dataset.bio ?? ''} ${liveBio.toLowerCase()}`.trim();
+      let bioEl = card.querySelector('.member-card-bio') as HTMLParagraphElement | null;
+      if (!bioEl) {
+        bioEl = document.createElement('p');
+        bioEl.className = 'member-card-bio';
+        const headEl = card.querySelector('.member-card-head');
+        if (headEl && headEl.nextSibling) {
+          card.insertBefore(bioEl, headEl.nextSibling);
+        } else {
+          card.appendChild(bioEl);
+        }
+      }
+      bioEl.textContent = liveBio;
+    }
+
+    const liveAvatar = member.avatarUrl?.trim() || '';
+    if (liveAvatar) {
+      const avatarEl = card.querySelector('.member-avatar') as HTMLImageElement | null;
+      if (avatarEl && avatarEl.tagName === 'IMG') {
+        avatarEl.src = liveAvatar;
+        if (liveName) avatarEl.alt = liveName;
+      }
+    }
+
+    const badgeEl = card.querySelector('.role-badge');
+    if (badgeEl) {
+      badgeEl.className = 'role-badge role-claimed';
+      badgeEl.textContent = member.isMaintainer ? 'Maintainer' : 'Member';
+    }
+  }
+
+  function createLiveMemberCard(member: CommunityMemberEntry): HTMLElement {
+    const displayName = resolveMemberDisplayName(member);
+    const cleanHandle = member.handle?.trim().replace(/^@/, '') || '';
+    const githubLogin = member.githubLogin?.trim() || '';
+    const bio = member.bio?.trim() || '';
+
+    const article = document.createElement('article');
+    article.className = 'member-card';
+    article.dataset.claimed = '1';
+    article.dataset.name = displayName.toLowerCase();
+    article.dataset.handle = [cleanHandle, githubLogin, member.did]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+    article.dataset.bio = bio.toLowerCase();
+    article.dataset.popular = '1';
+    article.dataset.stars = '0';
+    article.dataset.plugins = '0';
+
+    const head = document.createElement('a');
+    head.href = buildMemberProfileHref(base, member);
+    head.className = 'member-card-head';
+
+    const avatarSrc =
+      member.avatarUrl?.trim() ||
+      (githubLogin ? `https://github.com/${encodeURIComponent(githubLogin)}.png?size=160` : '');
+
+    if (avatarSrc) {
+      const img = document.createElement('img');
+      img.src = avatarSrc;
+      img.alt = displayName;
+      img.className = 'member-avatar';
+      img.width = 46;
+      img.height = 46;
+      img.loading = 'lazy';
+      head.appendChild(img);
+    } else {
+      const monogram = document.createElement('div');
+      monogram.className = 'member-avatar member-avatar-monogram';
+      monogram.setAttribute('aria-hidden', 'true');
+      monogram.textContent = getInitials(displayName, cleanHandle, member.did);
+      head.appendChild(monogram);
+    }
+
+    const titles = document.createElement('div');
+    titles.className = 'member-card-titles';
+
+    const nameRow = document.createElement('div');
+    nameRow.className = 'member-card-name-row';
+
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'member-card-name';
+    nameSpan.textContent = displayName;
+    nameRow.appendChild(nameSpan);
+
+    const roleSpan = document.createElement('span');
+    roleSpan.className = 'role-badge role-claimed';
+    roleSpan.textContent = member.isMaintainer ? 'Maintainer' : 'Member';
+    nameRow.appendChild(roleSpan);
+
+    titles.appendChild(nameRow);
+
+    const handleDiv = document.createElement('div');
+    handleDiv.className = 'member-card-handle';
+    handleDiv.textContent = cleanHandle
+      ? `@${cleanHandle}`
+      : githubLogin
+        ? `@${githubLogin}`
+        : member.did;
+    titles.appendChild(handleDiv);
+
+    head.appendChild(titles);
+    article.appendChild(head);
+
+    if (bio) {
+      const bioP = document.createElement('p');
+      bioP.className = 'member-card-bio';
+      bioP.textContent = bio;
+      article.appendChild(bioP);
+    }
+
+    const foot = document.createElement('div');
+    foot.className = 'member-card-foot';
+    const footLabel = document.createElement('span');
+    footLabel.textContent =
+      member.ueVersions.length > 0 ? `UE ${member.ueVersions.join(', ')}` : 'Community Member';
+    foot.appendChild(footLabel);
+    article.appendChild(foot);
+
+    return article;
+  }
+
+  function createFeaturedCardFromMember(
+    member: CommunityMemberEntry,
+    matchedCard?: HTMLElement,
+  ): HTMLElement {
+    const displayName = resolveMemberDisplayName(member);
+    const cleanHandle = member.handle?.trim().replace(/^@/, '') || '';
+    const githubLogin = member.githubLogin?.trim() || '';
+    const bio = member.bio?.trim() || '';
+    const href = matchedCard
+      ? (matchedCard.querySelector<HTMLAnchorElement>('.member-card-head')?.getAttribute('href') ??
+        buildMemberProfileHref(base, member))
+      : buildMemberProfileHref(base, member);
+
+    const article = document.createElement('article');
+    article.className = 'featured-member-card';
+
+    const head = document.createElement('a');
+    head.href = href;
+    head.className = 'featured-member-head';
+
+    const avatarSrc =
+      member.avatarUrl?.trim() ||
+      matchedCard?.querySelector<HTMLImageElement>('.member-avatar')?.getAttribute('src') ||
+      (githubLogin ? `https://github.com/${encodeURIComponent(githubLogin)}.png?size=160` : '');
+    if (avatarSrc) {
+      const img = document.createElement('img');
+      img.src = avatarSrc;
+      img.alt = displayName;
+      img.className = 'featured-avatar';
+      img.width = 64;
+      img.height = 64;
+      img.loading = 'lazy';
+      head.appendChild(img);
+    }
+
+    const identity = document.createElement('div');
+    identity.className = 'featured-identity';
+
+    const nameRow = document.createElement('div');
+    nameRow.className = 'featured-name-row';
+
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'featured-name';
+    nameSpan.textContent = displayName;
+    nameRow.appendChild(nameSpan);
+
+    const roleSpan = document.createElement('span');
+    roleSpan.className = 'role-badge role-claimed';
+    roleSpan.textContent = member.isMaintainer ? 'Maintainer' : 'Member';
+    nameRow.appendChild(roleSpan);
+
+    identity.appendChild(nameRow);
+
+    const handleDiv = document.createElement('div');
+    handleDiv.className = 'featured-handle';
+    handleDiv.textContent = cleanHandle
+      ? `@${cleanHandle}`
+      : githubLogin
+        ? `@${githubLogin}`
+        : member.did;
+    identity.appendChild(handleDiv);
+
+    head.appendChild(identity);
+    article.appendChild(head);
+
+    if (bio) {
+      const bioP = document.createElement('p');
+      bioP.className = 'featured-bio';
+      bioP.textContent = bio;
+      article.appendChild(bioP);
+    }
+
+    let topPlugins: Array<{ id: string; name: string; imageUrl?: string | null }> = [];
+    if (matchedCard?.dataset.pluginThumbs) {
+      try {
+        const parsed = JSON.parse(matchedCard.dataset.pluginThumbs);
+        if (Array.isArray(parsed)) topPlugins = parsed;
+      } catch {
+        // Ignore malformed plugin thumbs JSON
+      }
+    }
+
+    if (topPlugins.length > 0) {
+      const strip = document.createElement('div');
+      strip.className = 'mini-plugin-strip';
+      for (const p of topPlugins) {
+        const thumbLink = document.createElement('a');
+        thumbLink.href = `${base}/resources/${p.id}/`;
+        thumbLink.className = 'mini-plugin-thumb';
+        thumbLink.title = p.name;
+
+        const placeholder = document.createElement('div');
+        placeholder.className = 'mini-plugin-placeholder';
+        const placeholderSpan = document.createElement('span');
+        placeholderSpan.textContent = p.name;
+        placeholder.appendChild(placeholderSpan);
+
+        if (p.imageUrl) {
+          const img = document.createElement('img');
+          img.src = p.imageUrl;
+          img.alt = p.name;
+          img.loading = 'lazy';
+          placeholder.hidden = true;
+          img.addEventListener('error', () => {
+            img.hidden = true;
+            placeholder.hidden = false;
+          });
+          thumbLink.appendChild(img);
+        }
+        thumbLink.appendChild(placeholder);
+        strip.appendChild(thumbLink);
+      }
+      article.appendChild(strip);
+    }
+
+    const foot = document.createElement('div');
+    foot.className = 'featured-card-foot';
+    const pluginCount = Number(matchedCard?.dataset.plugins ?? 0);
+    const totalStars = Number(matchedCard?.dataset.stars ?? 0);
+    const leftSpan = document.createElement('span');
+    const rightSpan = document.createElement('span');
+    if (matchedCard && (pluginCount > 0 || totalStars > 0)) {
+      leftSpan.textContent = `${pluginCount} plugin${pluginCount === 1 ? '' : 's'}`;
+      rightSpan.textContent = `★ ${totalStars.toLocaleString()}`;
+    } else {
+      leftSpan.textContent = 'Community Member';
+      rightSpan.textContent =
+        member.ueVersions.length > 0 ? `UE ${member.ueVersions.join(', ')}` : '';
+    }
+    foot.appendChild(leftSpan);
+    if (rightSpan.textContent) {
+      foot.appendChild(rightSpan);
+    }
+    article.appendChild(foot);
+
+    return article;
+  }
+
+  function updateFeaturedMembers(
+    communityMembers: CommunityMemberEntry[],
+    matchedCards: Map<string, HTMLElement>,
+  ) {
+    const featuredGrid = document.querySelector('.featured-members-grid') as HTMLElement | null;
+    if (!featuredGrid || communityMembers.length === 0) return;
+
+    const existingFeatured = Array.from(featuredGrid.querySelectorAll('.featured-member-card'));
+    const hasResolvedProfile = (m: CommunityMemberEntry) =>
+      Boolean(m.displayName || m.bio || m.avatarUrl || m.githubLogin);
+    const rankedClaimed = [...communityMembers].sort((a, b) => {
+      const aPop = Number(matchedCards.get(a.did)?.dataset.popular ?? 0);
+      const bPop = Number(matchedCards.get(b.did)?.dataset.popular ?? 0);
+      if (bPop !== aPop) return bPop - aPop;
+      const profileDiff = Number(hasResolvedProfile(b)) - Number(hasResolvedProfile(a));
+      if (profileDiff !== 0) return profileDiff;
+      return Number(Boolean(b.displayName)) - Number(Boolean(a.displayName));
+    });
+
+    const claimedFeatured = rankedClaimed
+      .slice(0, 4)
+      .map((m) => createFeaturedCardFromMember(m, matchedCards.get(m.did)));
+
+    const claimedHandles = new Set(
+      rankedClaimed
+        .map((m) => m.githubLogin?.trim().toLowerCase())
+        .filter((v): v is string => Boolean(v)),
+    );
+    const remainingUnclaimed = existingFeatured.filter((card) => {
+      const handleText = card.querySelector('.featured-handle')?.textContent ?? '';
+      const handle = handleText.replace(/^@/, '').trim().toLowerCase();
+      return !claimedHandles.has(handle);
+    });
+
+    featuredGrid.replaceChildren(...[...claimedFeatured, ...remainingUnclaimed].slice(0, 4));
+  }
+
+  async function hydrateCommunityMembers() {
+    const communityMembers = await fetchCommunityMembers(base);
+    if (communityMembers.length === 0) return;
+
+    await resolveMissingMemberProfiles(communityMembers);
+
+    const matchedCards = new Map<string, HTMLElement>();
+    for (const member of communityMembers) {
+      const ghLogin = member.githubLogin?.trim().toLowerCase() ?? '';
+      const existing = ghLogin
+        ? cards.find((c) => (c.dataset.handle ?? '').toLowerCase() === ghLogin)
+        : undefined;
+
+      if (existing) {
+        enrichExistingCard(existing, member);
+        matchedCards.set(member.did, existing);
+      } else {
+        const card = createLiveMemberCard(member);
+        cards.push(card);
+        gridEl.appendChild(card);
+      }
+    }
+
+    updateFeaturedMembers(communityMembers, matchedCards);
+    updateMembers();
+  }
+
   filterBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
       activeFilter = btn.dataset.memberFilter ?? 'all';
@@ -434,9 +809,66 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
 
   searchEl.addEventListener('input', updateMembers);
   sortEl.addEventListener('change', updateMembers);
+
+  function clearHydrating() {
+    document
+      .querySelectorAll('.featured-members-grid, #members-grid')
+      .forEach((el) => el.classList.remove('is-hydrating'));
+  }
+
+  const hydrationTimeout = window.setTimeout(clearHydrating, 600);
+  const membersGate = document.getElementById('members-gate');
+  const membersGateMsg = document.getElementById('members-gate-msg');
+  const membersSignInBtn = document.getElementById('members-sign-in') as HTMLButtonElement | null;
+  const membersWorkspace = document.getElementById('members-workspace');
+
+  membersSignInBtn?.addEventListener('click', () => {
+    const dialog = document.getElementById('login-dialog');
+    if (dialog instanceof HTMLDialogElement) {
+      dialog.showModal();
+      (document.getElementById('login-handle-input') as HTMLInputElement | null)?.focus();
+    }
+  });
+
+  void fetchCurrentUser(normalizeBase(base)).then((me) => {
+    if (!me.authenticated) {
+      window.clearTimeout(hydrationTimeout);
+      if (membersGateMsg) membersGateMsg.textContent = 'Sign in with Bluesky to view the Members Directory.';
+      if (membersSignInBtn) membersSignInBtn.hidden = false;
+      return;
+    }
+    if (!hasStaffAccess(me)) {
+      window.clearTimeout(hydrationTimeout);
+      if (membersGateMsg) membersGateMsg.textContent = 'This page requires Moderator, Editor, or Admin permissions.';
+      return;
+    }
+    if (membersGate) membersGate.hidden = true;
+    if (membersWorkspace) membersWorkspace.hidden = false;
+    void hydrateCommunityMembers().finally(() => {
+      window.clearTimeout(hydrationTimeout);
+      clearHydrating();
+    });
+  });
 </script>
 
-<style>
+<style is:global>
+  .members-gate {
+    margin: 1.25rem 0;
+    padding: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+  .members-gate h1 {
+    margin: 0;
+    font-size: 1.35rem;
+  }
+  .members-gate[hidden],
+  .members-page[hidden],
+  #members-sign-in[hidden] {
+    display: none;
+  }
   .members-page {
     padding: 0.75rem 0 2.5rem;
   }
@@ -518,6 +950,11 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 1rem;
+    transition: opacity 0.15s ease;
+  }
+  .featured-members-grid.is-hydrating,
+  .members-grid.is-hydrating {
+    opacity: 0;
   }
   .featured-member-card {
     background: var(--bg);
@@ -632,13 +1069,18 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
     white-space: nowrap;
     max-width: 100%;
   }
-  .featured-stats {
+  .featured-stats,
+  .featured-card-foot {
     display: flex;
     justify-content: space-between;
     font-size: 0.76rem;
     color: var(--text-muted);
     padding-top: 0.45rem;
     border-top: 1px solid var(--border);
+    margin-top: auto;
+  }
+  .mini-plugin-strip + .featured-card-foot {
+    margin-top: 0;
   }
   .directory-toolbar {
     display: flex;
@@ -666,6 +1108,7 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 275px), 1fr));
     gap: 0.9rem;
+    transition: opacity 0.15s ease;
   }
   .member-card {
     background: var(--surface);
@@ -694,6 +1137,14 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
     border: 1px solid var(--border);
     flex-shrink: 0;
     background: var(--bg);
+  }
+  .member-avatar-monogram {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 0.9rem;
+    color: var(--text);
   }
   .member-card-titles {
     min-width: 0;

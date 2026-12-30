@@ -5,17 +5,13 @@ import { codeReviewDispatch, refreshDispatch } from '../src/lib/adminRefresh.js'
 
 const detail = readFileSync(path.resolve(process.cwd(), 'src/pages/resources/[id].astro'), 'utf8');
 
-describe('admin refresh status dot', () => {
-  it('renders green/yellow/red status dot and workflow polling on [id].astro', () => {
+describe('gated admin refresh button', () => {
+  it('given the detail page, then the hidden refresh button keeps its status dot and enrich status', () => {
+    const button = /<button[^>]*id="admin-refresh-btn"[^>]*>/s.exec(detail)?.[0] ?? '';
+    expect(button).toContain('hidden');
+    expect(button).toContain('data-enrich-status');
+    expect(button).toContain('data-deploy-ref');
     expect(detail).toContain('id="admin-refresh-dot"');
-    expect(detail).toContain('status-green');
-    expect(detail).toContain('status-yellow');
-    expect(detail).toContain('status-red');
-    expect(detail).toContain('data-enrich-status');
-    expect(detail).toContain('data-deploy-ref');
-    expect(detail).toContain('actions/workflows/deploy.yml/dispatches');
-    expect(detail).toContain('actions/workflows/deploy.yml/runs');
-    expect(detail).not.toContain('deploy-pages.yml');
   });
 });
 
@@ -42,11 +38,9 @@ describe('refreshDispatch', () => {
     expect(source).not.toMatch(/^import (?!type )[^;]*site-address/m);
   });
 
-  it('given the detail page, then the button carries the environment it was built for, and the click dispatches with it', () => {
+  it('given the detail page, then the button carries the environment it was built for', () => {
     expect(detail).toMatch(/data-deploy-target=\{deployTarget\}/);
     expect(detail).toMatch(/const deployTarget = siteEnvironment\(\);/);
-    expect(detail).toMatch(/getAttribute\('data-deploy-target'\)/);
-    expect(detail).toMatch(/JSON\.stringify\(\s*refreshDispatch\(/);
   });
 });
 
@@ -69,10 +63,8 @@ describe('codeReviewDispatch', () => {
     expect(() => codeReviewDispatch({ resourceId: 'foo-1', ref: 'main', deployTarget })).toThrow(/deploy target/);
   });
 
-  it('given the detail page, then the code review button carries the page environment and the click dispatches with it', () => {
+  it('given the detail page, then the code review button carries the page environment', () => {
     const button = /<button[^>]*id="admin-code-review-btn"[^>]*>/s.exec(detail)?.[0] ?? '';
     expect(button).toContain('data-deploy-target={deployTarget}');
-    expect(detail).toMatch(/adminCodeReviewBtn\.getAttribute\('data-deploy-target'\)/);
-    expect(detail).toMatch(/JSON\.stringify\(\s*codeReviewDispatch\(/);
   });
 });

@@ -1,4 +1,4 @@
-import { clearAdminToken, type TokenStorage } from './adminToken.js';
+export type TokenStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 import {
   AUTH_ERROR_MESSAGES,
   type AuthErrorCode,
@@ -6,6 +6,12 @@ import {
 } from './authErrorCodes.js';
 
 export const SIGNED_IN_COOKIE_NAME = 'au_signed_in';
+
+export interface GitHubLinkSummary {
+  githubUserId: string;
+  githubLogin: string;
+  verifiedAt: string;
+}
 
 export interface MeResponse {
   authenticated: boolean;
@@ -15,7 +21,12 @@ export interface MeResponse {
   displayName?: string;
   avatar?: string;
   avatarUrl?: string;
+  githubLink?: GitHubLinkSummary | null;
+  roles?: string[];
+  opsScopes?: string[];
 }
+
+export type MeUser = MeResponse;
 
 export interface ClickModifiers {
   ctrlKey?: boolean;
@@ -77,11 +88,38 @@ export async function fetchCurrentUser(
       displayName?: unknown;
       avatar?: unknown;
       avatarUrl?: unknown;
+      githubLink?: unknown;
+      roles?: unknown;
+      opsScopes?: unknown;
     } | null;
     if (!data || data.authenticated !== true) {
       return { authenticated: false };
     }
     const user = data.user && typeof data.user === 'object' ? data.user : data;
+    const rawGitHub =
+      user.githubLink && typeof user.githubLink === 'object'
+        ? (user.githubLink as Partial<GitHubLinkSummary>)
+        : null;
+    const githubLink: GitHubLinkSummary | null | undefined =
+      rawGitHub &&
+      typeof rawGitHub.githubUserId === 'string' &&
+      typeof rawGitHub.githubLogin === 'string' &&
+      typeof rawGitHub.verifiedAt === 'string'
+        ? {
+            githubUserId: rawGitHub.githubUserId,
+            githubLogin: rawGitHub.githubLogin,
+            verifiedAt: rawGitHub.verifiedAt,
+          }
+        : user.githubLink === null
+          ? null
+          : undefined;
+    const roles = Array.isArray(user.roles)
+      ? user.roles.filter((r: unknown): r is string => typeof r === 'string')
+      : undefined;
+    const opsScopes = Array.isArray(user.opsScopes)
+      ? user.opsScopes.filter((s: unknown): s is string => typeof s === 'string')
+      : undefined;
+
     return {
       authenticated: true,
       did: typeof user.did === 'string' ? user.did : undefined,
@@ -90,6 +128,9 @@ export async function fetchCurrentUser(
       displayName: typeof user.displayName === 'string' ? user.displayName : undefined,
       avatar: typeof user.avatar === 'string' ? user.avatar : undefined,
       avatarUrl: typeof user.avatarUrl === 'string' ? user.avatarUrl : undefined,
+      ...(githubLink !== undefined ? { githubLink } : {}),
+      ...(roles !== undefined ? { roles } : {}),
+      ...(opsScopes !== undefined ? { opsScopes } : {}),
     };
   } catch {
     return { authenticated: false };
@@ -108,7 +149,6 @@ export function hasSignedInHint(cookieHeader: string): boolean {
 export function clearLegacyAuthState(storage?: TokenStorage | null): void {
   if (!storage) return;
   try {
-    clearAdminToken(storage);
     storage.removeItem('awesomeue_session');
     storage.removeItem('awesomeue_avatar_url');
   } catch {

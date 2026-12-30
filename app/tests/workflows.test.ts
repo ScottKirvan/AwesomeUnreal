@@ -280,7 +280,7 @@ describe('deploy.yml Cloudflare deploy', () => {
   it('given a push that changes only the Worker, then the workflow runs and deploys it', () => {
     const push = workflow.on.push as { paths: string[] };
     expect(push.paths).toEqual(
-      expect.arrayContaining(['docs/**', 'app/**', 'site-address.*', 'build-environment.*', 'worker/**', '.github/workflows/deploy.yml']),
+      expect.arrayContaining(['docs/**', 'app/**', 'site-address.*', 'web-analytics.*', 'build-environment.*', 'worker/**', '.github/workflows/deploy.yml']),
     );
   });
 
@@ -481,6 +481,30 @@ describe('worker-ci.yml', () => {
     expect(script.indexOf('npm run stage')).toBeLessThan(script.indexOf('test/acceptance.test.ts'));
     expect(script.indexOf('test/acceptance.test.ts')).toBeLessThan(script.indexOf('wrangler deploy --dry-run'));
   });
+
+  it('given the Worker test suite, then it is split across parallel shard jobs that together run every test once', () => {
+    const workflow = readWorkflow('worker-ci.yml') as FullWorkflow & {
+      jobs: Record<string, FullJob & { strategy?: { matrix?: { shard?: number[] }; 'fail-fast'?: boolean } }>;
+    };
+    const sharded = Object.values(workflow.jobs).filter((job) => job.strategy?.matrix?.shard);
+    expect(sharded).toHaveLength(1);
+    const [job] = sharded;
+    const shards = job.strategy!.matrix!.shard!;
+    expect(shards).toEqual(Array.from({ length: shards.length }, (_, i) => i + 1));
+    expect(shards.length).toBeGreaterThan(1);
+    expect(job.strategy!['fail-fast']).toBe(false);
+    const runSteps = (job.steps ?? []).filter((step) => /vitest run/.test(runText(step)));
+    expect(runSteps).toHaveLength(1);
+    expect(runText(runSteps[0])).toContain(`vitest run --shard="$SHARD/${shards.length}" --maxWorkers=2`);
+    expect(runSteps[0].env?.SHARD).toBe('${{ matrix.shard }}');
+    expect(steps.some((s) => /npm test\b/.test(runText(s)))).toBe(false);
+  });
+
+  it('given a newer push to the same pull request, then the older Worker CI run is cancelled', () => {
+    const workflow = readWorkflow('worker-ci.yml');
+    expect(workflow.concurrency?.['cancel-in-progress']).toBe(true);
+    expect(workflow.concurrency?.group).toContain('github.ref');
+  });
 });
 
 describe('workflows that start deploy.yml', () => {
@@ -642,38 +666,38 @@ describe('deploy.yml deploy targets', () => {
   });
 
   describe.skipIf(!bash)('running the Cloudflare job scripts (npm and npx faked)', { timeout: 60_000 }, () => {
-    const commands = (target: { SITE_ENV: string; WRANGLER_ENV: string }) =>
+    const commands = (target: { SITE_ENV: string; WRANGLER_ENV: string; GITHUB_REF_NAME: string }) =>
       runJobScripts(bash!, cloudflare.steps ?? [], target);
 
-    it('given production, then no command names a wrangler environment, so each uses the top-level config', () => {
-      expect(commands({ SITE_ENV: 'production', WRANGLER_ENV: '' })).toEqual([
+    it('given production, then no command names a wrangler environment, so each uses the top-level config, and the Worker learns its branch', () => {
+      expect(commands({ SITE_ENV: 'production', WRANGLER_ENV: '', GITHUB_REF_NAME: 'main' })).toEqual([
         'npm ci',
         'npm run build',
         'npm ci',
         'npm run docs:build',
         'npm ci',
         'npm run stage',
-        'npx wrangler deploy --dry-run',
+        'npx wrangler deploy --dry-run --var DEPLOY_REF:main',
         'npm run check-deploy-config --',
         'npx wrangler d1 migrations apply DB --remote',
         'npm run load-catalog -- --remote --catalog ../app/public/catalog.json',
-        'npx wrangler deploy',
+        'npx wrangler deploy --var DEPLOY_REF:main',
       ]);
     });
 
-    it('given staging, then every check, migration, load and deploy names --env staging', () => {
-      expect(commands({ SITE_ENV: 'staging', WRANGLER_ENV: 'staging' })).toEqual([
+    it('given staging, then every check, migration, load and deploy names --env staging, and the Worker learns its branch', () => {
+      expect(commands({ SITE_ENV: 'staging', WRANGLER_ENV: 'staging', GITHUB_REF_NAME: 'feat/admin-editor-queue' })).toEqual([
         'npm ci',
         'npm run build',
         'npm ci',
         'npm run docs:build',
         'npm ci',
         'npm run stage',
-        'npx wrangler deploy --dry-run --env staging',
+        'npx wrangler deploy --dry-run --env staging --var DEPLOY_REF:feat/admin-editor-queue',
         'npm run check-deploy-config -- --env staging',
         'npx wrangler d1 migrations apply DB --remote --env staging',
         'npm run load-catalog -- --remote --env staging --catalog ../app/public/catalog.json',
-        'npx wrangler deploy --env staging',
+        'npx wrangler deploy --env staging --var DEPLOY_REF:feat/admin-editor-queue',
       ]);
     });
   });
@@ -1151,5 +1175,21 @@ describe('given every workflow step that runs the autoQA script', () => {
 
   it("then each one's job installs the app's packages before it runs", () => {
     expect(runs.filter((run) => !run.installedFirst).map((run) => run.where)).toEqual([]);
+  });
+});
+
+describe('given the release notes footer in release.yml and pre-release-staging.yml', () => {
+  const footers = ['release.yml', 'pre-release-staging.yml'].map((file) => ({
+    file,
+    text: readFileSync(path.join(workflowsDir, file), 'utf8'),
+  }));
+
+  it("then the User Guide link is production's docs address from site-address.mjs", async () => {
+    const { siteAddress } = await import('../../site-address.mjs');
+    for (const { file, text } of footers) expect(text, file).toContain(`[User Guide](${siteAddress('production').docsUrl})`);
+  });
+
+  it('then no workflow links to the retired GitHub Pages site', () => {
+    for (const { file, text } of footers) expect(text, file).not.toContain('.github.io');
   });
 });

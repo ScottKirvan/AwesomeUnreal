@@ -5,12 +5,22 @@ import type { D1Database } from '@cloudflare/workers-types';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestHarness, type TestHarness } from 'wrangler';
 import { normalizeSubjectUrl } from '../../app/src/lib/subjectUrl.js';
-import { forgetInstallationToken, GITHUB_API } from '../src/github.js';
+import { forgetInstallationToken, GITHUB_API, GITHUB_TIMEOUT_MS } from '../src/github.js';
 import { handle } from '../src/index.js';
-import { LIMITS, MAX_REDIRECTS, type Outbound, REACHABILITY_TIMEOUT_MS, SITEVERIFY_URL, type SubmissionEnv } from '../src/submissions.js';
+import {
+  LIMITS,
+  MAX_REDIRECTS,
+  type Outbound,
+  REACHABILITY_TIMEOUT_MS,
+  SITEVERIFY_TIMEOUT_MS,
+  SITEVERIFY_URL,
+  SUBMISSION_DEADLINES,
+  type SubmissionEnv,
+} from '../src/submissions.js';
 import { catalogRecords } from './catalogRecords.js';
 import { appKey, CLIENT_ID, githubStub, INSTALLATION_TOKEN, type RepositoryAnswer } from './githubStub.js';
-import { withinOneWindow } from './rateLimitWindow.js';
+import { d1Baseline } from './freshState.js';
+import { freshRateLimiter, withinOneWindow } from './rateLimitWindow.js';
 import { copyWorkerProject } from './workerProject.js';
 
 // Cloudflare's documented Turnstile test keys and dummy token
@@ -36,6 +46,8 @@ const DUMMY_TOKEN = 'XXXX.DUMMY.TOKEN.XXXX';
 const ORIGIN = 'https://awesomeunreal.scottkirvan.com';
 const CLIENT_IP = '203.0.113.77';
 const LISTED_URL = 'https://github.com/Listed/Plugin';
+// Stands in for a production deadline, so a test sees one pass without waiting seconds.
+const SHORT_DEADLINE_MS = 100;
 
 interface Call {
   url: string;
@@ -57,6 +69,7 @@ function network(
   repositories: Parameters<typeof githubStub>[0]['repositories'] = ROPE_ON_GITHUB,
 ) {
   const github = githubStub({ publicKey: APP_KEY.publicKey, repositories });
+  const refresh = githubStub({ publicKey: REFRESH_KEY.publicKey, clientId: REFRESH_CLIENT_ID, installationRepo: 'ScottKirvan/AwesomeUnreal' });
   const calls: Call[] = [];
   const siteverify = vi.fn((form: URLSearchParams): Response | Promise<Response> => {
     const secret = form.get('secret');
@@ -71,17 +84,31 @@ function network(
   const outbound: Outbound = async (url, init) => {
     calls.push({ url, init });
     if (url === SITEVERIFY_URL) return siteverify(init.body as URLSearchParams);
-    if (url.startsWith(`${GITHUB_API}/`)) return github.outbound(url, init);
+    if (url.startsWith(`${GITHUB_API}/`)) return (forRefreshApp(url, init) ? refresh : github).outbound(url, init);
     const page = pages[url];
     return page ? page() : new Response('<html>a plugin</html>', { status: 200 });
   };
-  return { outbound, calls, siteverify, github: github.requests };
+  return { outbound, calls, siteverify, github: github.requests, refresh: refresh.requests };
+}
+
+// The refresh App is installed on this repository and asks for a token scoped to it; the
+// submission App's requests go to the Data Fork.
+function forRefreshApp(url: string, init: RequestInit): boolean {
+  const path = url.slice(GITHUB_API.length);
+  if (path.startsWith('/repos/ScottKirvan/AwesomeUnreal/')) return true;
+  if (!path.endsWith('/access_tokens')) return false;
+  const body = init.body ? (JSON.parse(String(init.body)) as { repositories?: string[] }) : {};
+  return body.repositories?.includes('AwesomeUnreal') ?? false;
 }
 
 const WITH_APP = { GITHUB_APP_CLIENT_ID: CLIENT_ID, GITHUB_APP_PRIVATE_KEY: APP_KEY.privateKey };
+const REFRESH_CLIENT_ID = 'Iv23liRefreshAppTest';
+const REFRESH_KEY = appKey();
+const WITH_REFRESH_APP = { GITHUB_REFRESH_APP_CLIENT_ID: REFRESH_CLIENT_ID, GITHUB_REFRESH_APP_PRIVATE_KEY: REFRESH_KEY.privateKey };
 
-function context(): ExecutionContext {
-  return { waitUntil: () => {}, passThroughOnException: () => {}, props: {} } as unknown as ExecutionContext;
+// Collects work handed to waitUntil, so a test can wait for what runs after the response.
+function context(pending: Promise<unknown>[] = []): ExecutionContext {
+  return { waitUntil: (work: Promise<unknown>) => pending.push(work), passThroughOnException: () => {}, props: {} } as unknown as ExecutionContext;
 }
 
 function post(body: unknown, headers: Record<string, string> = {}): Request {
@@ -104,12 +131,20 @@ const valid = (overrides: Record<string, unknown> = {}) => ({
 describe('given POST /api/submissions on local D1, with the network stubbed', () => {
   let root: string;
   let server: TestHarness;
+  let migratedEnv: SubmissionEnv;
+  let restoreMigrated: () => Promise<void>;
   let env: SubmissionEnv;
   let db: D1Database;
 
   async function submit(
     body: unknown,
-    options: { secret?: string | null; net?: ReturnType<typeof network>; headers?: Record<string, string>; app?: boolean } = {},
+    options: {
+      secret?: string | null;
+      net?: ReturnType<typeof network>;
+      headers?: Record<string, string>;
+      app?: boolean;
+      env?: Partial<SubmissionEnv>;
+    } = {},
   ) {
     const net = options.net ?? network();
     const secret = options.secret === undefined ? PASSING_SECRET : options.secret;
@@ -117,8 +152,11 @@ describe('given POST /api/submissions on local D1, with the network stubbed', ()
       ...env,
       ...(secret === null ? { TURNSTILE_SECRET_KEY: undefined } : { TURNSTILE_SECRET_KEY: secret }),
       ...(options.app === false ? {} : WITH_APP),
+      ...options.env,
     };
-    const response = await handle(post(body, options.headers), testEnv, context(), {} as Cache, net.outbound);
+    const pending: Promise<unknown>[] = [];
+    const response = await handle(post(body, options.headers), testEnv, context(pending), {} as Cache, net.outbound);
+    await Promise.all(pending);
     return { response, body: (await response.json()) as Record<string, unknown>, net };
   }
 
@@ -143,15 +181,22 @@ describe('given POST /api/submissions on local D1, with the network stubbed', ()
     root = copy.root;
     server = createTestHarness({ root: copy.workerRoot, workers: [{ configPath: './wrangler.jsonc' }] });
     await server.listen();
+    const worker = server.getWorker<SubmissionEnv>();
+    await worker.applyD1Migrations('DB');
+    migratedEnv = await worker.getEnv();
+    db = migratedEnv.DB as unknown as D1Database;
+    restoreMigrated = await d1Baseline(db);
   });
 
   beforeEach(async () => {
     forgetInstallationToken();
-    await server.reset();
-    const worker = server.getWorker<SubmissionEnv>();
-    await worker.applyD1Migrations('DB');
-    env = await worker.getEnv();
-    db = env.DB as unknown as D1Database;
+    await restoreMigrated();
+    const scope = crypto.randomUUID();
+    env = {
+      ...migratedEnv,
+      SUBMISSION_RATE_LIMITER: freshRateLimiter(migratedEnv.SUBMISSION_RATE_LIMITER, scope),
+      PREVIEW_RATE_LIMITER: freshRateLimiter(migratedEnv.PREVIEW_RATE_LIMITER, scope),
+    };
     const [listed, other] = catalogRecords(2);
     for (const record of [
       { ...listed, subjectUrl: LISTED_URL, category: 'AI', categorySlug: 'ai' },
@@ -292,11 +337,15 @@ describe('given POST /api/submissions on local D1, with the network stubbed', ()
         url.startsWith(GITHUB_API)
           ? new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(init.signal?.reason)))
           : net.outbound(url, init);
+      const deadlines = { ...SUBMISSION_DEADLINES, githubMs: SHORT_DEADLINE_MS };
 
-      const response = await handle(post(valid()), { ...env, ...WITH_APP, TURNSTILE_SECRET_KEY: PASSING_SECRET } as SubmissionEnv, context(), {} as Cache, hanging);
+      const started = Date.now();
+      const response = await handle(post(valid()), { ...env, ...WITH_APP, TURNSTILE_SECRET_KEY: PASSING_SECRET } as SubmissionEnv, context(), {} as Cache, hanging, deadlines);
 
       expect(response.status).toBe(201);
       expect((await rows())[0]).toMatchObject({ name: 'rope-physics', name_source: 'url_path' });
+      expect(Date.now() - started).toBeGreaterThanOrEqual(SHORT_DEADLINE_MS);
+      expect(Date.now() - started).toBeLessThan(SHORT_DEADLINE_MS + 2000);
     });
 
     it('then, with the GitHub App configured, the name is read with an installation token from the App\'s key', async () => {
@@ -536,6 +585,58 @@ describe('given POST /api/submissions on local D1, with the network stubbed', ()
     });
   });
 
+  describe('when a submission is accepted, autoQA is started at once', () => {
+    const autoqaDispatches = (net: ReturnType<typeof network>) =>
+      net.refresh.filter((r) => r.method === 'POST' && r.path === '/repos/ScottKirvan/AwesomeUnreal/actions/workflows/autoqa.yml/dispatches');
+
+    it('then, with the refresh App, production starts autoqa.yml from main for production', async () => {
+      const { response, net } = await submit(valid(), { env: WITH_REFRESH_APP });
+
+      expect(response.status).toBe(201);
+      expect(autoqaDispatches(net).map((r) => [r.authorization, r.body])).toEqual([
+        [`Bearer ${INSTALLATION_TOKEN}`, { ref: 'main', inputs: { deploy_target: 'production' } }],
+      ]);
+    });
+
+    it('then staging starts it from the branch it was deployed from, for staging', async () => {
+      const { net } = await submit(valid(), { env: { ...WITH_REFRESH_APP, SITE_ENV: 'staging', DEPLOY_REF: 'feat/x' } as Partial<SubmissionEnv> });
+
+      expect(autoqaDispatches(net).map((r) => r.body)).toEqual([{ ref: 'feat/x', inputs: { deploy_target: 'staging' } }]);
+    });
+
+    it('then staging without its deploy branch starts nothing', async () => {
+      const { response, net } = await submit(valid(), { env: { ...WITH_REFRESH_APP, SITE_ENV: 'staging' } as Partial<SubmissionEnv> });
+
+      expect(response.status).toBe(201);
+      expect(net.refresh).toEqual([]);
+    });
+
+    it('then, without the refresh App, nothing is started and the submission is still recorded', async () => {
+      const { response, net } = await submit(valid());
+
+      expect(response.status).toBe(201);
+      expect(net.refresh).toEqual([]);
+      expect(await rows()).toHaveLength(1);
+    });
+
+    it('then, when GitHub refuses the dispatch, the submission is still recorded as received', async () => {
+      const net = network();
+      const failing = { ...net, outbound: (async (url, init) => (url.endsWith('/autoqa.yml/dispatches') ? new Response('boom', { status: 500 }) : net.outbound(url, init))) as Outbound };
+
+      const { response } = await submit(valid(), { net: failing, env: WITH_REFRESH_APP });
+
+      expect(response.status).toBe(201);
+      expect((await rows()).map((r) => r.status)).toEqual(['received']);
+    });
+
+    it('then a refused submission starts nothing', async () => {
+      const { response, net } = await submit(valid({ url: LISTED_URL }), { env: WITH_REFRESH_APP });
+
+      expect(response.status).toBe(409);
+      expect(net.refresh).toEqual([]);
+    });
+  });
+
   describe('when the GitHub App is not configured', () => {
     it('then a submission is refused with 503 not_configured before any request is made, and nothing is stored', async () => {
       const { response, body, net } = await submit(valid(), { app: false });
@@ -575,6 +676,37 @@ describe('given POST /api/submissions on local D1, with the network stubbed', ()
       const response = await handle(request, turnstileOnly, context(), {} as Cache, network().outbound);
 
       expect(((await response.json()) as { accepting: boolean }).accepting).toBe(false);
+    });
+  });
+
+  describe('when no deadlines are passed, as in production', () => {
+    it('then the deadlines are 5 seconds for siteverify, 8 for the submitted URL and 5 for GitHub', () => {
+      expect([SITEVERIFY_TIMEOUT_MS, REACHABILITY_TIMEOUT_MS, GITHUB_TIMEOUT_MS]).toEqual([5000, 8000, 5000]);
+      expect(SUBMISSION_DEADLINES).toEqual({ reachabilityMs: REACHABILITY_TIMEOUT_MS, githubMs: GITHUB_TIMEOUT_MS });
+    });
+
+    it('then a submission gives siteverify, the submitted URL and GitHub those deadlines', async () => {
+      const timeouts = vi.spyOn(AbortSignal, 'timeout');
+      try {
+        const { response } = await submit(valid());
+
+        expect(response.status).toBe(201);
+        expect(timeouts.mock.calls.map(([ms]) => ms)).toEqual([SITEVERIFY_TIMEOUT_MS, REACHABILITY_TIMEOUT_MS, GITHUB_TIMEOUT_MS]);
+      } finally {
+        timeouts.mockRestore();
+      }
+    });
+
+    it('then a preview gives GitHub its deadline', async () => {
+      const timeouts = vi.spyOn(AbortSignal, 'timeout');
+      try {
+        const { response } = await previewOf('https://github.com/someone/rope-physics');
+
+        expect(response.status).toBe(200);
+        expect(timeouts.mock.calls.map(([ms]) => ms)).toEqual([GITHUB_TIMEOUT_MS]);
+      } finally {
+        timeouts.mockRestore();
+      }
     });
   });
 
@@ -682,12 +814,15 @@ describe('given POST /api/submissions on local D1, with the network stubbed', ()
           ? new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(init.signal?.reason)))
           : net.outbound(target, init);
 
+      const deadlines = { ...SUBMISSION_DEADLINES, reachabilityMs: SHORT_DEADLINE_MS };
+
       const started = Date.now();
-      const response = await handle(post(valid({ url })), { ...env, ...WITH_APP, TURNSTILE_SECRET_KEY: PASSING_SECRET } as SubmissionEnv, context(), {} as Cache, hanging);
+      const response = await handle(post(valid({ url })), { ...env, ...WITH_APP, TURNSTILE_SECRET_KEY: PASSING_SECRET } as SubmissionEnv, context(), {} as Cache, hanging, deadlines);
 
       expect(response.status).toBe(400);
-      expect(await response.json()).toMatchObject({ message: `url could not be reached: no answer within ${REACHABILITY_TIMEOUT_MS / 1000} seconds` });
-      expect(Date.now() - started).toBeLessThan(REACHABILITY_TIMEOUT_MS + 2000);
+      expect(await response.json()).toMatchObject({ message: `url could not be reached: no answer within ${SHORT_DEADLINE_MS / 1000} seconds` });
+      expect(Date.now() - started).toBeGreaterThanOrEqual(SHORT_DEADLINE_MS);
+      expect(Date.now() - started).toBeLessThan(SHORT_DEADLINE_MS + 2000);
     });
 
     it('then redirects are followed by hand, and a chain ending in 200 is accepted', async () => {

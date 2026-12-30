@@ -18,7 +18,7 @@ describe('hearts use the pink Lucide heart icon', () => {
     expect(icon).toContain('#ec4899');
   });
 
-  it.each(['pages/members/[owner].astro', 'pages/members.astro', 'pages/resources/[id].astro'])(
+  it.each(['components/MemberProfileView.astro', 'pages/members.astro', 'pages/resources/[id].astro'])(
     '%s uses the pink heart for sponsor links',
     (page) => {
       const text = readFileSync(path.join(srcDir, page), 'utf8');

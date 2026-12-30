@@ -50,6 +50,7 @@ export interface ItemMaintainer {
 
 export interface Resource {
   itemId?: string;
+  authorDid?: string;
   maintainers?: readonly ItemMaintainer[];
   isGitHubOrgAdmin?: boolean;
 }
@@ -68,12 +69,21 @@ export type Action =
   | 'maintainer:claim_org_item'
   | 'maintainer:tier_1_tooling'
   | 'mod:appview'
+  | 'review:delete'
+  | 'stack:delete'
+  | 'feed:create'
+  | 'feed:delete'
+  | 'watch:delete'
+  | 'webhook:manage'
+  | 'webhook:delete'
   | 'editor:curate'
   | 'ops:petitions'
   | 'ops:backend'
   | 'ops:reports'
   | 'ops:user_edit'
   | 'ops:data_mgmt'
+  | 'ops:manage_scopes'
+  | 'mod:suspend_did'
   | 'admin:manage_roles'
   | 'owner:manage_admins'
   | 'owner:billing_org'
@@ -90,9 +100,11 @@ export interface PermissionDecision {
 interface AuthorityRule {
   roles?: readonly Role[];
   opsScope?: OpsScope;
+  opsScopes?: readonly OpsScope[];
   maintainerRoles?: readonly ItemMaintainerRole[];
   requiresMaintainerIfResourcePresent?: boolean;
   requiresGitHubOrgAdmin?: boolean;
+  allowAuthorOwner?: boolean;
   adminBypass?: boolean;
 }
 
@@ -153,6 +165,27 @@ const ACTION_POLICIES: Record<Action, ActionPolicy> = {
   'mod:appview': {
     authority: { roles: ['mod'], opsScope: 'mod', adminBypass: true },
   },
+  'review:delete': {
+    authority: { roles: ['mod'], opsScope: 'mod', allowAuthorOwner: true, adminBypass: true },
+  },
+  'stack:delete': {
+    authority: { roles: ['mod'], opsScope: 'mod', allowAuthorOwner: true, adminBypass: true },
+  },
+  'feed:create': {
+    authority: { roles: ['mod', 'editor'], opsScopes: ['mod', 'edit'], adminBypass: true },
+  },
+  'feed:delete': {
+    authority: { roles: ['mod', 'editor'], opsScopes: ['mod', 'edit'], adminBypass: true },
+  },
+  'watch:delete': {
+    authority: { allowAuthorOwner: true, adminBypass: false },
+  },
+  'webhook:manage': {
+    authority: { roles: ['mod', 'editor'], opsScopes: ['mod', 'edit'], adminBypass: true },
+  },
+  'webhook:delete': {
+    authority: { allowAuthorOwner: true, adminBypass: false },
+  },
   'editor:curate': {
     authority: { roles: ['editor'], opsScope: 'edit', adminBypass: true },
   },
@@ -170,6 +203,12 @@ const ACTION_POLICIES: Record<Action, ActionPolicy> = {
   },
   'ops:data_mgmt': {
     authority: { opsScope: 'data_mgmt', adminBypass: true },
+  },
+  'ops:manage_scopes': {
+    authority: { adminBypass: true },
+  },
+  'mod:suspend_did': {
+    authority: { roles: ['mod'], opsScope: 'mod', adminBypass: true },
   },
   'admin:manage_roles': {
     authority: { adminBypass: true },
@@ -224,11 +263,15 @@ function checkAuthority(
     return true;
   }
 
+  if (rule.allowAuthorOwner && resource?.authorDid && resource.authorDid === did) {
+    return true;
+  }
+
   const matchesRole = rule.roles?.some((role) => hasRole(subject, role)) ?? false;
   const matchesOpsScope =
-    rule.opsScope !== undefined &&
     hasRole(subject, 'ops') &&
-    (subject.opsScopes?.includes(rule.opsScope) ?? false);
+    ((rule.opsScope !== undefined && (subject.opsScopes?.includes(rule.opsScope) ?? false)) ||
+      (rule.opsScopes?.some((scope) => subject.opsScopes?.includes(scope) ?? false) ?? false));
 
   if (!matchesRole && !matchesOpsScope) {
     return false;

@@ -189,6 +189,41 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
         </form>
       </div>
     </header>
+    <script is:inline>
+      (() => {
+        try {
+          if (
+            !document.cookie
+              .split(";")
+              .some((c) => c.trim().startsWith("au_signed_in=1"))
+          )
+            return;
+          const authLink = document.getElementById("auth-nav-link");
+          const logoutBtn = document.getElementById("auth-logout-btn");
+          if (logoutBtn) logoutBtn.hidden = false;
+          if (!authLink) return;
+          authLink.classList.add("nav-avatar-link");
+          authLink.setAttribute("aria-label", "Profile");
+          const avatarUrl = localStorage.getItem("awesomeue_avatar_url");
+          if (avatarUrl && /^https?:\/\//i.test(avatarUrl)) {
+            const img = document.createElement("img");
+            img.src = avatarUrl;
+            img.alt = "Profile";
+            img.className = "nav-avatar";
+            authLink.replaceChildren(img);
+          } else {
+            authLink.innerHTML =
+              '<span class="nav-avatar nav-avatar-fallback" aria-hidden="true">' +
+              '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+              '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>' +
+              '<circle cx="12" cy="7" r="4"></circle>' +
+              "</svg></span>";
+          }
+        } catch {
+          // Ignore storage/DOM errors
+        }
+      })();
+    </script>
 
     <main class="container">
       <slot />
@@ -673,8 +708,19 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
         }
       }
 
+      function updateStaffNav(user: MeUser | null) {
+        const staffAccess = hasStaffAccess(user);
+        const editorAccess = hasEditorAccess(user);
+        if (navStaffLinks) navStaffLinks.hidden = !staffAccess;
+        if (navMembersLink) navMembersLink.hidden = !staffAccess;
+        if (navAdminLink) navAdminLink.hidden = !staffAccess;
+        if (navReviewLink) navReviewLink.hidden = !editorAccess;
+        if (navBadgesLink) navBadgesLink.hidden = !editorAccess;
+      }
+
       function renderLoggedOut() {
         isAuthenticated = false;
+        updateStaffNav(null);
         if (authLink) {
           authLink.classList.remove("nav-avatar-link");
           authLink.setAttribute("href", `${base}/profile/`);
@@ -685,6 +731,15 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
         if (logoutBtn) {
           logoutBtn.hidden = true;
         }
+      }
+
+      function renderAvatarFallbackSvg(target: HTMLElement) {
+        target.innerHTML =
+          '<span class="nav-avatar nav-avatar-fallback" aria-hidden="true">' +
+          '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+          '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>' +
+          '<circle cx="12" cy="7" r="4"></circle>' +
+          "</svg></span>";
       }
 
       function renderLoggedIn(title: string, avatarUrl: string | null) {
@@ -760,14 +815,6 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
           storage,
         );
       });
-
-      function hasLegacySession(): boolean {
-        try {
-          return Boolean(readAdminToken(localStorage));
-        } catch {
-          return false;
-        }
-      }
 
       const authError = consumeAuthErrorFromUrl(window.location.search);
       if (
@@ -999,5 +1046,6 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
         margin-top: 0.35rem;
       }
     </style>
+    {analyticsLoader && <script is:inline set:html={analyticsLoader} />}
   </body>
 </html>

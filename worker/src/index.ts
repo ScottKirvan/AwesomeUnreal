@@ -1,3 +1,6 @@
+import { ADMIN_API_PREFIX, type AdminEnv, handleAdminApi } from './admin/routes.js';
+import { API_AUTHOR_META_ROUTE, handleAuthorMetaRoute } from './authorMeta/routes.js';
+import { API_GITHUB_LINK_ROUTE, handleGitHubLinkRoute } from './auth/githubOAuth.js';
 import { API_ME_ROUTE, type AuthEnv, handleApiMe, handleOAuthRoute } from './auth/routes.js';
 import { cachedForGeneration } from './cache.js';
 import { catalogBody } from './catalog.js';
@@ -11,13 +14,30 @@ import {
   handleProfileMediaUpload,
   PROFILE_MEDIA_SERVE_PREFIX,
 } from './profile/media.js';
+import { API_MEMBERS_ROUTE, handleMembersRoute } from './profile/members.js';
 import { API_PROFILE_ROUTE, handleProfileRoute } from './profile/routes.js';
+import {
+  API_RATINGS_SUMMARY_ROUTE,
+  API_REVIEWS_ROUTE,
+  handleRatingsSummaryRoute,
+  handleReviewsRoute,
+} from './reviews/routes.js';
+import { API_FEEDS_ROUTE, handleFeedsRoute } from './feeds/routes.js';
+import { API_PETITIONS_ROUTE, handlePetitionsRoute } from './petitions/routes.js';
+import { API_STACKS_ROUTE, handleStacksRoute } from './stacks/routes.js';
+import { API_WATCH_ROUTE, handleWatchRoute } from './watch/routes.js';
+import {
+  API_DISCORD_WEBHOOKS_ROUTE,
+  handleDiscordWebhooksRoute,
+} from './webhooks/discordRoutes.js';
 import { IMAGE_ROUTE, imageFile, MAX_ID_LENGTH, resourceBody, resourceImagesBody } from './resources.js';
 import {
   type Outbound,
   preview,
   submissionConfig,
   SUBMISSION_CONFIG_ROUTE,
+  SUBMISSION_DEADLINES,
+  type SubmissionDeadlines,
   SUBMISSION_PREVIEW_ROUTE,
   SUBMISSIONS_ROUTE,
   submit,
@@ -145,17 +165,29 @@ export async function handle(
   ctx: ExecutionContext,
   cache: Cache,
   outbound: Outbound = defaultOutbound,
+  deadlines: SubmissionDeadlines = SUBMISSION_DEADLINES,
 ): Promise<Response> {
   const { pathname } = new URL(request.url);
   const route =
     pathname === FEED_ROUTE ? feed
     : pathname === MCP_ROUTE ? mcp
     : pathname.startsWith('/oauth/') ? (r: Request, e: AuthEnv) => handleOAuthRoute(r, e, outbound)
+    : pathname === API_GITHUB_LINK_ROUTE ? (r: Request, e: AuthEnv) => handleGitHubLinkRoute(r, e)
+    : pathname === API_MEMBERS_ROUTE ? (r: Request, e: AuthEnv) => handleMembersRoute(r, e, outbound)
     : pathname === API_PROFILE_ROUTE ? (r: Request, e: AuthEnv) => handleProfileRoute(r, e, outbound)
+    : pathname === API_AUTHOR_META_ROUTE ? (r: Request, e: AuthEnv) => handleAuthorMetaRoute(r, e, outbound)
+    : pathname === API_PETITIONS_ROUTE ? (r: Request, e: AuthEnv) => handlePetitionsRoute(r, e)
+    : pathname === API_REVIEWS_ROUTE ? (r: Request, e: AuthEnv) => handleReviewsRoute(r, e, outbound)
+    : pathname === API_RATINGS_SUMMARY_ROUTE ? (r: Request, e: AuthEnv) => handleRatingsSummaryRoute(r, e)
+    : pathname === API_WATCH_ROUTE ? (r: Request, e: AuthEnv) => handleWatchRoute(r, e, outbound)
+    : pathname === API_STACKS_ROUTE ? (r: Request, e: AuthEnv) => handleStacksRoute(r, e, outbound)
+    : pathname === API_FEEDS_ROUTE ? (r: Request, e: AuthEnv) => handleFeedsRoute(r, e, outbound)
+    : pathname === API_DISCORD_WEBHOOKS_ROUTE ? (r: Request, e: AuthEnv) => handleDiscordWebhooksRoute(r, e)
     : pathname === API_PROFILE_MEDIA_ROUTE ? (r: Request, e: AuthEnv) => handleProfileMediaUpload(r, e)
     : pathname.startsWith(PROFILE_MEDIA_SERVE_PREFIX) ? (r: Request, e: AuthEnv) => handleProfileMediaServe(r, e)
-    : pathname === SUBMISSIONS_ROUTE ? (r: Request, e: Env) => submit(r, e, outbound)
-    : pathname === SUBMISSION_PREVIEW_ROUTE ? (r: Request, e: Env) => preview(r, e, outbound)
+    : pathname === SUBMISSIONS_ROUTE ? (r: Request, e: Env, c: ExecutionContext) => submit(r, e, outbound, c, deadlines)
+    : pathname === SUBMISSION_PREVIEW_ROUTE ? (r: Request, e: Env) => preview(r, e, outbound, deadlines)
+    : pathname.startsWith(ADMIN_API_PREFIX) ? (r: Request, e: AdminEnv) => handleAdminApi(r, e, outbound)
     : pathname.startsWith('/api/') ? api
     : null;
   if (route) {

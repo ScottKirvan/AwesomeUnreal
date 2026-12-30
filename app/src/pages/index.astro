@@ -149,7 +149,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
               <path d="M2 17l10 5 10-5"></path>
               <path d="M2 12l10 5 10-5"></path>
             </svg>
-            <span>Plugins</span>
+            <span>Plugins &amp; Resources</span>
           </span>
           <span class="top-section-right">
             <span class="check-badge" aria-hidden="true">✓</span>
@@ -177,9 +177,11 @@ const searchableNewsItems = Array.from(newsItemMap.values());
         </a>
 
         <a
+          id="sidebar-members-link"
           href={`${base}/members/`}
           class="top-section-row"
           data-section="members"
+          hidden
         >
           <span class="tree-label">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -188,7 +190,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
               <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
               <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
             </svg>
-            <span>Members</span>
+            <span>Members (admin)</span>
           </span>
           <span class="top-section-right">
             <span class="pill-count">{maintainers.length}</span>
@@ -793,6 +795,15 @@ const searchableNewsItems = Array.from(newsItemMap.values());
   } from '../lib/sort.js';
   import { matchesCatalogQuery, normalizeCatalogQuery } from '../lib/catalogSearch.js';
   import { categoryFeedPath } from '../lib/generators.js';
+  import { hasStaffAccess } from '../lib/adminGate.js';
+  import { fetchCurrentUser, hasSignedInHint } from '../lib/authLoginUi.js';
+  import {
+    buildMemberProfileHref,
+    fetchCommunityMembers,
+    resolveMemberDisplayName,
+    resolveMissingMemberProfiles,
+    type CommunityMemberEntry,
+  } from '../lib/membersDirectory.js';
 
   const SORT_LABELS: Record<SortKey, string> = {
     popular: 'Popular',
@@ -825,6 +836,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
   const rssEl = document.getElementById('rss-link') as HTMLAnchorElement;
   const emptyEl = document.getElementById('empty-state') as HTMLParagraphElement;
   const maintainerResultsEl = document.getElementById('maintainer-results') as HTMLElement;
+  const maintainerGridEl = maintainerResultsEl.querySelector('.maintainer-grid') as HTMLElement;
   const maintainerResultsHeading = document.getElementById('maintainer-results-heading') as HTMLElement;
   const maintainerCards = Array.from(
     maintainerResultsEl.querySelectorAll('.maintainer-card'),
@@ -1162,6 +1174,174 @@ const searchableNewsItems = Array.from(newsItemMap.values());
   syncFromUrl();
   applySortOrder();
   applyFilters();
+
+  function appendUniqueTokens(existing: string | undefined, tokens: string[]): string {
+    const parts = (existing ?? '').split(/\s+/).filter(Boolean);
+    for (const token of tokens) {
+      if (token && !parts.includes(token)) {
+        parts.push(token);
+      }
+    }
+    return parts.join(' ');
+  }
+
+  function formatMemberMeta(member: CommunityMemberEntry): string {
+    const cleanHandle = member.handle?.trim().replace(/^@/, '') ?? '';
+    const githubLogin = member.githubLogin?.trim() ?? '';
+    const handleLabel = cleanHandle
+      ? `@${cleanHandle}`
+      : githubLogin
+        ? `@${githubLogin}`
+        : member.did;
+    const roleLabel = member.isMaintainer ? 'Maintainer' : 'Member';
+    return `${handleLabel} · ${roleLabel}`;
+  }
+
+  function createCommunityMaintainerCard(member: CommunityMemberEntry): HTMLElement {
+    const resolvedName = resolveMemberDisplayName(member);
+    const cleanHandle = member.handle?.trim().replace(/^@/, '') ?? '';
+    const githubLogin = member.githubLogin?.trim() ?? '';
+    const bio = member.bio?.trim() ?? '';
+
+    const card = document.createElement('a');
+    card.href = buildMemberProfileHref(base, member);
+    card.className = 'maintainer-card';
+    card.hidden = true;
+    card.dataset.owner = [cleanHandle.toLowerCase(), githubLogin.toLowerCase(), member.did.toLowerCase()]
+      .filter(Boolean)
+      .join(' ');
+    card.dataset.name = resolvedName.toLowerCase();
+    card.dataset.bio = bio.toLowerCase();
+    card.dataset.company = '';
+    card.dataset.location = '';
+
+    const avatarSrc =
+      member.avatarUrl?.trim() ||
+      (githubLogin ? `https://github.com/${encodeURIComponent(githubLogin)}.png?size=96` : '');
+
+    if (avatarSrc) {
+      const img = document.createElement('img');
+      img.src = avatarSrc;
+      img.alt = resolvedName;
+      img.className = 'maintainer-avatar';
+      img.width = 40;
+      img.height = 40;
+      img.loading = 'lazy';
+      card.appendChild(img);
+    } else {
+      const monogram = document.createElement('div');
+      monogram.className = 'maintainer-avatar maintainer-avatar-monogram';
+      monogram.setAttribute('aria-hidden', 'true');
+      const parts = resolvedName.split(/\s+/).filter(Boolean);
+      monogram.textContent =
+        parts.length >= 2
+          ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+          : resolvedName.slice(0, 2).toUpperCase();
+      card.appendChild(monogram);
+    }
+
+    const info = document.createElement('div');
+    info.className = 'maintainer-info';
+
+    const nameEl = document.createElement('div');
+    nameEl.className = 'maintainer-name';
+    nameEl.textContent = resolvedName;
+    info.appendChild(nameEl);
+
+    const metaEl = document.createElement('div');
+    metaEl.className = 'maintainer-meta';
+    metaEl.textContent = formatMemberMeta(member);
+    info.appendChild(metaEl);
+
+    card.appendChild(info);
+    return card;
+  }
+
+  const sidebarMembersLink = document.getElementById('sidebar-members-link');
+  if (sidebarMembersLink && hasSignedInHint(document.cookie)) {
+    void fetchCurrentUser(base).then((me) => {
+      if (me.authenticated && hasStaffAccess(me)) {
+        sidebarMembersLink.hidden = false;
+      }
+    });
+  }
+
+  fetchCommunityMembers(base).then(async (liveMembers) => {
+    if (liveMembers.length === 0) return;
+    const resolvedMembers = await resolveMissingMemberProfiles(liveMembers);
+
+    for (const member of resolvedMembers) {
+      const ghLogin = member.githubLogin?.trim().toLowerCase() ?? '';
+      const cleanHandle = member.handle?.trim().replace(/^@/, '') ?? '';
+      const handleLower = cleanHandle.toLowerCase();
+      const displayName = member.displayName?.trim() ?? '';
+      const displayNameLower = displayName.toLowerCase();
+      const bioLower = (member.bio?.trim() ?? '').toLowerCase();
+      const didLower = member.did.toLowerCase();
+
+      if (ghLogin) {
+        const extraSearchTokens = [displayNameLower, handleLower].filter(Boolean);
+        if (extraSearchTokens.length > 0) {
+          for (const item of cards) {
+            const ds = item.el.dataset;
+            const ownerTokens = (ds.owner ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+            const contributorTokens = (ds.contributors ?? '')
+              .toLowerCase()
+              .split(',')
+              .map((c) => c.trim())
+              .filter(Boolean);
+            if (ownerTokens.includes(ghLogin) || contributorTokens.includes(ghLogin)) {
+              ds.owner = appendUniqueTokens(ds.owner, extraSearchTokens);
+              ds.author = appendUniqueTokens(ds.author, extraSearchTokens);
+            }
+          }
+        }
+      }
+
+      const existingCard = ghLogin
+        ? maintainerCards.find((card) =>
+            (card.dataset.owner ?? '').toLowerCase().split(/\s+/).includes(ghLogin),
+          )
+        : undefined;
+
+      if (existingCard) {
+        existingCard.dataset.owner = appendUniqueTokens(existingCard.dataset.owner, [
+          handleLower,
+          ghLogin,
+          didLower,
+        ]);
+        existingCard.dataset.name = appendUniqueTokens(existingCard.dataset.name, [
+          displayNameLower,
+        ]);
+        existingCard.dataset.bio = appendUniqueTokens(existingCard.dataset.bio, [bioLower]);
+
+        if (displayName) {
+          const nameEl = existingCard.querySelector('.maintainer-name');
+          if (nameEl) nameEl.textContent = displayName;
+        }
+
+        const liveAvatar = member.avatarUrl?.trim() ?? '';
+        if (liveAvatar) {
+          const avatarEl = existingCard.querySelector('.maintainer-avatar') as HTMLImageElement | null;
+          if (avatarEl && avatarEl.tagName === 'IMG') {
+            avatarEl.src = liveAvatar;
+            if (displayName) avatarEl.alt = displayName;
+          }
+        }
+
+        const metaEl = existingCard.querySelector('.maintainer-meta');
+        if (metaEl) {
+          metaEl.textContent = formatMemberMeta(member);
+        }
+      } else {
+        const card = createCommunityMaintainerCard(member);
+        maintainerGridEl.appendChild(card);
+        maintainerCards.push(card);
+      }
+    }
+
+    applyFilters();
+  });
 
   [qEl, archEl].forEach((el) => {
     el.addEventListener('input', applyFilters);
@@ -1801,7 +1981,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
     gap: 0.75rem;
   }
-  .maintainer-card {
+  :global(.maintainer-card) {
     display: flex;
     align-items: center;
     gap: 0.75rem;
@@ -1813,11 +1993,11 @@ const searchableNewsItems = Array.from(newsItemMap.values());
     text-decoration: none;
     transition: border-color 0.15s;
   }
-  .maintainer-card:hover {
+  :global(.maintainer-card:hover) {
     border-color: var(--accent);
     text-decoration: none;
   }
-  .maintainer-avatar {
+  :global(.maintainer-avatar) {
     width: 40px;
     height: 40px;
     border-radius: 50%;
@@ -1826,17 +2006,25 @@ const searchableNewsItems = Array.from(newsItemMap.values());
     background: var(--bg);
     border: 1px solid var(--border);
   }
-  .maintainer-info {
+  :global(.maintainer-avatar-monogram) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--text-muted);
+  }
+  :global(.maintainer-info) {
     min-width: 0;
   }
-  .maintainer-name {
+  :global(.maintainer-name) {
     font-size: 0.92rem;
     font-weight: 600;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .maintainer-meta {
+  :global(.maintainer-meta) {
     font-size: 0.76rem;
     color: var(--text-muted);
     white-space: nowrap;

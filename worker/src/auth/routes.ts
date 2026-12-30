@@ -20,6 +20,13 @@ import {
   OAUTH_JWKS_ROUTE,
 } from './clientMetadata.js';
 import {
+  handleGitHubCallback,
+  handleGitHubLogin,
+  OAUTH_GITHUB_CALLBACK_ROUTE,
+  OAUTH_GITHUB_LOGIN_ROUTE,
+} from './githubOAuth.js';
+import { loadSubject } from './subject.js';
+import {
   buildClearSessionCookie,
   buildClearSignedInHintCookie,
   buildSessionCookie,
@@ -47,9 +54,11 @@ const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
 export interface AuthEnv extends Env {
   ATPROTO_OAUTH_JWK?: string;
   SESSION_SECRET?: string;
+  GITHUB_OAUTH_CLIENT_ID?: string;
+  GITHUB_OAUTH_CLIENT_SECRET?: string;
 }
 
-function randomStateToken(): string {
+export function randomStateToken(): string {
   const bytes = new Uint8Array(24);
   crypto.getRandomValues(bytes);
   let binary = '';
@@ -57,8 +66,8 @@ function randomStateToken(): string {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-function validateReturnTo(raw: string | null): string | null {
-  if (raw === null || raw === '') return '/';
+export function validateReturnTo(raw: string | null, fallback = '/'): string | null {
+  if (raw === null || raw === '') return fallback;
   if (!raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/\\')) return null;
   if (/[\x00-\x1f\x7f]/.test(raw)) return null;
   try {
@@ -70,7 +79,7 @@ function validateReturnTo(raw: string | null): string | null {
   }
 }
 
-function redirectResponse(location: string, headers: HeadersInit = {}): Response {
+export function redirectResponse(location: string, headers: HeadersInit = {}): Response {
   const responseHeaders = new Headers(headers);
   responseHeaders.set('location', location);
   responseHeaders.set('cache-control', 'no-store');
@@ -240,14 +249,15 @@ async function handleCallback(request: Request, env: AuthEnv, fetchFn: FetchLike
   }
 
   const identity = await resolveIdentity(tokenResult.sub, fetchFn);
-  const account = await upsertAccount(env.DB, tokenResult.sub);
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const account = await upsertAccount(env.DB, tokenResult.sub, nowIso, identity.handle);
   if (account.status !== 'active') {
     return apiError(403, 'account_suspended', { message: 'Account is suspended' });
   }
 
   const sessionSecret = env.SESSION_SECRET!;
 
-  const nowMs = Date.now();
   const sessionId = crypto.randomUUID();
   const expiresAt = new Date(nowMs + SESSION_TTL_SECONDS * 1000).toISOString();
   await createOAuthSession(env.DB, {
@@ -260,8 +270,10 @@ async function handleCallback(request: Request, env: AuthEnv, fetchFn: FetchLike
     refreshToken: tokenResult.refreshToken,
     dpopJwkJson: oauthState.dpopJwkJson,
     expiresAt,
-    createdAt: new Date(nowMs).toISOString(),
+    createdAt: nowIso,
   });
+
+  await seedProfileAvatarFromBsky(env.DB, tokenResult.sub, nowMs, fetchFn);
 
   const token = await signSessionToken(sessionId, sessionSecret, SESSION_TTL_SECONDS, nowMs);
   const cookie = buildSessionCookie(token, request.url, SESSION_TTL_SECONDS);
@@ -303,6 +315,32 @@ export async function handleApiMe(request: Request, env: AuthEnv): Promise<Respo
     return unauthenticatedMe(request);
   }
 
+  const subject = await loadSubject(env.DB, session.did);
+
+  let avatarUrl: string | undefined;
+  let displayName: string | undefined;
+  try {
+    const profileRow = await env.DB.prepare(
+      `SELECT profile_json FROM profiles WHERE author_did = ?`,
+    )
+      .bind(session.did)
+      .first<{ profile_json?: string | null }>();
+    if (profileRow?.profile_json) {
+      const parsed = JSON.parse(profileRow.profile_json) as {
+        avatarUrl?: unknown;
+        displayName?: unknown;
+      };
+      if (typeof parsed.avatarUrl === 'string' && parsed.avatarUrl.trim()) {
+        avatarUrl = parsed.avatarUrl.trim();
+      }
+      if (typeof parsed.displayName === 'string' && parsed.displayName.trim()) {
+        displayName = parsed.displayName.trim();
+      }
+    }
+  } catch {
+    // Ignore missing profiles table or malformed JSON in /api/me
+  }
+
   return json(
     {
       authenticated: true,
@@ -310,10 +348,82 @@ export async function handleApiMe(request: Request, env: AuthEnv): Promise<Respo
         did: session.did,
         handle: session.handle,
         pdsUrl: session.pdsUrl,
+        ...(displayName ? { displayName } : {}),
+        ...(avatarUrl ? { avatarUrl } : {}),
+        githubLink: subject?.githubLink ?? null,
+        roles: subject?.roles ?? [],
+        opsScopes: subject?.opsScopes ?? [],
       },
     },
     { headers: { 'cache-control': 'no-store' } },
   );
+}
+
+async function seedProfileAvatarFromBsky(
+  db: D1Database,
+  did: string,
+  nowMs: number,
+  fetchFn: FetchLike,
+): Promise<void> {
+  try {
+    const existingRow = await db
+      .prepare(`SELECT profile_json FROM profiles WHERE author_did = ?`)
+      .bind(did)
+      .first<{ profile_json?: string | null }>();
+
+    let existingProfile: Record<string, unknown> = {};
+    if (existingRow?.profile_json) {
+      try {
+        existingProfile = JSON.parse(existingRow.profile_json) as Record<string, unknown>;
+      } catch {
+        existingProfile = {};
+      }
+    }
+
+    if (typeof existingProfile.avatarUrl === 'string' && existingProfile.avatarUrl.trim()) {
+      return;
+    }
+
+    const url = `https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=${encodeURIComponent(did)}`;
+    const init: RequestInit =
+      typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+        ? { signal: AbortSignal.timeout(2000) }
+        : {};
+    const res = await fetchFn(url, init);
+    if (!res.ok) return;
+
+    const bsky = (await res.json()) as {
+      displayName?: unknown;
+      description?: unknown;
+      avatar?: unknown;
+      banner?: unknown;
+    };
+
+    const avatar = typeof bsky.avatar === 'string' ? bsky.avatar.trim() : '';
+    const displayName = typeof bsky.displayName === 'string' ? bsky.displayName.trim() : '';
+    const bio = typeof bsky.description === 'string' ? bsky.description.trim() : '';
+    const banner = typeof bsky.banner === 'string' ? bsky.banner.trim() : '';
+    if (!avatar && !displayName) return;
+
+    const merged: Record<string, unknown> = {
+      ...existingProfile,
+      ...(existingProfile.profileSource ? {} : { profileSource: 'bsky' }),
+      ...(displayName && !existingProfile.displayName ? { displayName } : {}),
+      ...(bio && !existingProfile.bio ? { bio } : {}),
+      ...(avatar ? { avatarUrl: avatar } : {}),
+      ...(banner && !existingProfile.bannerUrl ? { bannerUrl: banner } : {}),
+    };
+
+    await db
+      .prepare(
+        `INSERT INTO profiles (author_did, profile_json, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT(author_did) DO UPDATE SET profile_json = excluded.profile_json, updated_at = excluded.updated_at`,
+      )
+      .bind(did, JSON.stringify(merged), nowMs)
+      .run();
+  } catch {
+    // Best-effort cache; never block OAuth login if Bluesky or profiles lookup fails.
+  }
 }
 
 /**
@@ -337,6 +447,10 @@ export async function handleOAuthRoute(
         return await handleCallback(request, env, fetchFn);
       case OAUTH_LOGOUT_ROUTE:
         return await handleLogout(request, env);
+      case OAUTH_GITHUB_LOGIN_ROUTE:
+        return await handleGitHubLogin(request, env);
+      case OAUTH_GITHUB_CALLBACK_ROUTE:
+        return await handleGitHubCallback(request, env, fetchFn);
       default:
         return apiError(404, 'not_found');
     }

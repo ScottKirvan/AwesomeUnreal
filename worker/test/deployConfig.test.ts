@@ -61,6 +61,13 @@ describe("the Worker's wrangler.jsonc", () => {
       expect(vars).not.toContain('GITHUB_APP_PRIVATE_KEY');
     });
 
+    it('then the refresh GitHub App secrets are not in the config: they are optional Worker secrets', async () => {
+      expect(readFileSync(wranglerConfig, 'utf8')).not.toMatch(/GITHUB_REFRESH_APP_(CLIENT_ID|PRIVATE_KEY)"\s*:/);
+      const vars = Object.keys((await read()).vars);
+      expect(vars).not.toContain('GITHUB_REFRESH_APP_CLIENT_ID');
+      expect(vars).not.toContain('GITHUB_REFRESH_APP_PRIVATE_KEY');
+    });
+
     it('then it has no workers.dev or preview URLs, so the custom domain is the one public address', async () => {
       const config = await read();
       expect(config.workers_dev).toBe(false);
@@ -71,9 +78,13 @@ describe("the Worker's wrangler.jsonc", () => {
       expect((await read()).assets?.run_worker_first).toContain(`/${DYNAMIC_FEED_PATH}`);
     });
 
-    // Workers observability is open (cloudflare.md §8); off until Scott decides.
-    it('then Workers observability is off', async () => {
-      expect((await read()).observability).toEqual({ enabled: false });
+    it('then Workers Logs keeps request logs and the Worker\'s own output, with query strings redacted', async () => {
+      expect((await read()).observability).toEqual({
+        enabled: true,
+        head_sampling_rate: 1,
+        redact_query_string: true,
+        logs: { enabled: true, invocation_logs: true },
+      });
     });
 
     it('then its D1 binding has a database ID', async () => {

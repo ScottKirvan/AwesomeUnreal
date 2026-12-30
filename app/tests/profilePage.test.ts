@@ -7,21 +7,36 @@ import {
   fetchPublicBskyProfile,
   fetchSavedProfile,
   formatHandle,
+  getGitHubRedirectStatus,
   getInitials,
   resolveProfileViewModel,
   type SavedProfileData,
   saveProfile,
   UE_PLATFORMS,
   UE_VERSIONS,
+  unlinkGitHubAccount,
   uploadProfileMedia,
 } from '../src/lib/profilePage.js';
+import { fetchCurrentUser } from '../src/lib/authLoginUi.js';
 
 function readProfilePage(): string {
   return readFileSync(path.resolve(process.cwd(), 'src/pages/profile.astro'), 'utf8');
 }
 
+function readMemberProfileView(): string {
+  return readFileSync(path.resolve(process.cwd(), 'src/components/MemberProfileView.astro'), 'utf8');
+}
+
 function readEditProfilePage(): string {
   return readFileSync(path.resolve(process.cwd(), 'src/pages/profile/edit.astro'), 'utf8');
+}
+
+function readEditProfileForm(): string {
+  return readFileSync(path.resolve(process.cwd(), 'src/components/EditProfileForm.astro'), 'utf8');
+}
+
+function readEditProfileClient(): string {
+  return readFileSync(path.resolve(process.cwd(), 'src/lib/editProfileClient.ts'), 'utf8');
 }
 
 function readLayout(): string {
@@ -29,32 +44,43 @@ function readLayout(): string {
 }
 
 describe('profile.astro markup and hydration', () => {
-  it('hydrates from fetchCurrentUser and handles unauthenticated state with #login-dialog trigger', () => {
+  it('hydrates from fetchCurrentUser and renders unified MemberProfileView with personal left sidebar', () => {
     const profile = readProfilePage();
+    const mpv = readMemberProfileView();
     expect(profile).toContain('fetchCurrentUser');
     expect(profile).toContain('Sign in with ATProto to view your profile');
     expect(profile).toContain('id="profile-signin-btn"');
     expect(profile).toContain("document.getElementById('login-dialog')");
     expect(profile).toContain('id="profile-authenticated"');
-    expect(profile).toContain('id="profile-did"');
-    expect(profile).toContain('id="profile-pds"');
-    expect(profile).toContain('id="profile-handle"');
-    expect(profile).toContain('Reviews');
-    expect(profile).toContain('Project Stacks');
-    expect(profile).toContain('Tech Stack');
-    expect(profile).toContain('Maintained Plugins');
+    expect(profile).toContain('id="profile-account-nav"');
+    expect(profile).toContain('data-view="public"');
+    expect(profile).toContain('data-view="edit"');
+    expect(profile).toContain('data-view="resources"');
+    expect(profile).toContain('data-view="watchlist"');
+    expect(profile).toContain('<MemberProfileView');
+    expect(profile).toContain('<EditProfileForm');
+    expect(profile).not.toContain('fetchPublicBskyProfile');
+    expect(profile).toContain('id="settings-did"');
+    expect(profile).toContain('id="settings-pds"');
+    expect(profile).toContain('id="settings-handle"');
+    expect(mpv).toContain('id="mpv-handle"');
+    expect(mpv).not.toContain('id="mpv-did-pill"');
+    expect(mpv).not.toContain('id="mpv-pds-pill"');
+    expect(mpv).toContain('Reviews');
+    expect(mpv).toContain('Project Stacks');
+    expect(mpv).toContain('Tech Stack &amp; Focus');
+    expect(mpv).toContain('Maintained');
+    expect(mpv).not.toContain('role="tablist"');
   });
 
-  it('links #edit-profile-btn to /profile/edit/, removes modal dialog and allowedLicenses, and renders ueVersions', () => {
+  it('embeds EditProfileForm without modal dialog or allowedLicenses', () => {
     const profile = readProfilePage();
+    const mpv = readMemberProfileView();
     expect(profile).toContain('fetchSavedProfile');
-    expect(profile).toContain('id="edit-profile-btn"');
-    expect(profile).toContain('href={`${base}/profile/edit/`}');
-    expect(profile).toContain('class="btn btn-edit"');
+    expect(profile).toContain('mountEditProfileForm');
     expect(profile).not.toContain('edit-profile-dialog');
     expect(profile).not.toContain('allowedLicenses');
-    expect(profile).toContain('model.ueVersions');
-    expect(profile).toContain("renderPillList(document.getElementById('tech-ue-version'), model.ueVersions, 'tech-badge')");
+    expect(mpv).toContain('id="mpv-ue-chips"');
   });
 
   it('contains no hard-coded @FragMagnet or Scott Kirvan account data', () => {
@@ -66,41 +92,45 @@ describe('profile.astro markup and hydration', () => {
 });
 
 describe('profile/edit.astro markup and hydration', () => {
-  it('includes Back to Profile link, auth gating, and all form controls without allowedLicenses', () => {
+  it('includes Back to Profile link, auth gating, and all form controls without allowedLicenses or Bluesky calls', () => {
     const edit = readEditProfilePage();
+    const form = readEditProfileForm();
+    const client = readEditProfileClient();
     expect(edit).toContain('href={`${base}/profile/`}');
     expect(edit).toContain('Back to Profile');
     expect(edit).toContain('fetchCurrentUser');
-    expect(edit).toContain('fetchSavedProfile');
-    expect(edit).toContain('fetchPublicBskyProfile');
-    expect(edit).toContain('buildEditProfileInitialValues');
-    expect(edit).toContain('saveProfile');
+    expect(edit).toContain('mountEditProfileForm');
     expect(edit).toContain('Sign in with ATProto to edit your profile');
     expect(edit).toContain("document.getElementById('login-dialog')");
-    expect(edit).toContain('id="edit-profile-form"');
-    expect(edit).toContain('id="edit-profile-source"');
-    expect(edit).toContain('id="edit-display-name"');
-    expect(edit).toContain('id="edit-bio"');
-    expect(edit).toContain('id="edit-website-url"');
-    expect(edit).toContain('id="edit-ue-versions-group"');
-    expect(edit).toContain('id="edit-platforms-group"');
-    expect(edit).toContain('id="edit-links-list"');
-    expect(edit).toContain('id="edit-add-link-btn"');
-    expect(edit).toContain('id="edit-profile-status"');
-    expect(edit).toContain('id="edit-profile-save-btn"');
-    expect(edit).toContain('ueVersions');
-    expect(edit).toContain('ueVersion: ueVersions[0]');
-    expect(edit).toContain('id="edit-avatar-file"');
-    expect(edit).toContain('id="edit-avatar-url"');
-    expect(edit).toContain('id="edit-avatar-preview"');
-    expect(edit).toContain('id="edit-avatar-clear-btn"');
-    expect(edit).toContain('id="edit-banner-file"');
-    expect(edit).toContain('id="edit-banner-url"');
-    expect(edit).toContain('id="edit-banner-preview"');
-    expect(edit).toContain('id="edit-banner-clear-btn"');
-    expect(edit).toContain('uploadProfileMedia');
-    expect(edit).toContain('compressImageFile');
-    expect(edit).not.toContain('allowedLicenses');
+    expect(edit).toContain('<EditProfileForm');
+    expect(client).toContain('fetchSavedProfile');
+    expect(client).not.toContain('fetchPublicBskyProfile');
+    expect(client).toContain('buildEditProfileInitialValues');
+    expect(client).toContain('saveProfile');
+    expect(form).toContain('id="edit-profile-form"');
+    expect(form).toContain('id="edit-profile-source"');
+    expect(form).toContain('id="edit-display-name"');
+    expect(form).toContain('id="edit-bio"');
+    expect(form).toContain('id="edit-website-url"');
+    expect(form).toContain('id="edit-ue-versions-group"');
+    expect(form).toContain('id="edit-platforms-group"');
+    expect(form).toContain('id="edit-links-list"');
+    expect(form).toContain('id="edit-add-link-btn"');
+    expect(form).toContain('id="edit-profile-status"');
+    expect(form).toContain('id="edit-profile-save-btn"');
+    expect(client).toContain('ueVersions');
+    expect(client).toContain('ueVersion: ueVersions[0]');
+    expect(form).toContain('id="edit-avatar-file"');
+    expect(form).toContain('id="edit-avatar-url"');
+    expect(form).toContain('id="edit-avatar-preview"');
+    expect(form).toContain('id="edit-avatar-clear-btn"');
+    expect(form).toContain('id="edit-banner-file"');
+    expect(form).toContain('id="edit-banner-url"');
+    expect(form).toContain('id="edit-banner-preview"');
+    expect(form).toContain('id="edit-banner-clear-btn"');
+    expect(client).toContain('uploadProfileMedia');
+    expect(client).toContain('compressImageFile');
+    expect(form).not.toContain('allowedLicenses');
     expect(UE_VERSIONS).toEqual(['5.9', '5.8', '5.7', '5.6', '5.5', '5.4', '5.3', '4.27']);
     expect(UE_PLATFORMS).toEqual(['Win64', 'Linux', 'Mac', 'Android', 'IOS']);
   });
@@ -112,7 +142,6 @@ describe('Layout.astro #auth-nav-link target', () => {
     expect(layout).toContain('id="auth-nav-link" href={`${base}/profile/`}');
     expect(layout).not.toContain('/preview/profile/');
     expect(layout).not.toContain("localStorage.getItem('awesomeue_session')");
-    expect(layout).toContain('readAdminToken(localStorage)');
   });
 });
 
@@ -459,5 +488,100 @@ describe('uploadProfileMedia and compressImageFile', () => {
     const file = new File([new Uint8Array([1, 2, 3, 4])], 'avatar.png', { type: 'image/png' });
     const result = await compressImageFile(file, 512);
     expect(result).toBe(file);
+  });
+});
+
+describe('GitHub account linking UI helpers', () => {
+  it('fetchCurrentUser preserves githubLink and roles from /api/me', async () => {
+    const okFetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        authenticated: true,
+        user: {
+          did: 'did:plc:123',
+          handle: 'alice.bsky.social',
+          pdsUrl: 'https://bsky.social',
+          githubLink: {
+            githubUserId: '987654',
+            githubLogin: 'alicedev',
+            verifiedAt: '2026-01-01T00:00:00Z',
+          },
+          roles: ['maintainer'],
+        },
+      }),
+    })) as unknown as typeof fetch;
+
+    const me = await fetchCurrentUser('/app', okFetch);
+    expect(me).toEqual({
+      authenticated: true,
+      did: 'did:plc:123',
+      handle: 'alice.bsky.social',
+      pdsUrl: 'https://bsky.social',
+      displayName: undefined,
+      avatar: undefined,
+      avatarUrl: undefined,
+      githubLink: {
+        githubUserId: '987654',
+        githubLogin: 'alicedev',
+        verifiedAt: '2026-01-01T00:00:00Z',
+      },
+      roles: ['maintainer'],
+    });
+  });
+
+  it('unlinkGitHubAccount calls DELETE /api/github-link with same-origin credentials', async () => {
+    const okFetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ ok: true }),
+    })) as unknown as typeof fetch;
+
+    expect(await unlinkGitHubAccount('/app', okFetch)).toEqual({ ok: true });
+    expect(okFetch).toHaveBeenCalledWith('/app/api/github-link', {
+      method: 'DELETE',
+      credentials: 'same-origin',
+    });
+
+    const errFetch = vi.fn(async () => ({
+      ok: false,
+      status: 401,
+      json: async () => ({ error: 'unauthenticated', message: 'Authentication required' }),
+    })) as unknown as typeof fetch;
+
+    expect(await unlinkGitHubAccount('', errFetch)).toEqual({
+      ok: false,
+      error: 'Authentication required',
+    });
+  });
+
+  it('getGitHubRedirectStatus maps ?githubLinked=1 and ?githubError=... parameters', () => {
+    expect(getGitHubRedirectStatus('')).toBeNull();
+    expect(getGitHubRedirectStatus('?githubLinked=1')).toEqual({
+      message: 'GitHub account linked.',
+      state: 'info',
+    });
+    expect(getGitHubRedirectStatus('?githubError=already_linked')).toEqual({
+      message: 'That GitHub account is already linked to another member.',
+      state: 'error',
+    });
+    expect(getGitHubRedirectStatus('?githubError=access_denied')).toEqual({
+      message: 'GitHub authorization was cancelled.',
+      state: 'error',
+    });
+  });
+
+  it('EditProfileForm and MemberProfileView render GitHub link and maintainer badge UI', () => {
+    const editAstro = readEditProfilePage();
+    const form = readEditProfileForm();
+    const client = readEditProfileClient();
+    expect(editAstro).toContain('returnTo="/profile/edit/"');
+    expect(form).toContain('id="github-link-section"');
+    expect(form).toContain('/oauth/github/login?returnTo=');
+    expect(form).toContain('read:user read:org');
+    expect(form).toContain('id="github-unlink-btn"');
+    expect(client).toContain('unlinkGitHubAccount');
+
+    const mpv = readMemberProfileView();
+    expect(mpv).toContain('id="mpv-github-pill"');
+    expect(mpv).toContain('id="mpv-maintainer-badge"');
   });
 });

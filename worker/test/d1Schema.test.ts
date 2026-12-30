@@ -327,6 +327,52 @@ describe('given a local D1 database that ran 0001 to 0006 and holds submissions,
   });
 });
 
+// 0009 rebuilds admin_actions to name the actor by account DID. Nothing before it ever wrote
+// the table, so it must be empty; a row it can't attribute to an account stops the migration
+// instead of being dropped or given a made-up DID.
+describe('given a local D1 database that ran 0001 to 0008, when wrangler applies 0009', () => {
+  let root: string;
+  let workerRoot: string;
+  let later: string;
+  const state = () => ['--local', '--persist-to', path.join(root, 'state')];
+
+  beforeEach(() => {
+    ({ root, workerRoot } = copyWorkerProject('worker-d1-upgrade-0009-'));
+    later = path.join(root, 'later-migrations');
+    mkdirSync(later);
+    for (const file of MIGRATIONS.filter((f) => f >= '0009')) renameSync(path.join(workerRoot, 'migrations', file), path.join(later, file));
+    wrangler(workerRoot, ['d1', 'migrations', 'apply', 'DB', ...state()]);
+  });
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  const restoreLater = () => {
+    for (const file of readdirSync(later)) renameSync(path.join(later, file), path.join(workerRoot, 'migrations', file));
+  };
+
+  it('then an empty admin_actions is rebuilt with actor_did and actor_handle, and its index', () => {
+    restoreLater();
+    const applied = wrangler(workerRoot, ['d1', 'migrations', 'apply', 'DB', ...state()]);
+    expect(applied).toMatch(/0009_admin_actions_actor\.sql\s*│\s*✅/);
+    const out = wrangler(workerRoot, ['d1', 'execute', 'DB', ...state(), '--json', '--command',
+      "SELECT name FROM pragma_table_info('admin_actions') UNION ALL SELECT name FROM sqlite_master WHERE tbl_name = 'admin_actions' AND type = 'index' AND sql IS NOT NULL"]);
+    expect((JSON.parse(out) as { results: Row[] }[])[0].results.map((r) => r.name)).toEqual([
+      'id', 'actor_did', 'actor_handle', 'action', 'target_id', 'detail_json', 'created_at', 'idx_admin_actions_created',
+    ]);
+  });
+
+  it('then a row written under the old schema stops the migration, and the row is kept', () => {
+    wrangler(workerRoot, ['d1', 'execute', 'DB', ...state(), '--command',
+      `INSERT INTO admin_actions (id, actor_email, action, target_id, detail_json, created_at) VALUES ('a1', 'x@example.com', 'refresh', NULL, NULL, '${NOW}')`]);
+    restoreLater();
+    expect(() => wrangler(workerRoot, ['d1', 'migrations', 'apply', 'DB', ...state()])).toThrow();
+    const out = wrangler(workerRoot, ['d1', 'execute', 'DB', ...state(), '--json', '--command', 'SELECT id, actor_email FROM admin_actions']);
+    expect((JSON.parse(out) as { results: Row[] }[])[0].results).toEqual([{ id: 'a1', actor_email: 'x@example.com' }]);
+  });
+});
+
 interface Row {
   [column: string]: unknown;
 }
@@ -544,7 +590,8 @@ describe('given the Worker test harness with the DB binding', () => {
     it('then admin_actions has the §4 columns, types, defaults and keys', async () => {
       expect(await tableInfo('admin_actions')).toEqual([
         ['id', 'TEXT', 0, null, 1],
-        ['actor_email', 'TEXT', 1, null, 0],
+        ['actor_did', 'TEXT', 1, null, 0],
+        ['actor_handle', 'TEXT', 0, null, 0],
         ['action', 'TEXT', 1, null, 0],
         ['target_id', 'TEXT', 0, null, 0],
         ['detail_json', 'TEXT', 0, null, 0],
@@ -619,6 +666,7 @@ describe('given the Worker test harness with the DB binding', () => {
         ['did', 'TEXT', 0, null, 1],
         ['status', 'TEXT', 1, "'active'", 0],
         ['created_at', 'TEXT', 1, null, 0],
+        ['handle', 'TEXT', 0, null, 0],
       ]);
       expect(await tableInfo('oauth_state')).toEqual([
         ['state', 'TEXT', 0, null, 1],

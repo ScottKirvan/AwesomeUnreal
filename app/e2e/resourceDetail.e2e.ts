@@ -66,3 +66,15 @@ test('given the score bars on a plugin page, when one is clicked, then that buck
   await expect(page).toHaveURL(new RegExp(`code-review/#code-review-summary-quality$`));
   await expect(page.locator('#code-review-summary-quality')).toHaveAttribute('open', '');
 });
+
+test('given the admin gate is closed, then the admin controls are on the plugin page and Badge Manager but hidden', async ({
+  page,
+}) => {
+  await page.goto(`${site.origin}${base}resources/${id}/`);
+  await expect(page.locator('#admin-refresh-btn')).toHaveCount(1);
+  await expect(page.locator('#admin-refresh-btn')).toBeHidden();
+  await expect(page.locator('#admin-code-review-btn')).toBeHidden();
+  await page.goto(`${site.origin}${base}admin/badges/`);
+  expect(await page.locator('.badge-save-btn').count()).toBeGreaterThan(0);
+  await expect(page.locator('.badge-save-btn').first()).toBeHidden();
+});

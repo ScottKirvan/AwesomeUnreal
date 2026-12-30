@@ -1,0 +1,1046 @@
+---
+import HeartIcon from './HeartIcon.astro';
+import { sortUeVersionsDesc } from '../lib/sort.js';
+import type { CatalogResource, FundingLink, MemberProfile } from '../lib/types.js';
+
+interface Props {
+  base: string;
+  owner?: string;
+  displayName?: string;
+  memberProfile?: MemberProfile | null;
+  avatarUrl?: string | null;
+  resources?: CatalogResource[];
+  contributedResources?: Array<{ resource: CatalogResource; contributions: number }>;
+  devRank?: number;
+  totalMaintainers?: number;
+  hasGalaxy?: boolean;
+}
+
+const {
+  base,
+  owner = '',
+  displayName = '',
+  memberProfile = null,
+  avatarUrl = null,
+  resources = [],
+  contributedResources = [],
+  devRank = 0,
+  totalMaintainers = 0,
+  hasGalaxy = false,
+} = Astro.props;
+
+const totalStars = resources.reduce((sum, r) => sum + (r.githubStars ?? 0), 0);
+const totalForks = resources.reduce((sum, r) => sum + (r.githubForks ?? 0), 0);
+const allTopics = Array.from(new Set(resources.flatMap((r) => r.topics ?? []))).slice(0, 12);
+const allUeVersions = sortUeVersionsDesc(Array.from(new Set(resources.flatMap((r) => r.ueVersions))));
+
+const fundingMap = new Map<string, FundingLink>();
+for (const r of resources) {
+  for (const f of r.fundingLinks ?? []) {
+    if (!fundingMap.has(f.url)) fundingMap.set(f.url, f);
+  }
+}
+const sponsorLinks = Array.from(fundingMap.values());
+if (owner && memberProfile?.hasSponsorsListing && !sponsorLinks.some((l) => l.platform === 'github')) {
+  sponsorLinks.unshift({ platform: 'github', url: `https://github.com/sponsors/${owner}` });
+}
+
+function formatSocialLabel(provider: string, url: string): string {
+  if (provider !== 'GENERIC') {
+    return provider.charAt(0) + provider.slice(1).toLowerCase();
+  }
+  try {
+    const host = new URL(url).hostname.replace(/^www\./, '');
+    const name = host.split('.')[0] ?? host;
+    return name.charAt(0).toUpperCase() + name.slice(1);
+  } catch {
+    return 'Link';
+  }
+}
+
+const websiteHref = memberProfile?.websiteUrl
+  ? memberProfile.websiteUrl.startsWith('http')
+    ? memberProfile.websiteUrl
+    : `https://${memberProfile.websiteUrl}`
+  : null;
+
+const resolvedAvatar =
+  avatarUrl || memberProfile?.avatarUrl || (owner ? `https://github.com/${owner}.png?size=160` : '');
+---
+
+<div class="mpv-root" data-mpv-root data-base={base} data-github-owner={owner}>
+  <section class="profile-hero" aria-label="Member profile header">
+    <div class="hero-banner" id="mpv-hero-banner">
+      <div class="banner-grid" aria-hidden="true"></div>
+      <div class="banner-glow" aria-hidden="true"></div>
+
+      <div class="hero-identity">
+        <div class="avatar-ring">
+          <img
+            id="mpv-avatar-img"
+            src={resolvedAvatar}
+            alt={displayName ? `${displayName} avatar` : 'Member avatar'}
+            class="avatar-img"
+            width="112"
+            height="112"
+            hidden={!resolvedAvatar}
+          />
+          <div
+            id="mpv-avatar-fallback"
+            class="avatar-img avatar-monogram"
+            aria-hidden="true"
+            hidden={Boolean(resolvedAvatar)}
+          ></div>
+        </div>
+
+        <div class="identity-text">
+          <div class="name-row">
+            <h1 class="display-name" id="mpv-display-name">{displayName}</h1>
+            <span class="handle" id="mpv-handle">{owner ? `@${owner}` : ''}</span>
+          </div>
+
+          <div class="badge-row" id="mpv-badge-row">
+            {devRank > 0 && (
+              <span
+                id="mpv-devmeter-badge"
+                class={devRank <= 10 ? 'badge badge-amber' : 'badge'}
+                title={`DEVmeter #${devRank} of ${totalMaintainers} maintainers by stars, plugins, and recent activity`}
+              >
+                DEVmeter #{devRank}
+              </span>
+            )}
+            <span class="badge badge-green" id="mpv-maintainer-badge" hidden={resources.length === 0}>
+              Maintainer
+            </span>
+            {contributedResources.length > 0 && <span class="badge">Contributor</span>}
+            {sponsorLinks.length > 0 && <span class="badge badge-amber">Sponsorable</span>}
+            <a
+              class="identity-pill identity-pill-github"
+              id="mpv-github-pill"
+              href={owner ? `https://github.com/${encodeURIComponent(owner)}` : ''}
+              target="_blank"
+              rel="noopener"
+              hidden={!owner}
+            >
+              {owner ? `GitHub @${owner}` : ''}
+            </a>
+          </div>
+
+          <p class="tagline" id="mpv-bio" hidden={!memberProfile?.bio}>
+            {memberProfile?.bio ?? ''}
+          </p>
+        </div>
+      </div>
+
+      <div class="social-pills" id="mpv-social-pills" aria-label="Social and sponsor links">
+        {owner && (
+          <a
+            href={`https://github.com/${owner}`}
+            target="_blank"
+            rel="noopener"
+            class="social-pill"
+            title="GitHub"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.14 0 1.55-.01 2.79-.01 3.17 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z" />
+            </svg>
+            <span>GitHub</span>
+          </a>
+        )}
+
+        {(memberProfile?.socialAccounts ?? []).map((soc) => (
+          <a
+            href={soc.url}
+            target="_blank"
+            rel="noopener"
+            class="social-pill"
+            title={soc.displayName}
+          >
+            <span>{formatSocialLabel(soc.provider, soc.url)}</span>
+          </a>
+        ))}
+
+        {sponsorLinks.map((f) => (
+          <a
+            href={f.url}
+            target="_blank"
+            rel="noopener"
+            class="social-pill social-pill-sponsor"
+            title={`Sponsor via ${f.platform}`}
+          >
+            <span><HeartIcon /> {f.platform}</span>
+          </a>
+        ))}
+      </div>
+    </div>
+
+    <div
+      class="metadata-strip"
+      id="mpv-metadata-strip"
+      hidden={!(memberProfile?.company || memberProfile?.location || websiteHref)}
+    >
+      {memberProfile?.company && (
+        <span class="meta-item headline-item">{memberProfile.company}</span>
+      )}
+      {memberProfile?.company && memberProfile?.location && (
+        <span class="meta-sep" aria-hidden="true">·</span>
+      )}
+      {memberProfile?.location && (
+        <span class="meta-item">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 1 1 18 0z" />
+            <circle cx="12" cy="10" r="3" />
+          </svg>
+          {memberProfile.location}
+        </span>
+      )}
+      {(memberProfile?.company || memberProfile?.location) && websiteHref && (
+        <span class="meta-sep" aria-hidden="true">·</span>
+      )}
+      {websiteHref && (
+        <a href={websiteHref} target="_blank" rel="noopener" class="meta-item meta-link">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" />
+            <line x1="2" y1="12" x2="22" y2="12" />
+            <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+          </svg>
+          {memberProfile?.websiteUrl}
+        </a>
+      )}
+    </div>
+  </section>
+
+  <div class="profile-body">
+    <aside class="sidebar-col" aria-label="Member summary and tech snapshot">
+      <div class="card sidebar-card">
+        <h2 class="sidebar-title">Community Stats</h2>
+        <dl class="stats-list">
+          <div class="stat-row">
+            <dt>Maintained</dt>
+            <dd id="mpv-stat-maintained">{resources.length}</dd>
+          </div>
+          <div class="stat-row" id="mpv-stat-stars-row" hidden={resources.length === 0}>
+            <dt>Total Stars</dt>
+            <dd id="mpv-stat-stars">★ {totalStars.toLocaleString()}</dd>
+          </div>
+          <div class="stat-row" id="mpv-stat-forks-row" hidden={resources.length === 0}>
+            <dt>Total Forks</dt>
+            <dd id="mpv-stat-forks">{totalForks.toLocaleString()}</dd>
+          </div>
+          <div class="stat-row" id="mpv-stat-reviews-row">
+            <dt>Reviews</dt>
+            <dd id="mpv-stat-reviews">0</dd>
+          </div>
+          <div class="stat-row" id="mpv-stat-stacks-row">
+            <dt>Project Stacks</dt>
+            <dd id="mpv-stat-stacks">0</dd>
+          </div>
+        </dl>
+      </div>
+
+      {hasGalaxy && (
+        <div class="card sidebar-card">
+          <div class="constellation-head">
+            <h2 class="sidebar-title">Constellation</h2>
+            <a href={`${base}/network/`} class="constellation-link">Au Universe ↗</a>
+          </div>
+          <div class="constellation-wrap">
+            <canvas
+              id="local-galaxy-canvas"
+              aria-label={`Local contributor constellation for ${displayName || owner}`}
+            ></canvas>
+          </div>
+        </div>
+      )}
+
+      <div
+        class="card sidebar-card"
+        id="mpv-tech-card"
+        hidden={allUeVersions.length === 0 && allTopics.length === 0}
+      >
+        <h2 class="sidebar-title">Tech Stack &amp; Focus</h2>
+        <div class="snapshot-group" id="mpv-ue-group" hidden={allUeVersions.length === 0}>
+          <span class="snapshot-label">Engine Versions</span>
+          <div class="chip-row" id="mpv-ue-chips">
+            {allUeVersions.map((v) => (
+              <a href={`${base}/?ue=${encodeURIComponent(v)}`} class="chip chip-teal">
+                {v}
+              </a>
+            ))}
+          </div>
+        </div>
+        <div class="snapshot-group" id="mpv-platforms-group" hidden>
+          <span class="snapshot-label">Target Platforms</span>
+          <div class="chip-row" id="mpv-platform-chips"></div>
+        </div>
+        <div class="snapshot-group" id="mpv-topics-group" hidden={allTopics.length === 0}>
+          <span class="snapshot-label">Topics</span>
+          <div class="chip-row" id="mpv-topic-chips">
+            {allTopics.map((t) => (
+              <a href={`${base}/?q=${encodeURIComponent(t)}`} class="chip">
+                {t}
+              </a>
+            ))}
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <section class="main-col" aria-label="Maintained, contributed, reviews, and stacks">
+      <section
+        class="profile-section"
+        id="mpv-maintained-section"
+        hidden={resources.length === 0}
+      >
+        <div class="panel-header">
+          <h2>Maintained</h2>
+          <span class="muted-note">Public repositories in the catalog</span>
+        </div>
+
+        <div class="plugins-grid" id="mpv-plugins-grid">
+          {resources.map((r) => (
+            <article class="card">
+              <div class="card-header">
+                <div class="card-top">
+                  <a href={`${base}/resources/${r.id}/`} class="card-title">
+                    {r.name}
+                  </a>
+                  {r.sourceType === 'github' && (
+                    <span class="badge" title="GitHub Stars">
+                      ★ {r.githubStars.toLocaleString()}
+                    </span>
+                  )}
+                </div>
+                {(r.latestRelease?.tagName || r.defaultBranchCommittedAt || r.lastPushedAt) && (
+                  <div class="card-subline">
+                    {r.latestRelease?.tagName && `Version ${r.latestRelease.tagName}`}
+                    {r.latestRelease?.tagName && (r.defaultBranchCommittedAt || r.lastPushedAt) && ' · '}
+                    {(r.defaultBranchCommittedAt || r.lastPushedAt) &&
+                      new Date(
+                        r.defaultBranchCommittedAt || r.lastPushedAt || '',
+                      ).toLocaleDateString('en-US', { dateStyle: 'medium' })}
+                  </div>
+                )}
+              </div>
+
+              <a href={`${base}/resources/${r.id}/`} class="card-thumb-link" tabindex="-1">
+                {r.isArchived && <span class="archived-ribbon" aria-hidden="true">ARCHIVED</span>}
+                {r.imageUrl ? (
+                  <>
+                    <img
+                      src={r.imageUrl}
+                      alt=""
+                      class="card-thumb"
+                      loading="lazy"
+                      decoding="async"
+                      onerror="this.hidden=true; var p=this.nextElementSibling; if(p) p.hidden=false;"
+                    />
+                    <div class="card-thumb card-thumb-placeholder" aria-hidden="true" hidden>
+                      <div class="banner-grid"></div>
+                      <div class="banner-glow"></div>
+                    </div>
+                  </>
+                ) : (
+                  <div class="card-thumb card-thumb-placeholder" aria-hidden="true">
+                    <div class="banner-grid"></div>
+                    <div class="banner-glow"></div>
+                  </div>
+                )}
+              </a>
+
+              <p class="card-desc">{r.description || 'No description provided.'}</p>
+
+              <div class="card-badges">
+                <a href={`${base}/?category=${encodeURIComponent(r.categorySlug)}`} class="badge badge-accent badge-link">
+                  {r.category}
+                </a>
+                {sortUeVersionsDesc(r.ueVersions).map((v) => (
+                  <a href={`${base}/?ue=${encodeURIComponent(v)}`} class="badge badge-green badge-link">
+                    {v}
+                  </a>
+                ))}
+                {r.moduleType !== 'unknown' && (
+                  <a href={`${base}/?moduleType=${encodeURIComponent(r.moduleType)}`} class="badge badge-link">
+                    {r.moduleType}
+                  </a>
+                )}
+                {r.license && (
+                  <a href={`${base}/?license=${encodeURIComponent(r.license)}`} class="badge badge-link">
+                    {r.license}
+                  </a>
+                )}
+                {r.isArchived && <span class="badge badge-red">Archived</span>}
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      {contributedResources.length > 0 && (
+        <section class="profile-section" id="mpv-contributed-section">
+          <div class="panel-header">
+            <h2>Contributed ({contributedResources.length})</h2>
+            <span class="muted-note">Catalog repositories contributed to on GitHub</span>
+          </div>
+
+          <div class="plugins-grid">
+            {contributedResources.map(({ resource: r, contributions }) => (
+              <article class="card plugin-card">
+                <div class="card-header">
+                  <div class="card-top">
+                    <a href={`${base}/resources/${r.id}/`} class="card-title">
+                      {r.name}
+                    </a>
+                    <span class="badge" title="Commits contributed">
+                      {contributions} commits
+                    </span>
+                  </div>
+                  <div class="card-subline">
+                    by {r.githubOwner} · ★ {r.githubStars.toLocaleString()}
+                  </div>
+                </div>
+                <p class="card-desc">{r.description || 'No description provided.'}</p>
+                <div class="card-badges">
+                  <a href={`${base}/?category=${encodeURIComponent(r.categorySlug)}`} class="badge badge-accent badge-link">
+                    {r.category}
+                  </a>
+                  {r.isArchived && <span class="badge badge-red">Archived</span>}
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section class="profile-section" id="mpv-reviews-section" hidden>
+        <div class="panel-header">
+          <h2>Reviews</h2>
+        </div>
+        <div id="mpv-reviews-list" class="collection-list"></div>
+      </section>
+
+      <section class="profile-section" id="mpv-stacks-section" hidden>
+        <div class="panel-header">
+          <h2>Project Stacks</h2>
+        </div>
+        <form id="mpv-new-stack-form" class="card collection-form" hidden>
+          <h3 class="form-title">New Stack</h3>
+          <div class="form-grid">
+            <label class="form-field">
+              <span>Stack Name *</span>
+              <input type="text" id="mpv-stack-name-input" required maxlength="100" placeholder="e.g. Multiplayer RPG Kit" />
+            </label>
+            <label class="form-field">
+              <span>Target UE Version</span>
+              <input type="text" id="mpv-stack-ue-input" maxlength="20" placeholder="e.g. 5.5" />
+            </label>
+          </div>
+          <label class="form-field">
+            <span>Description</span>
+            <input type="text" id="mpv-stack-desc-input" maxlength="500" placeholder="Optional summary of this plugin bundle" />
+          </label>
+          <label class="form-field">
+            <span>Resource URLs (one per line) *</span>
+            <textarea
+              id="mpv-stack-items-input"
+              rows="3"
+              required
+              placeholder="https://github.com/org/plugin-a&#10;https://github.com/org/plugin-b"
+            ></textarea>
+          </label>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary" id="mpv-stack-submit-btn">Create Stack</button>
+            <span id="mpv-stack-form-status" class="form-status" role="status" aria-live="polite"></span>
+          </div>
+        </form>
+        <div id="mpv-stacks-list" class="collection-list"></div>
+      </section>
+
+      <div id="mpv-empty-public-card" class="card empty-state-card" hidden>
+        <p class="empty-title">Nothing published yet</p>
+        <p class="muted-note">
+          Maintained plugins, reviews, and project stacks will appear here once added.
+        </p>
+      </div>
+    </section>
+  </div>
+</div>
+
+<style>
+  .profile-hero {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+
+  .hero-banner {
+    position: relative;
+    min-height: 200px;
+    padding: 2rem 1.5rem 2.75rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    background:
+      radial-gradient(circle at 18% 22%, rgba(20, 184, 166, 0.28), transparent 48%),
+      radial-gradient(circle at 82% 28%, rgba(59, 130, 246, 0.26), transparent 50%),
+      linear-gradient(135deg, #0b1c24 0%, #0f2533 48%, #10192b 100%);
+    background-size: cover;
+    background-position: center;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .banner-grid {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+    background-size: 28px 28px;
+    pointer-events: none;
+  }
+
+  .banner-glow {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, transparent 35%, rgba(15, 17, 23, 0.72) 100%);
+    pointer-events: none;
+  }
+
+  .hero-identity {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 1.4rem;
+    padding-right: 12rem;
+  }
+
+  .avatar-ring {
+    flex-shrink: 0;
+    width: 112px;
+    height: 112px;
+    border-radius: 50%;
+    padding: 3px;
+    background: linear-gradient(135deg, #14b8a6, #3b82f6);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  }
+
+  .avatar-img {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+    background: var(--bg);
+  }
+
+  .avatar-monogram {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 2.1rem;
+    font-weight: 700;
+    color: #99f6e4;
+    background: linear-gradient(135deg, #0f2533, #1e293b);
+    user-select: none;
+  }
+
+  .avatar-monogram[hidden] {
+    display: none;
+  }
+
+  .identity-text {
+    min-width: 0;
+  }
+
+  .name-row {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+  }
+
+  .display-name {
+    margin: 0;
+    font-size: 1.65rem;
+  }
+
+  .handle {
+    color: var(--text-muted);
+    font-size: 0.95rem;
+  }
+
+  .badge-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.45rem;
+  }
+
+  .identity-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    background: rgba(15, 17, 23, 0.68);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    color: var(--text-muted);
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .identity-pill-pds {
+    color: #99f6e4;
+    border-color: rgba(20, 184, 166, 0.35);
+  }
+
+  .identity-pill-github {
+    color: #e2e8f0;
+    border-color: rgba(148, 163, 184, 0.45);
+    text-decoration: none;
+  }
+
+  .identity-pill-github:hover {
+    border-color: var(--accent);
+    color: #fff;
+  }
+
+  .tagline {
+    margin: 0.55rem 0 0;
+    color: var(--text-muted);
+    font-size: 0.92rem;
+    max-width: 62ch;
+  }
+
+  .social-pills {
+    position: absolute;
+    right: 1.5rem;
+    bottom: 1rem;
+    z-index: 2;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.4rem;
+    max-width: 48%;
+  }
+
+  :global(.social-pill) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.28rem 0.65rem;
+    border-radius: 999px;
+    background: rgba(15, 17, 23, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    color: var(--text);
+    font-size: 0.78rem;
+    backdrop-filter: blur(8px);
+    text-decoration: none;
+  }
+
+  :global(.social-pill:hover) {
+    border-color: var(--accent);
+  }
+
+  :global(.social-pill-sponsor) {
+    border-color: rgba(245, 158, 11, 0.45);
+  }
+
+  .metadata-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.75rem 1.5rem;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+  }
+
+  .meta-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .headline-item {
+    color: var(--text);
+    font-weight: 500;
+  }
+
+  .meta-link {
+    color: var(--accent);
+  }
+
+  .profile-body {
+    display: grid;
+    grid-template-columns: 270px 1fr;
+    gap: 1.5rem;
+    align-items: start;
+    margin-top: 1.5rem;
+  }
+
+  .sidebar-col {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .sidebar-card {
+    padding: 1rem;
+  }
+
+  .sidebar-title {
+    margin: 0 0 0.75rem;
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+  }
+
+  .stats-list {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+
+  .stat-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    padding-bottom: 0.45rem;
+    border-bottom: 1px solid rgba(38, 43, 56, 0.65);
+    font-size: 0.9rem;
+  }
+
+  .stat-row:last-child {
+    padding-bottom: 0;
+    border-bottom: none;
+  }
+
+  .stat-row dt {
+    color: var(--text-muted);
+    flex-shrink: 0;
+  }
+
+  .stat-row dd {
+    margin: 0;
+    font-weight: 600;
+    color: var(--text);
+    text-align: right;
+  }
+
+  .mono-value {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 170px;
+  }
+
+  .constellation-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .constellation-link {
+    font-size: 0.74rem;
+    color: var(--accent);
+    text-decoration: none;
+  }
+
+  .constellation-link:hover {
+    text-decoration: underline;
+  }
+
+  .constellation-wrap {
+    width: 100%;
+    height: 220px;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: #06080f;
+  }
+
+  #local-galaxy-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .snapshot-group + .snapshot-group {
+    margin-top: 0.85rem;
+  }
+
+  .snapshot-label {
+    display: block;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin-bottom: 0.4rem;
+  }
+
+  .chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  :global(.chip) {
+    display: inline-block;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    text-decoration: none;
+  }
+
+  :global(.chip:hover) {
+    border-color: var(--accent);
+    color: var(--text);
+  }
+
+  :global(.chip-teal) {
+    border-color: rgba(20, 184, 166, 0.35);
+    color: #99f6e4;
+    background: rgba(20, 184, 166, 0.08);
+  }
+
+  .main-col {
+    display: flex;
+    flex-direction: column;
+    gap: 1.75rem;
+    min-width: 0;
+  }
+
+  .panel-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 0.85rem;
+  }
+
+  .panel-header h2 {
+    margin: 0;
+    font-size: 1.15rem;
+  }
+
+  .muted-note {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+  }
+
+  .plugins-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+    gap: 1rem;
+  }
+
+  .plugins-grid :global(.card) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    padding: 1rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+
+  .plugins-grid :global(.card-header) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+
+  .plugins-grid :global(.card-top) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .plugins-grid :global(.card-title) {
+    font-weight: 700;
+    font-size: 1rem;
+    color: var(--text);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .plugins-grid :global(.card-subline) {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+  }
+
+  .plugins-grid :global(.card-thumb-link) {
+    position: relative;
+    display: block;
+    border-radius: 6px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: var(--bg);
+  }
+
+  .plugins-grid :global(.archived-ribbon) {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 3;
+    width: 130%;
+    text-align: center;
+    padding: 0.22rem 0;
+    transform: translate(-50%, -50%) rotate(-26.5deg);
+    background: rgba(220, 38, 38, 0.88);
+    color: #fff;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    pointer-events: none;
+  }
+
+  .plugins-grid :global(.card-thumb) {
+    width: 100%;
+    aspect-ratio: 2 / 1;
+    object-fit: cover;
+    display: block;
+  }
+
+  .plugins-grid :global(.card-thumb-placeholder) {
+    position: relative;
+    overflow: hidden;
+    background:
+      radial-gradient(circle at 18% 22%, rgba(20, 184, 166, 0.28), transparent 48%),
+      radial-gradient(circle at 82% 28%, rgba(59, 130, 246, 0.26), transparent 50%),
+      linear-gradient(135deg, #0b1c24 0%, #0f2533 48%, #10192b 100%);
+  }
+
+  .plugins-grid :global(.card-desc) {
+    margin: 0;
+    font-size: 0.875rem;
+    color: var(--text-muted);
+    flex: 1;
+  }
+
+  .plugins-grid :global(.card-badges) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  .plugins-grid :global(.badge-link:hover) {
+    text-decoration: none;
+    filter: brightness(1.1);
+  }
+
+  .collection-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+  }
+
+  .collection-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+
+  .form-title {
+    margin: 0;
+    font-size: 1rem;
+  }
+
+  .form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 0.75rem;
+  }
+
+  .form-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+  }
+
+  .form-field input,
+  .form-field textarea {
+    padding: 0.5rem 0.65rem;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.9rem;
+  }
+
+  .form-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .form-status {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+  }
+
+  .empty-state-card {
+    padding: 2rem 1.25rem;
+    text-align: center;
+  }
+
+  .empty-title {
+    margin: 0 0 0.35rem;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  @media (max-width: 900px) {
+    .profile-body {
+      grid-template-columns: 1fr;
+    }
+
+    .hero-identity {
+      padding-right: 0;
+    }
+
+    .social-pills {
+      position: static;
+      justify-content: flex-start;
+      max-width: 100%;
+      margin-top: 1rem;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .hero-banner {
+      padding: 1.5rem 1.1rem;
+    }
+
+    .hero-identity {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.9rem;
+    }
+
+    .avatar-ring {
+      width: 88px;
+      height: 88px;
+    }
+  }
+</style>

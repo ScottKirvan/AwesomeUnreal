@@ -64,7 +64,6 @@ describe('loadSavedCodeReview', () => {
 
 describe('siteResources', () => {
   const curation = {
-    stagingEntries: [],
     overrides: {
       'foo-myplugin-123456': {
         status: 'approved' as const, note: '', reviewedAt: '2026-01-01T00:00:00Z', fields: { license: 'Apache-2.0' },
@@ -113,8 +112,20 @@ describe('loadCurationData', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'curation-'));
     try {
       const file = path.join(dir, 'curation.json');
-      writeFileSync(file, JSON.stringify({ stagingEntries: [], overrides: { a: { note: 'x', reviewedAt: 'y' } } }));
+      writeFileSync(file, JSON.stringify({ overrides: { a: { note: 'x', reviewedAt: 'y' } } }));
       expect(loadCurationData(file).overrides).toEqual({ a: { note: 'x', reviewedAt: 'y' } });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('given an old file that still lists stagingEntries, then only its overrides are loaded: published submissions are the only Staging listings', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'curation-'));
+    try {
+      const file = path.join(dir, 'curation.json');
+      const stale = { subjectUrl: 'https://github.com/a/b', name: 'B', category: 'AI', categorySlug: 'ai', description: 'x' };
+      writeFileSync(file, JSON.stringify({ stagingEntries: [stale], overrides: { a: { note: 'x', reviewedAt: 'y' } } }));
+      expect(loadCurationData(file)).toEqual({ overrides: { a: { note: 'x', reviewedAt: 'y' } } });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

@@ -25,6 +25,10 @@ interface Props {
 
 const { resource } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
+const enrichStatus = resource.enrichmentStatus ?? 'ok';
+const isEnrichFailed = enrichStatus !== 'ok';
+const deployRef = process.env.GITHUB_REF_NAME || 'main';
+const deployTarget = siteEnvironment();
 const readmeHtml = loadReadmeHtml(resource.readmeHtmlPath);
 const exampleReviews = buildExampleReviews(resource);
 const codeReview = resource.codeReview?.scope === 'full' ? resource.codeReview : null;
@@ -33,10 +37,6 @@ const {
   bots: botContributors,
   showCard: showContributorsCard,
 } = contributorsMaintainerFirst(resource);
-const enrichStatus = resource.enrichmentStatus ?? 'ok';
-const isEnrichFailed = enrichStatus !== 'ok';
-const deployRef = process.env.GITHUB_REF_NAME || 'main';
-const deployTarget = siteEnvironment();
 ---
 
 <Layout title={`${resource.name} — Awesome Unreal`} description={resource.description}>
@@ -90,6 +90,7 @@ const deployTarget = siteEnvironment();
             )
           }
           <p class="lead">{resource.description || 'No description provided.'}</p>
+          <p id="author-meta-tagline" class="author-meta-tagline" hidden></p>
           <div class="badges">
             {resource.categoryGroup && resource.categoryGroupSlug && (
               <a
@@ -157,6 +158,28 @@ const deployTarget = siteEnvironment();
           <a href={resource.subjectUrl} target="_blank" rel="noopener" class="btn btn-primary">
             Open Repository ↗
           </a>
+          <a
+            id="author-meta-docs-link"
+            href="#"
+            target="_blank"
+            rel="noopener"
+            class="btn"
+            hidden
+          >
+            Documentation ↗
+          </a>
+          <button
+            id="watch-resource-btn"
+            type="button"
+            class="btn watch-btn"
+            data-subject-url={resource.subjectUrl}
+            data-base={base}
+            aria-pressed="false"
+          >
+            Watch (0)
+          </button>
+          <span id="watch-resource-status" class="muted watch-status" role="status" aria-live="polite"></span>
+          {/* __MISSING_ADMIN_GATE__: hidden until adminActionsEnabled() */}
           <button
             id="admin-refresh-btn"
             type="button"
@@ -483,11 +506,200 @@ const deployTarget = siteEnvironment();
     )
   }
 
-  <section class="panel reviews-panel" id="community-reviews" data-resource-id={resource.id}>
+  <section
+    id="maintainer-controls"
+    class="maintainer-controls-wrap"
+    data-resource-id={resource.id}
+    data-subject-url={resource.subjectUrl}
+    data-github-owner={resource.githubOwner ?? ''}
+    data-base={base}
+  >
+    <div id="maintainer-controls-panel" class="panel maintainer-panel" hidden>
+      <h2>Maintainer Controls</h2>
+      <p class="muted">Override public metadata for this listing.</p>
+      <form id="author-meta-form" class="maintainer-form">
+        <label class="maintainer-field">
+          <span>Tagline <span class="muted">(optional, max 300 chars)</span></span>
+          <input
+            id="author-meta-tagline-input"
+            name="tagline"
+            type="text"
+            maxlength="300"
+            placeholder="Short maintainer tagline"
+          />
+        </label>
+        <label class="maintainer-field">
+          <span>Documentation URL <span class="muted">(optional)</span></span>
+          <input
+            id="author-meta-docs-input"
+            name="docsUrl"
+            type="url"
+            placeholder="https://docs.example.com"
+          />
+        </label>
+        <label class="maintainer-field">
+          <span>UE Versions <span class="muted">(optional, comma-separated)</span></span>
+          <input
+            id="author-meta-ue-input"
+            name="ueVersions"
+            type="text"
+            placeholder="5.4, 5.5"
+          />
+        </label>
+        <div class="maintainer-form-actions">
+          <button id="author-meta-save-btn" type="submit" class="btn btn-primary">
+            Save Maintainer Overrides
+          </button>
+          <span id="author-meta-status" class="muted" role="status" aria-live="polite"></span>
+        </div>
+      </form>
+    </div>
+
+    <div id="petition-claim-panel" class="panel maintainer-panel" hidden>
+      <details id="petition-claim-details">
+        <summary>Claim or request update for this listing</summary>
+        <form id="petition-claim-form" class="maintainer-form">
+          <label class="maintainer-field">
+            <span>Petition Type</span>
+            <select id="petition-type-input" name="type" required>
+              <option value="org_claim">Organization Claim (org_claim)</option>
+              <option value="external_claim">External Maintainer Claim (external_claim)</option>
+              <option value="replacement_repo">Replacement Repository (replacement_repo)</option>
+            </select>
+          </label>
+          <label class="maintainer-field">
+            <span>GitHub Org ID <span class="muted">(required for org_claim)</span></span>
+            <input
+              id="petition-org-input"
+              name="githubOrgId"
+              type="text"
+              placeholder="e.g. EpicGames"
+            />
+          </label>
+          <label class="maintainer-field">
+            <span>Replacement Repo URL <span class="muted">(required for replacement_repo)</span></span>
+            <input
+              id="petition-repo-input"
+              name="replacementRepoUrl"
+              type="url"
+              placeholder="https://github.com/owner/repo"
+            />
+          </label>
+          <div class="maintainer-form-actions">
+            <button id="petition-submit-btn" type="submit" class="btn btn-primary">
+              Submit Petition
+            </button>
+            <span id="petition-status" class="muted" role="status" aria-live="polite"></span>
+          </div>
+        </form>
+      </details>
+    </div>
+  </section>
+
+  <section
+    class="panel reviews-panel"
+    id="community-reviews"
+    data-resource-id={resource.id}
+    data-subject-url={resource.subjectUrl}
+    data-github-owner={resource.githubOwner ?? ''}
+    data-base={base}
+  >
     <div class="reviews-head">
-      <h2>Community Reviews</h2>
+      <div class="reviews-head-title">
+        <h2>Community Reviews</h2>
+        <span id="reviews-summary-badge" class="badge" hidden></span>
+      </div>
       <span id="reviews-example-badge" class="badge badge-amber">Example Reviews (Not Real)</span>
     </div>
+
+    <div id="reviews-write-area" class="reviews-write-area">
+      <div id="reviews-signin-prompt" class="reviews-signin-prompt">
+        <button type="button" id="reviews-signin-btn" class="btn btn-primary">
+          Sign in with Bluesky to write a review
+        </button>
+      </div>
+
+      <form id="reviews-form" class="review-form" hidden>
+        <div class="review-form-row">
+          <label class="review-field">
+            <span>Rating <span class="muted">(optional)</span></span>
+            <select id="review-rating-input" name="rating">
+              <option value="">No rating (optional)</option>
+              <option value="5">★★★★★ (5)</option>
+              <option value="4">★★★★☆ (4)</option>
+              <option value="3">★★★☆☆ (3)</option>
+              <option value="2">★★☆☆☆ (2)</option>
+              <option value="1">★☆☆☆☆ (1)</option>
+            </select>
+          </label>
+          <label class="review-field review-field-grow">
+            <span>Title <span class="muted">(optional)</span></span>
+            <input
+              id="review-title-input"
+              name="title"
+              type="text"
+              maxlength="100"
+              placeholder="Short summary (optional)"
+            />
+          </label>
+        </div>
+
+        <label class="review-field">
+          <span>Review</span>
+          <textarea
+            id="review-body-input"
+            name="body"
+            rows="3"
+            maxlength="3000"
+            placeholder="Share your experience, setup notes, or gotchas…"
+          ></textarea>
+        </label>
+
+        <details class="review-compat-details">
+          <summary>UE Compatibility Report (optional)</summary>
+          <div class="review-compat-grid">
+            <label class="review-field">
+              <span>UE Version <span class="muted">(optional)</span></span>
+              <input
+                id="review-ue-version-input"
+                name="ueVersion"
+                type="text"
+                maxlength="32"
+                placeholder="e.g. 5.5"
+              />
+            </label>
+            <label class="review-field">
+              <span>Compatibility <span class="muted">(optional)</span></span>
+              <select id="review-compat-status-input" name="compatStatus">
+                <option value="">None (optional)</option>
+                <option value="works">works</option>
+                <option value="needs-patch">needs-patch</option>
+                <option value="broken">broken</option>
+              </select>
+            </label>
+            <label class="review-field">
+              <span>Platform <span class="muted">(optional)</span></span>
+              <select id="review-platform-input" name="platform">
+                <option value="">None (optional)</option>
+                <option value="Win64">Win64</option>
+                <option value="Linux">Linux</option>
+                <option value="Mac">Mac</option>
+                <option value="Android">Android</option>
+                <option value="IOS">IOS</option>
+              </select>
+            </label>
+          </div>
+        </details>
+
+        <div class="review-form-actions">
+          <button type="submit" id="review-submit-btn" class="btn btn-primary">
+            Post Review
+          </button>
+          <span id="review-form-status" class="review-form-status muted" aria-live="polite"></span>
+        </div>
+      </form>
+    </div>
+
     <p id="reviews-example-note" class="reviews-example-note">
       Placeholder examples showing where community reviews and UE compatibility reports will appear.
       They are replaced automatically when the first real review is submitted.
@@ -560,8 +772,31 @@ const deployTarget = siteEnvironment();
 </Layout>
 
 <script>
-  import { codeReviewDispatch, refreshDispatch } from '../../lib/adminRefresh.js';
-  import { readAdminToken } from '../../lib/adminToken.js';
+  import { adminActionsEnabled, hasAdminAccess } from '../../lib/adminGate.js';
+  import { fetchCurrentUser, normalizeBase, type MeResponse } from '../../lib/authLoginUi.js';
+  import {
+    fetchWatchStatus,
+    unwatchResource,
+    watchResource,
+  } from '../../lib/communityCollections.js';
+  import {
+    fetchAuthorMeta,
+    saveAuthorMeta,
+    submitPetition,
+    type AuthorMetaEntry,
+    type PetitionType,
+  } from '../../lib/maintainerControls.js';
+  import {
+    deleteReview,
+    fetchRatingsSummary,
+    fetchResourceReviews,
+    submitReview,
+    type CommunityReviewItem,
+    type RatingSummaryItem,
+    type ReviewCompatStatus,
+    type SubmitReviewPayload,
+    type UePlatform,
+  } from '../../lib/reviews.js';
 
   const backLink = document.getElementById('back-to-catalog') as HTMLAnchorElement | null;
   if (backLink) {
@@ -615,251 +850,523 @@ const deployTarget = siteEnvironment();
     }
   }
 
-  // Stage 2 hydration: replace example reviews when Cloudflare Worker `/api/resources/:id` returns real reviews.
+  // Stage 3 hydration: load community reviews, ratings summary, and auth state.
   const reviewsSection = document.getElementById('community-reviews');
   const reviewsList = document.getElementById('reviews-list');
   const reviewsExampleBadge = document.getElementById('reviews-example-badge');
   const reviewsExampleNote = document.getElementById('reviews-example-note');
-  const resourceIdForReviews = reviewsSection?.getAttribute('data-resource-id');
+  const reviewsSummaryBadge = document.getElementById('reviews-summary-badge');
+  const reviewsSigninPrompt = document.getElementById('reviews-signin-prompt');
+  const reviewsSigninBtn = document.getElementById('reviews-signin-btn');
+  const reviewsForm = document.getElementById('reviews-form') as HTMLFormElement | null;
+  const reviewRatingInput = document.getElementById('review-rating-input') as HTMLSelectElement | null;
+  const reviewTitleInput = document.getElementById('review-title-input') as HTMLInputElement | null;
+  const reviewBodyInput = document.getElementById('review-body-input') as HTMLTextAreaElement | null;
+  const reviewUeVersionInput = document.getElementById('review-ue-version-input') as HTMLInputElement | null;
+  const reviewCompatStatusInput = document.getElementById('review-compat-status-input') as HTMLSelectElement | null;
+  const reviewPlatformInput = document.getElementById('review-platform-input') as HTMLSelectElement | null;
+  const reviewSubmitBtn = document.getElementById('review-submit-btn') as HTMLButtonElement | null;
+  const reviewFormStatus = document.getElementById('review-form-status');
 
-  if (reviewsSection && reviewsList && resourceIdForReviews) {
-    fetch(`/api/resources/${encodeURIComponent(resourceIdForReviews)}`, {
-      headers: { Accept: 'application/json' },
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        const realReviews = Array.isArray(data?.reviews) ? data.reviews : [];
-        if (realReviews.length === 0) return;
+  const reviewsSubjectUrl = reviewsSection?.getAttribute('data-subject-url') ?? '';
+  const reviewsBase = normalizeBase(reviewsSection?.getAttribute('data-base') ?? '');
+  const initialExampleReviewsHtml = reviewsList?.innerHTML ?? '';
 
-        if (reviewsExampleBadge) reviewsExampleBadge.hidden = true;
-        if (reviewsExampleNote) reviewsExampleNote.hidden = true;
-        reviewsList.textContent = '';
-
-        for (const rev of realReviews) {
-          const card = document.createElement('article');
-          card.className = 'review-card';
-
-          const top = document.createElement('div');
-          top.className = 'review-top';
-          const ratingRow = document.createElement('div');
-          ratingRow.className = 'review-rating-row';
-
-          const ratingNum = Math.max(1, Math.min(5, Number(rev.rating) || 5));
-          const stars = document.createElement('span');
-          stars.className = 'review-stars';
-          stars.setAttribute('aria-label', `${ratingNum} out of 5 stars`);
-          stars.textContent = '★'.repeat(ratingNum) + '☆'.repeat(5 - ratingNum);
-
-          const title = document.createElement('strong');
-          title.className = 'review-title';
-          title.textContent = String(rev.title || 'Community Review');
-
-          ratingRow.append(stars, title);
-          top.appendChild(ratingRow);
-
-          const body = document.createElement('p');
-          body.className = 'review-body';
-          body.textContent = String(rev.body || '');
-
-          const meta = document.createElement('div');
-          meta.className = 'review-meta';
-
-          if (rev.ue_version || rev.ueVersion) {
-            const ueBadge = document.createElement('span');
-            ueBadge.className = 'badge badge-green';
-            ueBadge.textContent = `UE ${rev.ue_version ?? rev.ueVersion}`;
-            meta.appendChild(ueBadge);
-          }
-
-          const compat = String(rev.compat_status ?? rev.compatStatus ?? 'works');
-          const compatBadge = document.createElement('span');
-          compatBadge.className = `badge ${
-            compat === 'works' ? 'badge-green' : compat === 'needs-patch' ? 'badge-amber' : 'badge-red'
-          }`;
-          compatBadge.textContent = compat;
-          meta.appendChild(compatBadge);
-
-          if (rev.platform) {
-            const platBadge = document.createElement('span');
-            platBadge.className = 'badge';
-            platBadge.textContent = String(rev.platform);
-            meta.appendChild(platBadge);
-          }
-
-          const author = document.createElement('span');
-          author.className = 'muted';
-          const handle = rev.authorHandle || rev.author_did || rev.authorDid || 'member';
-          const dateStr = rev.created_at || rev.createdAt;
-          const formattedDate = dateStr
-            ? new Date(dateStr).toLocaleDateString('en-US', { dateStyle: 'medium' })
-            : '';
-          author.textContent = formattedDate ? `@${handle} · ${formattedDate}` : `@${handle}`;
-          meta.appendChild(author);
-
-          card.append(top, body, meta);
-          reviewsList.appendChild(card);
-        }
-      })
-      .catch(() => {
-        // Static Stage 1 hosting has no `/api/*` endpoint; keep example reviews visible.
-      });
-  }
-
-  // TEMPORARY (Stage 1): Presence of PAT in browser localStorage indicates admin mode.
-  const storedToken = readAdminToken(localStorage);
-  const adminCodeReviewControls = document.getElementById('admin-code-review-controls');
-  const adminCodeReviewBtn = document.getElementById('admin-code-review-btn') as HTMLButtonElement | null;
-  const adminCodeReviewStatus = document.getElementById('admin-code-review-status') as HTMLSpanElement | null;
-  if (storedToken && adminCodeReviewControls) {
-    adminCodeReviewControls.hidden = false;
-  }
-  if (storedToken && adminCodeReviewBtn) {
-    adminCodeReviewBtn.addEventListener('click', async () => {
-      const id = adminCodeReviewBtn.getAttribute('data-resource-id');
-      const deployRef = adminCodeReviewBtn.getAttribute('data-deploy-ref') || 'main';
-      const deployTarget = adminCodeReviewBtn.getAttribute('data-deploy-target');
-      const token = readAdminToken(localStorage);
-      if (!id || !token) return;
-
-      adminCodeReviewBtn.disabled = true;
-      if (adminCodeReviewStatus) adminCodeReviewStatus.textContent = 'Queueing workflow…';
-
-      try {
-        const res = await fetch(
-          'https://api.github.com/repos/ScottKirvan/AwesomeUnreal/actions/workflows/code-review.yml/dispatches',
-          {
-            method: 'POST',
-            headers: {
-              Accept: 'application/vnd.github+json',
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify(
-              codeReviewDispatch({ resourceId: id, ref: deployRef, deployTarget }),
-            ),
-          },
-        );
-        if (!res.ok) {
-          if (adminCodeReviewStatus) adminCodeReviewStatus.textContent = `Error (${res.status})`;
-          adminCodeReviewBtn.disabled = false;
-          return;
-        }
-        if (adminCodeReviewStatus) {
-          adminCodeReviewStatus.textContent = 'Workflow queued — check GitHub Actions (Code Review).';
-        }
-      } catch {
-        if (adminCodeReviewStatus) adminCodeReviewStatus.textContent = 'Network error';
-        adminCodeReviewBtn.disabled = false;
+  reviewsSigninBtn?.addEventListener('click', () => {
+    const loginDialog = document.getElementById('login-dialog');
+    if (loginDialog instanceof HTMLDialogElement) {
+      loginDialog.showModal();
+      const handleInput = document.getElementById('login-handle-input');
+      if (handleInput instanceof HTMLInputElement) {
+        handleInput.focus();
       }
-    });
-  }
-  const refreshBtn = document.getElementById('admin-refresh-btn') as HTMLButtonElement | null;
-  const refreshDot = document.getElementById('admin-refresh-dot') as HTMLSpanElement | null;
-  const refreshLabel = document.getElementById('admin-refresh-label') as HTMLSpanElement | null;
-
-  function setDotState(state: 'green' | 'yellow' | 'red', text: string) {
-    if (refreshDot) {
-      refreshDot.className = `status-dot status-${state}`;
     }
-    if (refreshLabel) {
-      refreshLabel.textContent = text;
+  });
+
+  function renderSummaryBadge(summary: RatingSummaryItem | null) {
+    if (!reviewsSummaryBadge) return;
+    if (summary && summary.ratingCount > 0 && summary.averageRating !== null) {
+      reviewsSummaryBadge.textContent = `★ ${summary.averageRating.toFixed(1)} (${summary.ratingCount})`;
+      reviewsSummaryBadge.hidden = false;
+    } else {
+      reviewsSummaryBadge.textContent = '';
+      reviewsSummaryBadge.hidden = true;
     }
   }
 
-  let readyToReload = false;
+  function renderReviewsList(
+    realReviews: CommunityReviewItem[],
+    me: MeResponse,
+    onRefresh: () => Promise<void>,
+  ) {
+    if (!reviewsList) return;
+    if (realReviews.length === 0) {
+      if (reviewsExampleBadge) reviewsExampleBadge.hidden = false;
+      if (reviewsExampleNote) reviewsExampleNote.hidden = false;
+      reviewsList.innerHTML = initialExampleReviewsHtml;
+      return;
+    }
 
-  if (storedToken && refreshBtn) {
-    refreshBtn.hidden = false;
+    if (reviewsExampleBadge) reviewsExampleBadge.hidden = true;
+    if (reviewsExampleNote) reviewsExampleNote.hidden = true;
+    reviewsList.textContent = '';
 
-    refreshBtn.addEventListener('click', async () => {
-      if (readyToReload) {
-        window.location.reload();
+    for (const rev of realReviews) {
+      const card = document.createElement('article');
+      card.className = 'review-card';
+
+      const top = document.createElement('div');
+      top.className = 'review-top';
+      const ratingRow = document.createElement('div');
+      ratingRow.className = 'review-rating-row';
+
+      if (typeof rev.rating === 'number' && rev.rating >= 1 && rev.rating <= 5) {
+        const ratingNum = Math.round(rev.rating);
+        const stars = document.createElement('span');
+        stars.className = 'review-stars';
+        stars.setAttribute('aria-label', `${ratingNum} out of 5 stars`);
+        stars.textContent = '★'.repeat(ratingNum) + '☆'.repeat(5 - ratingNum);
+        ratingRow.appendChild(stars);
+      }
+
+      if (rev.title) {
+        const title = document.createElement('strong');
+        title.className = 'review-title';
+        title.textContent = rev.title;
+        ratingRow.appendChild(title);
+      } else if (typeof rev.rating !== 'number') {
+        const title = document.createElement('strong');
+        title.className = 'review-title';
+        title.textContent = 'Community Review';
+        ratingRow.appendChild(title);
+      }
+
+      top.appendChild(ratingRow);
+
+      if (me.authenticated && me.did && rev.authorDid === me.did) {
+        const deleteBtn = document.createElement('button');
+        deleteBtn.type = 'button';
+        deleteBtn.className = 'review-delete-btn';
+        deleteBtn.textContent = 'Delete';
+        deleteBtn.addEventListener('click', async () => {
+          deleteBtn.disabled = true;
+          deleteBtn.textContent = 'Deleting…';
+          const result = await deleteReview(reviewsBase, rev.atUri);
+          if (result.ok) {
+            await onRefresh();
+          } else {
+            deleteBtn.disabled = false;
+            deleteBtn.textContent = 'Delete';
+            if (reviewFormStatus) {
+              reviewFormStatus.textContent = result.message || result.error || 'Failed to delete review.';
+            }
+          }
+        });
+        top.appendChild(deleteBtn);
+      }
+
+      card.appendChild(top);
+
+      if (rev.body) {
+        const body = document.createElement('p');
+        body.className = 'review-body';
+        body.textContent = rev.body;
+        card.appendChild(body);
+      }
+
+      const meta = document.createElement('div');
+      meta.className = 'review-meta';
+
+      if (rev.ueVersion) {
+        const ueBadge = document.createElement('span');
+        ueBadge.className = 'badge badge-green';
+        ueBadge.textContent = `UE ${rev.ueVersion}`;
+        meta.appendChild(ueBadge);
+      }
+
+      if (rev.compatStatus) {
+        const compatBadge = document.createElement('span');
+        compatBadge.className = `badge ${
+          rev.compatStatus === 'works'
+            ? 'badge-green'
+            : rev.compatStatus === 'needs-patch'
+              ? 'badge-amber'
+              : 'badge-red'
+        }`;
+        compatBadge.textContent = rev.compatStatus;
+        meta.appendChild(compatBadge);
+      }
+
+      if (rev.platform) {
+        const platBadge = document.createElement('span');
+        platBadge.className = 'badge';
+        platBadge.textContent = rev.platform;
+        meta.appendChild(platBadge);
+      }
+
+      const authorLink = document.createElement('a');
+      authorLink.className = 'review-author-link muted';
+      authorLink.href = `${reviewsBase}/profile/?did=${encodeURIComponent(rev.authorDid)}`;
+
+      if (rev.authorAvatarUrl) {
+        const avatar = document.createElement('img');
+        avatar.className = 'review-author-avatar';
+        avatar.src = rev.authorAvatarUrl;
+        avatar.alt = '';
+        avatar.width = 18;
+        avatar.height = 18;
+        avatar.loading = 'lazy';
+        avatar.addEventListener('error', () => avatar.remove());
+        authorLink.appendChild(avatar);
+      }
+
+      const authorLabel = document.createElement('span');
+      const displayLabel = rev.authorDisplayName
+        ? rev.authorDisplayName
+        : rev.authorHandle
+          ? `@${rev.authorHandle}`
+          : rev.authorDid;
+      authorLabel.textContent = displayLabel;
+      authorLink.appendChild(authorLabel);
+      meta.appendChild(authorLink);
+
+      if (rev.createdAt) {
+        const dateSpan = document.createElement('span');
+        dateSpan.className = 'muted';
+        const formattedDate = new Date(rev.createdAt).toLocaleDateString('en-US', {
+          dateStyle: 'medium',
+        });
+        dateSpan.textContent = `· ${formattedDate}`;
+        meta.appendChild(dateSpan);
+      }
+
+      card.appendChild(meta);
+      reviewsList.appendChild(card);
+    }
+  }
+
+  if (reviewsSection && reviewsList && reviewsSubjectUrl) {
+    let currentMe: MeResponse = { authenticated: false };
+
+    const refreshReviewsAndSummary = async () => {
+      const [realReviews, summary] = await Promise.all([
+        fetchResourceReviews(reviewsBase, reviewsSubjectUrl),
+        fetchRatingsSummary(reviewsBase, reviewsSubjectUrl),
+      ]);
+      renderSummaryBadge(summary);
+      renderReviewsList(realReviews, currentMe, refreshReviewsAndSummary);
+    };
+
+    void (async () => {
+      const [me, realReviews, summary] = await Promise.all([
+        fetchCurrentUser(reviewsBase),
+        fetchResourceReviews(reviewsBase, reviewsSubjectUrl),
+        fetchRatingsSummary(reviewsBase, reviewsSubjectUrl),
+      ]);
+      currentMe = me;
+      if (reviewsSigninPrompt) reviewsSigninPrompt.hidden = Boolean(me.authenticated);
+      if (reviewsForm) reviewsForm.hidden = !me.authenticated;
+      renderSummaryBadge(summary);
+      renderReviewsList(realReviews, currentMe, refreshReviewsAndSummary);
+    })();
+
+    reviewsForm?.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!reviewFormStatus || !reviewSubmitBtn) return;
+
+      const ratingRaw = reviewRatingInput?.value.trim() ?? '';
+      const rating = ratingRaw ? Number(ratingRaw) : undefined;
+      const title = reviewTitleInput?.value.trim() ?? '';
+      const body = reviewBodyInput?.value.trim() ?? '';
+      const ueVersion = reviewUeVersionInput?.value.trim() ?? '';
+      const compatStatus = (reviewCompatStatusInput?.value.trim() ?? '') as ReviewCompatStatus | '';
+      const platform = (reviewPlatformInput?.value.trim() ?? '') as UePlatform | '';
+
+      if ((ueVersion || compatStatus || platform) && (!ueVersion || !compatStatus)) {
+        reviewFormStatus.textContent =
+          'Please provide both UE Version and Compatibility when adding a compatibility report.';
         return;
       }
 
-      const id = refreshBtn.getAttribute('data-resource-id');
-      const deployRef = refreshBtn.getAttribute('data-deploy-ref') || 'main';
-      const deployTarget = refreshBtn.getAttribute('data-deploy-target');
-      const token = readAdminToken(localStorage);
-      if (!id || !token) return;
-
-      const startedMs = Date.now() - 10_000;
-      refreshBtn.disabled = true;
-      setDotState('yellow', 'Queueing...');
-
-      try {
-        const res = await fetch(
-          'https://api.github.com/repos/ScottKirvan/AwesomeUnreal/actions/workflows/deploy.yml/dispatches',
-          {
-            method: 'POST',
-            headers: {
-              Accept: 'application/vnd.github+json',
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify(
-              refreshDispatch({ resourceId: id, ref: deployRef, deployTarget }),
-            ),
-          },
-        );
-
-        if (!res.ok) {
-          setDotState('red', `Error (${res.status})`);
-          refreshBtn.disabled = false;
-          return;
-        }
-
-        setDotState('yellow', 'Refreshing...');
-
-        const maxAttempts = 48;
-        for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-          await new Promise((r) => setTimeout(r, 5000));
-          const runsRes = await fetch(
-            'https://api.github.com/repos/ScottKirvan/AwesomeUnreal/actions/workflows/deploy.yml/runs?event=workflow_dispatch&per_page=5',
-            {
-              headers: {
-                Accept: 'application/vnd.github+json',
-                Authorization: `Bearer ${token}`,
-              },
-            },
-          );
-          if (!runsRes.ok) continue;
-
-          const data = (await runsRes.json()) as {
-            workflow_runs?: Array<{
-              status?: string;
-              conclusion?: string | null;
-              created_at?: string;
-            }>;
-          };
-          const run = (data.workflow_runs ?? []).find(
-            (r) => r.created_at && Date.parse(r.created_at) >= startedMs,
-          );
-          if (!run) continue;
-
-          if (run.status === 'completed') {
-            if (run.conclusion === 'success') {
-              readyToReload = true;
-              refreshBtn.disabled = false;
-              setDotState('green', 'Updated! Reload');
-            } else {
-              refreshBtn.disabled = false;
-              setDotState('red', `Failed (${run.conclusion ?? 'error'})`);
-            }
-            return;
-          }
-          setDotState('yellow', run.status === 'queued' ? 'Queued...' : 'Building...');
-        }
-
-        refreshBtn.disabled = false;
-        setDotState('yellow', 'Still running...');
-      } catch {
-        refreshBtn.disabled = false;
-        setDotState('red', 'Network Error');
+      if (!rating && !title && !body && !ueVersion) {
+        reviewFormStatus.textContent =
+          'Please add a rating, review text, or compatibility report before submitting.';
+        return;
       }
+
+      const payload: SubmitReviewPayload = {
+        subjectUrl: reviewsSubjectUrl,
+        ...(rating !== undefined ? { rating } : {}),
+        ...(title ? { title } : {}),
+        ...(body ? { body } : {}),
+        ...(ueVersion && compatStatus
+          ? {
+              compatibility: {
+                ueVersion,
+                status: compatStatus,
+                ...(platform ? { platform } : {}),
+              },
+            }
+          : {}),
+      };
+
+      reviewSubmitBtn.disabled = true;
+      reviewFormStatus.textContent = 'Submitting…';
+
+      const result = await submitReview(reviewsBase, payload);
+      reviewSubmitBtn.disabled = false;
+
+      if (!result.ok) {
+        reviewFormStatus.textContent =
+          result.message || result.error || 'Failed to submit review.';
+        return;
+      }
+
+      reviewsForm.reset();
+      reviewFormStatus.textContent = 'Review posted!';
+      await refreshReviewsAndSummary();
+    });
+  }
+
+  // __MISSING_ADMIN_GATE__: the admin controls stay hidden and unwired until the permissions
+  // matrix exists; the actions will run server-side, built with adminRefresh.ts.
+  if (adminActionsEnabled()) {
+    for (const id of ['admin-refresh-btn', 'admin-code-review-controls']) {
+      const el = document.getElementById(id);
+      if (el) el.hidden = false;
+    }
+  }
+
+  // Stage 3 hydration: Watchlist toggle button in .plugin-hero actions.
+  const watchBtn = document.getElementById('watch-resource-btn') as HTMLButtonElement | null;
+  const watchStatusEl = document.getElementById('watch-resource-status');
+  if (watchBtn) {
+    const watchSubjectUrl = watchBtn.dataset.subjectUrl ?? '';
+    const watchBase = normalizeBase(watchBtn.dataset.base ?? '');
+    let watchMe: MeResponse = { authenticated: false };
+    let isWatching = false;
+    let watchCount = 0;
+
+    const updateWatchButtonUi = () => {
+      watchBtn.textContent = `${isWatching ? 'Watching' : 'Watch'} (${watchCount})`;
+      watchBtn.setAttribute('aria-pressed', String(isWatching));
+      watchBtn.classList.toggle('is-watching', isWatching);
+    };
+
+    const watchInitPromise = (async () => {
+      const [me, status] = await Promise.all([
+        fetchCurrentUser(watchBase),
+        watchSubjectUrl ? fetchWatchStatus(watchBase, watchSubjectUrl) : Promise.resolve(null),
+      ]);
+      watchMe = me;
+      if (status) {
+        isWatching = status.watching;
+        watchCount = status.watchCount;
+      }
+      updateWatchButtonUi();
+    })();
+
+    watchBtn.addEventListener('click', async () => {
+      await watchInitPromise;
+      if (!watchMe.authenticated) {
+        const loginDialog = document.getElementById('login-dialog');
+        if (loginDialog instanceof HTMLDialogElement) {
+          loginDialog.showModal();
+          const handleInput = document.getElementById('login-handle-input');
+          if (handleInput instanceof HTMLInputElement) {
+            handleInput.focus();
+          }
+        }
+        return;
+      }
+
+      if (!watchSubjectUrl) return;
+      watchBtn.disabled = true;
+      if (watchStatusEl) watchStatusEl.textContent = isWatching ? 'Updating…' : 'Watching…';
+
+      const result = isWatching
+        ? await unwatchResource(watchBase, watchSubjectUrl)
+        : await watchResource(watchBase, watchSubjectUrl);
+
+      if (result.ok) {
+        const latest = await fetchWatchStatus(watchBase, watchSubjectUrl);
+        if (latest.ok) {
+          isWatching = latest.watching;
+          watchCount = latest.watchCount;
+        } else {
+          isWatching = !isWatching;
+          watchCount = Math.max(0, watchCount + (isWatching ? 1 : -1));
+        }
+        updateWatchButtonUi();
+        if (watchStatusEl) {
+          watchStatusEl.textContent = isWatching ? 'Added to watchlist.' : 'Removed from watchlist.';
+        }
+      } else if (watchStatusEl) {
+        watchStatusEl.textContent =
+          result.message || result.error || 'Failed to update watchlist.';
+      }
+
+      watchBtn.disabled = false;
+    });
+  }
+
+  // Stage 3 hydration: Public authorMeta overrides, Maintainer Controls, and Petition Claim form.
+  const maintainerRoot = document.getElementById('maintainer-controls');
+  if (maintainerRoot) {
+    const maintainerBase = normalizeBase(maintainerRoot.getAttribute('data-base') ?? '');
+    const maintainerResourceId = maintainerRoot.getAttribute('data-resource-id') ?? '';
+    const maintainerSubjectUrl = maintainerRoot.getAttribute('data-subject-url') ?? '';
+    const maintainerGithubOwner = (maintainerRoot.getAttribute('data-github-owner') ?? '').trim();
+
+    const authorTaglineEl = document.getElementById('author-meta-tagline') as HTMLParagraphElement | null;
+    const authorDocsLinkEl = document.getElementById('author-meta-docs-link') as HTMLAnchorElement | null;
+
+    const maintainerPanel = document.getElementById('maintainer-controls-panel');
+    const authorMetaForm = document.getElementById('author-meta-form') as HTMLFormElement | null;
+    const authorTaglineInput = document.getElementById('author-meta-tagline-input') as HTMLInputElement | null;
+    const authorDocsInput = document.getElementById('author-meta-docs-input') as HTMLInputElement | null;
+    const authorUeInput = document.getElementById('author-meta-ue-input') as HTMLInputElement | null;
+    const authorSaveBtn = document.getElementById('author-meta-save-btn') as HTMLButtonElement | null;
+    const authorStatusEl = document.getElementById('author-meta-status');
+
+    const petitionPanel = document.getElementById('petition-claim-panel');
+    const petitionForm = document.getElementById('petition-claim-form') as HTMLFormElement | null;
+    const petitionTypeInput = document.getElementById('petition-type-input') as HTMLSelectElement | null;
+    const petitionOrgInput = document.getElementById('petition-org-input') as HTMLInputElement | null;
+    const petitionRepoInput = document.getElementById('petition-repo-input') as HTMLInputElement | null;
+    const petitionSubmitBtn = document.getElementById('petition-submit-btn') as HTMLButtonElement | null;
+    const petitionStatusEl = document.getElementById('petition-status');
+
+    const applyAuthorMetaToDom = (meta: AuthorMetaEntry | null) => {
+      if (authorTaglineEl) {
+        const tagline = meta?.tagline?.trim() ?? '';
+        authorTaglineEl.textContent = tagline;
+        authorTaglineEl.hidden = !tagline;
+      }
+      if (authorDocsLinkEl) {
+        const docsUrl = meta?.docsUrl?.trim() ?? '';
+        if (docsUrl && (docsUrl.startsWith('https://') || docsUrl.startsWith('http://'))) {
+          authorDocsLinkEl.href = docsUrl;
+          authorDocsLinkEl.hidden = false;
+        } else {
+          authorDocsLinkEl.removeAttribute('href');
+          authorDocsLinkEl.hidden = true;
+        }
+      }
+      if (authorTaglineInput) authorTaglineInput.value = meta?.tagline ?? '';
+      if (authorDocsInput) authorDocsInput.value = meta?.docsUrl ?? '';
+      if (authorUeInput) authorUeInput.value = (meta?.ueVersions ?? []).join(', ');
+    };
+
+    void Promise.all([
+      maintainerSubjectUrl ? fetchAuthorMeta(maintainerBase, maintainerSubjectUrl) : Promise.resolve(null),
+      fetchCurrentUser(maintainerBase),
+    ]).then(([metaRes, me]) => {
+      if (metaRes && metaRes.ok) {
+        applyAuthorMetaToDom(metaRes.authorMeta);
+      }
+
+      if (!me.authenticated) return;
+
+      const userGithubLogin = me.githubLink?.githubLogin?.trim().toLowerCase() ?? '';
+      const isMatchingOwner = Boolean(
+        userGithubLogin && maintainerGithubOwner && userGithubLogin === maintainerGithubOwner.toLowerCase(),
+      );
+      const canMaintain = hasAdminAccess(me) || isMatchingOwner;
+
+      if (maintainerPanel) maintainerPanel.hidden = !canMaintain;
+      if (petitionPanel) petitionPanel.hidden = isMatchingOwner;
+    });
+
+    authorMetaForm?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!maintainerSubjectUrl || !authorSaveBtn) return;
+
+      const tagline = authorTaglineInput?.value.trim() ?? '';
+      const docsUrl = authorDocsInput?.value.trim() ?? '';
+      const ueVersions = (authorUeInput?.value ?? '')
+        .split(',')
+        .map((v) => v.trim())
+        .filter(Boolean);
+
+      authorSaveBtn.disabled = true;
+      if (authorStatusEl) authorStatusEl.textContent = 'Saving…';
+
+      const res = await saveAuthorMeta(maintainerBase, {
+        subjectUrl: maintainerSubjectUrl,
+        ...(tagline ? { tagline } : {}),
+        ...(docsUrl ? { docsUrl } : {}),
+        ...(ueVersions.length > 0 ? { ueVersions } : {}),
+      });
+
+      if (res.ok) {
+        applyAuthorMetaToDom(res.authorMeta);
+        if (authorStatusEl) authorStatusEl.textContent = 'Maintainer overrides saved.';
+      } else if (authorStatusEl) {
+        authorStatusEl.textContent = res.message;
+      }
+
+      authorSaveBtn.disabled = false;
+    });
+
+    petitionForm?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!maintainerResourceId || !petitionTypeInput || !petitionSubmitBtn) return;
+
+      const type = petitionTypeInput.value as PetitionType;
+      const githubOrgId = petitionOrgInput?.value.trim() ?? '';
+      const replacementRepoUrl = petitionRepoInput?.value.trim() ?? '';
+
+      petitionSubmitBtn.disabled = true;
+      if (petitionStatusEl) petitionStatusEl.textContent = 'Submitting…';
+
+      const res = await submitPetition(maintainerBase, {
+        itemId: maintainerResourceId,
+        type,
+        ...(githubOrgId ? { githubOrgId } : {}),
+        ...(replacementRepoUrl ? { replacementRepoUrl } : {}),
+      });
+
+      if (res.ok) {
+        if (petitionOrgInput) petitionOrgInput.value = '';
+        if (petitionRepoInput) petitionRepoInput.value = '';
+        if (petitionStatusEl) petitionStatusEl.textContent = 'Petition submitted for review.';
+      } else if (petitionStatusEl) {
+        petitionStatusEl.textContent = res.message;
+      }
+
+      petitionSubmitBtn.disabled = false;
     });
   }
 </script>
 
 <style>
+  .status-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 999px;
+    display: inline-block;
+    flex-shrink: 0;
+  }
+  .status-green {
+    background: var(--green);
+  }
+  .status-yellow {
+    background: var(--amber);
+    animation: pulse-dot 1.1s ease-in-out infinite;
+  }
+  .status-red {
+    background: var(--red);
+  }
+  .cr-admin-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .cr-admin-actions[hidden] {
+    display: none;
+  }
   .curation-notice {
     display: flex;
     flex-wrap: wrap;
@@ -1063,23 +1570,6 @@ const deployTarget = siteEnvironment();
     font-size: 0.85rem;
     color: var(--text-muted);
   }
-  .status-dot {
-    width: 9px;
-    height: 9px;
-    border-radius: 999px;
-    display: inline-block;
-    flex-shrink: 0;
-  }
-  .status-green {
-    background: var(--green);
-  }
-  .status-yellow {
-    background: var(--amber);
-    animation: pulse-dot 1.1s ease-in-out infinite;
-  }
-  .status-red {
-    background: var(--red);
-  }
   @keyframes pulse-dot {
     0%, 100% {
       opacity: 1;
@@ -1213,15 +1703,6 @@ const deployTarget = siteEnvironment();
   .cr-sha {
     margin: 0.75rem 0 0;
   }
-  .cr-admin-actions {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
-  }
-  .cr-admin-actions[hidden] {
-    display: none;
-  }
   .small-link {
     font-size: 0.84rem;
   }
@@ -1234,10 +1715,110 @@ const deployTarget = siteEnvironment();
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
-    margin-bottom: 0.5rem;
+    margin-bottom: 0.75rem;
+  }
+  .reviews-head-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
   }
   .reviews-head h2 {
     margin: 0;
+  }
+  .reviews-write-area {
+    margin-bottom: 1rem;
+  }
+  .reviews-signin-prompt[hidden],
+  .review-form[hidden] {
+    display: none;
+  }
+  .review-form {
+    display: grid;
+    gap: 0.75rem;
+    padding: 0.9rem 1rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+  }
+  .review-form-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+  .review-field {
+    display: grid;
+    gap: 0.3rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+  .review-field-grow {
+    flex: 1 1 220px;
+  }
+  .review-field input,
+  .review-field select,
+  .review-field textarea {
+    width: 100%;
+    padding: 0.45rem 0.65rem;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-weight: 400;
+  }
+  .review-compat-details {
+    border: 1px dashed var(--border);
+    border-radius: 6px;
+    padding: 0.5rem 0.75rem;
+  }
+  .review-compat-details summary {
+    cursor: pointer;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+  .review-compat-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 0.65rem;
+    margin-top: 0.65rem;
+  }
+  .review-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .review-form-status {
+    font-size: 0.85rem;
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    padding: 0.45rem 0.9rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.86rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn-primary {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: #fff;
+  }
+  .btn-primary:hover:not(:disabled) {
+    filter: brightness(1.08);
+  }
+  .btn-primary:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
   }
   .reviews-example-note {
     margin: 0 0 1rem;
@@ -1252,16 +1833,16 @@ const deployTarget = siteEnvironment();
     display: grid;
     gap: 0.85rem;
   }
-  .review-card {
+  .reviews-list :global(.review-card) {
     padding: 0.9rem 1rem;
     border-radius: 8px;
     border: 1px solid var(--border);
     background: var(--bg);
   }
-  .review-card.is-example {
+  .reviews-list :global(.review-card.is-example) {
     border-style: dashed;
   }
-  .review-top {
+  .reviews-list :global(.review-top) {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -1269,31 +1850,67 @@ const deployTarget = siteEnvironment();
     gap: 0.5rem;
     margin-bottom: 0.45rem;
   }
-  .review-rating-row {
+  .reviews-list :global(.review-rating-row) {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
   }
-  .review-stars {
+  .reviews-list :global(.review-stars) {
     color: var(--amber, #f59e0b);
     letter-spacing: 0.05em;
     font-size: 0.95rem;
   }
-  .review-title {
+  .reviews-list :global(.review-title) {
     font-size: 0.95rem;
   }
-  .review-body {
+  .reviews-list :global(.review-body) {
     margin: 0 0 0.65rem;
     font-size: 0.9rem;
     line-height: 1.45;
   }
-  .review-meta {
+  .reviews-list :global(.review-meta) {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.4rem;
     font-size: 0.8rem;
+  }
+  .reviews-list :global(.review-author-link) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    color: inherit;
+    text-decoration: none;
+  }
+  .reviews-list :global(.review-author-link:hover) {
+    text-decoration: underline;
+  }
+  .reviews-list :global(.review-author-avatar) {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+  }
+  .reviews-list :global(.review-delete-btn) {
+    padding: 0.2rem 0.55rem;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .reviews-list :global(.review-delete-btn:hover:not(:disabled)) {
+    border-color: #ef4444;
+    color: #ef4444;
+  }
+  .reviews-list :global(.review-delete-btn:disabled) {
+    opacity: 0.6;
+    cursor: not-allowed;
   }
   .readme-body.is-collapsed {
     max-height: 28rem;
@@ -1389,5 +2006,72 @@ const deployTarget = siteEnvironment();
   .contributor-count {
     font-size: 0.72rem;
     color: var(--text-muted);
+  }
+  .watch-btn.is-watching {
+    border-color: rgba(45, 212, 191, 0.65);
+    background: rgba(20, 184, 166, 0.16);
+    color: #5eead4;
+  }
+  .watch-status {
+    font-size: 0.84rem;
+  }
+  .author-meta-tagline {
+    margin: 0.35rem 0 0.65rem;
+    font-size: 0.96rem;
+    color: var(--accent, #60a5fa);
+    font-weight: 500;
+  }
+  .author-meta-tagline[hidden],
+  .maintainer-panel[hidden] {
+    display: none;
+  }
+  .maintainer-controls-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+  }
+  .maintainer-controls-wrap:empty {
+    display: none;
+  }
+  .maintainer-panel h2 {
+    margin: 0 0 0.25rem;
+    font-size: 1.15rem;
+  }
+  .maintainer-panel summary {
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 0.95rem;
+  }
+  .maintainer-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-top: 0.75rem;
+    max-width: 600px;
+  }
+  .maintainer-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+  .maintainer-field input,
+  .maintainer-field select {
+    width: 100%;
+    padding: 0.55rem 0.75rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 0.9rem;
+    font-weight: 400;
+  }
+  .maintainer-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
   }
 </style>
