@@ -506,3 +506,58 @@ export async function deleteDiscordWebhook(
     };
   }
 }
+
+export interface MaintainedPluginSummary {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  githubStars: number;
+  ueVersions: string[];
+  subjectUrl: string;
+}
+
+/**
+ * Fetches catalog plugins maintained by a linked GitHub owner from `${base}/catalog.json`.
+ */
+export async function fetchMaintainedPlugins(
+  base: string,
+  githubLogin: string | null | undefined,
+  fetchFn: typeof fetch = fetch,
+): Promise<MaintainedPluginSummary[]> {
+  const target = githubLogin?.trim().toLowerCase() ?? '';
+  if (!target) return [];
+  try {
+    const res = await fetchFn(`${normalizeBase(base)}/catalog.json`, {
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { resources?: unknown } | null;
+    if (!Array.isArray(data?.resources)) return [];
+
+    const matched: MaintainedPluginSummary[] = [];
+    for (const raw of data.resources) {
+      if (!raw || typeof raw !== 'object') continue;
+      const r = raw as Record<string, unknown>;
+      const owner = typeof r.githubOwner === 'string' ? r.githubOwner.trim().toLowerCase() : '';
+      if (owner !== target) continue;
+      const id = typeof r.id === 'string' ? r.id : '';
+      const name = typeof r.name === 'string' ? r.name : '';
+      if (!id || !name) continue;
+      matched.push({
+        id,
+        name,
+        description: typeof r.description === 'string' ? r.description : '',
+        category: typeof r.category === 'string' ? r.category : '',
+        githubStars: typeof r.githubStars === 'number' ? r.githubStars : 0,
+        ueVersions: Array.isArray(r.ueVersions)
+          ? r.ueVersions.filter((v): v is string => typeof v === 'string')
+          : [],
+        subjectUrl: typeof r.subjectUrl === 'string' ? r.subjectUrl : '',
+      });
+    }
+    return matched.sort((a, b) => b.githubStars - a.githubStars);
+  } catch {
+    return [];
+  }
+}
