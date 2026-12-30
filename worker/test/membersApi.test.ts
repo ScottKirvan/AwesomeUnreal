@@ -198,6 +198,7 @@ describe('Members directory API (GET /api/members)', () => {
       platforms: ['Win64', 'Linux'],
       githubLogin: 'AliceUE',
       isMaintainer: true,
+      submittedCount: 0,
       updatedAt: '2026-12-25T10:00:00.000Z',
     });
 
@@ -213,6 +214,7 @@ describe('Members directory API (GET /api/members)', () => {
       platforms: ['Mac'],
       githubLogin: null,
       isMaintainer: false,
+      submittedCount: 0,
       updatedAt: '2026-12-24T10:00:00.000Z',
     });
   });
@@ -340,5 +342,31 @@ describe('Members directory API (GET /api/members)', () => {
     expect(res.status).toBe(405);
     expect(res.headers.get('allow')).toBe('GET, HEAD');
     expect(await res.json()).toMatchObject({ error: 'method_not_allowed' });
+  });
+
+  it('includes submittedCount for published/listed submissions by submitter_did', async () => {
+    const did = 'did:plc:submitter1';
+    const now = new Date().toISOString();
+    await baseEnv.DB.prepare('INSERT INTO accounts (did, status, handle, created_at) VALUES (?, ?, ?, ?)')
+      .bind(did, 'active', 'alice.bsky.social', now)
+      .run();
+
+    const insertSub = (id: string, url: string, status: string, resourceId: string | null) =>
+      baseEnv.DB.prepare(
+        `INSERT INTO submissions (id, submitter_did, name, name_source, description, submitted_url, subject_url, category, status, resource_id, created_at, updated_at)
+         VALUES (?, ?, ?, 'github', 'Desc', ?, ?, 'Gameplay', ?, ?, ?, ?)`,
+      )
+        .bind(id, did, id, url, url, status, resourceId, now, now)
+        .run();
+
+    await insertSub('s1', 'https://github.com/a/one', 'published', 'a-one-111');
+    await insertSub('s2', 'https://github.com/a/two', 'merged', 'a-two-222');
+    await insertSub('s3', 'https://github.com/a/three', 'received', null);
+    await insertSub('s4', 'https://github.com/a/four', 'unpublished', 'a-four-444');
+
+    const res = await handle(new Request(`${ORIGIN}/api/members`), baseEnv, makeCtx(), dummyCache);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { ok: boolean; members: Array<{ did: string; submittedCount: number }> };
+    expect(body.members.find((m) => m.did === did)?.submittedCount).toBe(2);
   });
 });

@@ -260,6 +260,53 @@ describe('storedNewsItems', () => {
   });
 });
 
+describe('submittedBy and release deduplication on Underground', () => {
+  it('carries submittedBy onto release and update entries and skips release news duplicates', () => {
+    const submitted = resource({
+      id: 'sub-plugin',
+      name: 'SubPlugin',
+      latestRelease: {
+        tagName: 'v1.0.0',
+        name: 'v1.0.0',
+        publishedAt: '2026-12-26T00:00:00Z',
+        url: 'https://github.com/owner/sub/releases/tag/v1.0.0',
+        notes: 'Initial release',
+      },
+      lastPushedAt: '2026-12-27T00:00:00Z',
+      submittedBy: { did: 'did:plc:sub1', handle: 'alice.bsky.social', displayName: 'Alice' },
+    });
+    const releaseNews: NewsItem = {
+      id: 'release:sub-plugin:v1.0.0',
+      title: 'SubPlugin v1.0.0',
+      summary: 'Initial release',
+      section: 'releases',
+      sectionLabel: 'Plugin Releases',
+      source: 'GitHub Releases',
+      author: 'owner',
+      publishedAt: '2026-12-26',
+      url: 'https://github.com/owner/sub/releases/tag/v1.0.0',
+      hearts: 10,
+    };
+    const entries = buildUndergroundEntries({
+      resources: [submitted],
+      newsItems: [releaseNews, news],
+      changelog: [],
+      base: '',
+    });
+    expect(entries.filter((e) => e.kind === 'news').map((e) => e.id)).toEqual([`news:${news.url}`]);
+    expect(entries.find((e) => e.kind === 'release')?.submittedBy).toEqual({
+      did: 'did:plc:sub1',
+      handle: 'alice.bsky.social',
+      displayName: 'Alice',
+    });
+    expect(entries.find((e) => e.kind === 'update')?.submittedBy).toEqual({
+      did: 'did:plc:sub1',
+      handle: 'alice.bsky.social',
+      displayName: 'Alice',
+    });
+  });
+});
+
 describe('formatPostedAt', () => {
   it('given a timestamp, then it shows the weekday, date and UTC time', () => {
     expect(formatPostedAt('2026-12-26T05:11:01Z')).toBe('Sat Dec 26, 2026 05:11 UTC');

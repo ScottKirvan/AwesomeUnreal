@@ -13,6 +13,7 @@ export interface CommunityMemberEntry {
   platforms: string[];
   githubLogin: string | null;
   isMaintainer: boolean;
+  submittedCount?: number;
   updatedAt: string | null;
 }
 

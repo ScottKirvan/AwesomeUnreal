@@ -13,6 +13,7 @@ interface Props {
   contributedResources?: Array<{ resource: CatalogResource; contributions: number }>;
   devRank?: number;
   totalMaintainers?: number;
+  submittedCount?: number;
   hasGalaxy?: boolean;
 }
 
@@ -26,6 +27,7 @@ const {
   contributedResources = [],
   devRank = 0,
   totalMaintainers = 0,
+  submittedCount = 0,
   hasGalaxy = false,
 } = Astro.props;
 
@@ -218,6 +220,10 @@ const resolvedAvatar =
           <div class="stat-row">
             <dt>Maintained</dt>
             <dd id="mpv-stat-maintained">{resources.length}</dd>
+          </div>
+          <div class="stat-row" id="mpv-stat-submitted-row">
+            <dt>Submitted</dt>
+            <dd id="mpv-stat-submitted">{submittedCount}</dd>
           </div>
           <div class="stat-row" id="mpv-stat-stars-row" hidden={resources.length === 0}>
             <dt>Total Stars</dt>

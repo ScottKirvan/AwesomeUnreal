@@ -125,24 +125,47 @@ export function finishSql({ id, runId, now, decision }) {
 
 // What the deploy's enrichment merges (app/src/lib/submittedListings.ts).
 export const LISTED_SQL =
-  'SELECT id, name, description, subject_url, category, status, resource_id, autoqa_json FROM submissions ' +
-  `WHERE resource_id IS NOT NULL AND status IN (${LISTED_STATUSES_SQL}) ORDER BY created_at, id`;
+  'SELECT s.id, s.name, s.description, s.subject_url, s.category, s.status, s.resource_id, s.autoqa_json, ' +
+  's.submitter_did, ' +
+  "COALESCE(NULLIF(a.handle, ''), (SELECT os.handle FROM oauth_sessions os WHERE os.did = s.submitter_did ORDER BY os.updated_at DESC LIMIT 1)) AS submitter_handle, " +
+  "json_extract(p.profile_json, '$.displayName') AS submitter_display_name " +
+  'FROM submissions s ' +
+  'LEFT JOIN accounts a ON a.did = s.submitter_did ' +
+  'LEFT JOIN profiles p ON p.author_did = s.submitter_did ' +
+  `WHERE s.resource_id IS NOT NULL AND s.status IN (${LISTED_STATUSES_SQL}) ORDER BY s.created_at, s.id`;
 
 /**
  * @param {Record<string, unknown>[]} rows the rows of LISTED_SQL
  * @returns {import('../../app/src/lib/submittedListings.js').ListedSubmission[]}
  */
 export function listedSubmissions(rows) {
-  return rows.map((row) => ({
-    id: String(row.id),
-    name: String(row.name),
-    description: String(row.description),
-    subjectUrl: String(row.subject_url),
-    category: String(row.category),
-    status: String(row.status),
-    resourceId: String(row.resource_id),
-    autoqa: typeof row.autoqa_json === 'string' ? JSON.parse(row.autoqa_json) : null,
-  }));
+  return rows.map((row) => {
+    const did = typeof row.submitter_did === 'string' && row.submitter_did.trim() ? row.submitter_did.trim() : null;
+    const handle = typeof row.submitter_handle === 'string' && row.submitter_handle.trim() ? row.submitter_handle.trim() : null;
+    const displayName =
+      typeof row.submitter_display_name === 'string' && row.submitter_display_name.trim()
+        ? row.submitter_display_name.trim()
+        : null;
+    return {
+      id: String(row.id),
+      name: String(row.name),
+      description: String(row.description),
+      subjectUrl: String(row.subject_url),
+      category: String(row.category),
+      status: String(row.status),
+      resourceId: String(row.resource_id),
+      autoqa: typeof row.autoqa_json === 'string' ? JSON.parse(row.autoqa_json) : null,
+      ...(did
+        ? {
+            submittedBy: {
+              did,
+              ...(handle ? { handle } : {}),
+              ...(displayName ? { displayName } : {}),
+            },
+          }
+        : {}),
+    };
+  });
 }
 
 // The blacklist (the author's decision): every submission an editor rejected, its reason,

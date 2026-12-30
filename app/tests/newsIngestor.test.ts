@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  loadNewsJournal,
   NEWS_FEATURED,
   NEWS_LEAD,
   NEWS_QUOTE,
@@ -9,6 +10,7 @@ import {
 import {
   buildJournalLayout,
   CANDIDATE_NEWS_FEEDS,
+  catalogReleasesToNewsItems,
   parseFeedXml,
   parseGhostPosts,
   rankNewsItems,
@@ -354,5 +356,101 @@ describe('GameDev.net news source', () => {
       url: 'https://gamedev.net/news/rss/',
       filterUnrealKeyword: true,
     });
+  });
+});
+
+describe('GitHub Releases to News', () => {
+  it('surfaces catalog latestRelease items with changelog summary into News while ignoring commit-only churn', () => {
+    const resources = [
+      {
+        id: 'acme-plugin',
+        name: 'AcmePlugin',
+        description: 'Helpful UE5 plugin',
+        subjectUrl: 'https://github.com/acme/AcmePlugin',
+        category: 'Gameplay',
+        categorySlug: 'gameplay',
+        sourceType: 'github' as const,
+        githubOwner: 'acme',
+        githubRepo: 'AcmePlugin',
+        githubStars: 240,
+        githubForks: 12,
+        lastPushedAt: '2026-12-28T00:00:00Z',
+        defaultBranchCommittedAt: '2026-12-28T00:00:00Z',
+        repoCreatedAt: '2024-01-01T00:00:00Z',
+        isArchived: false,
+        license: 'MIT',
+        headSha: 'abc',
+        topics: [],
+        fundingLinks: [],
+        ueVersions: ['5.5'],
+        upluginMeta: null,
+        moduleType: 'runtime' as const,
+        hasBuildCs: true,
+        aiReviewSummary: { status: 'stub' as const, summary: null },
+        readmeHtmlPath: null,
+        updatedAt: '2026-12-28T00:00:00Z',
+        latestRelease: {
+          tagName: 'v2.1.0',
+          name: 'Winter Update',
+          publishedAt: '2026-12-27T12:00:00Z',
+          url: 'https://github.com/acme/AcmePlugin/releases/tag/v2.1.0',
+          notes: '## Changelog\n- Added **Async** loader\n- Fixed [crash](https://example.com) on exit',
+        },
+        recentCommits: [
+          { sha: '1111111', headline: 'chore: bump version', committedAt: '2026-12-28T00:00:00Z', url: 'https://github.com/acme/AcmePlugin/commit/1111111' },
+        ],
+      },
+      {
+        id: 'commits-only',
+        name: 'CommitsOnly',
+        description: 'No releases yet',
+        subjectUrl: 'https://github.com/acme/CommitsOnly',
+        category: 'Gameplay',
+        categorySlug: 'gameplay',
+        sourceType: 'github' as const,
+        githubOwner: 'acme',
+        githubRepo: 'CommitsOnly',
+        githubStars: 50,
+        githubForks: 2,
+        lastPushedAt: '2026-12-29T00:00:00Z',
+        repoCreatedAt: '2024-01-01T00:00:00Z',
+        isArchived: false,
+        license: 'MIT',
+        headSha: 'def',
+        topics: [],
+        fundingLinks: [],
+        ueVersions: ['5.5'],
+        upluginMeta: null,
+        moduleType: 'runtime' as const,
+        hasBuildCs: true,
+        aiReviewSummary: { status: 'stub' as const, summary: null },
+        readmeHtmlPath: null,
+        updatedAt: '2026-12-29T00:00:00Z',
+        latestRelease: null,
+        recentCommits: [
+          { sha: '2222222', headline: 'WIP commit churn', committedAt: '2026-12-29T00:00:00Z', url: 'https://github.com/acme/CommitsOnly/commit/2222222' },
+        ],
+      },
+    ];
+
+    const releaseItems = catalogReleasesToNewsItems(resources);
+    expect(releaseItems).toHaveLength(1);
+    expect(releaseItems[0]).toMatchObject({
+      id: 'release:acme-plugin:v2.1.0',
+      title: 'AcmePlugin v2.1.0 — Winter Update',
+      section: 'releases',
+      source: 'GitHub Releases',
+      author: 'acme',
+      publishedAt: '2026-12-27',
+      url: 'https://github.com/acme/AcmePlugin/releases/tag/v2.1.0',
+    });
+    expect(releaseItems[0].summary).toContain('Added Async loader');
+    expect(releaseItems[0].summary).toContain('Fixed crash on exit');
+
+    const journal = loadNewsJournal({ resources });
+    const releasesSection = journal.sections.find((s) => s.id === 'releases');
+    expect(releasesSection?.items).toHaveLength(1);
+    expect(releasesSection?.items[0].id).toBe('release:acme-plugin:v2.1.0');
+    expect(JSON.stringify(journal)).not.toContain('WIP commit churn');
   });
 });

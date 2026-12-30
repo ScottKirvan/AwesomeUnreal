@@ -244,3 +244,25 @@ describe('given the committed fixture catalog the site builds and the Worker tes
     expect(record).toEqual({ ...submittedRecord, updatedAt: NOW });
   });
 });
+
+describe('submittedBy metadata on listed submissions', () => {
+  it('carries submittedBy from listed submission onto entry and resource, and clears it when removed', () => {
+    const sub: ListedSubmission = {
+      ...listed('https://example.com/sub', 'Sub'),
+      submittedBy: { did: 'did:plc:alice', handle: 'alice.bsky.social', displayName: 'Alice' },
+    };
+    expect(parseListedSubmissions({ submissions: [sub] })[0].submittedBy).toEqual(sub.submittedBy);
+    expect(() =>
+      parseListedSubmissions({ submissions: [{ ...sub, submittedBy: { did: '' } }] }),
+    ).toThrow(/submittedBy must have a non-empty string did/);
+
+    const entries = mergeSubmittedEntries([], [sub]);
+    expect(entries[0].submittedBy).toEqual(sub.submittedBy);
+
+    const applied = applySubmittedListings([fakeEnrich(entries[0])], entries, [sub]);
+    expect(applied[0].submittedBy).toEqual(sub.submittedBy);
+
+    const cleared = applySubmittedListings(applied, [readmeEntry(sub.subjectUrl, sub.name)], []);
+    expect(cleared[0].submittedBy).toBeUndefined();
+  });
+});

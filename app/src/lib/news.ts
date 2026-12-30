@@ -1,8 +1,14 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import type { NewsJournalData } from './newsIngestor.js';
+import { loadCatalog } from './catalog.js';
+import {
+  canonicalNewsUrl,
+  catalogReleasesToNewsItems,
+  type NewsJournalData,
+} from './newsIngestor.js';
+import type { CatalogResource } from './types.js';
 
-export type NewsSectionId = 'official' | 'tutorials' | 'industry' | 'underground';
+export type NewsSectionId = 'official' | 'tutorials' | 'industry' | 'underground' | 'releases';
 
 export interface NewsItem {
   id: string;
@@ -325,26 +331,57 @@ export function formatNewsDate(iso: string): string {
   }).toUpperCase();
 }
 
-export function loadNewsJournal(): NewsJournalData {
+export function loadNewsJournal(options?: { resources?: CatalogResource[] }): NewsJournalData {
   const newsPath = path.resolve(process.cwd(), 'src/data/news.json');
+  let journal: NewsJournalData | null = null;
   if (existsSync(newsPath)) {
     try {
       const parsed = JSON.parse(readFileSync(newsPath, 'utf8')) as NewsJournalData;
       if (parsed?.lead && Array.isArray(parsed.featured) && Array.isArray(parsed.sections)) {
-        return parsed;
+        journal = parsed;
       }
     } catch {
       // Fall back to curated defaults if news.json is malformed
     }
   }
+  if (!journal) {
+    journal = {
+      generatedAt: new Date().toISOString(),
+      sourcesOk: [],
+      sourcesFailed: [],
+      lead: NEWS_LEAD,
+      featured: NEWS_FEATURED,
+      quote: NEWS_QUOTE,
+      spotlight: NEWS_SPOTLIGHT,
+      sections: NEWS_SECTIONS,
+    };
+  }
+
+  const resources = options?.resources ?? loadCatalog().resources;
+  const releaseItems = catalogReleasesToNewsItems(resources);
+  if (releaseItems.length === 0) return journal;
+
+  const hasReleasesSection = journal.sections.some((s) => s.id === 'releases');
+  const releasesGroup: NewsSectionGroup = {
+    id: 'releases',
+    title: 'Plugin Releases',
+    subtitle: 'Latest tagged GitHub releases and changelogs from catalog plugins.',
+    items: releaseItems,
+  };
+  const sections = hasReleasesSection
+    ? journal.sections.map((s) => (s.id === 'releases' ? releasesGroup : s))
+    : [...journal.sections, releasesGroup];
+
+  const existingItems = journal.items ?? [];
+  const seenUrls = new Set(existingItems.map((i) => canonicalNewsUrl(i.url)));
+  const mergedItems = [
+    ...existingItems,
+    ...releaseItems.filter((i) => !seenUrls.has(canonicalNewsUrl(i.url))),
+  ];
+
   return {
-    generatedAt: new Date().toISOString(),
-    sourcesOk: [],
-    sourcesFailed: [],
-    lead: NEWS_LEAD,
-    featured: NEWS_FEATURED,
-    quote: NEWS_QUOTE,
-    spotlight: NEWS_SPOTLIGHT,
-    sections: NEWS_SECTIONS,
+    ...journal,
+    sections,
+    ...(journal.items ? { items: mergedItems } : {}),
   };
 }

@@ -48,6 +48,12 @@ export interface CurationOverride {
   fields?: CurationFieldOverrides;
 }
 
+export interface SubmittedBy {
+  did: string;
+  handle?: string | null;
+  displayName?: string | null;
+}
+
 export interface ParsedEntry {
   id: string;
   subjectUrl: string;
@@ -62,6 +68,7 @@ export interface ParsedEntry {
   githubRepo?: string;
   isStaging?: boolean;
   submission?: SubmittedListing;
+  submittedBy?: SubmittedBy | null;
 }
 
 // A listing published by autoQA from a submission (notes/dev/au_vetting.md) and not yet in
