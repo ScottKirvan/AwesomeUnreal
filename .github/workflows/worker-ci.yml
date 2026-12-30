@@ -10,9 +10,21 @@ on:
       - 'build-environment.*'
       - '.github/workflows/worker-ci.yml'
 
+# A newer push to the same pull request makes the older run's results moot.
+concurrency:
+  group: worker-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  # The test suite is split by file across parallel jobs (vitest --shard), so its wall time
+  # is the slowest shard's, not the sum.
   test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    name: test (shard ${{ matrix.shard }}/4)
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -42,14 +54,52 @@ jobs:
           npm ci
           npm run docs:build
 
-      - name: Install, Typecheck, and Test Worker
+      - name: Test Worker (shard ${{ matrix.shard }}/4)
+        working-directory: worker
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+          SHARD: ${{ matrix.shard }}
+        run: |
+          npm ci
+          npm run stage
+          npx vitest run --shard="$SHARD/4"
+
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: |
+            app/package-lock.json
+            docs/package-lock.json
+            worker/package-lock.json
+
+      - name: Build App With Fixture Catalog
+        working-directory: app
+        run: |
+          cp -r ../worker/test/fixtures/app-public/. public/
+          npm ci
+          npm run build
+
+      - name: Build Docs
+        working-directory: docs
+        run: |
+          npm ci
+          npm run docs:build
+
+      - name: Install, Typecheck, and Check Worker
         working-directory: worker
         env:
           WRANGLER_SEND_METRICS: 'false'
         run: |
           npm ci
           npm run typecheck
-          npm test
           npm run stage
           npx wrangler deploy --dry-run
 
