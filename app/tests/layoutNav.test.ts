@@ -9,8 +9,8 @@ describe('header navigation and site footer', () => {
     expect(layout).toContain('id="auth-nav-link"');
     expect(layout).toContain('nav-avatar');
     expect(layout).toContain('awesomeue_avatar_url');
-    expect(layout).toContain('fetchPublicBskyProfile');
     expect(layout).toContain('renderAvatarFallbackSvg');
+    expect(layout).not.toContain('fetchPublicBskyProfile');
     expect(layout).toContain('id="search-toggle-btn"');
     expect(layout).toContain('id="about-btn"');
     expect(layout).toContain('id="about-dialog"');
