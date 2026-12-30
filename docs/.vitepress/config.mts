@@ -1,14 +1,17 @@
 import { defineConfig } from 'vitepress'
 import { writeBuildEnvironment } from '../../build-environment.mjs'
 import { siteAddress, siteEnvironment } from '../../site-address.mjs'
+import { webAnalyticsLoader } from '../../web-analytics.mjs'
 
 const environment = siteEnvironment()
+const analyticsLoader = webAnalyticsLoader(environment)
 
 export default defineConfig({
   title: "AwesomeUnreal",
   description: "TODO - Replace with your project description.",
   base: siteAddress(environment).docsBase,
   buildEnd: (siteConfig) => writeBuildEnvironment(siteConfig.outDir, environment),
+  head: analyticsLoader ? [['script', {}, `addEventListener('DOMContentLoaded', () => {\n${analyticsLoader}\n})`]] : [],
   markdown: {
     externalLinks: { target: '_blank', rel: 'noopener' }
   },

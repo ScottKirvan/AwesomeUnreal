@@ -9,6 +9,7 @@ const PRODUCTION = {
   docsBase: '/docs/',
   appUrl: 'https://awesomeunreal.scottkirvan.com/',
   docsUrl: 'https://awesomeunreal.scottkirvan.com/docs/',
+  webAnalyticsToken: '85c5a9bb0ead49a3953b3b938b9a41ab',
 };
 
 const STAGING = {
@@ -17,6 +18,7 @@ const STAGING = {
   docsBase: '/docs/',
   appUrl: 'https://staging.awesomeunreal.scottkirvan.com/',
   docsUrl: 'https://staging.awesomeunreal.scottkirvan.com/docs/',
+  webAnalyticsToken: null,
 };
 
 function withEnv(name: string, value: string | undefined, run: () => void) {
@@ -45,6 +47,11 @@ describe('siteAddress', () => {
   it('given no environment is selected, then it is production: the app at the root and the docs at /docs/ of awesomeunreal.scottkirvan.com', () => {
     expect(siteAddress()).toEqual(PRODUCTION);
     expect(siteAddress('production')).toEqual(PRODUCTION);
+  });
+
+  it("given production, then it has the Cloudflare Web Analytics site token, and staging has none, so staging never counts as production's traffic", () => {
+    expect(siteAddress('production').webAnalyticsToken).toBe('85c5a9bb0ead49a3953b3b938b9a41ab');
+    expect(siteAddress('staging').webAnalyticsToken).toBeNull();
   });
 
   it('given staging, then the app and docs are at the same paths of staging.awesomeunreal.scottkirvan.com', () => {

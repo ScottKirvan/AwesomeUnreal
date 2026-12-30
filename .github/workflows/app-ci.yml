@@ -5,6 +5,7 @@ on:
     paths:
       - 'app/**'
       - 'site-address.*'
+      - 'web-analytics.*'
       - 'build-environment.*'
       - '.github/workflows/**'
 
