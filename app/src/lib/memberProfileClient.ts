@@ -618,6 +618,9 @@ export async function hydrateClaimedMemberOnOwnerPage(base: string, githubOwner:
   );
   if (!claimed?.did) return;
 
+  const unclaimedBadge = document.getElementById('owner-unclaimed-badge');
+  if (unclaimedBadge) unclaimedBadge.hidden = true;
+
   const saved: SavedProfileData | null = await fetchSavedProfile(base, claimed.did);
   const subject: MeResponse = {
     authenticated: true,

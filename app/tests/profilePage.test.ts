@@ -566,16 +566,19 @@ describe('GitHub account linking UI helpers', () => {
     });
   });
 
-  it('edit.astro and profile.astro render GitHub link and maintainer badge UI', () => {
+  it('EditProfileForm and MemberProfileView render GitHub link and maintainer badge UI', () => {
     const editAstro = readEditProfilePage();
-    expect(editAstro).toContain('id="github-link-section"');
-    expect(editAstro).toContain('/oauth/github/login?returnTo=/profile/edit/');
-    expect(editAstro).toContain('read:user read:org');
-    expect(editAstro).toContain('id="github-unlink-btn"');
-    expect(editAstro).toContain('unlinkGitHubAccount');
+    const form = readEditProfileForm();
+    const client = readEditProfileClient();
+    expect(editAstro).toContain('returnTo="/profile/edit/"');
+    expect(form).toContain('id="github-link-section"');
+    expect(form).toContain('/oauth/github/login?returnTo=');
+    expect(form).toContain('read:user read:org');
+    expect(form).toContain('id="github-unlink-btn"');
+    expect(client).toContain('unlinkGitHubAccount');
 
-    const profileAstro = readProfilePage();
-    expect(profileAstro).toContain('id="profile-github-badge"');
-    expect(profileAstro).toContain('id="profile-maintainer-badge"');
+    const mpv = readMemberProfileView();
+    expect(mpv).toContain('id="mpv-github-pill"');
+    expect(mpv).toContain('id="mpv-maintainer-badge"');
   });
 });

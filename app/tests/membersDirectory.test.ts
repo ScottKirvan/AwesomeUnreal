@@ -194,9 +194,9 @@ describe('members.astro and profile.astro live hydration hooks', () => {
       path.resolve(process.cwd(), 'src/pages/profile.astro'),
       'utf8',
     );
-    expect(profileAstro).toContain("new URLSearchParams(window.location.search).get('did')");
+    expect(profileAstro).toContain("params.get('did')");
     expect(profileAstro).toContain('fetchSavedProfile(base, targetDid)');
-    expect(profileAstro).toContain('fetchPublicBskyProfile(targetDid)');
+    expect(profileAstro).not.toContain('fetchPublicBskyProfile');
   });
 
   it('index.astro imports fetchCommunityMembers and merges live members into #maintainer-results and searchFields', () => {
