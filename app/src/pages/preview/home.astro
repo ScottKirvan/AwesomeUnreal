@@ -1,0 +1,884 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import HeartIcon from '../../components/HeartIcon.astro';
+import { loadCatalog } from '../../lib/catalog.js';
+import { groupCategories } from '../../lib/categories.js';
+import { scoreColor } from '../../lib/codeReview.js';
+import { formatNewsDate, loadNewsJournal } from '../../lib/news.js';
+import { buildExampleReviews } from '../../lib/reviews.js';
+import { sortUeVersionsDesc } from '../../lib/sort.js';
+import type { CatalogResource } from '../../lib/types.js';
+
+const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
+const catalog = loadCatalog();
+const news = loadNewsJournal();
+const categoryGroups = groupCategories(catalog.categories);
+
+const activeResources = catalog.resources.filter((r) => !r.isArchived);
+const pluginCount = activeResources.filter(
+  (r) => r.categoryGroup === 'Plugins' || Boolean(r.upluginMeta),
+).length;
+const ue5Count = activeResources.filter((r) =>
+  r.ueVersions.some((v) => v.startsWith('5.')),
+).length;
+const reviewedResources = activeResources
+  .filter((r) => r.codeReview?.scope === 'full' && typeof r.codeReview.overallScore === 'number')
+  .sort((a, b) => (b.codeReview?.overallScore ?? 0) - (a.codeReview?.overallScore ?? 0));
+
+function activityTime(r: CatalogResource): number {
+  const raw = r.defaultBranchCommittedAt || r.lastPushedAt || '';
+  return raw ? Date.parse(raw) || 0 : 0;
+}
+
+const spotlightResources = activeResources
+  .slice()
+  .sort((a, b) => {
+    const scoreA = (a.githubStars || 0) + (a.imageUrl ? 400 : 0) + (a.latestRelease ? 200 : 0);
+    const scoreB = (b.githubStars || 0) + (b.imageUrl ? 400 : 0) + (b.latestRelease ? 200 : 0);
+    return scoreB - scoreA || activityTime(b) - activityTime(a);
+  })
+  .slice(0, 5);
+
+const recentReleases = activeResources
+  .filter((r) => r.latestRelease || activityTime(r) > 0)
+  .slice()
+  .sort((a, b) => activityTime(b) - activityTime(a))
+  .slice(0, 6);
+
+const newsSpotlight = [news.lead, ...news.featured.slice(0, 3)];
+const newsCount = 1 + news.featured.length + news.spotlight.length;
+
+// Community reviews fallback (hydrated live from /api/reviews when available)
+const seededReviews = activeResources
+  .slice()
+  .sort((a, b) => b.githubStars - a.githubStars)
+  .slice(0, 6)
+  .flatMap((r) =>
+    buildExampleReviews(r)
+      .slice(0, 1)
+      .map((rev) => ({ resource: r, review: rev })),
+  )
+  .slice(0, 4);
+
+// Maintainers with rich profiles
+const maintainerMap = new Map<
+  string,
+  {
+    login: string;
+    name: string;
+    bio: string | null;
+    company: string | null;
+    avatarUrl: string;
+    hasSponsors: boolean;
+    topResource: CatalogResource;
+    totalStars: number;
+  }
+>();
+
+for (const r of activeResources) {
+  if (!r.githubOwner) continue;
+  const key = r.githubOwner.toLowerCase();
+  const existing = maintainerMap.get(key);
+  const avatar =
+    r.memberProfile?.avatarUrl || `https://github.com/${r.githubOwner}.png?size=96`;
+  if (!existing) {
+    maintainerMap.set(key, {
+      login: r.githubOwner,
+      name: r.memberProfile?.name || r.upluginMeta?.createdBy || r.githubOwner,
+      bio: r.memberProfile?.bio ?? null,
+      company: r.memberProfile?.company ?? null,
+      avatarUrl: avatar,
+      hasSponsors: Boolean(r.memberProfile?.hasSponsorsListing || (r.fundingLinks ?? []).length > 0),
+      topResource: r,
+      totalStars: r.githubStars,
+    });
+  } else {
+    existing.totalStars += r.githubStars;
+    if (r.githubStars > existing.topResource.githubStars) {
+      existing.topResource = r;
+    }
+  }
+}
+
+const featuredMaintainers = Array.from(maintainerMap.values())
+  .sort((a, b) => {
+    const richA = (a.bio ? 10000 : 0) + (a.hasSponsors ? 2000 : 0) + a.totalStars;
+    const richB = (b.bio ? 10000 : 0) + (b.hasSponsors ? 2000 : 0) + b.totalStars;
+    return richB - richA;
+  })
+  .slice(0, 6);
+
+// Curated starter stacks assembled from real catalog items
+function pickStackItems(matcher: (r: CatalogResource) => boolean, limit = 4): CatalogResource[] {
+  const matched = activeResources
+    .filter(matcher)
+    .sort((a, b) => b.githubStars - a.githubStars);
+  if (matched.length > 0) return matched.slice(0, limit);
+  return activeResources.slice().sort((a, b) => b.githubStars - a.githubStars).slice(0, limit);
+}
+
+const curatedStacks = [
+  {
+    title: 'UE5 Gameplay & Ability Stack',
+    curator: '@unrealdev.bsky.social',
+    ue: 'UE 5.5+',
+    items: pickStackItems((r) =>
+      /ability|gameplay|ai|dialogue|quest|movement/i.test(`${r.category} ${r.name} ${r.description}`),
+    ),
+  },
+  {
+    title: 'Multiplayer & Backend Kit',
+    curator: '@netcode-lab.bsky.social',
+    ue: 'UE 5.4+',
+    items: pickStackItems((r) =>
+      /network|online|session|http|rest|socket|gamelift/i.test(`${r.category} ${r.name} ${r.description}`),
+    ),
+  },
+  {
+    title: 'AI Agents & Editor Automation',
+    curator: '@pipeline-ops.bsky.social',
+    ue: 'UE 5.6+',
+    items: pickStackItems((r) =>
+      /mcp|ai|editor|automation|agent|script/i.test(`${r.category} ${r.name} ${r.description}`),
+    ),
+  },
+];
+---
+
+<Layout title="Awesome Unreal — Community Hub Mockup">
+  <div class="au-home">
+    <section class="pulse-bar" aria-label="Catalog summary and quick filters">
+      <div class="pulse-stats">
+        <a href={`${base}/`} class="pulse-stat">
+          <strong>{activeResources.length}</strong>
+          <span>Resources</span>
+        </a>
+        <a href={`${base}/?categoryGroup=plugins`} class="pulse-stat">
+          <strong>{pluginCount}</strong>
+          <span>Plugins</span>
+        </a>
+        <a href={`${base}/?ue=5.7`} class="pulse-stat">
+          <strong>{ue5Count}</strong>
+          <span>UE5 Ready</span>
+        </a>
+        <a href={`${base}/news/`} class="pulse-stat">
+          <strong>{newsCount}</strong>
+          <span>News</span>
+        </a>
+        <a href={`${base}/network/`} class="pulse-stat">
+          <strong>{reviewedResources.length}</strong>
+          <span>Code Reviews</span>
+        </a>
+      </div>
+      <div class="pulse-actions">
+        <a href={`${base}/`} class="btn btn-primary btn-sm">Browse Catalog →</a>
+        <a href={`${base}/submit/`} class="btn btn-sm">+ Submit Resource</a>
+        <a href={`${base}/underground/`} class="btn btn-sm">Underground</a>
+      </div>
+    </section>
+
+    <section class="type-strip" aria-label="Resource types">
+      {categoryGroups.map((group) => (
+        <a href={`${base}/?categoryGroup=${encodeURIComponent(group.id)}`} class="type-pill">
+          <span class="type-pill-label">{group.label}</span>
+          <span class="pill-count">{group.totalCount}</span>
+        </a>
+      ))}
+    </section>
+
+    <section class="hero-bento" aria-label="Featured news and spotlight plugins">
+      <div class="bento-panel news-panel">
+        <div class="panel-head">
+          <h2>Unreal News &amp; Dispatches</h2>
+          <a href={`${base}/news/`} class="panel-link">All News →</a>
+        </div>
+
+        <a href={news.lead.url} target="_blank" rel="noopener" class="news-lead-card">
+          {news.lead.imageUrl && (
+            <img src={news.lead.imageUrl} alt={news.lead.title} class="news-lead-img" loading="lazy" />
+          )}
+          <div class="news-lead-body">
+            <div class="meta-row">
+              <span class="badge badge-accent">{news.lead.sectionLabel}</span>
+              <span class="muted">{news.lead.source}</span>
+              <span class="muted">· {formatNewsDate(news.lead.publishedAt)}</span>
+            </div>
+            <h3>{news.lead.title}</h3>
+            <p class="muted">{news.lead.summary}</p>
+          </div>
+        </a>
+
+        <div class="news-sublist">
+          {newsSpotlight.slice(1).map((item) => (
+            <a href={item.url} target="_blank" rel="noopener" class="news-mini">
+              {item.imageUrl && (
+                <img src={item.imageUrl} alt="" class="news-mini-img" loading="lazy" />
+              )}
+              <div class="news-mini-body">
+                <div class="meta-row">
+                  <span class="badge">{item.sectionLabel}</span>
+                  <span class="muted">{formatNewsDate(item.publishedAt)}</span>
+                </div>
+                <strong>{item.title}</strong>
+              </div>
+            </a>
+          ))}
+        </div>
+      </div>
+
+      <div class="bento-panel spotlight-panel">
+        <div class="panel-head">
+          <h2>Top &amp; Trending Resources</h2>
+          <a href={`${base}/?sort=popular`} class="panel-link">Full Catalog →</a>
+        </div>
+
+        <div class="spotlight-list">
+          {spotlightResources.map((r) => (
+            <article class="spotlight-row">
+              <div class="spotlight-main">
+                <div class="spotlight-title-row">
+                  <a href={`${base}/resources/${r.id}/`} class="spotlight-title">
+                    {r.name}
+                  </a>
+                  {r.sourceType === 'github' && (
+                    <span class="badge">★ {r.githubStars.toLocaleString()}</span>
+                  )}
+                  {r.codeReview?.scope === 'full' && typeof r.codeReview.overallScore === 'number' && (
+                    <span
+                      class="score-pill"
+                      style={`--score-color: ${scoreColor(r.codeReview.overallScore)}`}
+                    >
+                      {r.codeReview.overallScore}/100
+                    </span>
+                  )}
+                </div>
+                <p class="spotlight-desc">{r.description}</p>
+                <div class="badges">
+                  {r.categoryGroup && (
+                    <a
+                      href={`${base}/?categoryGroup=${encodeURIComponent(r.categoryGroupSlug ?? '')}`}
+                      class="badge badge-accent badge-link"
+                    >
+                      {r.categoryGroup}
+                    </a>
+                  )}
+                  <a
+                    href={`${base}/?category=${encodeURIComponent(r.categorySlug)}`}
+                    class="badge badge-accent badge-link"
+                  >
+                    {r.category}
+                  </a>
+                  {sortUeVersionsDesc(r.ueVersions).slice(0, 2).map((v) => (
+                    <span class="badge badge-green">{v}</span>
+                  ))}
+                  {r.latestRelease && <span class="badge">{r.latestRelease.tagName}</span>}
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+
+    <section class="home-section" aria-label="Categories and subcategories">
+      <div class="panel-head">
+        <h2>Explore by Category</h2>
+        <a href={`${base}/network/`} class="panel-link">Network Graph →</a>
+      </div>
+      <div class="category-grid">
+        {categoryGroups.map((group) => (
+          <div class="cat-group-card">
+            <div class="cat-group-head">
+              <a href={`${base}/?categoryGroup=${encodeURIComponent(group.id)}`} class="cat-group-title">
+                {group.label}
+              </a>
+              <span class="pill-count">{group.totalCount}</span>
+            </div>
+            <div class="cat-sub-pills">
+              {group.categories.slice(0, 8).map((c) => (
+                <a href={`${base}/?category=${encodeURIComponent(c.slug)}`} class="sub-pill">
+                  <span>{c.name}</span>
+                  <span class="sub-count">{c.count}</span>
+                </a>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+
+    <section class="community-grid" aria-label="Reviews, maintainers, and project stacks">
+      <div class="bento-panel">
+        <div class="panel-head">
+          <h2>Community Reviews &amp; Compat</h2>
+          <a href={`${base}/preview/review/`} class="panel-link">Write Review →</a>
+        </div>
+        <div id="home-reviews-list" class="stack-col">
+          {seededReviews.map(({ resource, review }) => (
+            <article class="review-card-mini">
+              <div class="meta-row">
+                <a href={`${base}/resources/${resource.id}/`} class="review-res-link">
+                  {resource.name}
+                </a>
+                <span class="badge badge-green">
+                  {'★'.repeat(review.rating)}
+                </span>
+                {review.ueVersion && <span class="badge">{review.ueVersion}</span>}
+                <span
+                  class={`badge ${review.compatStatus === 'works' ? 'badge-green' : 'badge-amber'}`}
+                >
+                  {review.compatStatus}
+                </span>
+              </div>
+              <p class="review-quote">“{review.title}” — {review.body}</p>
+              <span class="muted review-author">{review.authorHandle}</span>
+            </article>
+          ))}
+        </div>
+      </div>
+
+      <div class="bento-panel">
+        <div class="panel-head">
+          <h2>Maintainers &amp; Creators</h2>
+          <a href={`${base}/profile/`} class="panel-link">Your Profile →</a>
+        </div>
+        <div class="maintainer-grid-mini">
+          {featuredMaintainers.map((m) => (
+            <a href={`${base}/members/${encodeURIComponent(m.login.toLowerCase())}/`} class="maintainer-mini">
+              <img src={m.avatarUrl} alt={m.name} width="40" height="40" loading="lazy" />
+              <div class="maintainer-mini-body">
+                <div class="maintainer-mini-top">
+                  <strong>{m.name}</strong>
+                  {m.hasSponsors && (
+                    <span class="badge badge-green">
+                      <HeartIcon size={12} /> Sponsor
+                    </span>
+                  )}
+                </div>
+                <span class="muted">
+                  @{m.login} · {m.topResource.name} (★ {m.totalStars.toLocaleString()})
+                </span>
+              </div>
+            </a>
+          ))}
+        </div>
+      </div>
+
+      <div class="bento-panel">
+        <div class="panel-head">
+          <h2>Project Stacks</h2>
+          <a href={`${base}/preview/dashboard/`} class="panel-link">Build Stack →</a>
+        </div>
+        <div class="stack-col">
+          {curatedStacks.map((stack) => (
+            <article class="stack-card-mini">
+              <div class="stack-card-head">
+                <strong>{stack.title}</strong>
+                <span class="badge badge-green">{stack.ue}</span>
+              </div>
+              <span class="muted stack-curator">Curated by {stack.curator}</span>
+              <div class="stack-items-mini">
+                {stack.items.map((item) => (
+                  <a href={`${base}/resources/${item.id}/`} class="sub-pill">
+                    <span>{item.name}</span>
+                    {item.sourceType === 'github' && (
+                      <span class="sub-count">★ {item.githubStars}</span>
+                    )}
+                  </a>
+                ))}
+              </div>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+
+    <section class="bottom-grid" aria-label="Recently active and code reviewed">
+      <div class="bento-panel">
+        <div class="panel-head">
+          <h2>Recently Active</h2>
+          <a href={`${base}/?sort=updated`} class="panel-link">Sort by Updated →</a>
+        </div>
+        <div class="recent-list">
+          {recentReleases.map((r) => (
+            <a href={`${base}/resources/${r.id}/`} class="recent-row">
+              <div>
+                <strong>{r.name}</strong>
+                <span class="muted"> · {r.category}</span>
+              </div>
+              <div class="recent-meta">
+                {r.latestRelease && <span class="badge badge-green">{r.latestRelease.tagName}</span>}
+                <span class="muted">
+                  {new Date(r.defaultBranchCommittedAt || r.lastPushedAt || '').toLocaleDateString(
+                    'en-US',
+                    { month: 'short', day: 'numeric' },
+                  )}
+                </span>
+              </div>
+            </a>
+          ))}
+        </div>
+      </div>
+
+      <div class="bento-panel">
+        <div class="panel-head">
+          <h2>Top Code-Reviewed Plugins</h2>
+          <a href={`${base}/review/`} class="panel-link">Review Queue →</a>
+        </div>
+        <div class="recent-list">
+          {reviewedResources.slice(0, 6).map((r) => (
+            <a href={`${base}/resources/${r.id}/code-review/`} class="recent-row">
+              <div>
+                <strong>{r.name}</strong>
+                <span class="muted"> · {r.category}</span>
+              </div>
+              <span
+                class="score-pill"
+                style={`--score-color: ${scoreColor(r.codeReview?.overallScore ?? 0)}`}
+              >
+                {r.codeReview?.overallScore}/100
+              </span>
+            </a>
+          ))}
+          {reviewedResources.length === 0 && (
+            <p class="muted">Full code-review scores populate after enrichment runs.</p>
+          )}
+        </div>
+      </div>
+    </section>
+  </div>
+</Layout>
+
+<script is:inline define:vars={{ base }}>
+  (async function hydrateLiveReviews() {
+    const listEl = document.getElementById('home-reviews-list');
+    if (!listEl) return;
+    try {
+      const res = await fetch(`${base}/api/reviews?limit=4`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!Array.isArray(data.reviews) || data.reviews.length === 0) return;
+      listEl.replaceChildren();
+      for (const rev of data.reviews.slice(0, 4)) {
+        const card = document.createElement('article');
+        card.className = 'review-card-mini';
+
+        const meta = document.createElement('div');
+        meta.className = 'meta-row';
+        const link = document.createElement('a');
+        link.className = 'review-res-link';
+        link.href = `${base}/?q=${encodeURIComponent(rev.subjectUrl)}`;
+        link.textContent = rev.subjectUrl.replace(/^https?:\/\/github\.com\//, '');
+        meta.appendChild(link);
+
+        if (typeof rev.rating === 'number' && rev.rating > 0) {
+          const stars = document.createElement('span');
+          stars.className = 'badge badge-green';
+          stars.textContent = '★'.repeat(rev.rating);
+          meta.appendChild(stars);
+        }
+        if (rev.ueVersion) {
+          const ue = document.createElement('span');
+          ue.className = 'badge';
+          ue.textContent = rev.ueVersion;
+          meta.appendChild(ue);
+        }
+        if (rev.compatStatus) {
+          const compat = document.createElement('span');
+          compat.className = `badge ${rev.compatStatus === 'works' ? 'badge-green' : 'badge-amber'}`;
+          compat.textContent = rev.compatStatus;
+          meta.appendChild(compat);
+        }
+
+        const quote = document.createElement('p');
+        quote.className = 'review-quote';
+        quote.textContent = [rev.title, rev.body].filter(Boolean).join(' — ') || 'Community review';
+
+        const author = document.createElement('span');
+        author.className = 'muted review-author';
+        author.textContent = rev.authorHandle ? `@${rev.authorHandle}` : rev.authorDid;
+
+        card.append(meta, quote, author);
+        listEl.appendChild(card);
+      }
+    } catch {
+      // Keep static fallback reviews
+    }
+  })();
+</script>
+
+<style>
+  .au-home {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    padding: 1.25rem 0 2.5rem;
+  }
+  .pulse-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.9rem 1.15rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .pulse-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.25rem;
+  }
+  .pulse-stat {
+    display: flex;
+    align-items: baseline;
+    gap: 0.4rem;
+    color: var(--text);
+    text-decoration: none;
+  }
+  .pulse-stat strong {
+    font-size: 1.15rem;
+    color: var(--accent);
+  }
+  .pulse-stat span {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+  }
+  .pulse-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .type-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .type-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.4rem 0.75rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--text);
+    font-size: 0.875rem;
+    text-decoration: none;
+  }
+  .type-pill:hover {
+    border-color: var(--accent);
+  }
+  .hero-bento {
+    display: grid;
+    grid-template-columns: 1.05fr 1fr;
+    gap: 1.25rem;
+  }
+  .bento-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.15rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+  }
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .panel-head h2 {
+    margin: 0;
+    font-size: 1.05rem;
+  }
+  .panel-link {
+    font-size: 0.82rem;
+    color: var(--accent);
+    text-decoration: none;
+  }
+  .news-lead-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    text-decoration: none;
+    color: inherit;
+  }
+  .news-lead-img {
+    width: 100%;
+    height: 170px;
+    object-fit: cover;
+  }
+  .news-lead-body {
+    padding: 0 0.9rem 0.9rem;
+  }
+  .news-lead-body h3 {
+    margin: 0.35rem 0;
+    font-size: 1.02rem;
+  }
+  .news-lead-body p {
+    margin: 0;
+    font-size: 0.85rem;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .news-sublist {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+  .news-mini {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+    padding: 0.5rem;
+    border-radius: var(--radius);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    text-decoration: none;
+    color: inherit;
+  }
+  .news-mini-img {
+    width: 72px;
+    height: 48px;
+    object-fit: cover;
+    border-radius: 4px;
+    flex-shrink: 0;
+  }
+  .news-mini-body strong {
+    display: block;
+    font-size: 0.875rem;
+    margin-top: 0.2rem;
+  }
+  .meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.78rem;
+  }
+  .spotlight-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+  .spotlight-row {
+    padding: 0.7rem 0.8rem;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .spotlight-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    margin-bottom: 0.25rem;
+  }
+  .spotlight-title {
+    font-weight: 600;
+    color: var(--text);
+    text-decoration: none;
+  }
+  .spotlight-title:hover {
+    color: var(--accent);
+  }
+  .spotlight-desc {
+    margin: 0 0 0.45rem;
+    font-size: 0.84rem;
+    color: var(--text-muted);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .score-pill {
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.12rem 0.45rem;
+    border-radius: 999px;
+    color: var(--score-color, var(--accent));
+    border: 1px solid var(--score-color, var(--accent));
+  }
+  .category-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 1rem;
+    margin-top: 0.65rem;
+  }
+  .cat-group-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 0.95rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+  .cat-group-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .cat-group-title {
+    font-weight: 600;
+    color: var(--text);
+    text-decoration: none;
+  }
+  .cat-sub-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+  .sub-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.22rem 0.55rem;
+    border-radius: 6px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 0.78rem;
+    text-decoration: none;
+  }
+  .sub-pill:hover {
+    border-color: var(--accent);
+  }
+  .sub-count {
+    color: var(--text-muted);
+    font-size: 0.72rem;
+  }
+  .community-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.25rem;
+  }
+  .stack-col {
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+  }
+  .review-card-mini,
+  .stack-card-mini {
+    padding: 0.7rem;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+  .review-res-link {
+    font-weight: 600;
+    color: var(--text);
+    text-decoration: none;
+  }
+  .review-quote {
+    margin: 0;
+    font-size: 0.83rem;
+    color: var(--text-muted);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .review-author,
+  .stack-curator {
+    font-size: 0.76rem;
+  }
+  .maintainer-grid-mini {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+  .maintainer-mini {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    padding: 0.5rem 0.65rem;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    text-decoration: none;
+    color: inherit;
+  }
+  .maintainer-mini img {
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .maintainer-mini-body {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+  .maintainer-mini-body span.muted {
+    font-size: 0.78rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .maintainer-mini-top {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.88rem;
+  }
+  .stack-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .stack-items-mini {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-top: 0.25rem;
+  }
+  .bottom-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.25rem;
+  }
+  .recent-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  .recent-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.5rem 0.7rem;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    text-decoration: none;
+    color: inherit;
+    font-size: 0.875rem;
+  }
+  .recent-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-shrink: 0;
+  }
+  @media (max-width: 980px) {
+    .hero-bento,
+    .community-grid,
+    .bottom-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
