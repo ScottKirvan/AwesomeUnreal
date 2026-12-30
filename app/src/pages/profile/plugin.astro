@@ -1,0 +1,1126 @@
+---
+import Layout from '../../layouts/Layout.astro';
+
+const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
+---
+
+<Layout
+  title="Manage Plugin · Awesome Unreal"
+  description="Maintainer workspace for managing your Awesome Unreal plugin listing, code reviews, and help requests."
+>
+  <section id="plugin-loading" class="card state-card" aria-live="polite">
+    <p class="state-subtitle">Loading plugin workspace…</p>
+  </section>
+
+  <section
+    id="plugin-unauthenticated"
+    class="card state-card"
+    aria-labelledby="plugin-signin-heading"
+    hidden
+  >
+    <div class="state-banner-accent" aria-hidden="true"></div>
+    <h1 id="plugin-signin-heading" class="state-title">
+      Sign in with ATProto to manage your plugin
+    </h1>
+    <p class="state-subtitle">
+      Connect your ATProto account to run branch reviews, check releases, and send private help
+      requests.
+    </p>
+    <div class="state-actions">
+      <button id="plugin-signin-btn" type="button" class="btn btn-primary">
+        Sign in with ATProto
+      </button>
+    </div>
+  </section>
+
+  <div id="plugin-authenticated" hidden>
+    <div class="account-shell" data-base={base}>
+      <aside id="profile-account-nav" class="account-nav" aria-label="Account menu">
+        <div class="account-nav-top">
+          <a href={`${base}/`} class="account-nav-item account-nav-home">Home</a>
+          <div class="account-nav-title">Account</div>
+          <nav class="account-nav-list">
+            <a href={`${base}/profile/?view=public`} class="account-nav-item">Public Profile</a>
+            <a href={`${base}/profile/?view=edit`} class="account-nav-item">Edit Profile</a>
+            <a
+              href={`${base}/profile/?view=resources`}
+              id="nav-item-resources"
+              class="account-nav-item is-active"
+              aria-current="page"
+            >
+              Resources &amp; Plugins
+            </a>
+            <a href={`${base}/profile/?view=stacks`} class="account-nav-item">My Stacks</a>
+            <a href={`${base}/profile/?view=bookmarks`} class="account-nav-item">Bookmarks</a>
+            <a href={`${base}/profile/?view=watchlist`} class="account-nav-item">Watchlist</a>
+            <a href={`${base}/profile/?view=activity`} class="account-nav-item">Activity</a>
+            <a href={`${base}/hidden/`} class="account-nav-item">Hidden</a>
+          </nav>
+        </div>
+
+        <div class="account-nav-bottom">
+          <a href={`${base}/profile/?view=settings`} class="account-nav-item">Settings</a>
+          <button
+            type="button"
+            id="account-logout-btn"
+            class="account-nav-item account-nav-logout"
+          >
+            Log Out
+          </button>
+        </div>
+      </aside>
+
+      <div class="account-workspace">
+        <div id="plugin-not-found" class="card state-card" hidden>
+          <h1 class="state-title">Plugin not found</h1>
+          <p class="state-subtitle">
+            Select an entry from <a href={`${base}/profile/?view=resources`}>Your entries</a> to
+            manage it.
+          </p>
+        </div>
+
+        <div id="plugin-workspace-content" hidden>
+          <header class="plugin-header">
+            <div class="plugin-header-title">
+              <span class="plugin-header-chit" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  width="22"
+                  height="22"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M12 22v-5"></path>
+                  <path d="M9 8V2"></path>
+                  <path d="M15 8V2"></path>
+                  <path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"></path>
+                </svg>
+              </span>
+              <h1 id="plugin-name" class="plugin-name">Plugin</h1>
+            </div>
+
+            <div class="plugin-header-actions">
+              <a id="plugin-view-listing-link" href={`${base}/`} class="btn btn-secondary">
+                View listing
+              </a>
+              <a id="plugin-edit-listing-link" href={`${base}/profile/plugin/edit/`} class="btn btn-secondary">
+                Edit listing
+              </a>
+              <a
+                id="plugin-github-link"
+                href="https://github.com"
+                target="_blank"
+                rel="noopener"
+                class="btn btn-secondary"
+              >
+                GitHub
+              </a>
+            </div>
+          </header>
+
+          <!-- Reviews panel -->
+          <section class="card workspace-panel" aria-labelledby="reviews-panel-heading">
+            <div class="panel-header-row">
+              <h2 id="reviews-panel-heading" class="panel-title">
+                <svg
+                  viewBox="0 0 24 24"
+                  width="18"
+                  height="18"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"></path>
+                  <path d="m9 12 2 2 4-4"></path>
+                </svg>
+                Reviews
+              </h2>
+              <div class="reviews-toolbar">
+                <button id="check-releases-btn" type="button" class="btn btn-secondary btn-sm">
+                  Check for new releases
+                </button>
+              </div>
+            </div>
+
+            <form id="review-branch-form" class="branch-review-form">
+              <div class="branch-input-row">
+                <input
+                  id="review-branch-input"
+                  type="text"
+                  class="text-input"
+                  value="main"
+                  placeholder="Branch or ref (e.g. main, feat/ue5.7)"
+                  aria-label="Branch or git ref"
+                />
+                <button id="review-branch-btn" type="submit" class="btn btn-secondary btn-sm">
+                  Review branch
+                </button>
+              </div>
+
+              <div class="checks-row" role="group" aria-label="Selective check types">
+                <label class="check-pill">
+                  <input type="checkbox" name="review-check" value="safety" checked />
+                  <span>safety</span>
+                </label>
+                <label class="check-pill">
+                  <input type="checkbox" name="review-check" value="quality" checked />
+                  <span>quality</span>
+                </label>
+                <label class="check-pill">
+                  <input type="checkbox" name="review-check" value="style" checked />
+                  <span>style</span>
+                </label>
+                <label class="check-pill">
+                  <input type="checkbox" name="review-check" value="health" checked />
+                  <span>health</span>
+                </label>
+              </div>
+            </form>
+
+            <div id="review-progress-banner" class="review-progress-banner" aria-live="polite" hidden>
+              <span class="progress-dot" aria-hidden="true"></span>
+              <span id="review-progress-text">Queued</span>
+            </div>
+
+            <p id="review-action-error" class="form-error" role="alert" hidden></p>
+
+            <div id="review-runs-list" class="review-runs-list"></div>
+            <p id="review-runs-empty" class="muted-note" hidden>
+              No code review runs recorded yet. Queue a branch review or check for new releases.
+            </p>
+          </section>
+
+          <!-- Your Help Requests panel -->
+          <section class="card workspace-panel" aria-labelledby="help-requests-heading">
+            <h2 id="help-requests-heading" class="panel-title">
+              <svg
+                viewBox="0 0 24 24"
+                width="18"
+                height="18"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+              </svg>
+              Your Help Requests
+            </h2>
+
+            <div id="help-requests-list" class="help-requests-list"></div>
+            <p id="help-requests-empty" class="muted-note" hidden>
+              No help requests yet. Need manual review or assistance with this listing? Send a
+              private message to staff below.
+            </p>
+
+            <form id="help-request-form" class="help-request-form">
+              <label for="help-request-message" class="sr-only">Help request message</label>
+              <textarea
+                id="help-request-message"
+                class="text-input help-textarea"
+                rows="3"
+                maxlength="2000"
+                placeholder="Describe what you need help with for this plugin…"
+              ></textarea>
+              <div class="help-form-footer">
+                <span id="help-request-feedback" class="muted-note" aria-live="polite"></span>
+                <button id="help-request-submit" type="submit" class="btn btn-primary btn-sm">
+                  Send help request
+                </button>
+              </div>
+            </form>
+          </section>
+
+          <!-- Current release panel -->
+          <section class="card workspace-panel" aria-labelledby="current-release-heading">
+            <h2 id="current-release-heading" class="panel-title">
+              <svg
+                viewBox="0 0 24 24"
+                width="18"
+                height="18"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"></path>
+                <path d="m3.3 7 8.7 5 8.7-5"></path>
+                <path d="M12 22V12"></path>
+              </svg>
+              Current release
+            </h2>
+            <dl class="kv-grid">
+              <dt>Version</dt>
+              <dd id="release-version">—</dd>
+              <dt>Published</dt>
+              <dd id="release-published">—</dd>
+              <dt>UE versions</dt>
+              <dd id="release-ue-versions">—</dd>
+            </dl>
+          </section>
+
+          <!-- Repository panel -->
+          <section class="card workspace-panel" aria-labelledby="repository-heading">
+            <h2 id="repository-heading" class="panel-title">
+              <svg
+                viewBox="0 0 24 24"
+                width="18"
+                height="18"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"></path>
+                <path d="M9 18c-4.51 2-5-2-7-2"></path>
+              </svg>
+              Repository
+            </h2>
+            <dl class="kv-grid">
+              <dt>GitHub</dt>
+              <dd>
+                <a id="repo-slug-link" href="https://github.com" target="_blank" rel="noopener">—</a>
+              </dd>
+              <dt>Last pushed</dt>
+              <dd id="repo-last-pushed">—</dd>
+              <dt>Stars</dt>
+              <dd id="repo-stars">—</dd>
+              <dt>Forks</dt>
+              <dd id="repo-forks">—</dd>
+            </dl>
+          </section>
+
+          <!-- Attribution panel -->
+          <section class="card workspace-panel" aria-labelledby="attribution-heading">
+            <h2 id="attribution-heading" class="panel-title">
+              <svg
+                viewBox="0 0 24 24"
+                width="18"
+                height="18"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+                <circle cx="9" cy="7" r="4"></circle>
+                <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+              </svg>
+              Attribution
+            </h2>
+            <p class="muted-note">
+              Public credit for this listing. Attribution grants no edit permissions and never changes
+              who owns the entry.
+            </p>
+            <div class="contributors-label">CONTRIBUTORS</div>
+            <ul id="attribution-contributors-list" class="contributors-list"></ul>
+          </section>
+
+          <!-- Ownership panel -->
+          <section class="card workspace-panel" aria-labelledby="ownership-heading">
+            <h2 id="ownership-heading" class="panel-title">
+              <svg
+                viewBox="0 0 24 24"
+                width="18"
+                height="18"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m16 3 4 4-4 4"></path>
+                <path d="M20 7H4"></path>
+                <path d="m8 21-4-4 4-4"></path>
+                <path d="M4 17h16"></path>
+              </svg>
+              Ownership
+            </h2>
+            <p id="ownership-summary" class="muted-note">
+              This entry is currently managed by your linked GitHub account.
+            </p>
+            <div class="ownership-actions">
+              <a id="ownership-listing-link" href={`${base}/`} class="btn btn-secondary btn-sm">
+                Manage on listing
+              </a>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+</Layout>
+
+<script>
+  import { fetchCurrentUser, normalizeBase, performLogout } from '../../lib/authLoginUi.js';
+  import {
+    createHelpRequest,
+    fetchCodeReviewRuns,
+    fetchHelpRequests,
+    queueCodeReviewRun,
+    type CodeReviewCheckType,
+    type CodeReviewRunEntry,
+    type HelpRequestEntry,
+  } from '../../lib/maintainerControls.js';
+
+  const shell = document.querySelector('.account-shell');
+  const base = normalizeBase(shell?.getAttribute('data-base') ?? import.meta.env.BASE_URL ?? '');
+  const loadingEl = document.getElementById('plugin-loading');
+  const unauthEl = document.getElementById('plugin-unauthenticated');
+  const authEl = document.getElementById('plugin-authenticated');
+  const notFoundEl = document.getElementById('plugin-not-found');
+  const contentEl = document.getElementById('plugin-workspace-content');
+  const signInBtn = document.getElementById('plugin-signin-btn');
+  const logoutBtn = document.getElementById('account-logout-btn');
+
+  let activeResourceId = '';
+  let pollTimer: number | null = null;
+
+  signInBtn?.addEventListener('click', () => {
+    const loginDialog = document.getElementById('login-dialog');
+    if (loginDialog instanceof HTMLDialogElement) {
+      loginDialog.showModal();
+      const handleInput = document.getElementById('login-handle-input');
+      if (handleInput instanceof HTMLInputElement) handleInput.focus();
+    }
+  });
+
+  logoutBtn?.addEventListener('click', () => {
+    void performLogout(base, fetch, () => window.location.assign(`${base}/profile/`));
+  });
+
+  function formatDate(iso: string | null | undefined): string {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
+  function selectedChecks(): CodeReviewCheckType[] {
+    const boxes = document.querySelectorAll<HTMLInputElement>('input[name="review-check"]:checked');
+    const checks: CodeReviewCheckType[] = [];
+    for (const box of boxes) {
+      const val = box.value;
+      if (val === 'safety' || val === 'quality' || val === 'style' || val === 'health') {
+        checks.push(val);
+      }
+    }
+    return checks.length > 0 ? checks : ['safety', 'quality', 'style', 'health'];
+  }
+
+  function renderRuns(runs: CodeReviewRunEntry[]) {
+    const listEl = document.getElementById('review-runs-list');
+    const emptyEl = document.getElementById('review-runs-empty');
+    const bannerEl = document.getElementById('review-progress-banner');
+    const progressTextEl = document.getElementById('review-progress-text');
+    if (!listEl || !emptyEl) return;
+
+    listEl.replaceChildren();
+    const activeRun = runs.find((r) => r.status === 'queued' || r.status === 'running');
+    if (bannerEl && progressTextEl) {
+      if (activeRun) {
+        bannerEl.hidden = false;
+        progressTextEl.textContent =
+          activeRun.progressText || `${activeRun.status} (${activeRun.ref})`;
+      } else {
+        bannerEl.hidden = true;
+      }
+    }
+
+    if (runs.length === 0) {
+      emptyEl.hidden = false;
+      return;
+    }
+    emptyEl.hidden = true;
+
+    for (const run of runs) {
+      const details = document.createElement('details');
+      details.className = 'review-run-item';
+
+      const summary = document.createElement('summary');
+      summary.className = 'review-run-summary';
+
+      const kindBadge = document.createElement('span');
+      kindBadge.className = `run-kind-badge run-kind-${run.triggerKind}`;
+      kindBadge.textContent =
+        run.triggerKind === 'release'
+          ? 'Release'
+          : run.triggerKind === 'submit'
+            ? 'Submit'
+            : 'Preview';
+
+      const dateSpan = document.createElement('span');
+      dateSpan.className = 'run-meta';
+      dateSpan.textContent = `Date: ${formatDate(run.createdAt)}`;
+
+      const refSpan = document.createElement('span');
+      refSpan.className = 'run-meta';
+      refSpan.textContent = `Ref: ${run.ref}`;
+
+      const commitSpan = document.createElement('span');
+      commitSpan.className = 'run-meta run-commit';
+      commitSpan.textContent = `Commit: ${run.commitSha ? run.commitSha.slice(0, 7) : 'pending'}`;
+
+      const statusSpan = document.createElement('span');
+      statusSpan.className = `run-status run-status-${run.status}`;
+      statusSpan.textContent = run.status.charAt(0).toUpperCase() + run.status.slice(1);
+
+      summary.append(kindBadge, dateSpan, refSpan, commitSpan, statusSpan);
+
+      const body = document.createElement('div');
+      body.className = 'review-run-details';
+      const parts = [
+        `Checks: ${run.checks.join(', ') || 'all'}`,
+        run.overallScore !== null ? `Score: ${run.overallScore}/100` : null,
+        run.progressText ? `Note: ${run.progressText}` : null,
+      ].filter(Boolean);
+      body.textContent = parts.join(' · ');
+
+      details.append(summary, body);
+      listEl.appendChild(details);
+    }
+  }
+
+  function renderHelpRequests(items: HelpRequestEntry[]) {
+    const listEl = document.getElementById('help-requests-list');
+    const emptyEl = document.getElementById('help-requests-empty');
+    if (!listEl || !emptyEl) return;
+
+    listEl.replaceChildren();
+    if (items.length === 0) {
+      emptyEl.hidden = false;
+      return;
+    }
+    emptyEl.hidden = true;
+
+    for (const item of items) {
+      const card = document.createElement('article');
+      card.className = 'help-request-card';
+
+      const meta = document.createElement('div');
+      meta.className = 'help-request-meta';
+
+      const badge = document.createElement('span');
+      badge.className = `help-status-badge help-status-${item.status}`;
+      badge.textContent = item.status;
+
+      const date = document.createElement('span');
+      date.className = 'muted-note';
+      date.textContent = formatDate(item.createdAt);
+
+      meta.append(badge, date);
+
+      const msg = document.createElement('p');
+      msg.className = 'help-request-message';
+      msg.textContent = item.message;
+
+      card.append(meta, msg);
+
+      if (item.resolution) {
+        const resBox = document.createElement('div');
+        resBox.className = 'help-resolution-box';
+        resBox.textContent = `Resolution: ${item.resolution}`;
+        card.appendChild(resBox);
+      }
+
+      listEl.appendChild(card);
+    }
+  }
+
+  async function refreshRuns() {
+    if (!activeResourceId) return;
+    const res = await fetchCodeReviewRuns(base, activeResourceId);
+    if (res.ok) {
+      renderRuns(res.runs);
+      const hasPending = res.runs.some((r) => r.status === 'queued' || r.status === 'running');
+      if (hasPending && pollTimer === null) {
+        pollTimer = window.setInterval(() => {
+          void refreshRuns();
+        }, 4000);
+      } else if (!hasPending && pollTimer !== null) {
+        window.clearInterval(pollTimer);
+        pollTimer = null;
+      }
+    }
+  }
+
+  async function refreshHelpRequests() {
+    if (!activeResourceId) return;
+    const res = await fetchHelpRequests(base, activeResourceId);
+    if (res.ok) {
+      renderHelpRequests(res.helpRequests);
+    }
+  }
+
+  function populateResourcePanels(resource: Record<string, unknown>, id: string) {
+    const name = typeof resource.name === 'string' ? resource.name : id;
+    const subjectUrl = typeof resource.subjectUrl === 'string' ? resource.subjectUrl : 'https://github.com';
+    const owner = typeof resource.githubOwner === 'string' ? resource.githubOwner : '';
+    const repo = typeof resource.githubRepo === 'string' ? resource.githubRepo : '';
+
+    const nameEl = document.getElementById('plugin-name');
+    if (nameEl) nameEl.textContent = name;
+
+    const viewLink = document.getElementById('plugin-view-listing-link') as HTMLAnchorElement | null;
+    if (viewLink) viewLink.href = `${base}/resources/${encodeURIComponent(id)}/`;
+
+    const editLink = document.getElementById('plugin-edit-listing-link') as HTMLAnchorElement | null;
+    if (editLink) editLink.href = `${base}/profile/plugin/edit/?id=${encodeURIComponent(id)}`;
+
+    const ghLink = document.getElementById('plugin-github-link') as HTMLAnchorElement | null;
+    if (ghLink) ghLink.href = subjectUrl;
+
+    const ownershipLink = document.getElementById('ownership-listing-link') as HTMLAnchorElement | null;
+    if (ownershipLink) ownershipLink.href = `${base}/resources/${encodeURIComponent(id)}/`;
+
+    const latestRelease =
+      resource.latestRelease && typeof resource.latestRelease === 'object'
+        ? (resource.latestRelease as Record<string, unknown>)
+        : null;
+    const releaseVersionEl = document.getElementById('release-version');
+    if (releaseVersionEl) {
+      releaseVersionEl.textContent =
+        typeof latestRelease?.tagName === 'string' ? latestRelease.tagName : '—';
+    }
+    const releasePubEl = document.getElementById('release-published');
+    if (releasePubEl) {
+      releasePubEl.textContent = formatDate(
+        typeof latestRelease?.publishedAt === 'string' ? latestRelease.publishedAt : null,
+      );
+    }
+    const ueVersions = Array.isArray(resource.ueVersions)
+      ? resource.ueVersions.filter((v): v is string => typeof v === 'string')
+      : [];
+    const releaseUeEl = document.getElementById('release-ue-versions');
+    if (releaseUeEl) releaseUeEl.textContent = ueVersions.length > 0 ? ueVersions.join(', ') : '—';
+
+    const repoSlugLink = document.getElementById('repo-slug-link') as HTMLAnchorElement | null;
+    if (repoSlugLink) {
+      repoSlugLink.href = subjectUrl;
+      repoSlugLink.textContent = owner && repo ? `${owner}/${repo}` : subjectUrl;
+    }
+    const pushedEl = document.getElementById('repo-last-pushed');
+    if (pushedEl) {
+      pushedEl.textContent = formatDate(
+        typeof resource.lastPushedAt === 'string' ? resource.lastPushedAt : null,
+      );
+    }
+    const starsEl = document.getElementById('repo-stars');
+    if (starsEl) {
+      starsEl.textContent =
+        typeof resource.githubStars === 'number' ? resource.githubStars.toLocaleString() : '0';
+    }
+    const forksEl = document.getElementById('repo-forks');
+    if (forksEl) {
+      forksEl.textContent =
+        typeof resource.githubForks === 'number' ? resource.githubForks.toLocaleString() : '0';
+    }
+
+    const contribList = document.getElementById('attribution-contributors-list');
+    if (contribList) {
+      contribList.replaceChildren();
+      const contributors = Array.isArray(resource.contributors)
+        ? resource.contributors.filter(
+            (c): c is { login: string; avatarUrl?: string | null; contributions?: number } =>
+              Boolean(c && typeof c === 'object' && typeof (c as Record<string, unknown>).login === 'string'),
+          )
+        : [];
+      if (contributors.length === 0) {
+        const li = document.createElement('li');
+        li.className = 'muted-note';
+        li.textContent = owner || 'No contributor metadata recorded.';
+        contribList.appendChild(li);
+      } else {
+        for (const c of contributors.slice(0, 10)) {
+          const li = document.createElement('li');
+          li.className = 'contributor-row';
+          const nameSpan = document.createElement('span');
+          nameSpan.textContent = c.login;
+          const countSpan = document.createElement('span');
+          countSpan.className = 'muted-note';
+          countSpan.textContent =
+            typeof c.contributions === 'number' ? `${c.contributions} commits` : '';
+          li.append(nameSpan, countSpan);
+          contribList.appendChild(li);
+        }
+      }
+    }
+  }
+
+  document.getElementById('check-releases-btn')?.addEventListener('click', async () => {
+    if (!activeResourceId) return;
+    const errEl = document.getElementById('review-action-error');
+    if (errEl) errEl.hidden = true;
+    const res = await queueCodeReviewRun(base, {
+      resourceId: activeResourceId,
+      triggerKind: 'release',
+      checks: selectedChecks(),
+    });
+    if (!res.ok) {
+      if (errEl) {
+        errEl.textContent = res.message;
+        errEl.hidden = false;
+      }
+      return;
+    }
+    await refreshRuns();
+  });
+
+  document.getElementById('review-branch-form')?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!activeResourceId) return;
+    const errEl = document.getElementById('review-action-error');
+    if (errEl) errEl.hidden = true;
+    const branchInput = document.getElementById('review-branch-input') as HTMLInputElement | null;
+    const ref = branchInput?.value.trim() || 'main';
+    const res = await queueCodeReviewRun(base, {
+      resourceId: activeResourceId,
+      triggerKind: 'branch',
+      ref,
+      checks: selectedChecks(),
+    });
+    if (!res.ok) {
+      if (errEl) {
+        errEl.textContent = res.message;
+        errEl.hidden = false;
+      }
+      return;
+    }
+    await refreshRuns();
+  });
+
+  document.getElementById('help-request-form')?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!activeResourceId) return;
+    const textarea = document.getElementById('help-request-message') as HTMLTextAreaElement | null;
+    const feedback = document.getElementById('help-request-feedback');
+    const message = textarea?.value.trim() ?? '';
+    if (!message) {
+      if (feedback) feedback.textContent = 'Please enter a message first.';
+      return;
+    }
+    const res = await createHelpRequest(base, { resourceId: activeResourceId, message });
+    if (!res.ok) {
+      if (feedback) feedback.textContent = res.message;
+      return;
+    }
+    if (textarea) textarea.value = '';
+    if (feedback) feedback.textContent = 'Help request sent.';
+    await refreshHelpRequests();
+  });
+
+  async function initPluginWorkspace() {
+    const me = await fetchCurrentUser(base);
+    if (loadingEl) loadingEl.hidden = true;
+
+    if (!me.authenticated) {
+      if (authEl) authEl.hidden = true;
+      if (unauthEl) unauthEl.hidden = false;
+      return;
+    }
+
+    if (authEl) authEl.hidden = false;
+
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get('id')?.trim() ?? '';
+    if (!id) {
+      if (notFoundEl) notFoundEl.hidden = false;
+      return;
+    }
+
+    activeResourceId = id;
+    let resource: Record<string, unknown> | null = null;
+    try {
+      const apiRes = await fetch(`${base}/api/resources/${encodeURIComponent(id)}`, {
+        headers: { Accept: 'application/json' },
+      });
+      if (apiRes.ok) {
+        const data = (await apiRes.json()) as { resource?: Record<string, unknown> };
+        resource = data.resource ?? null;
+      }
+    } catch {
+      resource = null;
+    }
+
+    if (!resource) {
+      if (notFoundEl) notFoundEl.hidden = false;
+      return;
+    }
+
+    if (contentEl) contentEl.hidden = false;
+    populateResourcePanels(resource, id);
+    await Promise.all([refreshRuns(), refreshHelpRequests()]);
+  }
+
+  void initPluginWorkspace();
+</script>
+
+<style>
+  .account-shell {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: 2rem;
+    align-items: start;
+    padding-top: 1.5rem;
+  }
+
+  .account-nav {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 1.5rem;
+    position: sticky;
+    top: 5rem;
+    padding: 0.75rem 0;
+  }
+
+  .account-nav-title {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+    padding: 0.65rem 0.75rem 0.35rem;
+  }
+
+  .account-nav-list,
+  .account-nav-bottom {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+
+  .account-nav-item {
+    display: flex;
+    align-items: center;
+    padding: 0.5rem 0.75rem;
+    border-radius: 8px;
+    font-size: 0.92rem;
+    font-weight: 500;
+    color: var(--text-muted);
+    text-decoration: none;
+    background: transparent;
+    border: none;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .account-nav-item:hover,
+  .account-nav-item.is-active {
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  .account-workspace {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    min-width: 0;
+  }
+
+  .plugin-header {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    margin-bottom: 0.25rem;
+  }
+
+  .plugin-header-title {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+  }
+
+  .plugin-header-chit {
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, rgba(139, 92, 246, 0.85), rgba(20, 184, 166, 0.85));
+    color: #fff;
+  }
+
+  .plugin-name {
+    margin: 0;
+    font-size: 1.65rem;
+    font-weight: 700;
+  }
+
+  .plugin-header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+  }
+
+  .workspace-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .panel-header-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+  }
+
+  .panel-title {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 600;
+  }
+
+  .branch-review-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .branch-input-row {
+    display: flex;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+  }
+
+  .text-input {
+    flex: 1;
+    min-width: 200px;
+    padding: 0.5rem 0.75rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 0.9rem;
+  }
+
+  .checks-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+  }
+
+  .check-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    font-size: 0.82rem;
+    color: var(--text-muted);
+    cursor: pointer;
+  }
+
+  .review-progress-banner {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.55rem 0.85rem;
+    border-radius: 8px;
+    background: rgba(20, 184, 166, 0.12);
+    border: 1px solid rgba(45, 212, 191, 0.35);
+    font-size: 0.88rem;
+  }
+
+  .progress-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #2dd4bf;
+  }
+
+  .review-runs-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+
+  :global(.review-run-item) {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.6rem 0.85rem;
+    background: var(--bg);
+  }
+
+  :global(.review-run-summary) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.85rem;
+    cursor: pointer;
+    font-size: 0.86rem;
+  }
+
+  :global(.run-kind-badge) {
+    padding: 0.15rem 0.55rem;
+    border-radius: 6px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    background: rgba(59, 130, 246, 0.2);
+    color: #93c5fd;
+  }
+
+  :global(.run-status-completed) {
+    color: #4ade80;
+    margin-left: auto;
+  }
+
+  :global(.run-status-failed) {
+    color: #f87171;
+    margin-left: auto;
+  }
+
+  :global(.run-status-queued),
+  :global(.run-status-running) {
+    color: #fbbf24;
+    margin-left: auto;
+  }
+
+  :global(.review-run-details) {
+    margin-top: 0.65rem;
+    padding-top: 0.6rem;
+    border-top: 1px solid var(--border);
+    font-size: 0.84rem;
+    color: var(--text-muted);
+  }
+
+  .help-requests-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  :global(.help-request-card) {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.85rem 1rem;
+    background: var(--bg);
+  }
+
+  :global(.help-request-meta) {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    margin-bottom: 0.45rem;
+  }
+
+  :global(.help-status-badge) {
+    padding: 0.12rem 0.5rem;
+    border-radius: 6px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    background: rgba(255, 255, 255, 0.1);
+  }
+
+  :global(.help-request-message) {
+    margin: 0;
+    font-size: 0.9rem;
+    line-height: 1.45;
+  }
+
+  :global(.help-resolution-box) {
+    margin-top: 0.65rem;
+    padding: 0.55rem 0.75rem;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.04);
+    font-size: 0.85rem;
+    color: var(--text-muted);
+  }
+
+  .help-request-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+
+  .help-textarea {
+    width: 100%;
+    resize: vertical;
+  }
+
+  .help-form-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .kv-grid {
+    display: grid;
+    grid-template-columns: 140px minmax(0, 1fr);
+    gap: 0.55rem 1rem;
+    margin: 0;
+    font-size: 0.9rem;
+  }
+
+  .kv-grid dt {
+    color: var(--text-muted);
+  }
+
+  .kv-grid dd {
+    margin: 0;
+    font-weight: 500;
+  }
+
+  .contributors-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+  }
+
+  .contributors-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+
+  :global(.contributor-row) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.9rem;
+  }
+
+  .form-error {
+    color: #f87171;
+    font-size: 0.88rem;
+    margin: 0;
+  }
+
+  @media (max-width: 840px) {
+    .account-shell {
+      grid-template-columns: 1fr;
+    }
+
+    .account-nav {
+      position: static;
+    }
+  }
+</style>

@@ -45,6 +45,12 @@ import {
   handleReviewsRoute,
 } from './reviews/routes.js';
 import { API_FEEDS_ROUTE, handleFeedsRoute } from './feeds/routes.js';
+import {
+  API_CODE_REVIEW_RUNS_ROUTE,
+  API_HELP_REQUESTS_ROUTE,
+  handleCodeReviewRunsRoute,
+  handleHelpRequestsRoute,
+} from './maintainer/routes.js';
 import { API_PETITIONS_ROUTE, handlePetitionsRoute } from './petitions/routes.js';
 import { API_STACKS_ROUTE, handleStacksRoute } from './stacks/routes.js';
 import { API_WATCH_ROUTE, handleWatchRoute } from './watch/routes.js';
@@ -200,6 +206,8 @@ export async function handle(
     : pathname === API_PLUGIN_RANK_HISTORY_ROUTE ? (r: Request, e: AuthEnv) => handlePluginRankHistoryRoute(r, e)
     : pathname === API_PROFILE_ROUTE ? (r: Request, e: AuthEnv) => handleProfileRoute(r, e, outbound)
     : pathname === API_AUTHOR_META_ROUTE ? (r: Request, e: AuthEnv) => handleAuthorMetaRoute(r, e, outbound)
+    : pathname === API_HELP_REQUESTS_ROUTE ? (r: Request, e: AuthEnv) => handleHelpRequestsRoute(r, e)
+    : pathname === API_CODE_REVIEW_RUNS_ROUTE ? (r: Request, e: AuthEnv) => handleCodeReviewRunsRoute(r, e, outbound)
     : pathname === API_PETITIONS_ROUTE ? (r: Request, e: AuthEnv) => handlePetitionsRoute(r, e)
     : pathname === API_REVIEWS_ROUTE ? (r: Request, e: AuthEnv) => handleReviewsRoute(r, e, outbound)
     : pathname === API_RATINGS_SUMMARY_ROUTE ? (r: Request, e: AuthEnv) => handleRatingsSummaryRoute(r, e)

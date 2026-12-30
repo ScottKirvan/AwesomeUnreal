@@ -728,3 +728,52 @@ describe('accountClient helpers', () => {
     expect(revoked.ok).toBe(true);
   });
 });
+
+describe('Obsidian-style Maintainer Workspace (Your entries, plugin.astro, plugin/edit.astro)', () => {
+  it('renders clean Your entries list in profile.astro linking directly to /profile/plugin/', () => {
+    const profile = readProfilePage();
+    expect(profile).toContain('<h2>Your entries</h2>');
+    expect(profile).not.toContain('Manage your maintained catalog listings');
+    expect(profile).toContain('/profile/plugin/?id=');
+    expect(profile).not.toContain('btn-edit-resource');
+  });
+
+  it('renders focused plugin management workspace in profile/plugin.astro', () => {
+    const pluginPage = readFileSync(
+      path.resolve(process.cwd(), 'src/pages/profile/plugin.astro'),
+      'utf8',
+    );
+    expect(pluginPage).toContain('id="profile-account-nav"');
+    expect(pluginPage).toContain('View listing');
+    expect(pluginPage).toContain('Edit listing');
+    expect(pluginPage).toContain('GitHub');
+    expect(pluginPage).toContain('Check for new releases');
+    expect(pluginPage).toContain('Review branch');
+    expect(pluginPage).toContain('value="safety"');
+    expect(pluginPage).toContain('value="quality"');
+    expect(pluginPage).toContain('value="style"');
+    expect(pluginPage).toContain('value="health"');
+    expect(pluginPage).toContain('Your Help Requests');
+    expect(pluginPage).toContain('Current release');
+    expect(pluginPage).toContain('Repository');
+    expect(pluginPage).toContain('Attribution');
+    expect(pluginPage).toContain('Ownership');
+    expect(pluginPage).toContain('rel="noopener"');
+    expect(pluginPage).not.toContain('rel="noreferrer"');
+  });
+
+  it('renders focused plugin edit page with socialGraphic preview in profile/plugin/edit.astro', () => {
+    const editPage = readFileSync(
+      path.resolve(process.cwd(), 'src/pages/profile/plugin/edit.astro'),
+      'utf8',
+    );
+    expect(editPage).toContain('id="profile-account-nav"');
+    expect(editPage).toContain('id="edit-tagline"');
+    expect(editPage).toContain('id="edit-docs-url"');
+    expect(editPage).toContain('id="edit-ue-versions"');
+    expect(editPage).toContain('id="edit-social-image-url"');
+    expect(editPage).toContain('Recommended size: 1280×640px');
+    expect(editPage).toContain('socialGraphicDataUri');
+    expect(editPage).toContain('saveAuthorMeta');
+  });
+});

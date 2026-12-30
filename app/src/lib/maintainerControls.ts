@@ -11,6 +11,9 @@ export interface AuthorMetaEntry {
   tagline?: string;
   docsUrl?: string;
   ueVersions?: string[];
+  socialImageUrl?: string;
+  socialGraphicColor?: string;
+  socialGraphicPattern?: string;
   updatedAt: string;
 }
 
@@ -19,6 +22,43 @@ export interface SaveAuthorMetaPayload {
   tagline?: string;
   docsUrl?: string;
   ueVersions?: string[];
+  socialImageUrl?: string;
+  socialGraphicColor?: string;
+  socialGraphicPattern?: string;
+}
+
+export type HelpRequestStatus = 'open' | 'resolved' | 'dismissed';
+
+export interface HelpRequestEntry {
+  id: string;
+  resourceId: string;
+  authorDid: string;
+  message: string;
+  status: HelpRequestStatus;
+  resolution: string | null;
+  responderDid: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type CodeReviewTriggerKind = 'submit' | 'release' | 'branch' | 'manual';
+export type CodeReviewRunStatus = 'queued' | 'running' | 'completed' | 'failed';
+export type CodeReviewCheckType = 'safety' | 'quality' | 'style' | 'health';
+
+export interface CodeReviewRunEntry {
+  id: string;
+  resourceId: string;
+  triggerKind: CodeReviewTriggerKind;
+  ref: string;
+  commitSha: string | null;
+  checks: string[];
+  status: CodeReviewRunStatus;
+  progressText: string | null;
+  overallScore: number | null;
+  summary: unknown;
+  requestedByDid: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface PetitionEntry {
@@ -239,4 +279,83 @@ export async function resolveAdminPetition(
     id: res.data.id ?? id,
     status: res.data.status ?? decision,
   };
+}
+
+/** Fetch private help requests for a resource via `GET /api/help-requests`. */
+export async function fetchHelpRequests(
+  base: string,
+  resourceId: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<{ ok: true; helpRequests: HelpRequestEntry[] } | MaintainerApiError> {
+  const prefix = normalizeBase(base);
+  const res = await apiRequest<{ helpRequests?: HelpRequestEntry[] }>(
+    `${prefix}/api/help-requests?resourceId=${encodeURIComponent(resourceId)}`,
+    { method: 'GET' },
+    'Failed to load help requests.',
+    fetchFn,
+  );
+  if (!res.ok) return res;
+  return { ok: true, helpRequests: res.data.helpRequests ?? [] };
+}
+
+/** Submit a private help request for a resource via `POST /api/help-requests`. */
+export async function createHelpRequest(
+  base: string,
+  payload: { resourceId: string; message: string },
+  fetchFn: typeof fetch = fetch,
+): Promise<{ ok: true; helpRequest: HelpRequestEntry } | MaintainerApiError> {
+  const prefix = normalizeBase(base);
+  const res = await apiRequest<{ helpRequest: HelpRequestEntry }>(
+    `${prefix}/api/help-requests`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    'Failed to submit help request.',
+    fetchFn,
+  );
+  if (!res.ok) return res;
+  return { ok: true, helpRequest: res.data.helpRequest };
+}
+
+/** Fetch code review runs for a resource via `GET /api/code-review/runs`. */
+export async function fetchCodeReviewRuns(
+  base: string,
+  resourceId: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<{ ok: true; runs: CodeReviewRunEntry[] } | MaintainerApiError> {
+  const prefix = normalizeBase(base);
+  const res = await apiRequest<{ runs?: CodeReviewRunEntry[] }>(
+    `${prefix}/api/code-review/runs?resourceId=${encodeURIComponent(resourceId)}`,
+    { method: 'GET' },
+    'Failed to load code review runs.',
+    fetchFn,
+  );
+  if (!res.ok) return res;
+  return { ok: true, runs: res.data.runs ?? [] };
+}
+
+/** Queue a branch, release, or manual code review run via `POST /api/code-review/runs`. */
+export async function queueCodeReviewRun(
+  base: string,
+  payload: {
+    resourceId: string;
+    triggerKind: 'branch' | 'release' | 'manual';
+    ref?: string;
+    checks?: CodeReviewCheckType[];
+  },
+  fetchFn: typeof fetch = fetch,
+): Promise<{ ok: true; run: CodeReviewRunEntry } | MaintainerApiError> {
+  const prefix = normalizeBase(base);
+  const res = await apiRequest<{ run: CodeReviewRunEntry }>(
+    `${prefix}/api/code-review/runs`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    'Failed to queue code review run.',
+    fetchFn,
+  );
+  if (!res.ok) return res;
+  return { ok: true, run: res.data.run };
 }

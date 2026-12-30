@@ -114,6 +114,9 @@ export interface AuthorMetaRecord {
   docsUrl?: string;
   ueVersions?: string[];
   media?: MediaItem[];
+  socialImageUrl?: string;
+  socialGraphicColor?: string;
+  socialGraphicPattern?: string;
   updatedAt: string;
 }
 

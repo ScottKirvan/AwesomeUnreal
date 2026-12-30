@@ -38,6 +38,21 @@
               "ref": "#mediaItem"
             }
           },
+          "socialImageUrl": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 512
+          },
+          "socialGraphicColor": {
+            "type": "string",
+            "enum": ["indigo", "teal", "amber", "emerald", "crimson", "slate"],
+            "maxLength": 32
+          },
+          "socialGraphicPattern": {
+            "type": "string",
+            "enum": ["grid", "circuit", "waves", "hex"],
+            "maxLength": 32
+          },
           "updatedAt": {
             "type": "string",
             "format": "datetime"

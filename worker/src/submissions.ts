@@ -11,6 +11,7 @@ import { normalizeSubjectUrl } from '../../app/src/lib/subjectUrl.js';
 import { siteAddress } from '../../site-address.mjs';
 import { configuredApp, type GitHubApp, GITHUB_TIMEOUT_MS, type Outbound, readRepository } from './github.js';
 import { apiError, isReadMethod, json, methodNotAllowed, readBody } from './http.js';
+import { CODE_REVIEW_WORKFLOW, VALID_REVIEW_CHECKS } from './maintainer/routes.js';
 import { startWorkflow, type WorkflowEnv } from './workflows.js';
 
 export type { Outbound } from './github.js';
@@ -307,6 +308,27 @@ export async function submit(
   }
   // autoQA vets the oldest waiting submission, so it isn't told which one. Its hourly
   // schedule picks this one up if the dispatch can't be sent.
+  const reviewRunId = crypto.randomUUID();
+  ctx?.waitUntil(
+    env.DB.prepare(
+      `INSERT INTO code_review_runs (
+         id, resource_id, trigger_kind, ref, commit_sha, checks_json, status, progress_text,
+         overall_score, summary_json, requested_by_did, created_at, updated_at
+       )
+       VALUES (?, ?, 'submit', 'main', NULL, ?, 'queued', 'Queued on submission', NULL, NULL, NULL, ?, ?)`,
+    )
+      .bind(reviewRunId, id, JSON.stringify(VALID_REVIEW_CHECKS), now, now)
+      .run()
+      .catch(() => undefined),
+  );
   ctx?.waitUntil(startWorkflow(env, outbound, AUTOQA_WORKFLOW, { deploy_target: env.SITE_ENV }));
+  ctx?.waitUntil(
+    startWorkflow(env, outbound, CODE_REVIEW_WORKFLOW, {
+      target: submission.subjectUrl,
+      ref: 'main',
+      checks: VALID_REVIEW_CHECKS.join(','),
+      deploy_target: env.SITE_ENV,
+    }),
+  );
   return json({ id, status: 'received' }, { status: 201, headers: { 'cache-control': 'no-store' } });
 }
