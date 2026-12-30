@@ -64,7 +64,7 @@ export function githubStub(options: {
     requests.push({ method: init.method ?? 'GET', path, authorization, body: init.body ? JSON.parse(String(init.body)) : undefined });
     if (init.signal?.aborted) throw init.signal.reason;
     const installedOn = options.installationRepo ?? APP_INSTALLATION_REPO;
-    if (path === `/repos/${installedOn}/actions/workflows/deploy.yml/dispatches` && init.method === 'POST') {
+    if (new RegExp(`^/repos/${installedOn}/actions/workflows/[^/]+\\.yml/dispatches$`).test(path) && init.method === 'POST') {
       if (authorization !== `Bearer ${INSTALLATION_TOKEN}`) return Response.json({ message: 'Bad credentials' }, { status: 401 });
       return options.dispatch?.() ?? new Response(null, { status: 204 });
     }
