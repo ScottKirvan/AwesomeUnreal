@@ -12,6 +12,7 @@ import { buildSessionCookie, createOAuthSession, signSessionToken, upsertAccount
 import { forgetInstallationToken, GITHUB_API, type Outbound } from '../src/github.js';
 import { handle } from '../src/index.js';
 import { catalogRecords } from './catalogRecords.js';
+import { d1Baseline } from './freshState.js';
 import { appKey, githubStub, INSTALLATION_ID } from './githubStub.js';
 import { copyWorkerProject } from './workerProject.js';
 
@@ -89,6 +90,7 @@ describe('given the admin API on local D1, with real sessions and site permissio
   let server: TestHarness;
   let env: AdminEnv;
   let db: D1Database;
+  let restoreMigrated: () => Promise<void>;
 
   let editorCookie: string;
 
@@ -185,15 +187,16 @@ describe('given the admin API on local D1, with real sessions and site permissio
     root = copy.root;
     server = createTestHarness({ root: copy.workerRoot, workers: [{ configPath: './wrangler.jsonc' }] });
     await server.listen();
-  });
-
-  beforeEach(async () => {
-    forgetInstallationToken();
-    await server.reset();
     const worker = server.getWorker<AdminEnv>();
     await worker.applyD1Migrations('DB');
     env = await worker.getEnv();
     db = env.DB as unknown as D1Database;
+    restoreMigrated = await d1Baseline(db);
+  });
+
+  beforeEach(async () => {
+    forgetInstallationToken();
+    await restoreMigrated();
     const [listed, other] = catalogRecords(2);
     for (const record of [
       { ...listed, subjectUrl: LISTED_URL, category: 'AI', categorySlug: 'ai' },

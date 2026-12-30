@@ -19,7 +19,8 @@ import {
 } from '../src/submissions.js';
 import { catalogRecords } from './catalogRecords.js';
 import { appKey, CLIENT_ID, githubStub, INSTALLATION_TOKEN, type RepositoryAnswer } from './githubStub.js';
-import { withinOneWindow } from './rateLimitWindow.js';
+import { d1Baseline } from './freshState.js';
+import { freshRateLimiter, withinOneWindow } from './rateLimitWindow.js';
 import { copyWorkerProject } from './workerProject.js';
 
 // Cloudflare's documented Turnstile test keys and dummy token
@@ -130,6 +131,8 @@ const valid = (overrides: Record<string, unknown> = {}) => ({
 describe('given POST /api/submissions on local D1, with the network stubbed', () => {
   let root: string;
   let server: TestHarness;
+  let migratedEnv: SubmissionEnv;
+  let restoreMigrated: () => Promise<void>;
   let env: SubmissionEnv;
   let db: D1Database;
 
@@ -178,15 +181,22 @@ describe('given POST /api/submissions on local D1, with the network stubbed', ()
     root = copy.root;
     server = createTestHarness({ root: copy.workerRoot, workers: [{ configPath: './wrangler.jsonc' }] });
     await server.listen();
+    const worker = server.getWorker<SubmissionEnv>();
+    await worker.applyD1Migrations('DB');
+    migratedEnv = await worker.getEnv();
+    db = migratedEnv.DB as unknown as D1Database;
+    restoreMigrated = await d1Baseline(db);
   });
 
   beforeEach(async () => {
     forgetInstallationToken();
-    await server.reset();
-    const worker = server.getWorker<SubmissionEnv>();
-    await worker.applyD1Migrations('DB');
-    env = await worker.getEnv();
-    db = env.DB as unknown as D1Database;
+    await restoreMigrated();
+    const scope = crypto.randomUUID();
+    env = {
+      ...migratedEnv,
+      SUBMISSION_RATE_LIMITER: freshRateLimiter(migratedEnv.SUBMISSION_RATE_LIMITER, scope),
+      PREVIEW_RATE_LIMITER: freshRateLimiter(migratedEnv.PREVIEW_RATE_LIMITER, scope),
+    };
     const [listed, other] = catalogRecords(2);
     for (const record of [
       { ...listed, subjectUrl: LISTED_URL, category: 'AI', categorySlug: 'ai' },
