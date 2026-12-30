@@ -55,7 +55,7 @@ test('given its resource page, then it shows the listing with the Staging badge 
   expect(response?.status()).toBe(200);
   await expect(page.locator('h1')).toContainText(submitted!.name);
   await expect(page.locator('.badge', { hasText: 'Staging / Test' })).toBeVisible();
-  await expect(page.getByText(`Overall ${submitted!.codeReview!.overallScore}/100`)).toBeVisible();
+  await expect(page.locator('.cr-periodic-chit')).toContainText(`${submitted!.codeReview!.overallScore}/100`);
 });
 
 // llms.txt lists categories with their counts, not resources, so it counts the listing as
