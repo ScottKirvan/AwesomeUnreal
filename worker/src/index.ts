@@ -5,6 +5,12 @@ import { API_ME_ROUTE, type AuthEnv, handleApiMe, handleOAuthRoute } from './aut
 import { cachedForGeneration } from './cache.js';
 import { catalogBody } from './catalog.js';
 import { canonicalCatalogSearch, parseCatalogQuery } from './catalogQuery.js';
+import {
+  API_IMPRESSIONS_ROUTE,
+  API_VOTES_ROUTE,
+  handleImpressionsRoute,
+  handleVotesRoute,
+} from './engagement/routes.js';
 import { FEED_CONTENT_TYPE, FEED_ROUTE, feedBody } from './feed.js';
 import { apiError, conditional, forMethod, isReadMethod, json, jsonText, methodNotAllowed, strongEtag } from './http.js';
 import { MCP_ROUTE, mcp } from './mcp.js';
@@ -188,6 +194,8 @@ export async function handle(
     : pathname === API_PETITIONS_ROUTE ? (r: Request, e: AuthEnv) => handlePetitionsRoute(r, e)
     : pathname === API_REVIEWS_ROUTE ? (r: Request, e: AuthEnv) => handleReviewsRoute(r, e, outbound)
     : pathname === API_RATINGS_SUMMARY_ROUTE ? (r: Request, e: AuthEnv) => handleRatingsSummaryRoute(r, e)
+    : pathname === API_VOTES_ROUTE ? (r: Request, e: AuthEnv) => handleVotesRoute(r, e)
+    : pathname === API_IMPRESSIONS_ROUTE ? (r: Request, e: AuthEnv) => handleImpressionsRoute(r, e)
     : pathname === API_WATCH_ROUTE ? (r: Request, e: AuthEnv) => handleWatchRoute(r, e, outbound)
     : pathname === API_STACKS_ROUTE ? (r: Request, e: AuthEnv) => handleStacksRoute(r, e, outbound)
     : pathname === API_FEEDS_ROUTE ? (r: Request, e: AuthEnv) => handleFeedsRoute(r, e, outbound)
