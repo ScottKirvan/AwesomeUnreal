@@ -1,10 +1,17 @@
-import { computeDevMeterScore } from './sort.js';
+import { computeDevMeterScore, popularScore, ueVersionScore } from './sort.js';
 import type { CatalogResource } from './types.js';
 
 export interface DevRankEntry {
   ownerSlug: string;
   devRank: number;
   score: number;
+}
+
+export interface PluginRankEntry {
+  resourceId: string;
+  popularityRank: number;
+  score: number;
+  stars: number;
 }
 
 /**
@@ -87,5 +94,65 @@ export function computeDevRanks(
     ownerSlug: entry.ownerSlug,
     devRank: idx + 1,
     score: entry.score,
+  }));
+}
+
+/**
+ * Computes popularity scores and 1-based ranks across catalog resources using `popularScore()`.
+ */
+export function computePluginPopularityRanks(
+  resources: ReadonlyArray<
+    Pick<
+      CatalogResource,
+      | 'id'
+      | 'name'
+      | 'githubOwner'
+      | 'githubStars'
+      | 'starsLastYear'
+      | 'githubForks'
+      | 'defaultBranchCommittedAt'
+      | 'lastPushedAt'
+      | 'repoCreatedAt'
+      | 'ueVersions'
+      | 'fundingLinks'
+      | 'isArchived'
+      | 'curation'
+    >
+  >,
+  nowMs = Date.now(),
+): PluginRankEntry[] {
+  const scored = resources.map((r, idx) => {
+    const pushedRaw = r.defaultBranchCommittedAt || r.lastPushedAt || '';
+    const pushedAt = pushedRaw ? Date.parse(pushedRaw) || 0 : 0;
+    const createdAt = r.repoCreatedAt ? Date.parse(r.repoCreatedAt) || 0 : 0;
+    const stars = r.githubStars ?? 0;
+    const score = popularScore(
+      {
+        order: idx,
+        stars,
+        starsLastYear: r.starsLastYear,
+        forks: r.githubForks ?? 0,
+        pushedAt,
+        createdAt,
+        ueScore: ueVersionScore(r.ueVersions ?? []),
+        name: r.name ?? '',
+        author: r.githubOwner ?? '',
+        sponsorable: (r.fundingLinks ?? []).length > 0 ? 1 : 0,
+        isArchived: Boolean(r.isArchived),
+        popularityMultiplier: (
+          r.curation as { popularityMultiplier?: number } | null | undefined
+        )?.popularityMultiplier,
+      },
+      nowMs,
+    );
+    return { resourceId: r.id, score, stars };
+  });
+
+  scored.sort((a, b) => b.score - a.score || a.resourceId.localeCompare(b.resourceId));
+  return scored.map((entry, idx) => ({
+    resourceId: entry.resourceId,
+    popularityRank: idx + 1,
+    score: entry.score,
+    stars: entry.stars,
   }));
 }
