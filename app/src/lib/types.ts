@@ -44,6 +44,7 @@ export interface CurationOverride {
   dependencyName?: string;
   note: string;
   reviewedAt: string;
+  popularityMultiplier?: number;
   fields?: CurationFieldOverrides;
 }
 
