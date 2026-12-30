@@ -122,9 +122,23 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
           <div class="card">
             <div class="panel-header">
               <h2>Settings</h2>
-              <span class="muted-note">Account &amp; session preferences</span>
+              <span class="muted-note">Account &amp; session details</span>
             </div>
-            <p class="muted-note">
+            <dl class="settings-identity-list">
+              <div class="settings-row">
+                <dt>Handle</dt>
+                <dd id="settings-handle">—</dd>
+              </div>
+              <div class="settings-row">
+                <dt>DID</dt>
+                <dd id="settings-did" class="mono-value">—</dd>
+              </div>
+              <div class="settings-row" id="settings-pds-row" hidden>
+                <dt>PDS</dt>
+                <dd id="settings-pds" class="mono-value">—</dd>
+              </div>
+            </dl>
+            <p class="muted-note" style="margin-top: 1rem;">
               Profile details, linked GitHub account, and ATProto defaults can be managed in
               <button type="button" class="inline-link-btn" data-jump-view="edit">Edit Profile</button>.
             </p>
@@ -723,6 +737,15 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     const staffAlertsEl = document.getElementById('profile-staff-alerts');
     if (staffAlertsEl) staffAlertsEl.hidden = !canManageAlerts;
 
+    const settingsHandleEl = document.getElementById('settings-handle');
+    const settingsDidEl = document.getElementById('settings-did');
+    const settingsPdsRow = document.getElementById('settings-pds-row');
+    const settingsPdsEl = document.getElementById('settings-pds');
+    if (settingsHandleEl) settingsHandleEl.textContent = me.handle ? `@${me.handle.replace(/^@/, '')}` : '—';
+    if (settingsDidEl) settingsDidEl.textContent = me.did || '—';
+    if (settingsPdsRow) settingsPdsRow.hidden = !me.pdsUrl;
+    if (settingsPdsEl) settingsPdsEl.textContent = me.pdsUrl || '';
+
     const requestedView = new URLSearchParams(window.location.search).get('view');
     const initialView: AccountView =
       requestedView === 'edit' ||
@@ -1010,6 +1033,40 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     font: inherit;
     cursor: pointer;
     text-decoration: underline;
+  }
+
+  .settings-identity-list {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+
+  .settings-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    padding-bottom: 0.45rem;
+    border-bottom: 1px solid rgba(38, 43, 56, 0.65);
+    font-size: 0.9rem;
+  }
+
+  .settings-row:last-child {
+    padding-bottom: 0;
+    border-bottom: none;
+  }
+
+  .settings-row dt {
+    color: var(--text-muted);
+    flex-shrink: 0;
+  }
+
+  .settings-row dd {
+    margin: 0;
+    color: var(--text);
+    text-align: right;
+    overflow-wrap: anywhere;
   }
 
   .panel-header {

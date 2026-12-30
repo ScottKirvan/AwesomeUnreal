@@ -114,8 +114,6 @@ const resolvedAvatar =
             </span>
             {contributedResources.length > 0 && <span class="badge">Contributor</span>}
             {sponsorLinks.length > 0 && <span class="badge badge-amber">Sponsorable</span>}
-            <span class="identity-pill" id="mpv-did-pill" title="Decentralized Identifier (DID)" hidden></span>
-            <span class="identity-pill identity-pill-pds" id="mpv-pds-pill" title="Personal Data Server (PDS)" hidden></span>
             <a
               class="identity-pill identity-pill-github"
               id="mpv-github-pill"
@@ -214,24 +212,6 @@ const resolvedAvatar =
 
   <div class="profile-body">
     <aside class="sidebar-col" aria-label="Member summary and tech snapshot">
-      <div class="card sidebar-card" id="mpv-identity-card" hidden>
-        <h2 class="sidebar-title">Account Identity</h2>
-        <dl class="stats-list identity-list">
-          <div class="stat-row">
-            <dt>Handle</dt>
-            <dd id="mpv-sidebar-handle"></dd>
-          </div>
-          <div class="stat-row">
-            <dt>DID</dt>
-            <dd id="mpv-sidebar-did" class="mono-value"></dd>
-          </div>
-          <div class="stat-row" id="mpv-sidebar-pds-row" hidden>
-            <dt>PDS</dt>
-            <dd id="mpv-sidebar-pds" class="mono-value"></dd>
-          </div>
-        </dl>
-      </div>
-
       <div class="card sidebar-card">
         <h2 class="sidebar-title">Community Stats</h2>
         <dl class="stats-list">
