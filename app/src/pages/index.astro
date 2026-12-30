@@ -2399,10 +2399,10 @@ const searchableNewsItems = Array.from(newsItemMap.values());
   }
   .feed-strip--mixed-bento {
     display: grid;
-    grid-template-rows: repeat(4, minmax(112px, auto));
+    grid-template-rows: repeat(4, 128px);
     grid-auto-columns: 270px;
     grid-auto-flow: column;
-    gap: 0.85rem;
+    gap: 0.75rem;
     overflow-x: auto;
     padding-bottom: 0.65rem;
     scroll-snap-type: x proximity;
@@ -2412,37 +2412,54 @@ const searchableNewsItems = Array.from(newsItemMap.values());
   .feed-strip--mixed-bento .feed-card {
     width: 100%;
     height: 100%;
-    padding: 0.7rem 0.85rem;
-    gap: 0.4rem;
+    padding: 0.55rem 0.75rem;
+    gap: 0.3rem;
+    overflow: hidden;
+  }
+  .feed-strip--mixed-bento .feed-card-top {
+    min-height: 22px;
+  }
+  .feed-strip--mixed-bento .feed-card-bottom {
+    padding-top: 0.3rem;
   }
   .feed-strip--mixed-bento .feed-card[hidden] {
     display: none;
   }
   .feed-strip--mixed-bento .feed-card--wide {
-    padding: 0.85rem;
+    padding: 0.75rem 0.85rem;
   }
   .feed-strip--mixed-bento .feed-card--wide .feed-card-body--wide-news {
     max-height: none;
     flex: 1;
+    min-height: 0;
   }
   .feed-strip--mixed-bento .feed-card--wide .wide-news-thumb {
     max-height: none;
   }
-  .feed-strip--mixed-bento .feed-card--resource .feed-card-thumb,
-  .feed-strip--mixed-bento .feed-card--quiet-gem .feed-card-thumb {
+  .feed-strip--mixed-bento .feed-card--quiet-gem .feed-card-thumb,
+  .feed-strip--mixed-bento .feed-card--quiet-gem .feed-card-excerpt,
+  .feed-strip--mixed-bento .feed-card--quiet-gem .feed-card-tags,
+  .feed-strip--mixed-bento .feed-card--quiet-gem .feed-card-meta {
     display: none;
+  }
+  .feed-strip--mixed-bento .feed-card--quiet-gem .feed-card-title {
+    font-size: 0.88rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .feed-strip--mixed-bento .feed-card--resource .feed-card-excerpt {
-    -webkit-line-clamp: 3;
+    -webkit-line-clamp: 2;
   }
-  .feed-strip--mixed-bento .feed-card--quiet-gem .feed-card-excerpt,
-  .feed-strip--mixed-bento .feed-card--quiet-gem .feed-card-tags {
-    display: none;
+  .feed-strip--mixed-bento .feed-card--resource .feed-card-thumb {
+    aspect-ratio: 16 / 7;
   }
-  .feed-card-body--bento-strip {
+  .feed-card .feed-card-body--bento-strip {
     flex-direction: row;
     align-items: center;
-    gap: 0.75rem;
+    gap: 0.65rem;
+    min-height: 0;
+    overflow: hidden;
   }
   .bento-strip-thumb {
     flex-shrink: 0;
@@ -2455,12 +2472,12 @@ const searchableNewsItems = Array.from(newsItemMap.values());
     justify-content: center;
   }
   .bento-strip-thumb--square {
-    width: 68px;
-    height: 68px;
+    width: 54px;
+    height: 54px;
   }
   .bento-strip-thumb--video {
-    width: 132px;
-    height: 74px;
+    width: 104px;
+    height: 58px;
   }
   .bento-strip-thumb img {
     width: 100%;
@@ -2469,19 +2486,25 @@ const searchableNewsItems = Array.from(newsItemMap.values());
     display: block;
   }
   .bento-strip-fallback {
-    font-size: 0.9rem;
+    font-size: 0.85rem;
     font-weight: 700;
     color: var(--text-dim);
   }
   .bento-strip-content {
     display: flex;
     flex-direction: column;
-    gap: 0.3rem;
+    gap: 0.2rem;
     min-width: 0;
     flex: 1;
   }
+  .bento-strip-content .feed-card-title {
+    font-size: 0.88rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .feed-strip--mixed-bento .feed-card--review .feed-card-excerpt {
-    -webkit-line-clamp: 2;
+    -webkit-line-clamp: 1;
   }
   .feed-strip--mixed-bento .strip-end-card {
     width: 180px;
@@ -2614,7 +2637,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
   .feed-card--quiet-gem:hover {
     border-color: rgba(34, 197, 94, 0.85);
   }
-  .feed-card-body--wide-news {
+  .feed-card .feed-card-body--wide-news {
     flex-direction: row;
     align-items: stretch;
     gap: 0.85rem;
@@ -2685,6 +2708,9 @@ const searchableNewsItems = Array.from(newsItemMap.values());
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .feed-strip--creators-row {
+    align-items: start;
   }
   .feed-strip--creators-row .feed-card--creator,
   .feed-card--creator {
