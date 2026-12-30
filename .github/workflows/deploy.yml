@@ -278,9 +278,10 @@ jobs:
       - name: Dispatch Code Review for New Plugins
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           NEW_PLUGIN_IDS: ${{ needs.enrich.outputs.new_plugin_ids }}
         run: |
           for id in $NEW_PLUGIN_IDS; do
             echo "Dispatching code-review.yml for new plugin: $id"
-            gh workflow run code-review.yml --repo "${{ github.repository }}" --ref main -f target="$id"
+            gh workflow run code-review.yml --repo "$GH_REPO" --ref main -f target="$id"
           done
