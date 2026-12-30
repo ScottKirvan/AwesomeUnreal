@@ -42,7 +42,7 @@
 - **CF hooks needed:**
   - [ ] Route single-resource re-enrichment (`#admin-refresh-btn`) through the Worker, controlled by the site's permissions, instead of a browser-stored GitHub PAT.
   - [ ] Store uploaded/cached resource & news thumbnails in R2 (`BUCKET`) instead of hotlinking external URLs.
-  - [ ] Expose live `reviewSignals` and `stagingEntries` queue ingestion directly in D1 so new submissions appear in `/review/` immediately.
+  - [ ] Expose live `reviewSignals` directly from D1 so `/review/` reflects new data immediately (new submissions already appear at once in the editor queue, `/admin/`).
 
 ---
 
