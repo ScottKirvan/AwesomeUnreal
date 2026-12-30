@@ -315,6 +315,30 @@ export async function handleApiMe(request: Request, env: AuthEnv): Promise<Respo
 
   const subject = await loadSubject(env.DB, session.did);
 
+  let avatarUrl: string | undefined;
+  let displayName: string | undefined;
+  try {
+    const profileRow = await env.DB.prepare(
+      `SELECT profile_json FROM profiles WHERE author_did = ?`,
+    )
+      .bind(session.did)
+      .first<{ profile_json?: string | null }>();
+    if (profileRow?.profile_json) {
+      const parsed = JSON.parse(profileRow.profile_json) as {
+        avatarUrl?: unknown;
+        displayName?: unknown;
+      };
+      if (typeof parsed.avatarUrl === 'string' && parsed.avatarUrl.trim()) {
+        avatarUrl = parsed.avatarUrl.trim();
+      }
+      if (typeof parsed.displayName === 'string' && parsed.displayName.trim()) {
+        displayName = parsed.displayName.trim();
+      }
+    }
+  } catch {
+    // Ignore missing profiles table or malformed JSON in /api/me
+  }
+
   return json(
     {
       authenticated: true,
@@ -322,6 +346,8 @@ export async function handleApiMe(request: Request, env: AuthEnv): Promise<Respo
         did: session.did,
         handle: session.handle,
         pdsUrl: session.pdsUrl,
+        ...(displayName ? { displayName } : {}),
+        ...(avatarUrl ? { avatarUrl } : {}),
         githubLink: subject?.githubLink ?? null,
         roles: subject?.roles ?? [],
         opsScopes: subject?.opsScopes ?? [],

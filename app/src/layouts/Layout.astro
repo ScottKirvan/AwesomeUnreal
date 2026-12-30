@@ -431,6 +431,7 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
         performLogout,
         type MeUser,
       } from '../lib/authLoginUi.js';
+      import { fetchPublicBskyProfile } from '../lib/profilePage.js';
 
       const authLink = document.getElementById('auth-nav-link');
       const logoutBtn = document.getElementById('auth-logout-btn') as HTMLButtonElement | null;
@@ -489,6 +490,15 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
         }
       }
 
+      function renderAvatarFallbackSvg(target: HTMLElement) {
+        target.innerHTML =
+          '<span class="nav-avatar nav-avatar-fallback" aria-hidden="true">' +
+          '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+          '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>' +
+          '<circle cx="12" cy="7" r="4"></circle>' +
+          '</svg></span>';
+      }
+
       function renderLoggedIn(title: string, avatarUrl: string | null) {
         isAuthenticated = true;
         if (authLink) {
@@ -501,14 +511,10 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
             img.src = avatarUrl;
             img.alt = title;
             img.className = 'nav-avatar';
+            img.onerror = () => renderAvatarFallbackSvg(authLink);
             authLink.replaceChildren(img);
           } else {
-            authLink.innerHTML =
-              '<span class="nav-avatar nav-avatar-fallback" aria-hidden="true">' +
-              '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
-              '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>' +
-              '<circle cx="12" cy="7" r="4"></circle>' +
-              '</svg></span>';
+            renderAvatarFallbackSvg(authLink);
           }
         }
         if (logoutBtn) {
@@ -569,9 +575,22 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
       }
 
       if (hasSignedInHint(document.cookie)) {
-        void fetchCurrentUser(base).then((me) => {
+        void fetchCurrentUser(base).then(async (me) => {
           if (me.authenticated) {
-            const avatarUrl = me.avatarUrl || me.avatar || readStoredAvatarUrl();
+            let avatarUrl = me.avatarUrl || me.avatar || readStoredAvatarUrl();
+            if (!avatarUrl && me.did) {
+              const bsky = await fetchPublicBskyProfile(me.did);
+              if (bsky?.avatar) {
+                avatarUrl = bsky.avatar;
+              }
+            }
+            if (avatarUrl) {
+              try {
+                localStorage.setItem('awesomeue_avatar_url', avatarUrl);
+              } catch {
+                // Ignore storage quota or private mode errors
+              }
+            }
             renderLoggedIn(formatAuthTitle(me), avatarUrl);
             updateStaffNav(me);
           } else {
