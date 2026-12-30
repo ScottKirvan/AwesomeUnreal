@@ -44,6 +44,19 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   <div id="edit-authenticated" hidden>
     <EditProfileForm base={base} returnTo="/profile/edit/" cancelHref={`${base}/profile/`} />
   </div>
+  <script is:inline>
+    (() => {
+      try {
+        if (!document.cookie.split(';').some((c) => c.trim().startsWith('au_signed_in=1'))) return;
+        const loading = document.getElementById('edit-loading');
+        const auth = document.getElementById('edit-authenticated');
+        if (loading) loading.hidden = true;
+        if (auth) auth.hidden = false;
+      } catch {
+        // Ignore pre-paint errors
+      }
+    })();
+  </script>
 </Layout>
 
 <script>
@@ -76,6 +89,7 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     if (loadingEl) loadingEl.hidden = true;
 
     if (!me.authenticated) {
+      if (authEl) authEl.hidden = true;
       if (unauthEl) unauthEl.hidden = false;
       return;
     }
