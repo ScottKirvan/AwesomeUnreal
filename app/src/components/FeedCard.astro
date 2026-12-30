@@ -34,17 +34,9 @@ const primaryTag = visibleTags[0] ?? 'unreal';
     </div>
 
     <div class="feed-card-hover-actions">
-      {item.externalUrl && (
-        <a
-          href={item.externalUrl}
-          target="_blank"
-          rel="noopener"
-          class="open-pill"
-          title="Open source link"
-        >
-          Open ↗
-        </a>
-      )}
+      <a href={item.detailHref} class="open-pill" title="Open details & comments">
+        Open →
+      </a>
       <button
         type="button"
         class="icon-action bookmark-btn"

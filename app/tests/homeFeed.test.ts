@@ -87,6 +87,8 @@ describe('homeFeed & FeedCard', () => {
     expect(card).toContain('downvote-btn');
     expect(card).toContain('copy-link-btn');
     expect(card).toContain('impressions');
+    expect(card).toContain('href={item.detailHref} class="open-pill"');
+    expect(card).not.toContain('target="_blank"');
   });
 
   it('splits Full Catalog into Plugins and Resources in the collapsible icon ribbon', () => {
