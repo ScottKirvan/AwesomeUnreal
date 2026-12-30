@@ -132,7 +132,10 @@ found. A commit or PR isn't finished until that check has run.
   base (`/`) and docs base (`/docs/`) of each environment (`production`, `staging`);
   every build and the Worker read it. Builds pick one with `SITE_ENV` (unset means
   production) and record it in `site-environment.json` (`build-environment.mjs`);
-  `npm run stage` refuses a build made for another environment.
+  `npm run stage` refuses a build made for another environment. It also holds each
+  environment's Cloudflare Web Analytics token (production only); `web-analytics.mjs` turns it
+  into the loader the app layout and the docs add, which loads the beacon only at that
+  environment's own address.
 - **Docs (`docs/`):** VitePress site, served at `/docs/`.
 - **App (`app/`):** Astro static PWA. Run from `app/`: `npm run typecheck`, `npm test`,
   `npm run build` (renders `llms.txt` and feeds, then the static output and service worker

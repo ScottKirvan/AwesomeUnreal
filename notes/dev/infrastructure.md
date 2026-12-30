@@ -92,6 +92,10 @@ All of it is on one Cloudflare account, on the Free plan.
 - **Permissions:** `role_grants`, `ops_scopes`, `entitlements`, `cohorts`, `item_maintainers`.
 - **The Stage 3 AppView tables** (reviews, stacks, profiles, watches, feeds and the rest), and `admin_actions` (audit).
 
+### Web Analytics
+
+Cloudflare Web Analytics, set up with the JS snippet for `awesomeunreal.scottkirvan.com` (the dashboard offers no automatic setup for this hostname, and choosing the zone would inject the beacon on every `scottkirvan.com` subdomain). The site token is production's `webAnalyticsToken` in `site-address.mjs`; staging has none. `web-analytics.mjs` makes the inline loader that the app layout and the docs' `head` add; it loads `https://static.cloudflareinsights.com/beacon.min.js` only when the page is at production's address, so test servers and local previews of a production build don't count.
+
 ### Turnstile
 
 Two Managed-mode widgets: "Awesome Unreal" for `awesomeunreal.scottkirvan.com`, and "Awesome Unreal (staging)" for `staging.awesomeunreal.scottkirvan.com`.

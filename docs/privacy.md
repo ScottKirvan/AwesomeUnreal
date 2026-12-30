@@ -5,7 +5,7 @@ description: Privacy Policy for Awesome Unreal.
 
 # Privacy Policy
 
-*Last updated: December 26, 2026*
+*Last updated: December 30, 2026*
 
 Awesome Unreal is an independent, community-maintained Unreal Engine catalog and resource directory. We aim to collect as little personal data as possible.
 
@@ -26,7 +26,9 @@ Awesome Unreal is an independent, community-maintained Unreal Engine catalog and
 
 ## Analytics
 
-- We do not run invasive ad trackers or sell user data. If privacy-preserving traffic analytics (such as cookie-free Cloudflare Web Analytics) are enabled on our custom domain, only aggregate, non-identifying page metrics are collected.
+- We use [Cloudflare Web Analytics](https://www.cloudflare.com/web-analytics/) to understand how the site is used: pages viewed, referring sites and page-load performance. Cloudflare says its beacon sets no cookies and stores nothing in your browser, discards your IP address at the nearest Cloudflare data center, and doesn't log query strings. It only runs on awesomeunreal.scottkirvan.com.
+- We may add our own measurements of how the site is used, such as searches and which resources are opened, to improve its recommendations. This page will say so when we do.
+- We do not run ad trackers or sell user data.
 
 ## Future Community Features (AT Protocol & Cloudflare)
 

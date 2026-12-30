@@ -12,6 +12,8 @@ export interface SiteAddress {
   readonly appUrl: string;
   /** Absolute docs address, ending in a slash. */
   readonly docsUrl: string;
+  /** Cloudflare Web Analytics site token, or null when this environment isn't measured. */
+  readonly webAnalyticsToken: string | null;
 }
 
 export declare const SITE_ENVIRONMENTS: readonly SiteEnvironment[];

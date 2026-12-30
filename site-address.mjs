@@ -8,11 +8,14 @@ const SITES = Object.freeze({
     origin: 'https://awesomeunreal.scottkirvan.com',
     appBase: '/',
     docsBase: '/docs/',
+    // Cloudflare Web Analytics site token; public, since the beacon carries it in the page.
+    webAnalyticsToken: '85c5a9bb0ead49a3953b3b938b9a41ab',
   }),
   staging: Object.freeze({
     origin: 'https://staging.awesomeunreal.scottkirvan.com',
     appBase: '/',
     docsBase: '/docs/',
+    webAnalyticsToken: null,
   }),
 });
 
@@ -53,11 +56,12 @@ export function siteAddress(environment = siteEnvironment()) {
       `Unknown site environment ${JSON.stringify(environment)}; it must be one of: ${SITE_ENVIRONMENTS.join(', ')}`,
     );
   }
-  const { origin, appBase, docsBase } = SITES[environment];
+  const { origin, appBase, docsBase, webAnalyticsToken } = SITES[environment];
   return {
     origin,
     appBase,
     docsBase,
+    webAnalyticsToken,
     appUrl: new URL(appBase, origin).href,
     docsUrl: new URL(docsBase, origin).href,
   };

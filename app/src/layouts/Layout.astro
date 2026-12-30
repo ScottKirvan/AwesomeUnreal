@@ -3,6 +3,8 @@ import pkg from '../../package.json';
 import { loadCatalog } from '../lib/catalog.js';
 import { buildSiteCredits } from '../lib/credits.js';
 import { docsHref } from '../lib/siteAddress.js';
+import { siteEnvironment } from '../../../site-address.mjs';
+import { webAnalyticsLoader } from '../../../web-analytics.mjs';
 import '../styles/global.css';
 
 interface Props {
@@ -16,6 +18,7 @@ const {
 } = Astro.props;
 
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
+const analyticsLoader = webAnalyticsLoader(siteEnvironment());
 const creditGroups = buildSiteCredits(base);
 const submitUrl = `${base}/submit/`;
 const catalog = loadCatalog();
@@ -771,5 +774,6 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
         margin-top: 0.35rem;
       }
     </style>
+    {analyticsLoader && <script is:inline set:html={analyticsLoader} />}
   </body>
 </html>
