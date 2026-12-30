@@ -15,7 +15,7 @@ import {
   type QueueReason,
   type QueueSubmission,
   type QueueView,
-  rejectedFrom,
+  undoTarget,
   type SubmissionAction,
 } from '../../../app/src/lib/adminQueue.js';
 import { resourceIdFor } from '../../../app/src/lib/resourceId.js';
@@ -320,10 +320,10 @@ interface PriorState {
 // resource_id in place (reject never writes it), so the row's own is the prior one.
 function priorState(record: Row, row: StoredSubmission): PriorState | null {
   const detail = parseJson(record.detail_json) as { from?: Record<string, unknown> } | null;
-  const status = rejectedFrom(detail);
+  const status = undoTarget(detail);
   const from = detail?.from;
   if (status === null || !from) return null;
-  const statusDetail = from.statusDetail;
+  const statusDetail = status === 'received' ? null : from.statusDetail;
   if (statusDetail !== null && typeof statusDetail !== 'string') return null;
   const resourceId = 'resourceId' in from ? from.resourceId : row.resource_id;
   if (resourceId !== null && typeof resourceId !== 'string') return null;

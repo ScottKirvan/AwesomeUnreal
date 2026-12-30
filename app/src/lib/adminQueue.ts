@@ -109,9 +109,13 @@ export function canUndoReject(status: string): boolean {
 }
 
 // The status a rejection's audit record says the submission had before it, if it names one.
-export function rejectedFrom(detail: unknown): string | null {
+// The status undoing a rejection restores: the one its audit record says the submission had,
+// except that one rejected while autoQA was vetting it goes back to received, because that
+// autoQA run has ended and a restored claim would wait for the stale-claim sweep.
+export function undoTarget(detail: unknown): string | null {
   const from = (detail as { from?: { status?: unknown } } | null)?.from?.status;
-  return typeof from === 'string' && from !== 'unpublished' ? from : null;
+  if (typeof from !== 'string' || from === 'unpublished') return null;
+  return from === 'autoqa' ? 'received' : from;
 }
 
 export function isListed(status: string): boolean {

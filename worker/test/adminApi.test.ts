@@ -589,6 +589,16 @@ describe('given the admin API on local D1, with real sessions and site permissio
       expect(await rejections()).toEqual([]);
     });
 
+    it('then one rejected while autoQA was vetting it goes back to received, with no status_detail, for autoQA to vet again', async () => {
+      await seed({ id: 'sub', status: 'autoqa', status_detail: 'claimed by run 42' });
+      expect((await reject('sub', 'Looked like spam.')).response.status).toBe(200);
+
+      const { response } = await undoReject('sub');
+
+      expect(response.status).toBe(200);
+      expect(await submission('sub')).toMatchObject({ status: 'received', status_detail: null });
+    });
+
     it('then a held one is back in the queue as it was, and a published one is listed again', async () => {
       await seed({ id: 'held', status: 'held', status_detail: 'It has no license.' });
       await seed({ id: 'pub', status: 'published', resource_id: 'someone-pub-abc123' });

@@ -10,7 +10,7 @@ import {
   parseSubmissionEdit,
   QUEUE_VIEWS,
   REJECT_REASON_LIMIT,
-  rejectedFrom,
+  undoTarget,
 } from '../src/lib/adminQueue.js';
 import { SUBMISSION_LIMITS } from '../src/lib/submissionForm.js';
 
@@ -107,10 +107,15 @@ describe('given a rejected submission', () => {
   });
 
   it("then the status it goes back to is the one its rejection's audit record names, and nothing else", () => {
-    expect(rejectedFrom({ from: { status: 'held', statusDetail: null }, to: { status: 'unpublished' } })).toBe('held');
+    expect(undoTarget({ from: { status: 'held', statusDetail: null }, to: { status: 'unpublished' } })).toBe('held');
     for (const detail of [null, {}, { from: {} }, { from: { status: 7 } }, { from: { status: 'unpublished' } }, 'held']) {
-      expect(rejectedFrom(detail)).toBeNull();
+      expect(undoTarget(detail)).toBeNull();
     }
+  });
+
+  it('then one rejected while autoQA was vetting it goes back to received, since that autoQA run has ended', () => {
+    expect(undoTarget({ from: { status: 'autoqa', statusDetail: null } })).toBe('received');
+    expect(undoTarget({ from: { status: 'received', statusDetail: null } })).toBe('received');
   });
 
   it('then its undo URL is the undo-reject action', () => {
