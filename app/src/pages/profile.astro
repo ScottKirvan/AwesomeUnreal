@@ -1,4 +1,6 @@
 ---
+import EditProfileForm from '../components/EditProfileForm.astro';
+import MemberProfileView from '../components/MemberProfileView.astro';
 import Layout from '../layouts/Layout.astro';
 
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
@@ -39,254 +41,68 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     </div>
   </section>
 
-  <!-- Authenticated state -->
+  <!-- Authenticated / Public Member Shell -->
   <div id="profile-authenticated" hidden>
-    <section class="profile-hero" aria-label="Member profile header">
-      <div class="hero-banner" id="hero-banner">
-        <div class="banner-grid" aria-hidden="true"></div>
-        <div class="banner-glow" aria-hidden="true"></div>
-        <div class="banner-actions">
-          <a id="edit-profile-btn" href={`${base}/profile/edit/`} class="btn btn-edit" hidden>
+    <div id="profile-account-shell" class="account-shell is-public-only">
+      <aside id="profile-account-nav" class="card account-nav" aria-label="Account menu" hidden>
+        <div class="account-nav-title">Account</div>
+        <nav class="account-nav-list">
+          <button
+            type="button"
+            class="account-nav-item is-active"
+            data-view="public"
+            aria-current="page"
+          >
+            Public Profile
+          </button>
+          <button type="button" class="account-nav-item" data-view="edit">
             Edit Profile
-          </a>
-        </div>
-
-        <div class="hero-identity">
-          <div class="avatar-ring">
-            <img
-              id="profile-avatar-img"
-              class="avatar-img"
-              src=""
-              alt=""
-              hidden
-            />
-            <div
-              id="profile-avatar-fallback"
-              class="avatar-img avatar-monogram"
-              aria-hidden="true"
-            ></div>
-          </div>
-          <div class="identity-text">
-            <div class="name-row">
-              <h1 class="display-name" id="profile-display-name"></h1>
-              <span class="handle" id="profile-handle"></span>
-            </div>
-            <div class="pill-row">
-              <span class="identity-pill" id="profile-did" title="Decentralized Identifier (DID)"></span>
-              <span class="identity-pill identity-pill-pds" id="profile-pds" title="Personal Data Server (PDS)" hidden></span>
-              <a class="identity-pill identity-pill-github" id="profile-github-badge" href="" target="_blank" rel="noopener" hidden></a>
-              <span class="identity-pill identity-pill-maintainer" id="profile-maintainer-badge" hidden>Maintainer</span>
-            </div>
-            <p class="tagline" id="profile-bio" hidden></p>
-            <div class="profile-links-row" id="profile-links-row" hidden></div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Tabs directly below banner -->
-      <div class="profile-tabs" role="tablist" aria-label="Profile sections">
-        <button
-          type="button"
-          role="tab"
-          class="tab-btn is-active"
-          data-tab="reviews"
-          aria-selected="true"
-          id="tab-reviews"
-        >
-          Reviews <span class="tab-count">0</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          class="tab-btn"
-          data-tab="stacks"
-          aria-selected="false"
-          id="tab-stacks"
-        >
-          Project Stacks <span class="tab-count">0</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          class="tab-btn"
-          data-tab="tech"
-          aria-selected="false"
-          id="tab-tech"
-        >
-          Tech Stack
-        </button>
-        <button
-          type="button"
-          role="tab"
-          class="tab-btn"
-          data-tab="plugins"
-          aria-selected="false"
-          id="tab-plugins"
-        >
-          Maintained Plugins <span class="tab-count">0</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          class="tab-btn"
-          data-tab="watchlist"
-          aria-selected="false"
-          id="tab-watchlist"
-          hidden
-        >
-          Watchlist
-        </button>
-      </div>
-    </section>
-
-    <div class="profile-body">
-      <aside class="sidebar-col" aria-label="Account summary">
-        <div class="card sidebar-card">
-          <h2 class="card-title">Account Identity</h2>
-          <dl class="stats-list identity-list">
-            <div class="stat-row">
-              <dt>Handle</dt>
-              <dd id="sidebar-handle"></dd>
-            </div>
-            <div class="stat-row">
-              <dt>DID</dt>
-              <dd id="sidebar-did" class="mono-value"></dd>
-            </div>
-            <div class="stat-row" id="sidebar-pds-row" hidden>
-              <dt>PDS</dt>
-              <dd id="sidebar-pds" class="mono-value"></dd>
-            </div>
-          </dl>
-        </div>
-
-        <div class="card sidebar-card">
-          <h2 class="card-title">Community Stats</h2>
-          <dl class="stats-list">
-            <div class="stat-row">
-              <dt>Reviews</dt>
-              <dd id="stat-reviews-count">0</dd>
-            </div>
-            <div class="stat-row">
-              <dt>Project Stacks</dt>
-              <dd id="stat-stacks-count">0</dd>
-            </div>
-            <div class="stat-row">
-              <dt>Maintained Plugins</dt>
-              <dd id="stat-plugins-count">0</dd>
-            </div>
-          </dl>
-        </div>
-
-        <div class="card sidebar-card" id="sidebar-engine-card" hidden>
-          <h2 class="card-title">Engine Defaults</h2>
-          <dl class="stats-list">
-            <div class="stat-row" id="sidebar-ue-row" hidden>
-              <dt>UE Versions</dt>
-              <dd id="sidebar-ue-version"></dd>
-            </div>
-            <div class="stat-row" id="sidebar-platforms-row" hidden>
-              <dt>Platforms</dt>
-              <dd id="sidebar-platforms"></dd>
-            </div>
-          </dl>
-        </div>
+          </button>
+          <button
+            type="button"
+            class="account-nav-item"
+            id="nav-item-resources"
+            data-view="resources"
+            hidden
+          >
+            Resources &amp; Plugins
+          </button>
+          <button type="button" class="account-nav-item" data-view="watchlist">
+            Watchlist
+          </button>
+        </nav>
       </aside>
 
-      <section class="main-col" aria-label="Profile activity and details">
-        <div class="tab-panel" data-panel="reviews" role="tabpanel" aria-labelledby="tab-reviews">
-          <div class="panel-header">
-            <h2>Reviews</h2>
-          </div>
-          <div id="profile-reviews-list" class="collection-list" hidden></div>
-          <div class="card empty-state-card" id="profile-reviews-empty">
-            <p class="empty-title">No reviews yet</p>
-            <p class="muted-note">
-              Your plugin reviews and compatibility notes will appear here once published.
-            </p>
-          </div>
+      <div class="account-workspace">
+        <!-- Default view: unified public member profile -->
+        <div class="account-view" data-account-view="public">
+          <MemberProfileView base={base} />
         </div>
 
-        <div class="tab-panel" data-panel="stacks" role="tabpanel" aria-labelledby="tab-stacks" hidden>
-          <div class="panel-header">
-            <h2>Project Stacks</h2>
-          </div>
-          <form id="new-stack-form" class="card collection-form" hidden>
-            <h3 class="form-title">New Stack</h3>
-            <div class="form-grid">
-              <label class="form-field">
-                <span>Stack Name *</span>
-                <input type="text" id="stack-name-input" required maxlength="100" placeholder="e.g. Multiplayer RPG Kit" />
-              </label>
-              <label class="form-field">
-                <span>Target UE Version</span>
-                <input type="text" id="stack-ue-input" maxlength="20" placeholder="e.g. 5.5" />
-              </label>
+        <!-- Edit Profile view -->
+        <div class="account-view" data-account-view="edit" hidden>
+          <EditProfileForm base={base} returnTo="/profile/?view=edit" cancelHref={`${base}/profile/`} />
+        </div>
+
+        <!-- Maintainer Resources & Plugins view -->
+        <div class="account-view" data-account-view="resources" hidden>
+          <div class="card">
+            <div class="panel-header">
+              <h2>Resources &amp; Plugins</h2>
+              <span class="muted-note">Manage your maintained catalog listings</span>
             </div>
-            <label class="form-field">
-              <span>Description</span>
-              <input type="text" id="stack-desc-input" maxlength="500" placeholder="Optional summary of this plugin bundle" />
-            </label>
-            <label class="form-field">
-              <span>Resource URLs (one per line) *</span>
-              <textarea
-                id="stack-items-input"
-                rows="3"
-                required
-                placeholder="https://github.com/org/plugin-a&#10;https://github.com/org/plugin-b"
-              ></textarea>
-            </label>
-            <div class="form-actions">
-              <button type="submit" class="btn btn-primary" id="stack-submit-btn">Create Stack</button>
-              <span id="stack-form-status" class="form-status" role="status" aria-live="polite"></span>
+            <div id="maintainer-resources-list" class="maintainer-resources-list" hidden></div>
+            <div id="maintainer-resources-empty" class="empty-state-card">
+              <p class="empty-title">No maintained plugins linked yet</p>
+              <p class="muted-note">
+                Link your GitHub account in Edit Profile to see your catalog plugins here.
+              </p>
             </div>
-          </form>
-          <div id="profile-stacks-list" class="collection-list" hidden></div>
-          <div class="card empty-state-card" id="profile-stacks-empty">
-            <p class="empty-title">No project stacks yet</p>
-            <p class="muted-note">
-              Curated Unreal Engine plugin and tool bundles you create will appear here.
-            </p>
           </div>
         </div>
 
-        <div class="tab-panel" data-panel="tech" role="tabpanel" aria-labelledby="tab-tech" hidden>
-          <div class="panel-header">
-            <h2>Tech Stack</h2>
-          </div>
-          <div class="card tech-details-card" id="tech-details-card" hidden>
-            <dl class="tech-details-list">
-              <div class="tech-detail-row" id="tech-ue-row" hidden>
-                <dt>Unreal Engine Versions</dt>
-                <dd id="tech-ue-version" class="tech-pill-group"></dd>
-              </div>
-              <div class="tech-detail-row" id="tech-platforms-row" hidden>
-                <dt>Target Platforms</dt>
-                <dd id="tech-platforms" class="tech-pill-group"></dd>
-              </div>
-            </dl>
-          </div>
-          <div class="card empty-state-card" id="tech-empty-state">
-            <p class="empty-title">No tech stack configured yet</p>
-            <p class="muted-note">
-              Your Unreal Engine versions and target platforms will appear here.
-            </p>
-          </div>
-        </div>
-
-        <div class="tab-panel" data-panel="plugins" role="tabpanel" aria-labelledby="tab-plugins" hidden>
-          <div class="panel-header">
-            <h2>Maintained Plugins</h2>
-          </div>
-          <div id="profile-plugins-list" class="collection-list" hidden></div>
-          <div id="profile-plugins-empty" class="card empty-state-card">
-            <p class="empty-title">No maintained plugins linked yet</p>
-            <p class="muted-note">
-              Open-source Unreal Engine plugins you maintain in the catalog will appear here.
-            </p>
-          </div>
-        </div>
-
-        <div class="tab-panel" data-panel="watchlist" role="tabpanel" aria-labelledby="tab-watchlist" hidden>
+        <!-- Watchlist & Staff Alerts view -->
+        <div class="account-view" data-account-view="watchlist" hidden>
           <div class="panel-header">
             <h2>Watchlist</h2>
           </div>
@@ -305,76 +121,75 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
           <div id="profile-staff-alerts" hidden>
             <section class="watchlist-section" aria-label="Saved Feeds">
               <h3 class="section-subtitle">Saved Feeds (admin)</h3>
-            <form id="new-feed-form" class="card collection-form">
-              <h4 class="form-title">New Saved Feed</h4>
-              <div class="form-grid">
+              <form id="new-feed-form" class="card collection-form">
+                <h4 class="form-title">New Saved Feed</h4>
+                <div class="form-grid">
+                  <label class="form-field">
+                    <span>Feed Name *</span>
+                    <input type="text" id="feed-name-input" required maxlength="100" placeholder="e.g. UE 5.5 Networking" />
+                  </label>
+                  <label class="form-field">
+                    <span>Search Query</span>
+                    <input type="text" id="feed-query-input" maxlength="200" placeholder="e.g. replication" />
+                  </label>
+                </div>
                 <label class="form-field">
-                  <span>Feed Name *</span>
-                  <input type="text" id="feed-name-input" required maxlength="100" placeholder="e.g. UE 5.5 Networking" />
+                  <span>UE Versions (comma-separated)</span>
+                  <input type="text" id="feed-ue-input" maxlength="100" placeholder="e.g. 5.5, 5.4" />
                 </label>
-                <label class="form-field">
-                  <span>Search Query</span>
-                  <input type="text" id="feed-query-input" maxlength="200" placeholder="e.g. replication" />
-                </label>
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary" id="feed-submit-btn">Save Feed</button>
+                  <span id="feed-form-status" class="form-status" role="status" aria-live="polite"></span>
+                </div>
+              </form>
+              <div id="profile-feeds-list" class="collection-list" hidden></div>
+              <div class="card empty-state-card" id="profile-feeds-empty">
+                <p class="empty-title">No saved feeds yet</p>
+                <p class="muted-note">
+                  Save custom search filters to reuse or route into Discord alerts.
+                </p>
               </div>
-              <label class="form-field">
-                <span>UE Versions (comma-separated)</span>
-                <input type="text" id="feed-ue-input" maxlength="100" placeholder="e.g. 5.5, 5.4" />
-              </label>
-              <div class="form-actions">
-                <button type="submit" class="btn btn-primary" id="feed-submit-btn">Save Feed</button>
-                <span id="feed-form-status" class="form-status" role="status" aria-live="polite"></span>
-              </div>
-            </form>
-            <div id="profile-feeds-list" class="collection-list" hidden></div>
-            <div class="card empty-state-card" id="profile-feeds-empty">
-              <p class="empty-title">No saved feeds yet</p>
-              <p class="muted-note">
-                Save custom search filters to reuse or route into Discord alerts.
-              </p>
-            </div>
-          </section>
+            </section>
 
             <section class="watchlist-section" aria-label="Discord Webhooks">
               <h3 class="section-subtitle">Discord Webhooks (admin)</h3>
-            <form id="new-webhook-form" class="card collection-form">
-              <h4 class="form-title">Add Discord Webhook</h4>
-              <div class="form-grid">
-                <label class="form-field">
-                  <span>Discord Webhook URL *</span>
-                  <input
-                    type="url"
-                    id="webhook-url-input"
-                    required
-                    placeholder="https://discord.com/api/webhooks/..."
-                  />
-                </label>
-                <label class="form-field">
-                  <span>Trigger Source</span>
-                  <select id="webhook-feed-select">
-                    <option value="">All Watched Resources</option>
-                  </select>
-                </label>
-              </div>
-              <div class="form-actions">
-                <button type="submit" class="btn btn-primary" id="webhook-submit-btn">Add Discord Webhook</button>
-                <span id="webhook-form-status" class="form-status" role="status" aria-live="polite"></span>
-              </div>
-            </form>
-            <div id="profile-webhooks-list" class="collection-list" hidden></div>
+              <form id="new-webhook-form" class="card collection-form">
+                <h4 class="form-title">Add Discord Webhook</h4>
+                <div class="form-grid">
+                  <label class="form-field">
+                    <span>Discord Webhook URL *</span>
+                    <input
+                      type="url"
+                      id="webhook-url-input"
+                      required
+                      placeholder="https://discord.com/api/webhooks/..."
+                    />
+                  </label>
+                  <label class="form-field">
+                    <span>Trigger Source</span>
+                    <select id="webhook-feed-select">
+                      <option value="">All Watched Resources</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary" id="webhook-submit-btn">Add Webhook</button>
+                  <span id="webhook-form-status" class="form-status" role="status" aria-live="polite"></span>
+                </div>
+              </form>
+              <div id="profile-webhooks-list" class="collection-list" hidden></div>
               <div class="card empty-state-card" id="profile-webhooks-empty">
-                <p class="empty-title">No Discord webhooks configured</p>
+                <p class="empty-title">No Discord webhooks yet</p>
                 <p class="muted-note">
-                  Connect a Discord channel webhook to receive alerts for watched resources or saved feeds.
+                  Route new matching releases or updates to a Discord channel webhook.
                 </p>
               </div>
             </section>
           </div>
         </div>
-      </section>
+      </div>
     </div>
   </div>
-
 </Layout>
 
 <script>
@@ -383,41 +198,80 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
   import {
     createDiscordWebhook,
     createFeed,
-    createStack,
     deleteDiscordWebhook,
     deleteFeed,
-    deleteStack,
     fetchDiscordWebhooks,
     fetchFeeds,
     fetchMaintainedPlugins,
     fetchMyWatches,
-    fetchStacks,
     unwatchResource,
     type CommunityFeedItem,
-    type CommunityStackItem,
     type DiscordWebhookItem,
     type MaintainedPluginSummary,
     type WatchItem,
   } from '../lib/communityCollections.js';
+  import { mountEditProfileForm } from '../lib/editProfileClient.js';
+  import {
+    hydrateMemberReviews,
+    hydrateMemberStacks,
+    renderMaintainedPluginsGrid,
+    renderMemberGitHubAndRoles,
+    renderMemberProfileViewModel,
+  } from '../lib/memberProfileClient.js';
   import { fetchCommunityMembers } from '../lib/membersDirectory.js';
   import {
-    fetchPublicBskyProfile,
     fetchSavedProfile,
-    type ProfileViewModel,
     resolveProfileViewModel,
   } from '../lib/profilePage.js';
-  import type { CommunityReviewItem } from '../lib/reviews.js';
 
   const topBar = document.querySelector('.profile-top-bar');
-  const base = normalizeBase(
-    topBar?.getAttribute('data-base') ?? import.meta.env.BASE_URL ?? '',
-  );
+  const base = normalizeBase(topBar?.getAttribute('data-base') ?? import.meta.env.BASE_URL ?? '');
 
   const loadingEl = document.getElementById('profile-loading');
   const unauthEl = document.getElementById('profile-unauthenticated');
   const authEl = document.getElementById('profile-authenticated');
   const signInBtn = document.getElementById('profile-signin-btn');
-  const editProfileBtn = document.getElementById('edit-profile-btn');
+  const accountShell = document.getElementById('profile-account-shell');
+  const accountNav = document.getElementById('profile-account-nav');
+  const navResourcesItem = document.getElementById('nav-item-resources');
+
+  type AccountView = 'public' | 'edit' | 'resources' | 'watchlist';
+
+  function setAccountView(view: AccountView, updateUrl = true) {
+    const navButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.account-nav-item'));
+    const viewPanels = Array.from(document.querySelectorAll<HTMLElement>('.account-view'));
+
+    navButtons.forEach((btn) => {
+      const active = btn.getAttribute('data-view') === view;
+      btn.classList.toggle('is-active', active);
+      if (active) {
+        btn.setAttribute('aria-current', 'page');
+      } else {
+        btn.removeAttribute('aria-current');
+      }
+    });
+
+    viewPanels.forEach((panel) => {
+      panel.hidden = panel.getAttribute('data-account-view') !== view;
+    });
+
+    if (updateUrl) {
+      const url = new URL(window.location.href);
+      if (view === 'public') {
+        url.searchParams.delete('view');
+      } else {
+        url.searchParams.set('view', view);
+      }
+      window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+  }
+
+  document.querySelectorAll<HTMLButtonElement>('.account-nav-item').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const view = (btn.getAttribute('data-view') as AccountView | null) ?? 'public';
+      setAccountView(view);
+    });
+  });
 
   signInBtn?.addEventListener('click', () => {
     const loginDialog = document.getElementById('login-dialog');
@@ -429,128 +283,6 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
       }
     }
   });
-
-  const tabButtons = Array.from(document.querySelectorAll('.tab-btn'));
-  const tabPanels = Array.from(document.querySelectorAll('.tab-panel'));
-
-  tabButtons.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const target = btn.getAttribute('data-tab');
-      tabButtons.forEach((b) => {
-        const active = b === btn;
-        b.classList.toggle('is-active', active);
-        b.setAttribute('aria-selected', String(active));
-      });
-      tabPanels.forEach((panel) => {
-        if (panel instanceof HTMLElement) {
-          panel.hidden = panel.getAttribute('data-panel') !== target;
-        }
-      });
-    });
-  });
-
-  function setText(id: string, value: string) {
-    const el = document.getElementById(id);
-    if (el) el.textContent = value;
-  }
-
-  function renderPillList(container: HTMLElement | null, items: string[], className: string) {
-    if (!container) return;
-    container.replaceChildren();
-    for (const item of items) {
-      const span = document.createElement('span');
-      span.className = className;
-      span.textContent = item;
-      container.appendChild(span);
-    }
-  }
-
-  function renderLinks(model: ProfileViewModel) {
-    const linksRow = document.getElementById('profile-links-row');
-    if (!linksRow) return;
-    linksRow.replaceChildren();
-
-    if (model.websiteUrl) {
-      const a = document.createElement('a');
-      a.className = 'profile-link-pill profile-link-website';
-      a.href = model.websiteUrl;
-      a.target = '_blank';
-      a.rel = 'noopener';
-      a.textContent = model.websiteUrl.replace(/^https?:\/\//i, '').replace(/\/$/, '');
-      linksRow.appendChild(a);
-    }
-
-    for (const link of model.links) {
-      const a = document.createElement('a');
-      a.className = 'profile-link-pill';
-      a.href = link.url;
-      a.target = '_blank';
-      a.rel = 'noopener';
-      const fallbackText =
-        link.platform && link.platform !== 'other'
-          ? link.platform
-          : link.url.replace(/^https?:\/\//i, '').replace(/\/$/, '');
-      a.textContent = link.label || fallbackText;
-      linksRow.appendChild(a);
-    }
-
-    linksRow.hidden = linksRow.childElementCount === 0;
-  }
-
-  function renderEngineDefaults(model: ProfileViewModel) {
-    const hasUe = model.ueVersions.length > 0;
-    const hasPlatforms = model.platforms.length > 0;
-    const hasAny = hasUe || hasPlatforms;
-
-    const sidebarCard = document.getElementById('sidebar-engine-card');
-    const sidebarUeRow = document.getElementById('sidebar-ue-row');
-    const sidebarPlatformsRow = document.getElementById('sidebar-platforms-row');
-
-    if (sidebarCard) sidebarCard.hidden = !hasAny;
-    if (sidebarUeRow) sidebarUeRow.hidden = !hasUe;
-    if (sidebarPlatformsRow) sidebarPlatformsRow.hidden = !hasPlatforms;
-
-    if (hasUe) setText('sidebar-ue-version', model.ueVersions.join(', '));
-    if (hasPlatforms) setText('sidebar-platforms', model.platforms.join(', '));
-
-    const techDetailsCard = document.getElementById('tech-details-card');
-    const techEmptyState = document.getElementById('tech-empty-state');
-    const techUeRow = document.getElementById('tech-ue-row');
-    const techPlatformsRow = document.getElementById('tech-platforms-row');
-
-    if (techDetailsCard) techDetailsCard.hidden = !hasAny;
-    if (techEmptyState) techEmptyState.hidden = hasAny;
-    if (techUeRow) techUeRow.hidden = !hasUe;
-    if (techPlatformsRow) techPlatformsRow.hidden = !hasPlatforms;
-
-    renderPillList(document.getElementById('tech-ue-version'), model.ueVersions, 'tech-badge');
-    renderPillList(document.getElementById('tech-platforms'), model.platforms, 'tech-badge');
-  }
-
-  function renderGitHubAndRoles(me: MeResponse) {
-    const githubBadge = document.getElementById('profile-github-badge') as HTMLAnchorElement | null;
-    const maintainerBadge = document.getElementById('profile-maintainer-badge');
-    const login = me.githubLink?.githubLogin?.trim();
-    if (githubBadge) {
-      if (login) {
-        githubBadge.textContent = `GitHub @${login}`;
-        githubBadge.href = `https://github.com/${encodeURIComponent(login)}`;
-        githubBadge.hidden = false;
-      } else {
-        githubBadge.hidden = true;
-      }
-    }
-    if (maintainerBadge) {
-      maintainerBadge.hidden = !(Array.isArray(me.roles) && me.roles.includes('maintainer'));
-    }
-  }
-
-  function updateTabCount(tabId: string, statId: string, count: number) {
-    const tabCount = document.querySelector(`#${tabId} .tab-count`);
-    if (tabCount) tabCount.textContent = String(count);
-    const statEl = document.getElementById(statId);
-    if (statEl) statEl.textContent = String(count);
-  }
 
   function formatShortDate(iso: string): string {
     if (!iso) return '';
@@ -569,14 +301,13 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     return a;
   }
 
-  function renderAuthorReviews(reviews: CommunityReviewItem[]) {
-    const listEl = document.getElementById('profile-reviews-list');
-    const emptyEl = document.getElementById('profile-reviews-empty');
-    updateTabCount('tab-reviews', 'stat-reviews-count', reviews.length);
+  function renderMaintainerResourcesList(plugins: MaintainedPluginSummary[]) {
+    const listEl = document.getElementById('maintainer-resources-list');
+    const emptyEl = document.getElementById('maintainer-resources-empty');
     if (!listEl || !emptyEl) return;
 
     listEl.replaceChildren();
-    if (reviews.length === 0) {
+    if (plugins.length === 0) {
       listEl.hidden = true;
       emptyEl.hidden = false;
       return;
@@ -585,257 +316,42 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     emptyEl.hidden = true;
     listEl.hidden = false;
 
-    for (const rev of reviews) {
-      const card = document.createElement('article');
-      card.className = 'card collection-card';
+    for (const plugin of plugins) {
+      const row = document.createElement('article');
+      row.className = 'maintainer-resource-row';
 
-      const head = document.createElement('div');
-      head.className = 'collection-card-head';
+      const info = document.createElement('div');
+      info.className = 'maintainer-resource-info';
 
-      const titleGroup = document.createElement('div');
-      titleGroup.className = 'collection-card-title-group';
+      const title = document.createElement('a');
+      title.className = 'maintainer-resource-title';
+      title.href = `${base}/resources/${encodeURIComponent(plugin.id)}/`;
+      title.textContent = plugin.name;
 
-      if (typeof rev.rating === 'number' && rev.rating >= 1 && rev.rating <= 5) {
-        const stars = document.createElement('span');
-        stars.className = 'collection-stars';
-        const n = Math.round(rev.rating);
-        stars.textContent = '★'.repeat(n) + '☆'.repeat(5 - n);
-        stars.setAttribute('aria-label', `${n} out of 5 stars`);
-        titleGroup.appendChild(stars);
-      }
+      const meta = document.createElement('div');
+      meta.className = 'maintainer-resource-meta';
+      const parts: string[] = [];
+      if (plugin.category) parts.push(plugin.category);
+      parts.push(`★ ${plugin.githubStars.toLocaleString()}`);
+      if (plugin.ueVersions.length > 0) parts.push(`UE ${plugin.ueVersions.join(', ')}`);
+      meta.textContent = parts.join(' · ');
 
-      const title = document.createElement('strong');
-      title.className = 'collection-card-title';
-      title.textContent = rev.title?.trim() || 'Community Review';
-      titleGroup.appendChild(title);
-      head.appendChild(titleGroup);
-
-      const dateStr = formatShortDate(rev.createdAt);
-      if (dateStr) {
-        const dateEl = document.createElement('span');
-        dateEl.className = 'collection-date';
-        dateEl.textContent = dateStr;
-        head.appendChild(dateEl);
-      }
-      card.appendChild(head);
-
-      const subjectRow = document.createElement('div');
-      subjectRow.className = 'collection-card-subject';
-      subjectRow.appendChild(createSubjectLink(rev.subjectUrl));
-      card.appendChild(subjectRow);
-
-      if (rev.body) {
-        const body = document.createElement('p');
-        body.className = 'collection-card-body';
-        body.textContent = rev.body;
-        card.appendChild(body);
-      }
-
-      if (rev.ueVersion || rev.compatStatus || rev.platform) {
-        const meta = document.createElement('div');
-        meta.className = 'collection-card-meta';
-        if (rev.ueVersion) {
-          const b = document.createElement('span');
-          b.className = 'collection-badge collection-badge-green';
-          b.textContent = `UE ${rev.ueVersion}`;
-          meta.appendChild(b);
-        }
-        if (rev.compatStatus) {
-          const b = document.createElement('span');
-          b.className = `collection-badge ${
-            rev.compatStatus === 'works'
-              ? 'collection-badge-green'
-              : rev.compatStatus === 'needs-patch'
-                ? 'collection-badge-amber'
-                : 'collection-badge-red'
-          }`;
-          b.textContent = rev.compatStatus;
-          meta.appendChild(b);
-        }
-        if (rev.platform) {
-          const b = document.createElement('span');
-          b.className = 'collection-badge';
-          b.textContent = rev.platform;
-          meta.appendChild(b);
-        }
-        card.appendChild(meta);
-      }
-
-      listEl.appendChild(card);
-    }
-  }
-
-  async function hydrateReviews(targetDid: string) {
-    if (!targetDid) return;
-    try {
-      const res = await fetch(
-        `${base}/api/reviews?authorDid=${encodeURIComponent(targetDid)}`,
-        { credentials: 'same-origin', headers: { Accept: 'application/json' } },
-      );
-      if (!res.ok) {
-        renderAuthorReviews([]);
-        return;
-      }
-      const data = (await res.json()) as { reviews?: unknown } | null;
-      const reviews = Array.isArray(data?.reviews)
-        ? (data.reviews as CommunityReviewItem[])
-        : [];
-      renderAuthorReviews(reviews);
-    } catch {
-      renderAuthorReviews([]);
-    }
-  }
-
-  function renderStacksList(
-    stacks: CommunityStackItem[],
-    isOwnProfile: boolean,
-    onRefresh: () => Promise<void>,
-  ) {
-    const listEl = document.getElementById('profile-stacks-list');
-    const emptyEl = document.getElementById('profile-stacks-empty');
-    updateTabCount('tab-stacks', 'stat-stacks-count', stacks.length);
-    if (!listEl || !emptyEl) return;
-
-    listEl.replaceChildren();
-    if (stacks.length === 0) {
-      listEl.hidden = true;
-      emptyEl.hidden = false;
-      return;
-    }
-
-    emptyEl.hidden = true;
-    listEl.hidden = false;
-
-    for (const stack of stacks) {
-      const card = document.createElement('article');
-      card.className = 'card collection-card';
-
-      const head = document.createElement('div');
-      head.className = 'collection-card-head';
-
-      const titleGroup = document.createElement('div');
-      titleGroup.className = 'collection-card-title-group';
-      const title = document.createElement('strong');
-      title.className = 'collection-card-title';
-      title.textContent = stack.name;
-      titleGroup.appendChild(title);
-
-      if (stack.targetUeVersion) {
-        const ue = document.createElement('span');
-        ue.className = 'collection-badge collection-badge-green';
-        ue.textContent = `UE ${stack.targetUeVersion}`;
-        titleGroup.appendChild(ue);
-      }
-      head.appendChild(titleGroup);
-
-      if (isOwnProfile) {
-        const delBtn = document.createElement('button');
-        delBtn.type = 'button';
-        delBtn.className = 'collection-delete-btn';
-        delBtn.textContent = 'Delete';
-        delBtn.addEventListener('click', async () => {
-          delBtn.disabled = true;
-          delBtn.textContent = 'Deleting…';
-          const result = await deleteStack(base, stack.atUri);
-          if (result.ok) {
-            await onRefresh();
-          } else {
-            delBtn.disabled = false;
-            delBtn.textContent = 'Delete';
-          }
-        });
-        head.appendChild(delBtn);
-      }
-      card.appendChild(head);
-
-      if (stack.description) {
+      info.append(title, meta);
+      if (plugin.description) {
         const desc = document.createElement('p');
-        desc.className = 'collection-card-body';
-        desc.textContent = stack.description;
-        card.appendChild(desc);
+        desc.className = 'maintainer-resource-desc';
+        desc.textContent = plugin.description;
+        info.appendChild(desc);
       }
 
-      if (stack.items.length > 0) {
-        const itemsList = document.createElement('ul');
-        itemsList.className = 'collection-items-list';
-        for (const item of stack.items) {
-          const li = document.createElement('li');
-          li.appendChild(createSubjectLink(item.subjectUrl));
-          if (item.note) {
-            const note = document.createElement('span');
-            note.className = 'muted-note';
-            note.textContent = ` — ${item.note}`;
-            li.appendChild(note);
-          }
-          itemsList.appendChild(li);
-        }
-        card.appendChild(itemsList);
-      }
+      const editLink = document.createElement('a');
+      editLink.className = 'btn btn-edit-resource';
+      editLink.href = `${base}/resources/${encodeURIComponent(plugin.id)}/#maintainer-controls`;
+      editLink.textContent = 'Edit';
 
-      listEl.appendChild(card);
+      row.append(info, editLink);
+      listEl.appendChild(row);
     }
-  }
-
-  let stacksFormBound = false;
-  async function hydrateStacks(targetDid: string, isOwnProfile: boolean) {
-    if (!targetDid) return;
-    const newStackForm = document.getElementById('new-stack-form') as HTMLFormElement | null;
-    if (newStackForm) {
-      newStackForm.hidden = !isOwnProfile;
-    }
-
-    const refreshStacks = async () => {
-      const stacks = await fetchStacks(base, targetDid);
-      renderStacksList(stacks, isOwnProfile, refreshStacks);
-    };
-
-    if (isOwnProfile && newStackForm && !stacksFormBound) {
-      stacksFormBound = true;
-      newStackForm.addEventListener('submit', async (event) => {
-        event.preventDefault();
-        const nameInput = document.getElementById('stack-name-input') as HTMLInputElement | null;
-        const ueInput = document.getElementById('stack-ue-input') as HTMLInputElement | null;
-        const descInput = document.getElementById('stack-desc-input') as HTMLInputElement | null;
-        const itemsInput = document.getElementById('stack-items-input') as HTMLTextAreaElement | null;
-        const submitBtn = document.getElementById('stack-submit-btn') as HTMLButtonElement | null;
-        const statusEl = document.getElementById('stack-form-status');
-
-        const name = nameInput?.value.trim() ?? '';
-        const targetUeVersion = ueInput?.value.trim() ?? '';
-        const description = descInput?.value.trim() ?? '';
-        const urls = (itemsInput?.value ?? '')
-          .split(/\r?\n/)
-          .map((line) => line.trim())
-          .filter(Boolean);
-
-        if (!name || urls.length === 0) {
-          if (statusEl) statusEl.textContent = 'Stack name and at least one resource URL are required.';
-          return;
-        }
-
-        if (submitBtn) submitBtn.disabled = true;
-        if (statusEl) statusEl.textContent = 'Creating stack…';
-
-        const result = await createStack(base, {
-          name,
-          ...(description ? { description } : {}),
-          ...(targetUeVersion ? { targetUeVersion } : {}),
-          items: urls.map((subjectUrl) => ({ subjectUrl })),
-        });
-
-        if (submitBtn) submitBtn.disabled = false;
-        if (!result.ok) {
-          if (statusEl) statusEl.textContent = result.message || result.error || 'Failed to create stack.';
-          return;
-        }
-
-        newStackForm.reset();
-        if (statusEl) statusEl.textContent = 'Stack created!';
-        await refreshStacks();
-      });
-    }
-
-    await refreshStacks();
   }
 
   function renderWatchesList(watches: WatchItem[], onRefresh: () => Promise<void>) {
@@ -1148,125 +664,91 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     await refreshAll();
   }
 
-  function renderMaintainedPlugins(plugins: MaintainedPluginSummary[]) {
-    const listEl = document.getElementById('profile-plugins-list');
-    const emptyEl = document.getElementById('profile-plugins-empty');
-    updateTabCount('tab-plugins', 'stat-plugins-count', plugins.length);
-    if (!listEl || !emptyEl) return;
+  async function initSelfShell(me: MeResponse, saved: Awaited<ReturnType<typeof fetchSavedProfile>>) {
+    const canManageAlerts = hasStaffAccess(me);
+    if (accountNav) accountNav.hidden = false;
+    if (accountShell) accountShell.classList.remove('is-public-only');
 
-    listEl.replaceChildren();
-    if (plugins.length === 0) {
-      listEl.hidden = true;
-      emptyEl.hidden = false;
-      return;
-    }
+    const staffAlertsEl = document.getElementById('profile-staff-alerts');
+    if (staffAlertsEl) staffAlertsEl.hidden = !canManageAlerts;
 
-    emptyEl.hidden = true;
-    listEl.hidden = false;
+    const requestedView = new URLSearchParams(window.location.search).get('view');
+    const initialView: AccountView =
+      requestedView === 'edit' || requestedView === 'resources' || requestedView === 'watchlist'
+        ? requestedView
+        : 'public';
+    setAccountView(initialView, false);
 
-    for (const plugin of plugins) {
-      const card = document.createElement('article');
-      card.className = 'card collection-card';
-
-      const head = document.createElement('div');
-      head.className = 'collection-card-head';
-
-      const titleLink = document.createElement('a');
-      titleLink.className = 'collection-card-title';
-      titleLink.href = `${base}/resources/${encodeURIComponent(plugin.id)}/`;
-      titleLink.textContent = plugin.name;
-      head.appendChild(titleLink);
-
-      const starsBadge = document.createElement('span');
-      starsBadge.className = 'collection-badge';
-      starsBadge.textContent = `★ ${plugin.githubStars.toLocaleString()}`;
-      head.appendChild(starsBadge);
-
-      card.appendChild(head);
-
-      if (plugin.description) {
-        const desc = document.createElement('p');
-        desc.className = 'collection-card-body';
-        desc.textContent = plugin.description;
-        card.appendChild(desc);
-      }
-
-      const meta = document.createElement('div');
-      meta.className = 'collection-card-meta';
-      if (plugin.category) {
-        const cat = document.createElement('span');
-        cat.className = 'collection-badge';
-        cat.textContent = plugin.category;
-        meta.appendChild(cat);
-      }
-      if (plugin.ueVersions.length > 0) {
-        const ue = document.createElement('span');
-        ue.className = 'collection-badge';
-        ue.textContent = `UE ${plugin.ueVersions.join(', ')}`;
-        meta.appendChild(ue);
-      }
-      if (meta.childNodes.length > 0) card.appendChild(meta);
-
-      listEl.appendChild(card);
-    }
-  }
-
-  async function hydrateMaintainedPlugins(githubLogin: string | null | undefined) {
-    const plugins = await fetchMaintainedPlugins(base, githubLogin);
-    renderMaintainedPlugins(plugins);
+    await mountEditProfileForm({
+      base,
+      me,
+      saved,
+      onCancel: () => setAccountView('public'),
+      onSaved: async (newSaved) => {
+        const refreshedMe = await fetchCurrentUser(base);
+        renderMemberGitHubAndRoles(refreshedMe);
+        renderMemberProfileViewModel(base, resolveProfileViewModel(refreshedMe, newSaved, null));
+        setAccountView('public');
+      },
+      onGitHubChanged: async (updatedMe) => {
+        renderMemberGitHubAndRoles(updatedMe);
+        const plugins = await fetchMaintainedPlugins(base, updatedMe.githubLink?.githubLogin);
+        renderMaintainedPluginsGrid(base, plugins);
+        renderMaintainerResourcesList(plugins);
+      },
+    });
   }
 
   async function hydrateProfile() {
-    const targetDid = new URLSearchParams(window.location.search).get('did')?.trim() ?? '';
-    const tabWatchlistBtn = document.getElementById('tab-watchlist');
-    const staffAlertsEl = document.getElementById('profile-staff-alerts');
+    const params = new URLSearchParams(window.location.search);
+    const targetDid = params.get('did')?.trim() ?? '';
 
     if (targetDid) {
-      const [me, saved, bsky] = await Promise.all([
+      const [me, saved] = await Promise.all([
         fetchCurrentUser(base),
         fetchSavedProfile(base, targetDid),
-        fetchPublicBskyProfile(targetDid),
       ]);
       if (loadingEl) loadingEl.hidden = true;
       if (unauthEl) unauthEl.hidden = true;
       if (authEl) authEl.hidden = false;
 
       const isSelf = me.authenticated && me.did === targetDid;
-      const canManageAlerts = isSelf && hasStaffAccess(me);
-      if (editProfileBtn) editProfileBtn.hidden = !isSelf;
-      if (tabWatchlistBtn) tabWatchlistBtn.hidden = !isSelf;
-      if (staffAlertsEl) staffAlertsEl.hidden = !canManageAlerts;
-
+      let subject: MeResponse = me;
       let targetGitHubLogin = isSelf ? me.githubLink?.githubLogin : null;
-      if (isSelf) {
-        renderGitHubAndRoles(me);
-        renderProfile(resolveProfileViewModel(me, saved, bsky));
-      } else {
+
+      if (!isSelf) {
         const members = await fetchCommunityMembers(base);
         const memberRecord = members.find((m) => m.did === targetDid);
         targetGitHubLogin = memberRecord?.githubLogin ?? null;
-        const viewerSubject: MeResponse = {
+        subject = {
           authenticated: true,
           did: targetDid,
-          handle: bsky?.handle ?? memberRecord?.handle ?? undefined,
+          handle: memberRecord?.handle ?? undefined,
           githubLink: targetGitHubLogin
             ? { githubUserId: '', githubLogin: targetGitHubLogin, verifiedAt: '' }
             : null,
           roles: memberRecord?.isMaintainer ? ['maintainer'] : [],
         };
-        renderGitHubAndRoles(viewerSubject);
-        renderProfile(resolveProfileViewModel(viewerSubject, saved, bsky));
       }
 
-      const tasks: Promise<void>[] = [
-        hydrateReviews(targetDid),
-        hydrateStacks(targetDid, isSelf),
-        hydrateMaintainedPlugins(targetGitHubLogin),
-      ];
+      renderMemberGitHubAndRoles(subject);
+      renderMemberProfileViewModel(base, resolveProfileViewModel(subject, saved, null));
+
+      const [plugins] = await Promise.all([
+        fetchMaintainedPlugins(base, targetGitHubLogin),
+        hydrateMemberReviews(base, targetDid),
+        hydrateMemberStacks(base, targetDid, isSelf),
+      ]);
+      renderMaintainedPluginsGrid(base, plugins);
+
       if (isSelf) {
-        tasks.push(hydrateWatchlistAndAlerts(targetDid, canManageAlerts));
+        const isMaintainer =
+          (Array.isArray(me.roles) && me.roles.includes('maintainer')) || plugins.length > 0;
+        if (navResourcesItem) navResourcesItem.hidden = !isMaintainer;
+        renderMaintainerResourcesList(plugins);
+        await initSelfShell(me, saved);
+        await hydrateWatchlistAndAlerts(targetDid, hasStaffAccess(me));
       }
-      await Promise.all(tasks);
       return;
     }
 
@@ -1278,83 +760,33 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
       return;
     }
 
-    const canManageAlerts = hasStaffAccess(me);
     if (authEl) authEl.hidden = false;
-    if (editProfileBtn) editProfileBtn.hidden = false;
-    if (tabWatchlistBtn) tabWatchlistBtn.hidden = false;
-    if (staffAlertsEl) staffAlertsEl.hidden = !canManageAlerts;
-
-    renderGitHubAndRoles(me);
-    renderProfile(resolveProfileViewModel(me, null, null));
+    renderMemberGitHubAndRoles(me);
+    renderMemberProfileViewModel(base, resolveProfileViewModel(me, null, null));
 
     const ownDid = me.did ?? '';
-    const [saved, bsky] = await Promise.all([
+    const [saved, plugins] = await Promise.all([
       fetchSavedProfile(base),
-      ownDid ? fetchPublicBskyProfile(ownDid) : Promise.resolve(null),
+      fetchMaintainedPlugins(base, me.githubLink?.githubLogin),
       ...(ownDid
         ? [
-            hydrateReviews(ownDid),
-            hydrateStacks(ownDid, true),
-            hydrateMaintainedPlugins(me.githubLink?.githubLogin),
-            hydrateWatchlistAndAlerts(ownDid, canManageAlerts),
+            hydrateMemberReviews(base, ownDid),
+            hydrateMemberStacks(base, ownDid, true),
           ]
         : []),
     ]);
-    renderProfile(resolveProfileViewModel(me, saved, bsky));
-  }
 
-  function renderProfile(model: ProfileViewModel) {
-    setText('profile-display-name', model.displayName);
-    setText('profile-handle', model.handle || model.did);
-    setText('profile-did', model.did);
-    setText('sidebar-handle', model.handle || '—');
-    setText('sidebar-did', model.did || '—');
+    renderMemberProfileViewModel(base, resolveProfileViewModel(me, saved, null));
+    renderMaintainedPluginsGrid(base, plugins);
 
-    const pdsEl = document.getElementById('profile-pds');
-    const sidebarPdsRow = document.getElementById('sidebar-pds-row');
-    if (model.pdsUrl) {
-      if (pdsEl) {
-        pdsEl.textContent = model.pdsUrl;
-        pdsEl.hidden = false;
-      }
-      setText('sidebar-pds', model.pdsUrl);
-      if (sidebarPdsRow) sidebarPdsRow.hidden = false;
-    } else {
-      if (pdsEl) pdsEl.hidden = true;
-      if (sidebarPdsRow) sidebarPdsRow.hidden = true;
-    }
+    const isMaintainer =
+      (Array.isArray(me.roles) && me.roles.includes('maintainer')) || plugins.length > 0;
+    if (navResourcesItem) navResourcesItem.hidden = !isMaintainer;
+    renderMaintainerResourcesList(plugins);
 
-    const bioEl = document.getElementById('profile-bio');
-    if (bioEl) {
-      if (model.bio) {
-        bioEl.textContent = model.bio;
-        bioEl.hidden = false;
-      } else {
-        bioEl.hidden = true;
-      }
-    }
-
-    renderLinks(model);
-    renderEngineDefaults(model);
-
-    const avatarImg = document.getElementById('profile-avatar-img') as HTMLImageElement | null;
-    const avatarFallback = document.getElementById('profile-avatar-fallback');
-    if (model.avatarUrl && avatarImg && avatarFallback) {
-      avatarImg.src = model.avatarUrl;
-      avatarImg.alt = `${model.displayName} avatar`;
-      avatarImg.hidden = false;
-      avatarFallback.hidden = true;
-    } else if (avatarImg && avatarFallback) {
-      avatarImg.hidden = true;
-      avatarFallback.textContent = model.initials;
-      avatarFallback.hidden = false;
-    }
-
-    const heroBanner = document.getElementById('hero-banner');
-    if (heroBanner && model.bannerUrl) {
-      heroBanner.style.backgroundImage = `linear-gradient(180deg, rgba(11, 28, 36, 0.45) 0%, rgba(15, 17, 23, 0.85) 100%), url("${model.bannerUrl}")`;
-      heroBanner.style.backgroundSize = 'cover';
-      heroBanner.style.backgroundPosition = 'center';
+    await initSelfShell(me, saved);
+    if (ownDid) {
+      await hydrateWatchlistAndAlerts(ownDid, hasStaffAccess(me));
     }
   }
 
@@ -1377,6 +809,13 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 
   .back-link:hover {
     color: var(--text);
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.15rem;
   }
 
   .profile-state-card {
@@ -1411,325 +850,66 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     margin-top: 1.35rem;
   }
 
-  .profile-hero {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    overflow: hidden;
-  }
-
-  .hero-banner {
-    position: relative;
-    min-height: 210px;
-    padding: 2rem 1.5rem 2.25rem;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    background:
-      radial-gradient(circle at 18% 22%, rgba(20, 184, 166, 0.28), transparent 48%),
-      radial-gradient(circle at 82% 28%, rgba(59, 130, 246, 0.26), transparent 50%),
-      linear-gradient(135deg, #0b1c24 0%, #0f2533 48%, #10192b 100%);
-    border-bottom: 1px solid var(--border);
-  }
-
-  .banner-grid {
-    position: absolute;
-    inset: 0;
-    background-image:
-      linear-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
-    background-size: 28px 28px;
-    pointer-events: none;
-  }
-
-  .banner-glow {
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(180deg, transparent 35%, rgba(15, 17, 23, 0.72) 100%);
-    pointer-events: none;
-  }
-
-  .banner-actions {
-    position: absolute;
-    top: 1rem;
-    right: 1.25rem;
-    z-index: 3;
-  }
-
-  .btn-edit {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.42rem 0.85rem;
-    font-size: 0.84rem;
-    font-weight: 600;
-    color: #f8fafc;
-    background: rgba(15, 17, 23, 0.72);
-    border: 1px solid rgba(148, 163, 184, 0.35);
-    border-radius: 8px;
-    text-decoration: none;
-    backdrop-filter: blur(6px);
-  }
-
-  .btn-edit:hover {
-    background: rgba(20, 184, 166, 0.22);
-    border-color: rgba(45, 212, 191, 0.65);
-  }
-
-  .hero-identity {
-    position: relative;
-    z-index: 2;
-    display: flex;
-    align-items: center;
-    gap: 1.4rem;
-  }
-
-  .avatar-ring {
-    flex-shrink: 0;
-    width: 112px;
-    height: 112px;
-    border-radius: 50%;
-    padding: 3px;
-    background: linear-gradient(135deg, #14b8a6, #3b82f6);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-  }
-
-  .avatar-img {
-    width: 100%;
-    height: 100%;
-    border-radius: 50%;
-    display: block;
-    object-fit: cover;
-    overflow: hidden;
-  }
-
-  .avatar-monogram {
+  .account-shell {
     display: grid;
-    place-items: center;
-    background: linear-gradient(135deg, #0f293a, #172554);
-    color: #f8fafc;
-    font-size: 2rem;
-    font-weight: 800;
-    letter-spacing: 0.04em;
-  }
-
-  .identity-text {
-    min-width: 0;
-  }
-
-  .name-row {
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 0.6rem;
-  }
-
-  .display-name {
-    margin: 0;
-    font-size: 1.65rem;
-    line-height: 1.2;
-    color: #f8fafc;
-  }
-
-  .handle {
-    color: #99f6e4;
-    font-size: 0.95rem;
-    font-weight: 600;
-  }
-
-  .pill-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-    margin-top: 0.5rem;
-  }
-
-  .identity-pill {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.2rem 0.6rem;
-    border-radius: 999px;
-    font-size: 0.76rem;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    color: #cbd5e1;
-    background: rgba(15, 17, 23, 0.72);
-    border: 1px solid rgba(148, 163, 184, 0.28);
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .identity-pill-pds {
-    color: #99f6e4;
-    border-color: rgba(20, 184, 166, 0.35);
-  }
-
-  .identity-pill-github {
-    color: #e2e8f0;
-    border-color: rgba(148, 163, 184, 0.4);
-    text-decoration: none;
-  }
-
-  .identity-pill-github:hover {
-    border-color: #99f6e4;
-    color: #99f6e4;
-  }
-
-  .identity-pill-maintainer {
-    color: #fde68a;
-    background: rgba(217, 119, 6, 0.18);
-    border-color: rgba(245, 158, 11, 0.45);
-  }
-
-  .tagline {
-    margin: 0.6rem 0 0;
-    color: #cbd5e1;
-    font-size: 0.92rem;
-    max-width: 60ch;
-    white-space: pre-line;
-  }
-
-  .profile-links-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.45rem;
-    margin-top: 0.65rem;
-  }
-
-  :global(.profile-link-pill) {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.22rem 0.65rem;
-    border-radius: 999px;
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: #e2e8f0;
-    background: rgba(15, 17, 23, 0.76);
-    border: 1px solid rgba(148, 163, 184, 0.32);
-    text-decoration: none;
-  }
-
-  :global(.profile-link-pill:hover) {
-    border-color: #2dd4bf;
-    color: #99f6e4;
-  }
-
-  :global(.profile-link-website) {
-    border-color: rgba(59, 130, 246, 0.45);
-    color: #bfdbfe;
-  }
-
-  .profile-tabs {
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-    padding: 0 1rem;
-    border-bottom: 1px solid var(--border);
-    overflow-x: auto;
-  }
-
-  .tab-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    padding: 0.85rem 0.9rem;
-    background: transparent;
-    border: none;
-    border-bottom: 2px solid transparent;
-    color: var(--text-muted);
-    font-size: 0.9rem;
-    font-weight: 600;
-    cursor: pointer;
-    white-space: nowrap;
-  }
-
-  .tab-btn:hover {
-    color: var(--text);
-  }
-
-  .tab-btn.is-active {
-    color: var(--text);
-    border-bottom-color: #2dd4bf;
-  }
-
-  .tab-count {
-    font-size: 0.75rem;
-    padding: 0.05rem 0.45rem;
-    border-radius: 999px;
-    background: var(--surface-hover);
-    color: var(--text-muted);
-    border: 1px solid var(--border);
-  }
-
-  .profile-body {
-    display: grid;
-    grid-template-columns: 310px 1fr;
+    grid-template-columns: 220px minmax(0, 1fr);
     gap: 1.25rem;
-    margin-top: 1.25rem;
     align-items: start;
   }
 
-  .sidebar-col {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
+  .account-shell.is-public-only {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 1.15rem;
+  .account-nav {
+    padding: 0.85rem;
+    position: sticky;
+    top: 1rem;
   }
 
-  .card-title {
-    margin: 0 0 0.85rem;
-    font-size: 0.95rem;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--text-muted);
-  }
-
-  .stats-list {
-    margin: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.55rem;
-  }
-
-  .stat-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.75rem;
-    padding-bottom: 0.45rem;
-    border-bottom: 1px solid rgba(38, 43, 56, 0.65);
-    font-size: 0.9rem;
-  }
-
-  .stat-row:last-child {
-    padding-bottom: 0;
-    border-bottom: none;
-  }
-
-  .stat-row dt {
-    color: var(--text-muted);
-    flex-shrink: 0;
-  }
-
-  .stat-row dd {
-    margin: 0;
+  .account-nav-title {
+    font-size: 0.78rem;
     font-weight: 700;
-    color: var(--text);
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    margin: 0 0 0.6rem;
+    padding: 0 0.5rem;
   }
 
-  .mono-value {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    font-size: 0.8rem;
+  .account-nav-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .account-nav-item {
+    width: 100%;
+    text-align: left;
+    padding: 0.55rem 0.7rem;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .account-nav-item:hover {
+    color: var(--text);
+    background: var(--surface-hover);
+  }
+
+  .account-nav-item.is-active {
+    color: #99f6e4;
+    background: rgba(20, 184, 166, 0.12);
+    border-color: rgba(20, 184, 166, 0.35);
+  }
+
+  .account-workspace {
+    min-width: 0;
   }
 
   .panel-header {
@@ -1746,6 +926,11 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     font-size: 1.15rem;
   }
 
+  .muted-note {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+  }
+
   .empty-state-card {
     padding: 2rem 1.25rem;
     text-align: center;
@@ -1757,92 +942,104 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     color: var(--text);
   }
 
-  .muted-note {
-    margin: 0;
+  .maintainer-resources-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  :global(.maintainer-resource-row) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.9rem 1rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+  }
+
+  :global(.maintainer-resource-info) {
+    min-width: 0;
+    flex: 1;
+  }
+
+  :global(.maintainer-resource-title) {
+    font-weight: 700;
+    font-size: 1rem;
+    color: var(--text);
+    text-decoration: none;
+  }
+
+  :global(.maintainer-resource-title:hover) {
+    text-decoration: underline;
+  }
+
+  :global(.maintainer-resource-meta) {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    margin-top: 0.2rem;
+  }
+
+  :global(.maintainer-resource-desc) {
+    margin: 0.35rem 0 0;
     font-size: 0.86rem;
     color: var(--text-muted);
   }
 
-  .tech-details-card {
-    padding: 1.25rem;
-  }
-
-  .tech-details-list {
-    margin: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.9rem;
-  }
-
-  .tech-detail-row {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-  }
-
-  .tech-detail-row dt {
-    font-size: 0.8rem;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--text-muted);
-  }
-
-  .tech-detail-row dd {
-    margin: 0;
+  :global(.btn-edit-resource) {
+    padding: 0.42rem 0.9rem;
+    border-radius: 8px;
+    border: 1px solid rgba(45, 212, 191, 0.45);
+    background: rgba(20, 184, 166, 0.14);
+    color: #99f6e4;
+    font-size: 0.85rem;
     font-weight: 600;
-    color: var(--text);
+    text-decoration: none;
+    flex-shrink: 0;
   }
 
-  .tech-pill-group {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-  }
-
-  :global(.tech-badge) {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.22rem 0.6rem;
-    border-radius: 999px;
-    font-size: 0.78rem;
-    font-weight: 600;
-    background: var(--surface-hover);
-    border: 1px solid var(--border);
-    color: var(--text);
+  :global(.btn-edit-resource:hover) {
+    background: rgba(20, 184, 166, 0.24);
   }
 
   .watchlist-section {
-    margin-bottom: 1.5rem;
+    margin-top: 1.5rem;
+  }
+
+  .watchlist-section:first-of-type {
+    margin-top: 0;
   }
 
   .section-subtitle {
     margin: 0 0 0.75rem;
-    font-size: 1rem;
-    color: var(--text);
+    font-size: 0.98rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
   }
 
   .collection-list {
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
+    gap: 0.85rem;
   }
 
   .collection-form {
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
-    margin-bottom: 0.9rem;
+    margin-bottom: 1rem;
   }
 
   .form-title {
     margin: 0;
-    font-size: 0.95rem;
-    color: var(--text);
+    font-size: 1rem;
   }
 
   .form-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
     gap: 0.75rem;
   }
 
@@ -1850,172 +1047,54 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
     display: flex;
     flex-direction: column;
     gap: 0.3rem;
-    font-size: 0.84rem;
+    font-size: 0.85rem;
     color: var(--text-muted);
   }
 
   .form-field input,
-  .form-field textarea,
   .form-field select {
     padding: 0.5rem 0.65rem;
-    border-radius: 8px;
+    border-radius: 6px;
     border: 1px solid var(--border);
     background: var(--bg);
     color: var(--text);
     font: inherit;
+    font-size: 0.9rem;
   }
 
   .form-actions {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
     gap: 0.75rem;
   }
 
   .form-status {
-    font-size: 0.84rem;
-    color: var(--text-muted);
-  }
-
-  :global(.collection-card) {
-    display: flex;
-    flex-direction: column;
-    gap: 0.55rem;
-  }
-
-  :global(.collection-card-head) {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    flex-wrap: wrap;
-  }
-
-  :global(.collection-card-title-group) {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-  }
-
-  :global(.collection-card-title) {
-    font-size: 1rem;
-    color: var(--text);
-  }
-
-  :global(.collection-stars) {
-    color: #fbbf24;
-    letter-spacing: 0.05em;
-    font-size: 0.92rem;
-  }
-
-  :global(.collection-date) {
-    font-size: 0.8rem;
-    color: var(--text-muted);
-  }
-
-  :global(.collection-card-subject) {
     font-size: 0.85rem;
-  }
-
-  :global(.collection-link) {
-    color: var(--accent);
-    word-break: break-all;
-  }
-
-  :global(.collection-card-body) {
-    margin: 0;
-    font-size: 0.9rem;
-    color: var(--text);
-    line-height: 1.5;
-  }
-
-  :global(.collection-card-meta) {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-  }
-
-  :global(.collection-items-list) {
-    margin: 0;
-    padding-left: 1.2rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.3rem;
-    font-size: 0.88rem;
-  }
-
-  :global(.collection-badge) {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.15rem 0.5rem;
-    border-radius: 999px;
-    font-size: 0.75rem;
-    font-weight: 600;
-    background: var(--surface-hover);
-    border: 1px solid var(--border);
     color: var(--text-muted);
   }
 
-  :global(.collection-badge-green) {
-    border-color: rgba(34, 197, 94, 0.45);
-    color: #86efac;
-    background: rgba(34, 197, 94, 0.1);
-  }
-
-  :global(.collection-badge-amber) {
-    border-color: rgba(245, 158, 11, 0.45);
-    color: #fcd34d;
-    background: rgba(245, 158, 11, 0.1);
-  }
-
-  :global(.collection-badge-red) {
-    border-color: rgba(239, 68, 68, 0.45);
-    color: #fca5a5;
-    background: rgba(239, 68, 68, 0.1);
-  }
-
-  :global(.collection-delete-btn) {
-    padding: 0.25rem 0.65rem;
-    border-radius: 6px;
-    border: 1px solid rgba(239, 68, 68, 0.4);
-    background: rgba(239, 68, 68, 0.1);
-    color: #fca5a5;
-    font: inherit;
+  .mono-value {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 0.78rem;
-    font-weight: 600;
-    cursor: pointer;
-  }
-
-  :global(.collection-delete-btn:hover:not(:disabled)) {
-    background: rgba(239, 68, 68, 0.2);
-  }
-
-  :global(.collection-delete-btn:disabled) {
-    opacity: 0.6;
-    cursor: not-allowed;
+    color: var(--text-muted);
   }
 
   @media (max-width: 900px) {
-    .profile-body {
+    .account-shell {
       grid-template-columns: 1fr;
     }
-  }
 
-  @media (max-width: 640px) {
-    .hero-banner {
-      padding: 2rem 1.25rem 1.5rem;
+    .account-nav {
+      position: static;
     }
 
-    .hero-identity {
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 0.9rem;
+    .account-nav-list {
+      flex-direction: row;
+      flex-wrap: wrap;
     }
 
-    .avatar-ring {
-      width: 96px;
-      height: 96px;
+    .account-nav-item {
+      width: auto;
     }
   }
 </style>

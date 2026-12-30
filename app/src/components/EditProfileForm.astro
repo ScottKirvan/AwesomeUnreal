@@ -1,0 +1,514 @@
+---
+import { UE_PLATFORMS, UE_VERSIONS } from '../lib/profilePage.js';
+
+interface Props {
+  base: string;
+  returnTo?: string;
+  cancelHref?: string;
+}
+
+const {
+  base,
+  returnTo = '/profile/edit/',
+  cancelHref = `${base}/profile/`,
+} = Astro.props;
+---
+
+<section class="card edit-page-card" data-edit-profile-root data-base={base} data-return-to={returnTo}>
+  <header class="edit-page-header">
+    <h1 class="edit-page-title">Edit Profile</h1>
+    <p class="edit-page-subtitle">
+      Changes are saved to your ATProto PDS (<code>org.awesomeunreal.profile</code>) and
+      override Bluesky defaults when set.
+    </p>
+  </header>
+
+  <p id="edit-profile-status" class="edit-profile-status" role="status" hidden></p>
+
+  <form id="edit-profile-form" class="edit-profile-form">
+    <div class="form-grid-2">
+      <div class="form-field">
+        <label for="edit-profile-source">Profile Source</label>
+        <select id="edit-profile-source" name="profileSource">
+          <option value="custom">Custom (local fields override Bluesky)</option>
+          <option value="bsky">Bluesky (sync defaults)</option>
+        </select>
+      </div>
+
+      <div class="form-field">
+        <label for="edit-website-url">Website URL</label>
+        <input
+          id="edit-website-url"
+          name="websiteUrl"
+          type="url"
+          maxlength="512"
+          placeholder="https://example.com"
+        />
+      </div>
+    </div>
+
+    <div class="form-field">
+      <label for="edit-display-name">Display Name</label>
+      <input
+        id="edit-display-name"
+        name="displayName"
+        type="text"
+        maxlength="200"
+        placeholder="Your display name"
+      />
+    </div>
+
+    <div class="form-field">
+      <label for="edit-bio">Bio</label>
+      <textarea
+        id="edit-bio"
+        name="bio"
+        rows="4"
+        maxlength="2000"
+        placeholder="Unreal Engine developer, plugin author, technical artist..."
+      ></textarea>
+    </div>
+
+    <div class="form-grid-2">
+      <div class="form-field media-field">
+        <label for="edit-avatar-url">Avatar Image</label>
+        <div class="media-preview-box media-preview-avatar">
+          <img id="edit-avatar-preview" class="media-preview-img" src="" alt="Avatar preview" hidden />
+          <span id="edit-avatar-placeholder" class="media-preview-empty">No avatar</span>
+        </div>
+        <div class="media-upload-row">
+          <input
+            id="edit-avatar-file"
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            aria-label="Upload avatar image"
+          />
+          <button id="edit-avatar-clear-btn" type="button" class="btn-media-clear">Clear</button>
+        </div>
+        <input
+          id="edit-avatar-url"
+          name="avatarUrl"
+          type="url"
+          maxlength="512"
+          placeholder="https://example.com/avatar.webp"
+        />
+      </div>
+
+      <div class="form-field media-field">
+        <label for="edit-banner-url">Background Banner</label>
+        <div class="media-preview-box media-preview-banner">
+          <img id="edit-banner-preview" class="media-preview-img" src="" alt="Banner preview" hidden />
+          <span id="edit-banner-placeholder" class="media-preview-empty">No banner</span>
+        </div>
+        <div class="media-upload-row">
+          <input
+            id="edit-banner-file"
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            aria-label="Upload background banner"
+          />
+          <button id="edit-banner-clear-btn" type="button" class="btn-media-clear">Clear</button>
+        </div>
+        <input
+          id="edit-banner-url"
+          name="bannerUrl"
+          type="url"
+          maxlength="512"
+          placeholder="https://example.com/banner.webp"
+        />
+      </div>
+    </div>
+
+    <fieldset class="form-field form-fieldset">
+      <legend>Default UE Versions</legend>
+      <div class="checkbox-group" id="edit-ue-versions-group">
+        {
+          UE_VERSIONS.map((version) => (
+            <label class="checkbox-pill">
+              <input type="checkbox" name="ueVersions" value={version} /> {version}
+            </label>
+          ))
+        }
+      </div>
+    </fieldset>
+
+    <fieldset class="form-field form-fieldset">
+      <legend>Platforms</legend>
+      <div class="checkbox-group" id="edit-platforms-group">
+        {
+          UE_PLATFORMS.map((platform) => (
+            <label class="checkbox-pill">
+              <input type="checkbox" name="platforms" value={platform} /> {platform}
+            </label>
+          ))
+        }
+      </div>
+    </fieldset>
+
+    <div class="form-field">
+      <div class="links-header">
+        <label>Links (up to 8)</label>
+        <button id="edit-add-link-btn" type="button" class="btn-link-add">+ Add link</button>
+      </div>
+      <div id="edit-links-list" class="edit-links-list"></div>
+    </div>
+
+    <div class="edit-profile-actions">
+      <a href={cancelHref} id="edit-profile-cancel-btn" class="btn btn-cancel">Cancel</a>
+      <button id="edit-profile-save-btn" type="submit" class="btn btn-primary">
+        Save Profile
+      </button>
+    </div>
+  </form>
+
+  <section id="github-link-section" class="github-link-section" aria-labelledby="github-link-heading">
+    <div class="github-link-header">
+      <h2 id="github-link-heading" class="github-link-title">GitHub Account</h2>
+      <p class="github-link-note">
+        Uses read-only <code>read:user read:org</code> scope to verify repo/org ownership.
+      </p>
+    </div>
+    <div id="github-unlinked-box" class="github-link-box">
+      <a
+        id="github-link-btn"
+        href={`${base}/oauth/github/login?returnTo=${encodeURIComponent(returnTo)}`}
+        class="btn btn-github-link"
+      >
+        Link GitHub Account
+      </a>
+    </div>
+    <div id="github-linked-box" class="github-link-box" hidden>
+      <span class="github-verified-badge">
+        Verified: <strong id="github-linked-handle"></strong>
+      </span>
+      <button id="github-unlink-btn" type="button" class="btn-media-clear">
+        Unlink GitHub
+      </button>
+    </div>
+  </section>
+</section>
+
+<style>
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.35rem;
+  }
+
+  .edit-page-card {
+    max-width: 760px;
+    margin: 0 auto 2.5rem;
+  }
+
+  .edit-page-header {
+    margin-bottom: 1.2rem;
+    padding-bottom: 0.9rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .edit-page-title {
+    margin: 0 0 0.35rem;
+    font-size: 1.5rem;
+    color: var(--text);
+  }
+
+  .edit-page-subtitle {
+    margin: 0;
+    font-size: 0.9rem;
+    color: var(--text-muted);
+  }
+
+  .edit-profile-status {
+    margin: 0 0 1rem;
+    padding: 0.6rem 0.8rem;
+    border-radius: 8px;
+    font-size: 0.88rem;
+    background: rgba(59, 130, 246, 0.14);
+    border: 1px solid rgba(59, 130, 246, 0.35);
+    color: #bfdbfe;
+  }
+
+  .edit-profile-status[data-state='error'] {
+    background: rgba(239, 68, 68, 0.14);
+    border-color: rgba(239, 68, 68, 0.4);
+    color: #fca5a5;
+  }
+
+  .edit-profile-form {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .form-grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.85rem;
+  }
+
+  .form-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+
+  .form-field label,
+  .form-fieldset legend {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+
+  .form-fieldset {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.7rem 0.85rem;
+    margin: 0;
+  }
+
+  .form-field input[type='text'],
+  .form-field input[type='url'],
+  .form-field select,
+  .form-field textarea {
+    width: 100%;
+    padding: 0.55rem 0.7rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.92rem;
+  }
+
+  .checkbox-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+    margin-top: 0.2rem;
+  }
+
+  .checkbox-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.28rem 0.6rem;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface-hover);
+    font-size: 0.84rem;
+    color: var(--text);
+    cursor: pointer;
+  }
+
+  .links-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .btn-link-add {
+    padding: 0.28rem 0.65rem;
+    font-size: 0.82rem;
+    font-weight: 600;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--surface-hover);
+    color: var(--text);
+    cursor: pointer;
+  }
+
+  .btn-link-add:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .edit-links-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+
+  :global(.edit-link-row) {
+    display: grid;
+    grid-template-columns: 125px 1fr 1.3fr auto;
+    gap: 0.5rem;
+    align-items: center;
+  }
+
+  :global(.edit-link-row select),
+  :global(.edit-link-row input) {
+    padding: 0.45rem 0.55rem;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.85rem;
+    min-width: 0;
+  }
+
+  :global(.edit-link-remove) {
+    padding: 0.42rem 0.65rem;
+    border-radius: 6px;
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    background: transparent;
+    color: #fca5a5;
+    font-size: 0.8rem;
+    cursor: pointer;
+  }
+
+  .edit-profile-actions {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 0.65rem;
+    margin-top: 0.4rem;
+  }
+
+  .btn-cancel {
+    padding: 0.5rem 0.9rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .btn-cancel:hover {
+    color: var(--text);
+    border-color: var(--text-muted);
+  }
+
+  .media-preview-box {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px dashed var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+    overflow: hidden;
+  }
+
+  .media-preview-avatar {
+    width: 84px;
+    height: 84px;
+    border-radius: 50%;
+  }
+
+  .media-preview-banner {
+    width: 100%;
+    height: 84px;
+  }
+
+  .media-preview-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .media-preview-empty {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+  }
+
+  .media-upload-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .media-upload-row input[type='file'] {
+    flex: 1;
+    min-width: 0;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+  }
+
+  .btn-media-clear {
+    padding: 0.32rem 0.6rem;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+    cursor: pointer;
+  }
+
+  .btn-media-clear:hover {
+    color: var(--text);
+    border-color: var(--text-muted);
+  }
+
+  .github-link-section {
+    margin-top: 1.75rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .github-link-title {
+    margin: 0 0 0.25rem;
+    font-size: 1.05rem;
+    color: var(--text);
+  }
+
+  .github-link-note {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+  }
+
+  .github-link-box {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+
+  .btn-github-link {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.5rem 0.95rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 0.88rem;
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .btn-github-link:hover {
+    border-color: var(--text-muted);
+  }
+
+  .github-verified-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.35rem 0.7rem;
+    border-radius: 999px;
+    font-size: 0.84rem;
+    color: #99f6e4;
+    background: rgba(20, 184, 166, 0.12);
+    border: 1px solid rgba(20, 184, 166, 0.35);
+  }
+
+  @media (max-width: 640px) {
+    .form-grid-2 {
+      grid-template-columns: 1fr;
+    }
+
+    :global(.edit-link-row) {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
