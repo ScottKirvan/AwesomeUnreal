@@ -8,7 +8,6 @@ import type { CatalogOutput } from '../src/lib/types.js';
 import { startStaticServer, type StaticServer } from './staticServer.js';
 
 const distDir = fileURLToPath(new URL('../dist', import.meta.url));
-const publicDir = fileURLToPath(new URL('../public', import.meta.url));
 const { scope: base } = JSON.parse(
   readFileSync(path.join(distDir, 'manifest.webmanifest'), 'utf8'),
 ) as { scope: string };
@@ -16,7 +15,7 @@ const DAY = 86_400_000;
 
 // Ranks as the built pages show them, from the shared calculations on the built catalog, so
 // the stubbed histories below are relative to whatever rank each page has.
-const builtCatalog = JSON.parse(readFileSync(path.join(publicDir, 'catalog.json'), 'utf8')) as CatalogOutput;
+const builtCatalog = JSON.parse(readFileSync(path.join(distDir, 'catalog.json'), 'utf8')) as CatalogOutput;
 const shownResources = siteResources(builtCatalog.resources);
 const devRanks = computeDevRanks(shownResources, rankReferenceTime(builtCatalog));
 const pluginRanks = computePluginPopularityRanks(shownResources, rankReferenceTime(builtCatalog));
@@ -57,7 +56,7 @@ const json = (body: unknown, status = 200) => (route: Route) =>
   route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 
 test.describe('given the catalog the site was built from and the load of that catalog', () => {
-  const catalog = JSON.parse(readFileSync(path.join(publicDir, 'catalog.json'), 'utf8')) as CatalogOutput;
+  const catalog = JSON.parse(readFileSync(path.join(distDir, 'catalog.json'), 'utf8')) as CatalogOutput;
   // What the loader hands the history planners (siteRecords in worker/scripts/load-catalog.mjs
   // keeps rejected ones), ranked as planDevRankHistoryStatements and planPluginRankHistoryStatements do.
   const records = siteResources(catalog.resources, { includeRejected: true });
