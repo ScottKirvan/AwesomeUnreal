@@ -28,3 +28,10 @@ test('given the homepage with no community activity, then its cards show no coun
   expect((await counts.allTextContents()).filter((text) => text.trim() !== '')).toEqual([]);
   await expect(page.locator('body')).not.toContainText(/sample review/i);
 });
+
+test('given no community stacks, then the homepage shows no stacks row and no invented stacks', async ({ page }) => {
+  await page.goto(`${site.origin}${base}`);
+  await expect(page.locator('section[data-row-id="stacks"]')).toBeHidden();
+  await expect(page.locator('section[data-row-id="stacks"] .feed-card')).toHaveCount(0);
+  await expect(page.locator('body')).not.toContainText(/UE5 Gameplay & AI Starter|sandboxen\.bsky\.social/);
+});

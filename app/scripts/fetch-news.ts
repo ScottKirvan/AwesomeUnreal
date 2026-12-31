@@ -1,13 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import {
-  NEWS_FEATURED,
-  NEWS_LEAD,
-  NEWS_QUOTE,
-  NEWS_SECTIONS,
-  NEWS_SPOTLIGHT,
-  type NewsItem,
-} from '../src/lib/news.js';
+import type { NewsItem } from '../src/lib/news.js';
 import {
   CANDIDATE_NEWS_FEEDS,
   buildJournalLayout,
@@ -67,17 +60,7 @@ async function main() {
   for (const { dropped, keptAs } of duplicates) {
     console.log(`[fetch-news]   dropped "${dropped.title}" (${dropped.source}); kept "${keptAs.title}" (${keptAs.source})`);
   }
-  const journal = buildJournalLayout(
-    ranked,
-    {
-      lead: NEWS_LEAD,
-      featured: NEWS_FEATURED,
-      quote: NEWS_QUOTE,
-      spotlight: NEWS_SPOTLIGHT,
-      sections: NEWS_SECTIONS,
-    },
-    { sourcesOk, sourcesFailed },
-  );
+  const journal = buildJournalLayout(ranked, { sourcesOk, sourcesFailed });
 
   const outPath = path.resolve(process.cwd(), 'src/data/news.json');
   mkdirSync(path.dirname(outPath), { recursive: true });

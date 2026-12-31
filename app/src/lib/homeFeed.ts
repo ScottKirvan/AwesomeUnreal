@@ -269,7 +269,7 @@ export function buildUndergroundSpotlight(
     }
   }
   if (!imageUrl && entry.kind === 'news') {
-    const matchedNews = [news.lead, ...news.featured, ...(news.items ?? [])].find(
+    const matchedNews = [...(news.lead ? [news.lead] : []), ...news.featured, ...(news.items ?? [])].find(
       (n) => n.title === entry.title || entry.links.some((l) => l.href === n.url),
     );
     imageUrl = matchedNews?.imageUrl;
@@ -277,7 +277,7 @@ export function buildUndergroundSpotlight(
   if (!imageUrl) {
     imageUrl =
       catalog.resources.find((r) => !r.isArchived && Boolean(r.imageUrl))?.imageUrl ??
-      news.lead.imageUrl ??
+      news.lead?.imageUrl ??
       null;
   }
 
@@ -453,12 +453,12 @@ export function buildHomeRows(
     .map((r) => resourceToCard(r, cleanBase, 'resource', 'Recently updated repository'));
 
   const extraNews = [...news.featured, ...(news.items ?? [])]
-    .filter((n) => n.id !== news.lead.id)
+    .filter((n) => n.id !== news.lead?.id)
     .slice(0, 5)
     .map((n, idx) => newsToCard(n, cleanBase, idx === 2 ? 'wide' : 'normal'));
 
   const mixedItems: FeedCardItem[] = [
-    newsToCard(news.lead, cleanBase, 'wide'),
+    ...(news.lead ? [newsToCard(news.lead, cleanBase, 'wide')] : []),
     ...extraNews.slice(0, 1),
     ...recentReleases.slice(0, 1),
     ...quietGems.slice(0, 1),
@@ -472,59 +472,6 @@ export function buildHomeRows(
     ...recentReleases.slice(3, 4),
     ...quietGems.slice(3, 4),
   ];
-
-  const pickStack = (re: RegExp) => {
-    const matched = active.filter((r) => re.test(`${r.category} ${r.name} ${r.description}`));
-    return (matched.length > 0 ? matched : active).slice(0, 5);
-  };
-
-  const stackDefs = [
-    {
-      id: 'stack-gameplay',
-      title: 'UE5 Gameplay & AI Starter',
-      curator: '@scottkirvan.com',
-      items: pickStack(/ability|gameplay|ai|dialogue|movement/i),
-    },
-    {
-      id: 'stack-multiplayer',
-      title: 'Multiplayer & Backend Kit',
-      curator: '@sandboxen.bsky.social',
-      items: pickStack(/network|online|session|http|rest|socket/i),
-    },
-    {
-      id: 'stack-automation',
-      title: 'AI Agents & Editor Automation',
-      curator: '@ueunderground.bsky.social',
-      items: pickStack(/mcp|ai|editor|automation|script/i),
-    },
-  ];
-
-  const stackCards: FeedCardItem[] = stackDefs.map((s) => {
-    const topUe = s.items.flatMap((x) => sortUeVersionsDesc(x.ueVersions))[0];
-    return {
-      id: s.id,
-      kind: 'stack',
-      title: s.title,
-      excerpt: s.items.map((x) => x.name).join(' · '),
-      detailHref: `${cleanBase}/stacks/?stack=${encodeURIComponent(s.id)}`,
-      authorName: s.curator,
-      authorHandle: s.curator,
-      tags: ['Project Stack', `${s.items.length} plugins`, ...(topUe ? [`UE ${topUe}+`] : [])],
-      metaText: `${s.items.length} plugins${topUe ? ` · UE ${topUe}+` : ''}`,
-      collageImages: s.items.map(
-        (x) =>
-          x.imageUrl ||
-          socialGraphicDataUri({
-            id: x.id,
-            name: x.name,
-            category: x.category,
-            categoryGroupSlug: x.categoryGroupSlug,
-          }),
-      ),
-      ueVersion: topUe ?? null,
-      reason: 'Popular community project stack',
-    };
-  });
 
   const creatorMap = new Map<
     string,
@@ -611,7 +558,7 @@ export function buildHomeRows(
       actionHref: `${cleanBase}/stacks/`,
       layout: 'stacks-row',
       audience: 'all',
-      items: stackCards,
+      items: [], // Filled in the browser from /api/stacks.
     },
     {
       id: 'creators',

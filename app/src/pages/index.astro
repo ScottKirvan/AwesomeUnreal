@@ -13,7 +13,7 @@ import {
   buildUndergroundSpotlight,
   packBentoTiles,
 } from '../lib/homeFeed.js';
-import { formatNewsDate, loadNewsJournal, type NewsItem } from '../lib/news.js';
+import { formatNewsDate, loadNewsJournal, searchableNewsItems } from '../lib/news.js';
 import { socialGraphicDataUri } from '../lib/socialGraphic.js';
 import { activeTimeframe, sortUeVersionsDesc } from '../lib/sort.js';
 import {
@@ -153,19 +153,7 @@ const maintainers = Array.from(maintainerMap.values()).sort(
   (a, b) => b.totalStars - a.totalStars || b.contributedCount - a.contributedCount,
 );
 
-const newsItemMap = new Map<string, NewsItem>();
-for (const item of [
-  news.lead,
-  ...news.featured,
-  ...news.spotlight,
-  ...(news.moreFeatured ?? []),
-  ...news.sections.flatMap((s) => s.items),
-]) {
-  if (!newsItemMap.has(item.url)) {
-    newsItemMap.set(item.url, item);
-  }
-}
-const searchableNewsItems = Array.from(newsItemMap.values());
+const newsSearchItems = searchableNewsItems(news);
 ---
 
 <Layout title="Awesome Unreal — Discovery Feed">
@@ -396,7 +384,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
           <h2 id="news-results-heading" class="maintainer-results-head">News</h2>
           <div class="news-search-grid">
             {
-              searchableNewsItems.map((n) => {
+              newsSearchItems.map((n) => {
                 const href = n.url.startsWith('#') ? `${base}/news/${n.url}` : n.url;
                 const isExternal = !n.url.startsWith('#');
                 return (

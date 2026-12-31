@@ -4,7 +4,7 @@ import { loadCatalog } from '../../lib/catalog.js';
 import { catalogSearchFields } from '../../lib/catalogSearch.js';
 import { groupCategories } from '../../lib/categories.js';
 import { getCurationFlags } from '../../lib/curation.js';
-import { formatNewsDate, loadNewsJournal, type NewsItem } from '../../lib/news.js';
+import { formatNewsDate, loadNewsJournal, searchableNewsItems } from '../../lib/news.js';
 import { sortUeVersionsDesc } from '../../lib/sort.js';
 
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
@@ -112,19 +112,7 @@ const maintainers = Array.from(maintainerMap.values()).sort(
 );
 
 const newsJournal = loadNewsJournal();
-const newsItemMap = new Map<string, NewsItem>();
-for (const item of [
-  newsJournal.lead,
-  ...newsJournal.featured,
-  ...newsJournal.spotlight,
-  ...(newsJournal.moreFeatured ?? []),
-  ...newsJournal.sections.flatMap((s) => s.items),
-]) {
-  if (!newsItemMap.has(item.url)) {
-    newsItemMap.set(item.url, item);
-  }
-}
-const searchableNewsItems = Array.from(newsItemMap.values());
+const newsSearchItems = searchableNewsItems(newsJournal);
 ---
 
 <Layout title="Awesome Unreal">
@@ -554,7 +542,7 @@ const searchableNewsItems = Array.from(newsItemMap.values());
         <h2 id="news-results-heading" class="maintainer-results-head">News</h2>
         <div class="news-search-grid">
           {
-            searchableNewsItems.map((n) => {
+            newsSearchItems.map((n) => {
               const href = n.url.startsWith('#') ? `${base}/news/${n.url}` : n.url;
               const isExternal = !n.url.startsWith('#');
               return (
