@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 describe('Sidebar filters and search-preserving Back button', () => {
-  const indexHtml = readFileSync(resolve(import.meta.dirname, '../src/pages/preview/home.astro'), 'utf8');
+  const indexHtml = readFileSync(resolve(import.meta.dirname, '../src/pages/explore/index.astro'), 'utf8');
   const detailHtml = readFileSync(
     resolve(import.meta.dirname, '../src/pages/resources/[id].astro'),
     'utf8',

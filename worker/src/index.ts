@@ -24,6 +24,7 @@ import { FEED_CONTENT_TYPE, FEED_ROUTE, feedBody } from './feed.js';
 import { apiError, conditional, forMethod, isReadMethod, json, jsonText, methodNotAllowed, strongEtag } from './http.js';
 import { refuseCrossSiteWrite } from './auth/crossSiteWrites.js';
 import { MCP_ROUTE, mcp } from './mcp.js';
+import { movedPageRedirect } from './movedPages.js';
 import {
   API_PROFILE_MEDIA_ROUTE,
   handleProfileMediaServe,
@@ -250,6 +251,8 @@ export async function handle(
       return apiError(500, 'internal_error');
     }
   }
+  const moved = movedPageRedirect(new URL(request.url), siteAddress(env.SITE_ENV).appBase);
+  if (moved) return moved;
   if (pathname.endsWith('.html')) return env.ASSETS.fetch(cleanHtmlUrl(request));
   return env.ASSETS.fetch(request);
 }

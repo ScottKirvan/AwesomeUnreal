@@ -137,6 +137,10 @@ found. A commit or PR isn't finished until that check has run.
   into the loader the app layout and the docs add, which loads the beacon only at that
   environment's own address.
 - **Docs (`docs/`):** VitePress site, served at `/docs/`.
+- **Catalog Explorer:** `app/src/pages/explore/index.astro`, at `/explore/` [Proposed — unconfirmed].
+  Its old address `/preview/home/` answers a 301 to it, keeping the query, from the Worker
+  (`worker/src/movedPages.ts`); a moved page's old path must also be in `run_worker_first`, or
+  the 404 page answers without running the Worker.
 - **App (`app/`):** Astro static PWA. Run from `app/`: `npm run typecheck`, `npm test`,
   `npm run build` (renders `llms.txt` and feeds, then the static output and service worker
   in `app/dist/`), `npm run test:e2e` (Playwright), and `npm run enrich` (the catalog
