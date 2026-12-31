@@ -72,6 +72,21 @@ describe('header navigation and site footer', () => {
     expect(layout).toContain('/^\\/(?:profile(?:\\/|$)|hidden(?:\\/|$))/i');
   });
 
+  it('wires Add to Stack modal across Layout, FeedCard, detail pages, and removes raw URL input from My Stacks', () => {
+    const layout = layoutSource();
+    const profile = readFileSync(path.resolve(process.cwd(), 'src/pages/profile.astro'), 'utf8');
+    const card = readFileSync(path.resolve(process.cwd(), 'src/components/FeedCard.astro'), 'utf8');
+    const detail = readFileSync(path.resolve(process.cwd(), 'src/pages/resources/[id].astro'), 'utf8');
+    const member = readFileSync(path.resolve(process.cwd(), 'src/components/MemberProfileView.astro'), 'utf8');
+
+    expect(layout).toContain('id="add-to-stack-dialog"');
+    expect(layout).toContain('mountAddToStackModal');
+    expect(card).toContain('data-menu-action="add-to-stack"');
+    expect(detail).toContain('data-add-to-stack');
+    expect(member).toContain('data-add-to-stack');
+    expect(profile).not.toContain('id="my-stack-items-input"');
+  });
+
   it('given the site footer, then it has the brand, tagline, link row and attribution', () => {
     const footer = section(layoutSource(), '<footer class="site-footer">', '</footer>');
     expect(footer).toContain('class="footer-brand"');

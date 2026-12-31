@@ -213,6 +213,16 @@ const heroImageUrl = resource.imageUrl || fallbackSocialImage;
           >
             Watch (0)
           </button>
+          <button
+            id="add-to-stack-btn"
+            type="button"
+            class="btn"
+            data-add-to-stack
+            data-subject-url={resource.subjectUrl}
+            data-title={resource.name}
+          >
+            + Add to Stack
+          </button>
           <span id="watch-resource-status" class="muted watch-status" role="status" aria-live="polite"></span>
           {/* __MISSING_ADMIN_GATE__: hidden until adminActionsEnabled() */}
           <button
