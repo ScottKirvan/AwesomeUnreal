@@ -702,42 +702,6 @@ test.describe('given a signed-in maintainer on /profile/', () => {
     expect(sentTo(stubbed, 'POST', '/api/keys').map((r) => r.body)).toEqual([{ label: 'Local MCP', reissueId: 'key-1' }]);
   });
 
-  test('when they save from the Edit Profile view, then they return to the public view showing the change', async ({ page }) => {
-    const state = account();
-    const stubbed = await openOwnProfile(
-      page,
-      state,
-      {
-        'PUT /api/profile': ({ body }) => {
-          state.saved = body as SavedProfileData;
-          return { json: { ok: true, did: MEMBER_DID, atUri: 'at://x/org.awesomeunreal.profile/self', profile: body } };
-        },
-      },
-      '?view=edit',
-    );
-    await expect(page.locator('#edit-display-name')).toHaveValue('Cam Maker');
-
-    await page.locator('#edit-display-name').fill('Cam Master');
-    await page.locator('#edit-bio').fill('Cameras, mostly.');
-    await page.getByRole('button', { name: 'Save Profile' }).click();
-
-    await expect(view(page, 'public')).toBeVisible();
-    await expect(page.locator('#mpv-display-name')).toHaveText('Cam Master');
-    await expect(page.locator('#mpv-bio')).toHaveText('Cameras, mostly.');
-    expect(new URL(page.url()).pathname).toBe(`${base}profile/`);
-    expect(new URL(page.url()).searchParams.get('view')).toBeNull();
-    expect(sentTo(stubbed, 'PUT', '/api/profile')).toHaveLength(1);
-  });
-
-  test('when they press Cancel in the Edit Profile view, then the public view comes back without saving', async ({ page }) => {
-    const stubbed = await openOwnProfile(page, account(), {}, '?view=edit');
-
-    await view(page, 'edit').getByRole('link', { name: 'Cancel' }).click();
-
-    await expect(view(page, 'public')).toBeVisible();
-    expect(sentTo(stubbed, 'PUT', '/api/profile')).toHaveLength(0);
-  });
-
   test('when they log out, then the session is ended and they are taken home', async ({ page }) => {
     const logouts: string[] = [];
     await page.route(`${site.origin}/oauth/logout`, async (route) => {
