@@ -830,6 +830,8 @@ const newsSearchItems = searchableNewsItems(news);
     type CommunityMemberEntry,
   } from '../lib/membersDirectory.js';
 
+  const RAIL_VIEW_LINKS = '#hub-left-rail [data-rail-view], #bottom-tabs [data-rail-view]';
+
   (function initHomeFeed() {
     const rowsEl = document.getElementById('home-rows');
     const feedTabsEl = document.querySelector<HTMLElement>('.feed-tabs');
@@ -984,9 +986,13 @@ const newsSearchItems = searchableNewsItems(news);
     }
 
     function setRailActive(view: RailView) {
-      document.querySelectorAll<HTMLElement>('#hub-left-rail [data-rail-view]').forEach((link) => {
-        const v = link.getAttribute('data-rail-view');
-        link.classList.toggle('is-active', v === view);
+      document.querySelectorAll<HTMLElement>(RAIL_VIEW_LINKS).forEach((link) => {
+        const active = link.getAttribute('data-rail-view') === view;
+        link.classList.toggle('is-active', active);
+        if (link.closest('#bottom-tabs')) {
+          if (active) link.setAttribute('aria-current', 'page');
+          else link.removeAttribute('aria-current');
+        }
       });
     }
 
@@ -1234,7 +1240,7 @@ const newsSearchItems = searchableNewsItems(news);
     }
 
     // Left rail in-page navigation for Home / Plugins / Resources
-    document.querySelectorAll<HTMLAnchorElement>('#hub-left-rail [data-rail-view]').forEach((link) => {
+    document.querySelectorAll<HTMLAnchorElement>(RAIL_VIEW_LINKS).forEach((link) => {
       link.addEventListener('click', (e) => {
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
         const view = link.getAttribute('data-rail-view');

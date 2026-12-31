@@ -54,7 +54,8 @@ a:hover {
 .site-header {
   position: sticky;
   top: 0;
-  z-index: 20;
+  /* Above the side rail (35) and the bottom bar (40), so the header's menu is never covered. */
+  z-index: 50;
   background: rgba(15, 17, 23, 0.9);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border);
@@ -786,25 +787,74 @@ a.badge-link:hover {
   overflow: hidden;
 }
 
+.bottom-tabs,
+.phone-only {
+  display: none;
+}
+
 @media (max-width: 820px) {
+  :root {
+    --bottom-tabs-height: 3.6rem;
+  }
+  body {
+    padding-bottom: calc(var(--bottom-tabs-height) + env(safe-area-inset-bottom, 0px));
+  }
+  /* A backdrop-filter would make the header the containing block of its fixed menu sheet. */
+  .site-header {
+    backdrop-filter: none;
+    background: var(--bg);
+  }
   .page-with-rail {
     grid-template-columns: 1fr;
   }
-  .left-rail {
-    position: static;
-    width: 100%;
-    margin-top: 0.75rem;
+  .left-rail,
+  #hamburger-btn {
+    display: none;
   }
-  .left-rail.is-expanded {
-    width: 100%;
+  .dropdown-item.phone-only {
+    display: block;
   }
-  .rail-nav {
-    flex-direction: row;
-    flex-wrap: wrap;
+  .bottom-tabs {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    height: calc(var(--bottom-tabs-height) + env(safe-area-inset-bottom, 0px));
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    background: rgba(15, 17, 23, 0.96);
+    backdrop-filter: blur(10px);
+    border-top: 1px solid var(--border);
   }
-  .rail-link,
-  .rail-toggle-btn {
-    width: auto;
+  .bottom-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.2rem;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 0.7rem;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .bottom-tab[aria-current='page'],
+  .bottom-tab[aria-expanded='true'],
+  .bottom-tab.is-active {
+    color: var(--accent);
+  }
+  .dropdown-menu {
+    position: fixed;
+    top: auto;
+    left: 0.75rem;
+    right: 0.75rem;
+    bottom: calc(var(--bottom-tabs-height) + env(safe-area-inset-bottom, 0px) + 0.5rem);
+    max-height: calc(100dvh - var(--bottom-tabs-height) - 6rem);
+    overflow-y: auto;
   }
 }
 
