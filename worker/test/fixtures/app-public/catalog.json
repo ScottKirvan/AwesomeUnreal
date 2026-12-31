@@ -217,7 +217,9 @@
       "topics": [
         "third-person"
       ],
-      "fundingLinks": [],
+      "fundingLinks": [
+        { "platform": "github", "url": "https://github.com/sponsors/fixture-cams" }
+      ],
       "ueVersions": [
         "5.4",
         "5.5"
@@ -230,7 +232,10 @@
         "summary": null
       },
       "readmeHtmlPath": null,
-      "updatedAt": "2026-12-18T15:10:49.913Z"
+      "updatedAt": "2026-12-18T15:10:49.913Z",
+      "contributors": [
+        { "login": "FixtureContributor", "avatarUrl": null, "contributions": 4 }
+      ]
     },
     {
       "id": "fixture-tools-blueprintlinter-d99918",
