@@ -6,6 +6,7 @@ import { groupCategories } from '../../lib/categories.js';
 import { getCurationFlags } from '../../lib/curation.js';
 import { formatNewsDate, loadNewsJournal, searchableNewsItems } from '../../lib/news.js';
 import { sortUeVersionsDesc } from '../../lib/sort.js';
+import { UE_UNTAGGED } from '../../lib/ueVersionFilter.js';
 
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 const catalog = loadCatalog();
@@ -16,11 +17,13 @@ const ueVersionCounts = new Map<string, number>();
 const moduleCounts = new Map<string, number>();
 const licenseCounts = new Map<string, number>();
 let archivedCount = 0;
+let ueUntaggedCount = 0;
 
 for (const r of catalog.resources) {
   for (const v of r.ueVersions) {
     ueVersionCounts.set(v, (ueVersionCounts.get(v) ?? 0) + 1);
   }
+  if (r.ueVersions.length === 0) ueUntaggedCount += 1;
   moduleCounts.set(r.moduleType, (moduleCounts.get(r.moduleType) ?? 0) + 1);
   if (r.license) {
     licenseCounts.set(r.license, (licenseCounts.get(r.license) ?? 0) + 1);
@@ -291,6 +294,16 @@ const newsSearchItems = searchableNewsItems(newsJournal);
                   </li>
                 ))
               }
+              {/* [Proposed — unconfirmed] label "No version tag", placed after the current versions. */}
+              <li>
+                <label class="tree-row tree-subrow checkbox-row">
+                  <span class="tree-label">
+                    <input type="checkbox" name="filter-ue" value={UE_UNTAGGED} />
+                    <span>No version tag</span>
+                  </span>
+                  <span class="pill-count">{ueUntaggedCount}</span>
+                </label>
+              </li>
               {
                 olderUeVersions.length > 0 && (
                   <li>
@@ -788,6 +801,7 @@ const newsSearchItems = searchableNewsItems(newsJournal);
   } from '../../lib/sort.js';
   import { matchesCatalogQuery, normalizeCatalogQuery } from '../../lib/catalogSearch.js';
   import { categoryFeedPath } from '../../lib/generators.js';
+  import { UE_UNTAGGED, matchesUeVersions } from '../../lib/ueVersionFilter.js';
   import { hasStaffAccess } from '../../lib/adminGate.js';
   import { fetchCurrentUser, hasSignedInHint } from '../../lib/authLoginUi.js';
   import {
@@ -821,7 +835,8 @@ const newsSearchItems = searchableNewsItems(newsJournal);
   const uePresetCurrentBtn = document.getElementById('ue-preset-current') as HTMLButtonElement;
   const uePresetAllBtn = document.getElementById('ue-preset-all') as HTMLButtonElement;
   const uePresetNoneBtn = document.getElementById('ue-preset-none') as HTMLButtonElement;
-  let activeUePreset: 'current' | 'all' | 'none' | null = null;
+  const currentUeVersions = (uePresetCurrentBtn.dataset.versions ?? '').split(',').filter(Boolean);
+  let ueNoVersions = false;
   const archEl = document.getElementById('filter-show-archived') as HTMLInputElement;
   const sidebarSortPill = document.getElementById('sidebar-sort-pill') as HTMLSpanElement;
   const sidebarSortList = document.getElementById('sidebar-sort-list') as HTMLElement;
@@ -945,7 +960,8 @@ const newsSearchItems = searchableNewsItems(newsJournal);
     qEl.value = params.get('q') ?? '';
     setCheckedValues('filter-group', parseMultiParam(params, 'categoryGroup'));
     setCheckedValues('filter-cat', parseMultiParam(params, 'category'));
-    setCheckedValues('filter-ue', parseMultiParam(params, 'ue'));
+    ueNoVersions = params.get('ueNone') === '1';
+    setCheckedValues('filter-ue', ueNoVersions ? new Set() : parseMultiParam(params, 'ue'));
     setCheckedValues('filter-license', parseMultiParam(params, 'license'));
     setCheckedValues('filter-module', parseMultiParam(params, 'moduleType'));
     archEl.checked = params.get('showArchived') === '1';
@@ -974,6 +990,7 @@ const newsSearchItems = searchableNewsItems(newsJournal);
     if (selectedGroups.size > 0) params.set('categoryGroup', Array.from(selectedGroups).join(','));
     if (selectedCats.size > 0) params.set('category', Array.from(selectedCats).join(','));
     if (selectedUes.size > 0) params.set('ue', Array.from(selectedUes).join(','));
+    if (ueNoVersions) params.set('ueNone', '1');
     if (selectedLics.size > 0) params.set('license', Array.from(selectedLics).join(','));
     if (selectedMods.size > 0) params.set('moduleType', Array.from(selectedMods).join(','));
     if (showArchived) params.set('showArchived', '1');
@@ -1018,9 +1035,7 @@ const newsSearchItems = searchableNewsItems(newsJournal);
       const matchesGroup = selectedGroups.size === 0 || selectedGroups.has(ds.categoryGroup ?? '');
       const matchesCat = selectedCats.size === 0 || selectedCats.has(ds.category ?? '');
       const matchesUe =
-        activeUePreset === 'none'
-          ? false
-          : selectedUes.size === 0 || (ds.ue ?? '').split(',').some((v) => selectedUes.has(v));
+        !ueNoVersions && matchesUeVersions((ds.ue ?? '').split(',').filter(Boolean), selectedUes);
       const matchesLic = selectedLics.size === 0 || selectedLics.has(ds.license ?? '');
       const matchesMod = selectedMods.size === 0 || selectedMods.has(ds.module ?? '');
       const matchesArch = showArchived || ds.archived !== '1';
@@ -1072,14 +1087,19 @@ const newsSearchItems = searchableNewsItems(newsJournal);
       activeSearchChip.hidden = true;
     }
 
-    const chipData: Array<{ label: string; value: string; name: string }> = [
+    const chipData: Array<{ label: string; value: string; name: string; inputValue?: string }> = [
       ...Array.from(selectedGroups).map((v) => ({ label: 'Type', value: v, name: 'filter-group' })),
       ...Array.from(selectedCats).map((v) => ({ label: 'Category', value: v, name: 'filter-cat' })),
-      ...Array.from(selectedUes).map((v) => ({ label: 'UE', value: v, name: 'filter-ue' })),
+      ...Array.from(selectedUes).map((v) => ({
+        label: 'UE',
+        value: v === UE_UNTAGGED ? 'No version tag' : v,
+        name: 'filter-ue',
+        inputValue: v,
+      })),
       ...Array.from(selectedMods).map((v) => ({ label: 'Scope', value: v, name: 'filter-module' })),
       ...Array.from(selectedLics).map((v) => ({ label: 'License', value: v, name: 'filter-license' })),
     ];
-    if (activeUePreset === 'none') {
+    if (ueNoVersions) {
       chipData.push({ label: 'UE', value: 'No versions', name: 'filter-ue-none' });
     }
     if (showArchived) {
@@ -1102,11 +1122,10 @@ const newsSearchItems = searchableNewsItems(newsJournal);
         if (chip.name === 'filter-show-archived') {
           archEl.checked = false;
         } else if (chip.name === 'filter-ue-none') {
-          activeUePreset = null;
+          ueNoVersions = false;
         } else {
-          if (chip.name === 'filter-ue') activeUePreset = null;
           const input = categoryListEl.querySelector(
-            `input[name="${chip.name}"][value="${CSS.escape(chip.value)}"]`,
+            `input[name="${chip.name}"][value="${CSS.escape(chip.inputValue ?? chip.value)}"]`,
           ) as HTMLInputElement | null;
           if (input) input.checked = false;
         }
@@ -1116,13 +1135,18 @@ const newsSearchItems = searchableNewsItems(newsJournal);
       activeFilterChipsEl.appendChild(wrap);
     }
 
-    uePresetCurrentBtn.classList.toggle('is-active', activeUePreset === 'current');
-    uePresetAllBtn.classList.toggle('is-active', activeUePreset === 'all');
-    uePresetNoneBtn.classList.toggle('is-active', activeUePreset === 'none');
+    const ueInputCount = categoryListEl.querySelectorAll('input[name="filter-ue"]').length;
+    const isCurrentSelection =
+      currentUeVersions.length > 0 &&
+      selectedUes.size === currentUeVersions.length &&
+      currentUeVersions.every((v) => selectedUes.has(v));
+    uePresetCurrentBtn.classList.toggle('is-active', !ueNoVersions && isCurrentSelection);
+    uePresetAllBtn.classList.toggle('is-active', !ueNoVersions && ueInputCount > 0 && selectedUes.size === ueInputCount);
+    uePresetNoneBtn.classList.toggle('is-active', ueNoVersions);
     categoryListEl.querySelectorAll('details.tree-group').forEach((group) => {
       const hasChecked =
         Boolean(group.querySelector('input[type="checkbox"]:checked')) ||
-        (Boolean(group.querySelector('#ue-filter-list')) && activeUePreset === 'none');
+        (Boolean(group.querySelector('#ue-filter-list')) && ueNoVersions);
       group.querySelector(':scope > summary')?.classList.toggle('has-active-filters', hasChecked);
     });
   }
@@ -1348,7 +1372,7 @@ const newsSearchItems = searchableNewsItems(newsJournal);
   categoryListEl.addEventListener('change', (e) => {
     const target = e.target as HTMLElement;
     if (target instanceof HTMLInputElement && target.type === 'checkbox') {
-      if (target.name === 'filter-ue') activeUePreset = null;
+      if (target.name === 'filter-ue') ueNoVersions = false;
       applyFilters();
     }
   });
@@ -1384,8 +1408,8 @@ const newsSearchItems = searchableNewsItems(newsJournal);
   });
 
   uePresetCurrentBtn.addEventListener('click', () => {
-    activeUePreset = 'current';
-    setCheckedValues('filter-ue', new Set());
+    ueNoVersions = false;
+    setCheckedValues('filter-ue', new Set(currentUeVersions));
     applyFilters();
   });
 
@@ -1393,20 +1417,20 @@ const newsSearchItems = searchableNewsItems(newsJournal);
     const all = Array.from(categoryListEl.querySelectorAll('input[name="filter-ue"]')).map(
       (el) => (el as HTMLInputElement).value,
     );
-    activeUePreset = 'all';
+    ueNoVersions = false;
     setCheckedValues('filter-ue', new Set(all));
     applyFilters();
   });
 
   uePresetNoneBtn.addEventListener('click', () => {
-    activeUePreset = 'none';
+    ueNoVersions = true;
     setCheckedValues('filter-ue', new Set());
     applyFilters();
   });
 
   clearFiltersBtn.addEventListener('click', () => {
     qEl.value = '';
-    activeUePreset = null;
+    ueNoVersions = false;
     setCheckedValues('filter-group', new Set());
     setCheckedValues('filter-cat', new Set());
     setCheckedValues('filter-ue', new Set());
