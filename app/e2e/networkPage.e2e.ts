@@ -212,7 +212,7 @@ test.describe('filter lists', () => {
         .locator(`input[name="${name}"]`)
         .evaluateAll((els) => els.map((el) => [(el as HTMLInputElement).value, el.parentElement?.querySelector('.pill-count')?.textContent]));
     expect(await counted('filter-module')).toEqual([
-      ['runtime', '2'],
+      ['runtime', '1'],
       ['editor', '1'],
       ['both', '1'],
     ]);
@@ -276,7 +276,7 @@ test.describe('search and filters', () => {
     { label: 'No UE Version', name: 'filter-ue', value: '__none__', stats: '2 active · 1 links' },
     { label: 'the Editor module scope', name: 'filter-module', value: 'editor', stats: '2 active · 1 links' },
     { label: 'the MIT licence', name: 'filter-license', value: 'MIT', stats: '7 active · 4 links' },
-    { label: 'Plugin (.uplugin)', name: 'filter-role', value: 'plugin-uplugin', stats: '1 active · 0 links' },
+    { label: 'Plugin (.uplugin)', name: 'filter-role', value: 'plugin-uplugin', stats: '2 active · 0 links' },
     { label: 'Maintainer', name: 'filter-role', value: 'maintainer', stats: '5 active · 0 links' },
     { label: 'Contributor', name: 'filter-role', value: 'contributor', stats: '1 active · 0 links' },
     { label: 'Active recency', name: 'filter-recency', value: 'active', stats: '3 active · 2 links' },

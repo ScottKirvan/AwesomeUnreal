@@ -330,14 +330,23 @@ test.describe("on another member's public profile", () => {
     await expect(card.locator('.card-subline')).toHaveText('Mar 1, 2022');
     await expect(card.locator('.archived-ribbon')).toHaveText('ARCHIVED');
     await expect(card.locator('.card-desc')).toHaveText('Rain and snow particle effects, no longer maintained');
-    await expect(card.locator('.card-badges > *')).toHaveText(['Effects', '4.26', 'runtime', 'Archived']);
+    await expect(card.locator('.card-badges > *')).toHaveText(['Effects', '4.26', 'Archived']);
     await expect(card.locator('.card-badges a', { hasText: 'Effects' })).toHaveAttribute('href', '/?category=effects');
-    await expect(card.locator('.card-badges a', { hasText: 'runtime' })).toHaveAttribute('href', '/?moduleType=runtime');
+    await expect(card.locator('.card-badges a[href*="moduleType="]')).toHaveCount(0);
 
     await expect(stat(page, 'Maintained')).toHaveText('1');
     await expect(stat(page, 'Total Stars')).toHaveText('★ 60');
     await expect(stat(page, 'Total Forks')).toHaveText('0');
     await expect(page.locator('#mpv-empty-public-card')).toBeHidden();
+  });
+
+  test('given a maintained plugin with a known module scope, then its card links that scope to the catalog filter', async ({ page }) => {
+    await stubApi(page, { members: [member({ githubLogin: 'fixture-tools', handle: 'tools.example.com' })] });
+    await page.goto(`${site.origin}${base}profile/?did=${encodeURIComponent(DID)}`);
+
+    const card = page.locator('#mpv-maintained-section article.card');
+    await expect(card.locator('.card-title')).toHaveText('BlueprintLinter');
+    await expect(card.locator('.card-badges a', { hasText: 'editor' })).toHaveAttribute('href', '/?moduleType=editor');
   });
 
   test('given the member maintains nothing and has no reviews or stacks, then "Nothing published yet" is shown', async ({ page }) => {
