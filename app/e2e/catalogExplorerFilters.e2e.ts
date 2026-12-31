@@ -248,6 +248,111 @@ test.describe('filters', () => {
     await expect(page.locator('#active-filter-chips')).toContainText('No versions');
   });
 
+  test.describe('UE version presets and the No version tag checkbox', () => {
+    const ueGroup = 'details[data-filter-group="ue"]';
+
+    test('the fixture build counts 5.5, 5.4 and 4.27 as the current versions', async ({ page }) => {
+      await page.goto(explorer());
+      await expect(page.locator('#ue-preset-current')).toHaveAttribute('data-versions', '5.5,5.4,4.27');
+    });
+
+    test('when Current versions is chosen, then only resources tagged with a current version are shown, the URL records it and a reload keeps it', async ({
+      page,
+    }) => {
+      await page.goto(explorer());
+      await openGroup(page, ueGroup);
+      await page.locator('#ue-preset-current').click();
+      await expectShown(page, [ORBIT, LINTER]);
+      expect(search(page).get('ue')?.split(',').sort()).toEqual(['4.27', '5.4', '5.5']);
+      await expect(page.locator('#ue-preset-current')).toHaveClass(/is-active/);
+
+      await page.reload();
+      await expectShown(page, [ORBIT, LINTER]);
+      await expect(page.locator('#ue-preset-current')).toHaveClass(/is-active/);
+    });
+
+    test('given Current versions, when its chips are removed, then the full set comes back', async ({ page }) => {
+      await page.goto(explorer('?ue=5.5,5.4,4.27'));
+      await expectShown(page, [ORBIT, LINTER]);
+      for (const v of ['5.5', '5.4', '4.27']) {
+        await page.getByRole('button', { name: `Remove UE ${v}` }).click();
+      }
+      await expectShown(page, UNARCHIVED);
+      expect(search(page).has('ue')).toBe(false);
+      await expect(page.locator('#ue-preset-current')).not.toHaveClass(/is-active/);
+    });
+
+    test('when All versions is chosen, then every resource is shown, including the one with no version tag, and a reload keeps it', async ({
+      page,
+    }) => {
+      await page.goto(explorer());
+      await openGroup(page, ueGroup);
+      await page.locator('#ue-preset-all').click();
+      await expectShown(page, UNARCHIVED);
+      await expect(page.locator('input[name="filter-ue"][value="untagged"]')).toBeChecked();
+      expect(search(page).get('ue')?.split(',')).toContain('untagged');
+      await expect(page.locator('#ue-preset-all')).toHaveClass(/is-active/);
+
+      await page.reload();
+      await expectShown(page, UNARCHIVED);
+      await expect(page.locator('#ue-preset-all')).toHaveClass(/is-active/);
+    });
+
+    test('when No version tag is checked, then only resources without a version tag are shown, its chip says so and a reload keeps it', async ({
+      page,
+    }) => {
+      await page.goto(explorer());
+      await check(page, ueGroup, 'filter-ue', 'untagged');
+      await expectShown(page, [PENDING]);
+      expect(search(page).get('ue')).toBe('untagged');
+      await expect(page.locator('#active-filter-chips')).toContainText('No version tag');
+
+      await page.reload();
+      await expectShown(page, [PENDING]);
+      await expect(page.locator('input[name="filter-ue"][value="untagged"]')).toBeChecked();
+
+      await page.getByRole('button', { name: 'Remove UE No version tag' }).click();
+      await expectShown(page, UNARCHIVED);
+      expect(search(page).has('ue')).toBe(false);
+    });
+
+    test('when No version tag and 5.4 are checked, then resources matching either are shown', async ({ page }) => {
+      await page.goto(explorer());
+      await check(page, ueGroup, 'filter-ue', 'untagged');
+      await check(page, ueGroup, 'filter-ue', '5.4');
+      await expectShown(page, [ORBIT, PENDING]);
+      expect(search(page).get('ue')?.split(',').sort()).toEqual(['5.4', 'untagged']);
+    });
+
+    test('given No versions, then a reload keeps it, and removing its chip brings the full set back', async ({ page }) => {
+      await page.goto(explorer());
+      await openGroup(page, ueGroup);
+      await page.locator('#ue-preset-none').click();
+      await expectShown(page, []);
+
+      await page.reload();
+      await expectShown(page, []);
+      await expect(page.locator('#ue-preset-none')).toHaveClass(/is-active/);
+
+      await page.getByRole('button', { name: 'Remove UE No versions' }).click();
+      await expectShown(page, UNARCHIVED);
+      expect(new URL(page.url()).search).toBe('');
+    });
+
+    for (const preset of ['current', 'all', 'none']) {
+      test(`given the ${preset} preset, when Clear is chosen, then the version filter is reset`, async ({ page }) => {
+        await page.goto(explorer());
+        await openGroup(page, ueGroup);
+        await page.locator(`#ue-preset-${preset}`).click();
+        await page.locator('#clear-filters-btn').click();
+        await expectShown(page, UNARCHIVED);
+        expect(new URL(page.url()).search).toBe('');
+        await expect(page.locator('#ue-filter-list .is-active')).toHaveCount(0);
+        await expect(page.locator('#active-filter-chips')).toBeHidden();
+      });
+    }
+  });
+
   test('when Show archived is checked, then the archived resource is shown too, the URL records it and a reload keeps it', async ({
     page,
   }) => {
