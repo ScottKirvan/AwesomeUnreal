@@ -88,12 +88,12 @@ interface PaletteSpec {
 }
 
 const COLOR_PRESETS: Record<SocialGraphicColor, PaletteSpec> = {
-  indigo: { hue: 226, saturation: 20, lightness: 25, defaultPattern: 'grid' },
-  teal: { hue: 184, saturation: 20, lightness: 24, defaultPattern: 'circuit' },
-  amber: { hue: 32, saturation: 20, lightness: 23, defaultPattern: 'hex' },
-  emerald: { hue: 158, saturation: 19, lightness: 23, defaultPattern: 'waves' },
-  crimson: { hue: 344, saturation: 19, lightness: 24, defaultPattern: 'hex' },
-  slate: { hue: 218, saturation: 16, lightness: 24, defaultPattern: 'grid' },
+  indigo: { hue: 222, saturation: 22, lightness: 73, defaultPattern: 'grid' },
+  teal: { hue: 186, saturation: 21, lightness: 71, defaultPattern: 'circuit' },
+  amber: { hue: 34, saturation: 24, lightness: 74, defaultPattern: 'hex' },
+  emerald: { hue: 156, saturation: 20, lightness: 72, defaultPattern: 'waves' },
+  crimson: { hue: 346, saturation: 20, lightness: 74, defaultPattern: 'hex' },
+  slate: { hue: 212, saturation: 17, lightness: 72, defaultPattern: 'grid' },
 };
 
 const CATEGORY_GROUP_PALETTES: Record<string, PaletteSpec> = {
@@ -207,8 +207,8 @@ function wrapTitleLines(rawName: string): { lines: string[]; fontSize: number } 
 
 function hsl(h: number, s: number, l: number): string {
   const hue = ((Math.round(h) % 360) + 360) % 360;
-  const sat = Math.max(8, Math.min(48, Math.round(s)));
-  const light = Math.max(8, Math.min(42, Math.round(l)));
+  const sat = Math.max(8, Math.min(72, Math.round(s)));
+  const light = Math.max(12, Math.min(92, Math.round(l)));
   return `hsl(${hue}, ${sat}%, ${light}%)`;
 }
 
@@ -218,95 +218,129 @@ function buildPatternLayer(
   sat: number,
   hash: number,
 ): string {
-  const stroke = hsl(hue, sat + 6, 78);
-  const fill = hsl(hue, sat + 4, 72);
+  const line = hsl(hue, sat + 4, 46);
 
   if (pattern === 'circuit') {
-    const offset = (hash % 3) * 40;
+    const offset = (hash % 3) * 24;
     return [
-      `<g fill="none" stroke="${stroke}" stroke-width="2" stroke-opacity="0.14" stroke-linecap="round" stroke-linejoin="round">`,
-      `  <path d="M 80 ${120 + offset} H 320 V 260 H 540" />`,
-      `  <path d="M 960 90 V 210 H 1140 V ${340 + offset}" />`,
-      `  <path d="M 140 520 H 420 V 420 H 640" />`,
-      `  <path d="M 740 540 V 430 H 1040 V 500 H 1200" />`,
-      `</g>`,
-      `<g fill="${fill}" fill-opacity="0.18">`,
-      `  <circle cx="320" cy="260" r="6" />`,
-      `  <circle cx="540" cy="260" r="5" />`,
-      `  <circle cx="960" cy="210" r="6" />`,
-      `  <circle cx="420" cy="420" r="5" />`,
-      `  <circle cx="1040" cy="430" r="6" />`,
+      `<g fill="none" stroke="${line}" stroke-width="1.5" stroke-opacity="0.24" stroke-linecap="round" stroke-linejoin="round">`,
+      `  <path d="M 0 ${112 + offset} H 240" />`,
+      `  <path d="M 0 432 H 236 Q 276 432 276 472 V 640" />`,
+      `  <path d="M 0 510 H 126 Q 158 510 158 542 V 640" />`,
+      `  <path d="M 910 0 V 144 Q 910 172 938 172 H 1040" />`,
+      `  <path d="M 1126 0 V 302 Q 1126 330 1154 330 H 1280" />`,
       `</g>`,
     ].join('\n');
   }
 
   if (pattern === 'waves') {
-    const shift = (hash % 5) * 14;
+    const shift = (hash % 4) * 14;
     return [
-      `<g fill="none" stroke="${stroke}" stroke-width="2.5" stroke-opacity="0.13">`,
-      `  <path d="M -40 ${160 + shift} C 260 ${60 + shift}, 520 ${260 - shift}, 860 ${150 + shift} S 1180 ${80 + shift}, 1320 ${190 - shift}" />`,
-      `  <path d="M -40 ${340 - shift} C 300 ${240 + shift}, 620 ${440 - shift}, 960 ${320 + shift} S 1200 ${260 + shift}, 1320 ${360 - shift}" />`,
-      `  <path d="M -40 ${510 + shift} C 240 ${430 - shift}, 580 ${590 + shift}, 920 ${490 - shift} S 1180 ${450 - shift}, 1320 ${540 + shift}" />`,
+      `<g fill="none" stroke="${line}" stroke-width="1.75" stroke-opacity="0.2">`,
+      `  <path d="M -30 ${130 + shift} C 220 ${60 + shift}, 480 ${210 - shift}, 840 ${120 + shift} S 1140 ${70 + shift}, 1310 ${160 - shift}" />`,
+      `  <path d="M -30 ${510 + shift} C 240 ${440 - shift}, 540 ${580 + shift}, 900 ${490 - shift} S 1160 ${450 - shift}, 1310 ${530 + shift}" />`,
       `</g>`,
     ].join('\n');
   }
 
   if (pattern === 'hex') {
-    const xShift = (hash % 4) * 18;
+    const xShift = (hash % 4) * 16;
     return [
-      `<g fill="none" stroke="${stroke}" stroke-width="2" stroke-opacity="0.13">`,
-      `  <polygon points="${180 + xShift},70 250,110 250,190 ${180 + xShift},230 110,190 110,110" />`,
-      `  <polygon points="${1040 - xShift},120 1130,170 1130,270 ${1040 - xShift},320 950,270 950,170" />`,
-      `  <polygon points="${260 + xShift},410 340,455 340,545 ${260 + xShift},590 180,545 180,455" />`,
-      `  <polygon points="${1080 - xShift},390 1165,440 1165,540 ${1080 - xShift},590 995,540 995,440" />`,
+      `<g fill="none" stroke="${line}" stroke-width="1.5" stroke-opacity="0.22">`,
+      `  <path d="M 0 116 H ${210 + xShift} L ${250 + xShift} 156 V 260" />`,
+      `  <path d="M ${1020 - xShift} 0 V 110 L ${1060 - xShift} 150 H 1280" />`,
+      `  <path d="M 0 512 H ${240 + xShift} L ${276 + xShift} 548 V 640" />`,
+      `  <path d="M ${980 - xShift} 640 V 536 L ${1020 - xShift} 496 H 1280" />`,
       `</g>`,
     ].join('\n');
   }
 
   // 'grid'
   return [
-    `<g stroke="${stroke}" stroke-width="1.5" stroke-opacity="0.11">`,
-    `  <line x1="160" y1="0" x2="160" y2="640" />`,
-    `  <line x1="480" y1="0" x2="480" y2="640" />`,
-    `  <line x1="800" y1="0" x2="800" y2="640" />`,
-    `  <line x1="1120" y1="0" x2="1120" y2="640" />`,
-    `  <line x1="0" y1="160" x2="1280" y2="160" />`,
-    `  <line x1="0" y1="480" x2="1280" y2="480" />`,
+    `<g fill="none" stroke="${line}" stroke-width="1.5" stroke-opacity="0.22">`,
+    `  <path d="M 0 108 H 280" />`,
+    `  <path d="M 0 434 H 240 Q 276 434 276 470 V 640" />`,
+    `  <path d="M 914 0 V 142 Q 914 172 944 172 H 1280" />`,
+    `  <path d="M 1126 0 V 300 Q 1126 330 1156 330 H 1280" />`,
     `</g>`,
   ].join('\n');
 }
 
 function buildSilhouettes(hue: number, sat: number, hash: number, iconKey: ChipIconKey): string {
-  const s1 = hsl(hue + 2, sat + 4, 48);
-  const s2 = hsl(hue - 4, sat + 2, 58);
-  const lx1 = -40 + (hash % 40);
-  const ly1 = 360 + ((hash >> 3) % 45);
-  const rx1 = 980 + ((hash >> 5) % 40);
-  const ry1 = -35 + ((hash >> 7) % 35);
-  const rx2 = 1010 + ((hash >> 9) % 35);
-  const ry2 = 330 + ((hash >> 11) % 35);
+  const cardLight = hsl(hue - 4, sat - 4, 88);
+  const cardMid = hsl(hue, sat - 2, 82);
+  const headerBar = hsl(hue + 2, sat + 6, 56);
+  const darkInk = hsl(hue + 2, sat + 8, 52);
+  const barSoft = hsl(hue, sat, 76);
   const iconPaths = CHIP_ICON_PATHS[iconKey];
 
+  const dx = (hash % 3) * 10 - 10;
+  const dy = ((hash >> 3) % 3) * 8 - 8;
+
+  // 5x4 dot matrix in bottom-right
+  const dots: string[] = [];
+  for (let r = 0; r < 4; r += 1) {
+    for (let c = 0; c < 5; c += 1) {
+      dots.push(`<rect x="${1136 + c * 15}" y="${436 + r * 15}" width="6" height="6" rx="1.5" />`);
+    }
+  }
+
   return [
-    `<g fill="${s1}" fill-opacity="0.16">`,
-    `  <rect x="${lx1}" y="${ly1}" width="240" height="240" rx="28" />`,
-    `  <rect x="${lx1 + 120}" y="${ly1 + 80}" width="150" height="150" rx="22" />`,
-    `  <rect x="${rx1}" y="${ry1}" width="220" height="220" rx="26" />`,
-    `  <rect x="${rx2}" y="${ry2}" width="210" height="210" rx="24" />`,
+    // Soft translucent background blocks along edges (Google Play style)
+    `<g fill="${cardLight}" fill-opacity="0.34">`,
+    `  <rect x="-32" y="158" width="136" height="420" rx="28" />`,
+    `  <rect x="-12" y="254" width="212" height="148" rx="24" />`,
+    `  <rect x="812" y="92" width="176" height="58" rx="29" />`,
+    `  <circle cx="1160" cy="40" r="138" />`,
+    `  <rect x="946" y="378" width="366" height="294" rx="46" />`,
+    `  <rect x="916" y="492" width="112" height="184" rx="56" />`,
     `</g>`,
-    `<g fill="none" stroke="${s2}" stroke-width="1.5" stroke-opacity="0.22">`,
-    `  <line x1="70" y1="340" x2="70" y2="620" stroke-dasharray="4 6" />`,
-    `  <line x1="30" y1="530" x2="360" y2="530" stroke-dasharray="4 6" />`,
-    `  <line x1="940" y1="110" x2="1240" y2="110" />`,
-    `  <line x1="1060" y1="20" x2="1060" y2="290" stroke-dasharray="4 6" />`,
-    `  <circle cx="940" cy="110" r="7" />`,
-    `  <circle cx="1140" cy="110" r="10" />`,
-    `  <circle cx="1060" cy="480" r="8" />`,
-    `  <circle cx="1210" cy="540" r="78" />`,
+    `<g fill="${cardMid}" fill-opacity="0.28">`,
+    `  <rect x="1152" y="242" width="160" height="146" rx="28" />`,
+    `  <path d="M 1042 480 A 90 90 0 0 0 1042 640 Z" />`,
     `</g>`,
-    `<g fill="none" stroke="${s2}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.22">`,
-    `  <g transform="translate(88 92) scale(3.4)">${iconPaths}</g>`,
-    `  <g transform="translate(1070 430) scale(4.2) rotate(-14 12 12)">${iconPaths}</g>`,
+
+    // Top-left mini frosted card
+    `<g transform="translate(${140 + dx} ${62 + dy})">`,
+    `  <rect x="0" y="0" width="188" height="88" rx="10" fill="${cardLight}" fill-opacity="0.46" />`,
+    `  <path d="M 0 10 Q 0 0 10 0 H 178 Q 188 0 188 10 V 24 H 0 Z" fill="${headerBar}" fill-opacity="0.55" />`,
+    `  <line x1="82" y1="112" x2="188" y2="112" stroke="${darkInk}" stroke-width="3" stroke-dasharray="9 9" stroke-opacity="0.55" />`,
+    `</g>`,
+
+    // Bottom-left frosted window card + arc
+    `<g transform="translate(${218 + dx} ${470 + dy})">`,
+    `  <circle cx="192" cy="122" r="56" fill="${cardLight}" fill-opacity="0.42" />`,
+    `  <path d="M 192 22 A 76 76 0 0 1 258 76" fill="none" stroke="${cardLight}" stroke-width="6" stroke-opacity="0.65" />`,
+    `  <rect x="0" y="0" width="174" height="110" rx="10" fill="${cardLight}" fill-opacity="0.78" />`,
+    `  <path d="M 0 10 Q 0 0 10 0 H 164 Q 174 0 174 10 V 22 H 0 Z" fill="${headerBar}" fill-opacity="0.72" />`,
+    `  <rect x="28" y="42" width="66" height="8" rx="4" fill="${darkInk}" fill-opacity="0.58" />`,
+    `  <rect x="28" y="60" width="110" height="7" rx="3.5" fill="${barSoft}" fill-opacity="0.85" />`,
+    `  <rect x="28" y="76" width="84" height="7" rx="3.5" fill="${barSoft}" fill-opacity="0.7" />`,
+    `</g>`,
+
+    // Top-right frosted window card + arc
+    `<g transform="translate(${992 - dx} ${100 + dy})">`,
+    `  <path d="M -56 122 A 76 76 0 0 0 16 190" fill="none" stroke="${cardLight}" stroke-width="14" stroke-opacity="0.46" />`,
+    `  <rect x="0" y="0" width="188" height="114" rx="10" fill="${cardLight}" fill-opacity="0.82" />`,
+    `  <path d="M 0 10 Q 0 0 10 0 H 178 Q 188 0 188 10 V 22 H 0 Z" fill="${headerBar}" fill-opacity="0.74" />`,
+    `  <rect x="22" y="40" width="8" height="7" rx="2" fill="${darkInk}" fill-opacity="0.55" />`,
+    `  <rect x="22" y="56" width="8" height="7" rx="2" fill="${darkInk}" fill-opacity="0.45" />`,
+    `  <rect x="22" y="72" width="8" height="7" rx="2" fill="${darkInk}" fill-opacity="0.45" />`,
+    `  <rect x="48" y="40" width="62" height="7" rx="3.5" fill="${darkInk}" fill-opacity="0.58" />`,
+    `  <rect x="48" y="56" width="112" height="7" rx="3.5" fill="${barSoft}" fill-opacity="0.85" />`,
+    `  <rect x="48" y="72" width="88" height="7" rx="3.5" fill="${barSoft}" fill-opacity="0.7" />`,
+    `</g>`,
+
+    // Dot matrix & subtle dash line in bottom-right
+    `<g fill="${headerBar}" fill-opacity="0.38">${dots.join('')}</g>`,
+    `<line x1="872" y1="546" x2="1062" y2="546" stroke="${darkInk}" stroke-width="2.5" stroke-dasharray="60 12 10 12" stroke-opacity="0.48" />`,
+
+    // Category SVG silhouettes (clean corner motifs, never competing with center text)
+    `<g fill="none" stroke="${cardLight}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.7">`,
+    `  <g transform="translate(184 318) scale(3.8)">${iconPaths}</g>`,
+    `</g>`,
+    `<g fill="none" stroke="${darkInk}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.52">`,
+    `  <g transform="translate(972 418) scale(7.2) rotate(-18 12 12)">${iconPaths}</g>`,
     `</g>`,
   ].join('\n');
 }
@@ -322,7 +356,7 @@ export function generateSocialGraphicSvg(options: SocialGraphicOptions): string 
   const sat = palette.saturation;
   const baseLight = palette.lightness;
 
-  const bgTop = hsl(hue, sat, baseLight + 3);
+  const bgTop = hsl(hue, sat, baseLight + 2);
   const bgBottom = hsl(hue + 4, sat + 2, baseLight - 4);
   const gradId = `sg-bg-${hash.toString(36)}`;
 
@@ -336,14 +370,15 @@ export function generateSocialGraphicSvg(options: SocialGraphicOptions): string 
   const { lines, fontSize } = wrapTitleLines(options.name);
   const titleStartY = lines.length === 1 ? 348 : 322;
   const lineHeight = Math.round(fontSize * 1.24);
+  const titleColor = hsl(hue + 4, sat + 8, 16);
   const titleElements = lines
     .map((line, i) => {
       const y = titleStartY + i * lineHeight;
-      return `<text x="640" y="${y}" text-anchor="middle" fill="#f8fafc" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="${fontSize}" font-weight="700" letter-spacing="-0.02em">${escapeXml(line)}</text>`;
+      return `<text x="640" y="${y}" text-anchor="middle" fill="${titleColor}" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="${fontSize}" font-weight="700" letter-spacing="-0.02em">${escapeXml(line)}</text>`;
     })
     .join('\n  ');
 
-  const accentBarColor = hsl(hue, sat + 16, 62);
+  const accentBarColor = hsl(hue, sat + 16, 42);
 
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SOCIAL_GRAPHIC_WIDTH} ${SOCIAL_GRAPHIC_HEIGHT}" width="${SOCIAL_GRAPHIC_WIDTH}" height="${SOCIAL_GRAPHIC_HEIGHT}" role="img" aria-label="${escapeXml(options.name)}">`,
@@ -354,18 +389,18 @@ export function generateSocialGraphicSvg(options: SocialGraphicOptions): string 
     `    </linearGradient>`,
     `  </defs>`,
     `  <rect x="0" y="0" width="${SOCIAL_GRAPHIC_WIDTH}" height="${SOCIAL_GRAPHIC_HEIGHT}" fill="url(#${gradId})" />`,
-    `  <g id="pattern-${pattern}" opacity="0.55">`,
+    `  <g id="pattern-${pattern}">`,
     `    ${patternLayer}`,
     `  </g>`,
     `  <g id="silhouettes">`,
     `    ${silhouettesLayer}`,
     `  </g>`,
     `  <g id="category-pill">`,
-    `    <rect x="${pillX}" y="220" width="${pillTextWidth}" height="36" rx="18" fill="rgba(15, 23, 42, 0.34)" stroke="rgba(248, 250, 252, 0.2)" stroke-width="1" />`,
-    `    <text x="640" y="243" text-anchor="middle" fill="#e2e8f0" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="13" font-weight="600" letter-spacing="0.08em">${safeCategory}</text>`,
+    `    <rect x="${pillX}" y="220" width="${pillTextWidth}" height="36" rx="18" fill="rgba(255, 255, 255, 0.55)" stroke="rgba(15, 23, 42, 0.14)" stroke-width="1" />`,
+    `    <text x="640" y="243" text-anchor="middle" fill="${titleColor}" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="13" font-weight="600" letter-spacing="0.08em">${safeCategory}</text>`,
     `  </g>`,
     `  ${titleElements}`,
-    `  <rect x="604" y="${titleStartY + lines.length * lineHeight - 10}" width="72" height="3" rx="1.5" fill="${accentBarColor}" opacity="0.75" />`,
+    `  <rect x="604" y="${titleStartY + lines.length * lineHeight - 10}" width="72" height="3" rx="1.5" fill="${accentBarColor}" opacity="0.65" />`,
     `</svg>`,
   ].join('\n');
 }
