@@ -181,6 +181,17 @@ found. A commit or PR isn't finished until that check has run.
   granted by hand in D1 (`role_grants`, `ops_scopes`). It starts deploys only with the refresh GitHub
   App's optional secrets `GITHUB_REFRESH_APP_CLIENT_ID` and `GITHUB_REFRESH_APP_PRIVATE_KEY`
   (`cloudflare.md` §3, §5).
+- **Rank history:** DEVmeter (members) and plugin popularity are two separate algorithms in
+  `app/src/lib/devRank.ts` (`computeDevRanks`, `computePluginPopularityRanks`); each is the one
+  source for its badge (`members/[owner].astro` via `app/src/lib/memberPages.ts`, and
+  `resources/[id].astro`), the members directory order and its D1 history (`devrank_history`,
+  `plugin_rank_history`, planned in `worker/scripts/catalog-load.mjs`). Both rank the resources
+  the site shows (rejected left out) as of the catalog's `generatedAt` (`rankReferenceTime`), so
+  a build and a load of one catalog agree [Proposed — unconfirmed]. The badges' trend and the
+  history card (`RankTrend.astro`, `RankHistoryCard.astro`) fetch `GET /api/devrank-history` /
+  `GET /api/plugin-rank-history` (`worker/src/profile/members.ts`) in the browser
+  (`app/src/lib/rankHistoryClient.ts`); trend, stats and chart geometry are
+  `app/src/lib/rankTrend.ts`.
 - **Deploy:** `.github/workflows/deploy.yml` enriches once (`enrich` job), then the
   `cloudflare` job builds `app/` and `docs/` into one Workers Static Assets directory,
   applies D1 migrations, loads the catalog and runs `wrangler deploy`. Push to `main`, the

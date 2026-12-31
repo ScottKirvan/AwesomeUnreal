@@ -215,4 +215,23 @@ describe('given the load-catalog script, a migrated local D1 database and a loca
     expect(result.stderr).toMatch(/nope/);
     expect(records()).toEqual(before);
   });
+  it("when it loads, then the DEVmeter history ranks as of the catalog's generatedAt, as the site's pages do, and is stamped with the load time", () => {
+    // At NOW alice's fresh push puts her ahead; days later her recency has faded and bob leads.
+    const catalogFile = writeCatalog('ranks.json', [
+      record('alice-tool', { githubOwner: 'alice', githubStars: 0, defaultBranchCommittedAt: NOW }),
+      record('bob-tool', { githubOwner: 'bob', githubStars: 3 }),
+    ]);
+    const before = Date.now();
+    const loaded = loadLocal(catalogFile);
+    expect(loaded.stderr).toBe('');
+    expect(loaded.status).toBe(0);
+    const rows = query(
+      `SELECT owner_slug, dev_rank, recorded_at FROM devrank_history WHERE owner_slug IN ('alice', 'bob') ORDER BY owner_slug`,
+    );
+    expect(rows.map((r) => [r.owner_slug, r.dev_rank])).toEqual([
+      ['alice', 1],
+      ['bob', 2],
+    ]);
+    for (const r of rows) expect(Number(r.recorded_at)).toBeGreaterThanOrEqual(before);
+  }, 120_000);
 });

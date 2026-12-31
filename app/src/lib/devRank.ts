@@ -14,9 +14,25 @@ export interface PluginRankEntry {
   stars: number;
 }
 
+// Two separate rank algorithms, DEVmeter (members) and plugin popularity. Each is the one
+// source for its badge, its trend and its D1 history (the catalog load records what the
+// pages show), so they can never disagree. [Proposed — unconfirmed]: that they live here,
+// and that ranks are taken as of the catalog's generatedAt (rankReferenceTime) so a build
+// and a load of one catalog agree.
+
+/** The moment a catalog's ranks are computed at: its generatedAt, else `fallbackMs`. */
+export function rankReferenceTime(catalog: { generatedAt?: string }, fallbackMs = Date.now()): number {
+  const parsed = Date.parse(catalog.generatedAt ?? '');
+  return Number.isFinite(parsed) ? parsed : fallbackMs;
+}
+
+function shownOnSite<T extends { curation?: CatalogResource['curation'] }>(resources: ReadonlyArray<T>): T[] {
+  return resources.filter((r) => r.curation?.status !== 'rejected');
+}
+
 /**
- * Computes DEVmeter scores and 1-based ranks across all GitHub owners and non-bot contributors
- * in a catalog resource list, matching `members/[owner].astro`.
+ * DEVmeter scores and 1-based ranks across all GitHub owners and non-bot contributors of the
+ * resources the site shows (rejected ones are left out).
  */
 export function computeDevRanks(
   resources: ReadonlyArray<
@@ -28,10 +44,12 @@ export function computeDevRanks(
       | 'defaultBranchCommittedAt'
       | 'lastPushedAt'
       | 'contributors'
+      | 'curation'
     >
   >,
   nowMs = Date.now(),
 ): DevRankEntry[] {
+  const shown = shownOnSite(resources);
   const byOwner = new Map<
     string,
     {
@@ -40,7 +58,7 @@ export function computeDevRanks(
     }
   >();
 
-  for (const r of resources) {
+  for (const r of shown) {
     if (!r.githubOwner) continue;
     const key = r.githubOwner.toLowerCase();
     const existing = byOwner.get(key);
@@ -51,7 +69,7 @@ export function computeDevRanks(
     }
   }
 
-  for (const r of resources) {
+  for (const r of shown) {
     const ownerKey = (r.githubOwner ?? '').toLowerCase();
     for (const c of r.contributors ?? []) {
       if (c.isBot) continue;
@@ -98,7 +116,8 @@ export function computeDevRanks(
 }
 
 /**
- * Computes popularity scores and 1-based ranks across catalog resources using `popularScore()`.
+ * Popularity scores (`popularScore()`) and 1-based ranks across the resources the site shows
+ * (rejected ones are left out).
  */
 export function computePluginPopularityRanks(
   resources: ReadonlyArray<
@@ -121,7 +140,7 @@ export function computePluginPopularityRanks(
   >,
   nowMs = Date.now(),
 ): PluginRankEntry[] {
-  const scored = resources.map((r, idx) => {
+  const scored = shownOnSite(resources).map((r, idx) => {
     const pushedRaw = r.defaultBranchCommittedAt || r.lastPushedAt || '';
     const pushedAt = pushedRaw ? Date.parse(pushedRaw) || 0 : 0;
     const createdAt = r.repoCreatedAt ? Date.parse(r.repoCreatedAt) || 0 : 0;

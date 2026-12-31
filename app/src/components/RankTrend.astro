@@ -1,0 +1,70 @@
+---
+// A rank badge's trend, filled in by rankHistoryClient once the history loads; hidden until
+// then, and when there is no history or it fails to load. [Proposed — unconfirmed]: a green
+// up arrow and the places gained when the rank number got smaller, a red down arrow when it
+// grew, a muted dash when unchanged, nothing without history; and the badge wording
+// ("DEVmeter #N", "Popularity #N"). Icons: "arrow-up", "arrow-down" and "minus" from
+// Lucide (https://lucide.dev), ISC License, Copyright (c) Lucide Contributors.
+interface Props {
+  id: string;
+}
+
+const { id } = Astro.props;
+const svg = {
+  xmlns: 'http://www.w3.org/2000/svg',
+  width: 12,
+  height: 12,
+  viewBox: '0 0 24 24',
+  fill: 'none',
+  stroke: 'currentColor',
+  'stroke-width': 2.5,
+  'stroke-linecap': 'round',
+  'stroke-linejoin': 'round',
+  'aria-hidden': 'true',
+} as const;
+---
+
+<span class="rank-trend" id={id} data-rank-trend hidden>
+  <svg {...svg} class="rank-trend-icon rank-trend-up" data-trend-icon="up" hidden>
+    <path d="m5 12 7-7 7 7"></path>
+    <path d="M12 19V5"></path>
+  </svg>
+  <svg {...svg} class="rank-trend-icon rank-trend-down" data-trend-icon="down" hidden>
+    <path d="M12 5v14"></path>
+    <path d="m19 12-7 7-7-7"></path>
+  </svg>
+  <svg {...svg} class="rank-trend-icon rank-trend-same" data-trend-icon="same" hidden>
+    <path d="M5 12h14"></path>
+  </svg>
+  <span class="rank-trend-places" data-trend-places></span>
+  <span class="rank-trend-label" data-trend-label></span>
+</span>
+
+<style>
+  .rank-trend {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.1rem;
+    margin-left: 0.35rem;
+  }
+  .rank-trend-icon {
+    flex-shrink: 0;
+  }
+  .rank-trend-up {
+    color: var(--rank-up);
+  }
+  .rank-trend-down {
+    color: var(--rank-down);
+  }
+  .rank-trend-same {
+    color: var(--text-muted);
+  }
+  .rank-trend-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+</style>

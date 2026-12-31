@@ -3,7 +3,7 @@ import HeartIcon from '../components/HeartIcon.astro';
 import Layout from '../layouts/Layout.astro';
 import { evaluateMemberBadges, getBadgeIconUrl, loadBadgeManifest } from '../lib/badges.js';
 import { loadCatalog } from '../lib/catalog.js';
-import { computeDevMeterScore } from '../lib/sort.js';
+import { computeDevRanks, rankReferenceTime } from '../lib/devRank.js';
 import type { CatalogResource } from '../lib/types.js';
 
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
@@ -70,6 +70,9 @@ for (const r of catalog.resources) {
   }
 }
 
+const devRanks = new Map(
+  computeDevRanks(catalog.resources, rankReferenceTime(catalog)).map((entry) => [entry.ownerSlug, entry]),
+);
 const allDevSlugs = new Set([...byOwner.keys(), ...contribByLogin.keys()]);
 const members: MemberEntry[] = [];
 for (const slug of allDevSlugs) {
@@ -85,7 +88,6 @@ for (const slug of allDevSlugs) {
   const profile = sorted.find((r) => r.memberProfile)?.memberProfile ?? null;
   const createdBy = sorted.find((r) => r.upluginMeta?.createdBy)?.upluginMeta?.createdBy;
   const totalStars = sorted.reduce((s, r) => s + (r.githubStars ?? 0), 0);
-  const contribStars = sortedContribs.reduce((s, c) => s + (c.resource.githubStars ?? 0), 0);
   const totalContributions = sortedContribs.reduce((s, c) => s + c.contributions, 0);
   const sponsorable = sorted.some(
     (r) => (r.fundingLinks?.length ?? 0) > 0 || Boolean(r.memberProfile?.hasSponsorsListing),
@@ -95,13 +97,7 @@ for (const slug of allDevSlugs) {
     const ts = Date.parse(r.defaultBranchCommittedAt || r.lastPushedAt || '') || 0;
     return ts > max ? ts : max;
   }, 0);
-  const popularScore = computeDevMeterScore({
-    maintainedStars: totalStars,
-    contributedStars: contribStars,
-    maintainedCount: sorted.length,
-    contributedCount: sortedContribs.length,
-    latestPushedAt,
-  });
+  const devRank = devRanks.get(slug);
 
   const handle = sorted.length > 0 ? primary.githubOwner : (contribData?.login ?? slug);
   const topMerged = [...sorted, ...sortedContribs.map((c) => c.resource)].slice(0, 3);
@@ -144,18 +140,15 @@ for (const slug of allDevSlugs) {
     contributedCount: sortedContribs.length,
     totalContributions,
     totalStars,
-    popularScore,
-    rank: 0,
+    popularScore: devRank?.score ?? 0,
+    rank: devRank?.devRank ?? 0,
     latestPushedAt,
     topPlugins: topMerged.map((r) => ({ id: r.id, name: r.name, imageUrl: r.imageUrl })),
     earnedBadges,
   });
 }
 
-members.sort((a, b) => b.popularScore - a.popularScore);
-members.forEach((m, idx) => {
-  m.rank = idx + 1;
-});
+members.sort((a, b) => a.rank - b.rank);
 const claimedMembers = members.filter((m) => m.claimed);
 const topMaintainers = members.filter((m) => !m.claimed).slice(0, 4 - claimedMembers.length);
 const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);

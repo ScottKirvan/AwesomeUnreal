@@ -298,14 +298,16 @@ export const READ_PLUGIN_RANK_STATE_SQL =
  * their last recorded entry (or who have no prior entry).
  * @param {CatalogRecord[]} records
  * @param {Record<string, number> | undefined} latestDevRanks
- * @param {number} [recordedAtMs]
+ * @param {number} [recordedAtMs] when the rows are recorded
+ * @param {number} [rankedAtMs] the moment ranks are computed at; the site's pages use the
+ *   same one (rankReferenceTime), so a page and the history it is charted with agree
  * @returns {string[]}
  */
-export function planDevRankHistoryStatements(records, latestDevRanks, recordedAtMs = Date.now()) {
+export function planDevRankHistoryStatements(records, latestDevRanks, recordedAtMs = Date.now(), rankedAtMs = recordedAtMs) {
   if (!latestDevRanks) return [];
   const computed = computeDevRanks(
     /** @type {import('../../app/src/lib/types.js').CatalogResource[]} */ (/** @type {unknown} */ (records)),
-    recordedAtMs,
+    rankedAtMs,
   );
   const changed = computed.filter((entry) => latestDevRanks[entry.ownerSlug] !== entry.devRank);
   if (changed.length === 0) return [];
@@ -335,14 +337,16 @@ export function planDevRankHistoryStatements(records, latestDevRanks, recordedAt
  * changed since their last recorded entry (or who have no prior entry).
  * @param {CatalogRecord[]} records
  * @param {Record<string, number> | undefined} latestPluginRanks
- * @param {number} [recordedAtMs]
+ * @param {number} [recordedAtMs] when the rows are recorded
+ * @param {number} [rankedAtMs] the moment ranks are computed at; the site's pages use the
+ *   same one (rankReferenceTime), so a page and the history it is charted with agree
  * @returns {string[]}
  */
-export function planPluginRankHistoryStatements(records, latestPluginRanks, recordedAtMs = Date.now()) {
+export function planPluginRankHistoryStatements(records, latestPluginRanks, recordedAtMs = Date.now(), rankedAtMs = recordedAtMs) {
   if (!latestPluginRanks) return [];
   const computed = computePluginPopularityRanks(
     /** @type {import('../../app/src/lib/types.js').CatalogResource[]} */ (/** @type {unknown} */ (records)),
-    recordedAtMs,
+    rankedAtMs,
   );
   const changed = computed.filter((entry) => latestPluginRanks[entry.resourceId] !== entry.popularityRank);
   if (changed.length === 0) return [];
@@ -436,14 +440,17 @@ async function drainPending(target, keys) {
  * removed resources; those objects are deleted only once it has committed, so no image
  * row ever points at a deleted object, and a run that stops anywhere leaves its queue for
  * the next.
- * @param {{ records: CatalogRecord[], target: CatalogTarget }} options
+ * @param {{ records: CatalogRecord[], target: CatalogTarget, rankedAtMs?: number }} options
+ *   rankedAtMs: the moment the rank history's ranks are computed at (default: now)
  * @returns {Promise<{ inserted: number, updated: number, reordered: number, deleted: number, objectsDeleted: number, rowsWritten: number | null }>}
  */
-export async function loadCatalog({ records, target }) {
+export async function loadCatalog({ records, target, rankedAtMs }) {
   const state = await target.readState();
   const plan = planCatalogLoad(records, state);
-  const devRankStatements = planDevRankHistoryStatements(records, state.latestDevRanks);
-  const pluginRankStatements = planPluginRankHistoryStatements(records, state.latestPluginRanks);
+  const recordedAtMs = Date.now();
+  const rankedAt = rankedAtMs ?? recordedAtMs;
+  const devRankStatements = planDevRankHistoryStatements(records, state.latestDevRanks, recordedAtMs, rankedAt);
+  const pluginRankStatements = planPluginRankHistoryStatements(records, state.latestPluginRanks, recordedAtMs, rankedAt);
   const allStatements = [...plan.statements, ...devRankStatements, ...pluginRankStatements];
 
   let rowsWritten = await drainPending(target, state.pendingKeys);
