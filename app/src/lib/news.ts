@@ -21,7 +21,7 @@ export interface NewsItem {
   publishedAt: string;
   url: string;
   imageUrl?: string;
-  hearts: number;
+  sourceWeight?: number;
 }
 
 export interface NewsQuote {
@@ -51,7 +51,6 @@ export const NEWS_LEAD: NewsItem = {
   author: 'Epic Games Engineering',
   publishedAt: '2026-12-20',
   url: 'https://www.unrealengine.com/en-US/news',
-  hearts: 48,
 };
 
 export const NEWS_FEATURED: NewsItem[] = [
@@ -66,7 +65,6 @@ export const NEWS_FEATURED: NewsItem[] = [
     author: 'William Faucher',
     publishedAt: '2026-12-19',
     url: 'https://www.youtube.com/@WilliamFaucher',
-    hearts: 39,
   },
   {
     id: 'tom-looman-cpp-profiling',
@@ -79,7 +77,6 @@ export const NEWS_FEATURED: NewsItem[] = [
     author: 'Tom Looman',
     publishedAt: '2026-12-18',
     url: 'https://www.tomlooman.com',
-    hearts: 52,
   },
   {
     id: 'benui-slate-commonui',
@@ -92,7 +89,6 @@ export const NEWS_FEATURED: NewsItem[] = [
     author: 'Ben UI',
     publishedAt: '2026-12-16',
     url: 'https://benui.ca',
-    hearts: 31,
   },
 ];
 
@@ -117,7 +113,6 @@ export const NEWS_SPOTLIGHT: NewsItem[] = [
     author: 'Mike / Gamefromscratch',
     publishedAt: '2026-12-15',
     url: 'https://www.youtube.com/@gamefromscratch',
-    hearts: 27,
   },
   {
     id: 'unreal-sensei-world-building',
@@ -130,7 +125,6 @@ export const NEWS_SPOTLIGHT: NewsItem[] = [
     author: 'Unreal Sensei',
     publishedAt: '2026-12-12',
     url: 'https://www.youtube.com/@UnrealSensei',
-    hearts: 44,
   },
 ];
 
@@ -151,7 +145,6 @@ export const NEWS_SECTIONS: NewsSectionGroup[] = [
         author: 'Epic Games',
         publishedAt: '2026-12-20',
         url: 'https://www.unrealengine.com/rss',
-        hearts: 24,
       },
       {
         id: 'off-2',
@@ -164,7 +157,6 @@ export const NEWS_SECTIONS: NewsSectionGroup[] = [
         author: 'UE Community',
         publishedAt: '2026-12-17',
         url: 'https://forums.unrealengine.com',
-        hearts: 19,
       },
       {
         id: 'off-3',
@@ -177,7 +169,6 @@ export const NEWS_SECTIONS: NewsSectionGroup[] = [
         author: 'Epic Games',
         publishedAt: '2026-12-14',
         url: 'https://dev.epicgames.com/documentation/en-us/unreal-engine',
-        hearts: 15,
       },
     ],
   },
@@ -197,7 +188,6 @@ export const NEWS_SECTIONS: NewsSectionGroup[] = [
         author: 'Tom Looman',
         publishedAt: '2026-12-18',
         url: 'https://www.tomlooman.com',
-        hearts: 33,
       },
       {
         id: 'tut-2',
@@ -210,7 +200,6 @@ export const NEWS_SECTIONS: NewsSectionGroup[] = [
         author: 'Ben UI',
         publishedAt: '2026-12-16',
         url: 'https://benui.ca',
-        hearts: 22,
       },
       {
         id: 'tut-3',
@@ -223,7 +212,6 @@ export const NEWS_SECTIONS: NewsSectionGroup[] = [
         author: 'William Faucher',
         publishedAt: '2026-12-13',
         url: 'https://www.youtube.com/@WilliamFaucher',
-        hearts: 29,
       },
     ],
   },
@@ -243,7 +231,6 @@ export const NEWS_SECTIONS: NewsSectionGroup[] = [
         author: 'Game Developer Staff',
         publishedAt: '2026-12-19',
         url: 'https://www.gamedeveloper.com',
-        hearts: 18,
       },
       {
         id: 'ind-2',
@@ -256,7 +243,6 @@ export const NEWS_SECTIONS: NewsSectionGroup[] = [
         author: 'GI.biz Tech',
         publishedAt: '2026-12-15',
         url: 'https://www.gamesindustry.biz',
-        hearts: 21,
       },
       {
         id: 'ind-3',
@@ -269,7 +255,6 @@ export const NEWS_SECTIONS: NewsSectionGroup[] = [
         author: 'GameDev.net',
         publishedAt: '2026-12-11',
         url: 'https://www.gamedev.net',
-        hearts: 14,
       },
     ],
   },
@@ -289,7 +274,6 @@ export const NEWS_SECTIONS: NewsSectionGroup[] = [
         author: 'Anonymous',
         publishedAt: '2026-12-21',
         url: '#underground',
-        hearts: 17,
       },
       {
         id: 'ug-2',
@@ -302,7 +286,6 @@ export const NEWS_SECTIONS: NewsSectionGroup[] = [
         author: 'Anonymous',
         publishedAt: '2026-12-20',
         url: '#underground',
-        hearts: 26,
       },
       {
         id: 'ug-3',
@@ -315,7 +298,6 @@ export const NEWS_SECTIONS: NewsSectionGroup[] = [
         author: 'Anonymous',
         publishedAt: '2026-12-18',
         url: '#underground',
-        hearts: 31,
       },
     ],
   },

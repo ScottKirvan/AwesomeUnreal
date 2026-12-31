@@ -1,6 +1,5 @@
 import { formatNewsDate, type NewsItem } from './news.js';
 import type { NewsJournalData } from './newsIngestor.js';
-import { buildExampleReviews } from './reviews.js';
 import { socialGraphicDataUri } from './socialGraphic.js';
 import { sortUeVersionsDesc } from './sort.js';
 import type { CatalogOutput, CatalogResource } from './types.js';
@@ -16,12 +15,6 @@ export type FeedCardKind =
   | 'underground';
 export type HomeRowLayout = 'poster-row' | 'mixed-bento' | 'stacks-row' | 'creators-row';
 export type HomeRowAudience = 'all' | 'signed-in' | 'signed-out';
-
-export interface FeedCardStats {
-  upvotes: number;
-  comments: number;
-  impressions: string;
-}
 
 export interface FeedCardItem {
   id: string;
@@ -43,7 +36,6 @@ export interface FeedCardItem {
   compatStatus?: string | null;
   score?: number | null;
   ueVersion?: string | null;
-  stats: FeedCardStats;
   reason: string;
   span?: 'wide' | 'normal';
   undergroundHeadlines?: Array<{ title: string; href: string }>;
@@ -300,12 +292,6 @@ export function buildUndergroundSpotlight(
   };
 }
 
-function formatImpressions(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
-  return String(n);
-}
-
 function activityMs(r: CatalogResource): number {
   const raw = r.defaultBranchCommittedAt || r.lastPushedAt || '';
   return raw ? Date.parse(raw) || 0 : 0;
@@ -382,11 +368,6 @@ function resourceToCard(
       }),
     score: r.codeReview?.scope === 'full' ? (r.codeReview.overallScore ?? null) : null,
     ueVersion: topUe ?? null,
-    stats: {
-      upvotes: r.githubStars || 12,
-      comments: buildExampleReviews(r).length,
-      impressions: formatImpressions(Math.max(420, (r.githubStars || 25) * 42)),
-    },
     reason,
   };
 }
@@ -403,11 +384,6 @@ function newsToCard(item: NewsItem, base: string, span: 'wide' | 'normal' = 'nor
     tags: [item.sectionLabel, item.source].filter(Boolean),
     metaText: `${formatNewsDate(item.publishedAt)} · News`,
     imageUrl: item.imageUrl ?? null,
-    stats: {
-      upvotes: item.hearts || 18,
-      comments: Math.max(2, Math.round((item.hearts || 10) / 4)),
-      impressions: formatImpressions((item.hearts || 20) * 180),
-    },
     reason: `Featured in ${item.sectionLabel}`,
     span,
   };
@@ -429,11 +405,6 @@ function buildUndergroundCard(entries: UndergroundEntry[], base: string): FeedCa
     authorHandle: 'Au',
     tags: [],
     metaText: '',
-    stats: {
-      upvotes: 0,
-      comments: 0,
-      impressions: '0',
-    },
     reason: 'Top dispatches from Unreal Underground',
     undergroundHeadlines,
   };
@@ -474,46 +445,6 @@ export function buildHomeRows(
     ),
   );
 
-  const reviewCards: FeedCardItem[] = active
-    .slice()
-    .sort((a, b) => b.githubStars - a.githubStars)
-    .slice(0, 6)
-    .flatMap((r) =>
-      buildExampleReviews(r)
-        .slice(0, 1)
-        .map((rev) => ({
-          id: `review-${r.id}`,
-          kind: 'review' as const,
-          title: `${rev.authorHandle} reviewed ${r.name}`,
-          excerpt: `“${rev.title}” — ${rev.body}`,
-          detailHref: `${cleanBase}/resources/${r.id}/#community-reviews`,
-          externalUrl: r.subjectUrl,
-          subjectUrl: r.subjectUrl,
-          authorName: rev.authorHandle,
-          authorHandle: rev.authorHandle,
-          tags: [r.category, ...(rev.ueVersion ? [`UE ${rev.ueVersion}`] : [])],
-          metaText: shortDate(rev.createdAt),
-          imageUrl:
-            r.imageUrl ||
-            socialGraphicDataUri({
-              id: r.id,
-              name: r.name,
-              category: r.category,
-              categoryGroupSlug: r.categoryGroupSlug,
-            }),
-          rating: rev.rating,
-          compatStatus: rev.compatStatus,
-          ueVersion: rev.ueVersion ?? null,
-          stats: {
-            upvotes: Math.max(8, rev.rating * 7),
-            comments: 3,
-            impressions: formatImpressions(1850 + rev.rating * 240),
-          },
-          reason: `Recent ${rev.ueVersion ?? 'UE5'} compatibility review`,
-        })),
-    )
-    .slice(0, 4);
-
   const recentReleases = active
     .filter((r) => activityMs(r) > 0)
     .slice()
@@ -528,20 +459,16 @@ export function buildHomeRows(
 
   const mixedItems: FeedCardItem[] = [
     newsToCard(news.lead, cleanBase, 'wide'),
-    ...reviewCards.slice(0, 1),
     ...extraNews.slice(0, 1),
     ...recentReleases.slice(0, 1),
     ...quietGems.slice(0, 1),
     ...quietGems.slice(1, 2),
-    ...reviewCards.slice(1, 2),
     ...extraNews.slice(1, 2),
     ...recentReleases.slice(1, 2),
     ...extraNews.slice(2, 3),
-    ...reviewCards.slice(2, 3),
     ...recentReleases.slice(2, 3),
     ...quietGems.slice(2, 3),
     ...extraNews.slice(3, 5),
-    ...reviewCards.slice(3, 4),
     ...recentReleases.slice(3, 4),
     ...quietGems.slice(3, 4),
   ];
@@ -595,11 +522,6 @@ export function buildHomeRows(
           }),
       ),
       ueVersion: topUe ?? null,
-      stats: {
-        upvotes: s.items.reduce((sum, x) => sum + (x.githubStars || 10), 0),
-        comments: 6,
-        impressions: '4.2K',
-      },
       reason: 'Popular community project stack',
     };
   });
@@ -659,11 +581,6 @@ export function buildHomeRows(
         authorAvatarUrl: profile?.avatarUrl || `https://github.com/${login}.png?size=64`,
         tags: [...(hasSponsor ? ['Sponsor'] : []), top.category].filter(Boolean),
         metaText: `Top: ${top.name}`,
-        stats: {
-          upvotes: Math.max(12, totalStars),
-          comments: resources.length,
-          impressions: formatImpressions(Math.max(420, totalStars * 35)),
-        },
         reason: 'Active Unreal Engine plugin maintainer',
       };
     });

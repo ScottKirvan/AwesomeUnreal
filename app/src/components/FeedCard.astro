@@ -349,14 +349,14 @@ const cardClasses = [
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M9 18v-6H5l7-7 7 7h-4v6H9z"></path>
         </svg>
-        <span class="upvote-count">{item.stats.upvotes}</span>
+        <span class="upvote-count"></span>
       </button>
 
       <a href={item.detailHref} class="bottom-action" title="Comments & details">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
         </svg>
-        <span class="comments-count">{item.stats.comments}</span>
+        <span class="comments-count"></span>
       </a>
 
       <button type="button" class="bottom-action downvote-btn" aria-pressed="false" title="Downvote">
@@ -378,7 +378,7 @@ const cardClasses = [
           <line x1="12" y1="20" x2="12" y2="4"></line>
           <line x1="6" y1="20" x2="6" y2="14"></line>
         </svg>
-        <span class="impressions-count">{item.stats.impressions}</span>
+        <span class="impressions-count"></span>
       </span>
     </div>
   )}

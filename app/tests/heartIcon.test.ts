@@ -23,12 +23,6 @@ describe('hearts use the pink Lucide heart icon', () => {
     (page) => {
       const text = readFileSync(path.join(srcDir, page), 'utf8');
       expect(text).toContain('<HeartIcon');
-      expect(text).not.toContain('tone="plain"');
     },
   );
-
-  it('given the news heart counts, then they use the plain, uncoloured heart', () => {
-    const news = readFileSync(path.join(srcDir, 'pages/news.astro'), 'utf8');
-    expect(news).toMatch(/<HeartIcon[^>]*tone="plain"/);
-  });
 });

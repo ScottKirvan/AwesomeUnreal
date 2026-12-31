@@ -340,7 +340,7 @@ function buildNewsItem(
     publishedAt,
     url,
     ...(imageUrl ? { imageUrl } : {}),
-    hearts: Math.round(feed.sourceWeight * 18 + (imageUrl ? 10 : 0)),
+    sourceWeight: feed.sourceWeight,
   };
 }
 
@@ -393,7 +393,9 @@ export function scoreNewsItem(item: NewsItem, nowMs = Date.now()): number {
   const ts = Date.parse(item.publishedAt);
   const ageDays = Number.isNaN(ts) ? 30 : Math.max(0, (nowMs - ts) / 86_400_000);
   const recency = Math.exp(-ageDays / 21);
-  const popularity = 1 + (Math.max(0, item.hearts) / 25) + (item.imageUrl ? 0.2 : 0);
+  // Reproduces the earlier score of a made-up, rounded heart count exactly, so ranking is unchanged.
+  const weightPoints = Math.round((item.sourceWeight ?? 0) * 18 + (item.imageUrl ? 10 : 0));
+  const popularity = 1 + weightPoints / 25 + (item.imageUrl ? 0.2 : 0);
   return recency * popularity;
 }
 
@@ -624,7 +626,6 @@ export function catalogReleasesToNewsItems(
       publishedAt: toIsoDate(release.publishedAt),
       url,
       ...(r.imageUrl ? { imageUrl: r.imageUrl } : {}),
-      hearts: Math.min(99, Math.max(10, Math.round(Math.log10((r.githubStars ?? 0) + 10) * 12))),
     });
   }
   return items;

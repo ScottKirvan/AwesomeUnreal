@@ -66,6 +66,20 @@ describe('newsIngestor', () => {
     expect(items[0].publishedAt).toBe('2026-12-18');
   });
 
+  it('given a feed item, then it carries its feed weight for ranking and no heart count, since nobody hearts news yet', () => {
+    const xml = `<rss><channel><item><title>Unreal Lumen</title><link>https://example.com/l</link></item></channel></rss>`;
+    const [item] = parseFeedXml(xml, sampleRssFeed);
+    expect(item.sourceWeight).toBe(1.2);
+    expect(item).not.toHaveProperty('hearts');
+  });
+
+  it('given two equally fresh items, then the one from the heavier feed ranks first', () => {
+    const now = Date.parse('2026-12-22T00:00:00Z');
+    const light = newsItem({ id: 'light', url: 'https://example.com/light', sourceWeight: 0.45 });
+    const heavy = newsItem({ id: 'heavy', url: 'https://example.com/heavy', title: 'Other.', sourceWeight: 1.8 });
+    expect(rankNewsItems([light, heavy], now).map((i) => i.id)).toEqual(['heavy', 'light']);
+  });
+
   it('parses YouTube Atom entries and derives hqdefault.jpg thumbnail', () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom" xmlns:yt="http://www.youtube.com/xml/schemas/2015">
@@ -132,7 +146,7 @@ describe('newsIngestor', () => {
           publishedAt: '2026-10-01',
           url: 'https://example.com/a/?utm_source=rss',
           imageUrl: 'https://example.com/a.jpg',
-          hearts: 40,
+          sourceWeight: 1.2,
         },
         {
           id: 'dup',
@@ -145,7 +159,7 @@ describe('newsIngestor', () => {
           publishedAt: '2026-10-01',
           url: 'https://example.com/a',
           imageUrl: 'https://example.com/a.jpg',
-          hearts: 40,
+          sourceWeight: 1.2,
         },
         {
           id: 'new',
@@ -158,7 +172,7 @@ describe('newsIngestor', () => {
           publishedAt: '2026-12-21',
           url: 'https://example.com/b',
           imageUrl: 'https://example.com/b.jpg',
-          hearts: 40,
+          sourceWeight: 1.2,
         },
       ],
       now,
@@ -293,7 +307,7 @@ function newsItem(overrides: Partial<NewsItem>): NewsItem {
     author: 'Author',
     publishedAt: '2026-12-13',
     url: 'https://example.com/x',
-    hearts: 20,
+    sourceWeight: 1,
     ...overrides,
   };
 }
@@ -307,7 +321,7 @@ describe('near-duplicate news across sources', () => {
       title: 'Unreal Engine 5.9 is now available.',
       source: 'Unreal Engine News',
       url: 'https://www.unrealengine.com/news/ue-5-9',
-      hearts: 40,
+      sourceWeight: 1.8,
     });
     const us = newsItem({
       id: 'us',
@@ -315,7 +329,7 @@ describe('near-duplicate news across sources', () => {
       source: 'Unreal Source',
       url: 'https://unrealsource.com/d/unreal-engine-5-9/',
       publishedAt: '2026-12-14',
-      hearts: 20,
+      sourceWeight: 1,
     });
     const { ranked, duplicates } = rankNewsItemsWithReport([us, epic], now);
     expect(ranked.map((i) => i.id)).toEqual(['epic']);
@@ -446,6 +460,7 @@ describe('GitHub Releases to News', () => {
     });
     expect(releaseItems[0].summary).toContain('Added Async loader');
     expect(releaseItems[0].summary).toContain('Fixed crash on exit');
+    expect(releaseItems[0]).not.toHaveProperty('hearts');
 
     const journal = loadNewsJournal({ resources });
     const releasesSection = journal.sections.find((s) => s.id === 'releases');

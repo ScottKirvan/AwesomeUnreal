@@ -1,5 +1,4 @@
 ---
-import HeartIcon from '../components/HeartIcon.astro';
 import YouTubeIcon from '../components/YouTubeIcon.astro';
 import Layout from '../layouts/Layout.astro';
 import { formatNewsDate, loadNewsJournal } from '../lib/news.js';
@@ -333,9 +332,6 @@ const {
                   <div class="news-dir-meta">
                     <span>
                       {item.source} · {formatNewsDate(item.publishedAt)}
-                    </span>
-                    <span class="news-heart-pill" title="Community hearts (preview)">
-                      <HeartIcon label="Hearts" tone="plain" /> {item.hearts}
                     </span>
                   </div>
                 </li>
@@ -688,10 +684,6 @@ const {
     justify-content: space-between;
     font-size: 0.74rem;
     color: var(--text-muted);
-  }
-  .news-heart-pill {
-    color: var(--text-muted);
-    font-size: 0.74rem;
   }
   @media (max-width: 900px) {
     .news-lead,
