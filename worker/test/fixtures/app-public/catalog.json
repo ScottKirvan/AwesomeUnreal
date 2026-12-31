@@ -39,6 +39,7 @@
       "ueVersions": ["UE5"],
       "upluginMeta": {
         "friendlyName": "RemAbilityUtility",
+        "createdBy": "RemRemRemRe",
         "modules": [{ "name": "RemAbilityUtility", "type": "Runtime" }],
         "plugins": ["GameplayAbilities"],
         "supportedTargetPlatforms": [],
@@ -305,15 +306,115 @@
       "ueVersions": [
         "4.26"
       ],
-      "upluginMeta": null,
-      "moduleType": "runtime",
+      "upluginMeta": {
+        "friendlyName": "Legacy Weather FX",
+        "versionName": "2.1",
+        "category": "Effects",
+        "createdBy": "fixture-fx",
+        "createdByUrl": "https://github.com/fixture-fx",
+        "docsUrl": "https://fixture-fx.example/legacyweatherfx/docs",
+        "supportUrl": "https://github.com/fixture-fx/LegacyWeatherFX/issues",
+        "fabUrl": "https://www.fab.com/listings/00000000-0000-0000-0000-000000000000",
+        "engineVersion": "4.26.0",
+        "modules": [],
+        "plugins": [],
+        "supportedTargetPlatforms": ["Win64", "Mac"],
+        "hasPrebuiltBinaries": true,
+        "upluginPath": "LegacyWeatherFX.uplugin"
+      },
+      "moduleType": "unknown",
       "hasBuildCs": false,
       "aiReviewSummary": {
         "status": "stub",
         "summary": null
       },
       "readmeHtmlPath": null,
-      "updatedAt": "2026-12-18T15:10:49.913Z"
+      "updatedAt": "2026-12-18T15:10:49.913Z",
+      "codeReview": {
+        "scope": "full",
+        "evaluatedAt": "2026-12-21T09:30:00Z",
+        "branch": "master",
+        "overallScore": 58,
+        "slopWarning": {
+          "detected": true,
+          "label": "Suspected AI Slop / Unfinished Prototype",
+          "summary": "Detected 2 Unreal prototype/hallucination tells (placeholder-todos, no-automation-tests) alongside a big-bang commit shape.",
+          "triggers": ["placeholder-todos", "no-automation-tests", "git-big-bang-commits"]
+        },
+        "buckets": [
+          {
+            "id": "safety",
+            "label": "Safety",
+            "score": 35,
+            "findings": [
+              {
+                "bucket": "safety",
+                "severity": "fail",
+                "rule": "gitleaks-secrets",
+                "message": "gitleaks found a generic-api-key",
+                "evidence": "Config/DefaultWeather.ini:12",
+                "penalty": 35,
+                "earnedPoints": 0,
+                "maxPoints": 35
+              },
+              {
+                "bucket": "safety",
+                "severity": "fail",
+                "rule": "unexpected-binaries",
+                "message": "Found 1 prebuilt binary file(s) outside ThirdParty/.",
+                "evidence": "Binaries/Win64/UnrealEditor-LegacyWeatherFX.dll",
+                "penalty": 30,
+                "earnedPoints": 0,
+                "maxPoints": 30
+              }
+            ]
+          },
+          {
+            "id": "quality",
+            "label": "Code Quality",
+            "score": 60,
+            "findings": [
+              {
+                "bucket": "quality",
+                "severity": "warn",
+                "rule": "placeholder-todos",
+                "message": "Found 14 TODO/FIXME placeholder comment(s).",
+                "evidence": "Source/LegacyWeatherFX/Private/RainComponent.cpp",
+                "penalty": 15,
+                "earnedPoints": 5,
+                "maxPoints": 20
+              }
+            ]
+          },
+          {
+            "id": "style",
+            "label": "UE Style",
+            "score": 70,
+            "findings": []
+          },
+          {
+            "id": "health",
+            "label": "Repo Health",
+            "score": 75,
+            "findings": [
+              {
+                "bucket": "health",
+                "severity": "info",
+                "rule": "changelog-missing",
+                "message": "No CHANGELOG file found.",
+                "penalty": 5
+              },
+              {
+                "bucket": "health",
+                "severity": "pass",
+                "rule": "ci-present",
+                "message": "GitHub Actions CI workflow(s) present.",
+                "penalty": 0
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }
