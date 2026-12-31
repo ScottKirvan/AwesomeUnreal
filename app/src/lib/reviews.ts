@@ -22,6 +22,16 @@ export interface CommunityReviewItem {
   compatStatus: ReviewCompatStatus | null;
   platform: UePlatform | null;
   createdAt: string;
+  /** The catalog entry the review is about, or null when its subject isn't listed. */
+  resource?: ReviewedResource | null;
+}
+
+export interface ReviewedResource {
+  id: string;
+  name: string;
+  category: string;
+  categoryGroupSlug: string | null;
+  imageUrl: string | null;
 }
 
 /**
@@ -94,6 +104,24 @@ export async function fetchResourceReviews(
   try {
     const url = `${normalizeBase(base)}/api/reviews?subjectUrl=${encodeURIComponent(subjectUrl)}`;
     const res = await fetchFn(url, {
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { reviews?: unknown } | null;
+    return Array.isArray(data?.reviews) ? (data.reviews as CommunityReviewItem[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Fetches the newest reviews across the site from `GET /api/reviews?recent=`; `[]` on any failure. */
+export async function fetchRecentReviews(
+  base: string,
+  limit: number,
+  fetchFn: typeof fetch = fetch,
+): Promise<CommunityReviewItem[]> {
+  try {
+    const res = await fetchFn(`${normalizeBase(base)}/api/reviews?recent=${limit}`, {
       headers: { Accept: 'application/json' },
     });
     if (!res.ok) return [];

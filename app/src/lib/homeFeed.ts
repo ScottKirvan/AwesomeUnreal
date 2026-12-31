@@ -51,8 +51,10 @@ export interface HomeRowConfig {
   items: FeedCardItem[];
 }
 
-export interface BentoTile {
-  item: FeedCardItem;
+export type BentoItem = Pick<FeedCardItem, 'kind' | 'span'>;
+
+export interface BentoTile<T extends BentoItem = FeedCardItem> {
+  item: T;
   colStart: number;
   colSpan: number;
   rowStart: number;
@@ -131,7 +133,7 @@ export function isCorporateCreator(login: string, resources: CatalogResource[]):
 }
 
 function getBentoTileSpan(
-  item: FeedCardItem,
+  item: BentoItem,
   rowCount: number,
 ): { colSpan: number; rowSpan: number } {
   let colSpan = 1;
@@ -155,10 +157,10 @@ function getBentoTileSpan(
 }
 
 /** Packs mixed feed cards left-to-right into a deterministic 2D grid of `rowCount` rows. */
-export function packBentoTiles(items: FeedCardItem[], rowCount = 4): BentoTile[] {
+export function packBentoTiles<T extends BentoItem>(items: T[], rowCount = 4): BentoTile<T>[] {
   const rows = Math.max(1, Math.floor(rowCount));
   const occupied = new Set<string>();
-  const tiles: BentoTile[] = [];
+  const tiles: BentoTile<T>[] = [];
 
   const isFree = (colStart: number, rowStart: number, colSpan: number, rowSpan: number) => {
     if (rowStart + rowSpan - 1 > rows) return false;
@@ -297,7 +299,7 @@ function activityMs(r: CatalogResource): number {
   return raw ? Date.parse(raw) || 0 : 0;
 }
 
-function shortDate(iso: string | null | undefined): string {
+export function shortDate(iso: string | null | undefined): string {
   if (!iso) return 'Recent';
   const ms = Date.parse(iso);
   if (Number.isNaN(ms)) return 'Recent';

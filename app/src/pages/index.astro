@@ -13,6 +13,7 @@ import {
   buildUndergroundSpotlight,
   packBentoTiles,
 } from '../lib/homeFeed.js';
+import { REVIEW_CARD_TEMPLATE_ITEM } from '../lib/homeReviews.js';
 import { formatNewsDate, loadNewsJournal, searchableNewsItems } from '../lib/news.js';
 import { socialGraphicDataUri } from '../lib/socialGraphic.js';
 import { activeTimeframe, sortUeVersionsDesc } from '../lib/sort.js';
@@ -222,6 +223,10 @@ const newsSearchItems = searchableNewsItems(news);
             })()}
           </section>
         ))}
+
+        <template id="review-card-template">
+          <FeedCard item={REVIEW_CARD_TEMPLATE_ITEM} layout="mixed-bento" />
+        </template>
 
         {(standouts.length > 0 || undergroundSpotlight) && (
           <section class="feed-row-section underground-picks-section" data-row-id="underground-picks">
@@ -796,6 +801,14 @@ const newsSearchItems = searchableNewsItems(news);
     setUndergroundPinned,
     writeHiddenFeedEntries,
   } from '../lib/hiddenFeed.js';
+  import { packBentoTiles, type FeedCardKind } from '../lib/homeFeed.js';
+  import {
+    fillReviewCard,
+    recentReviewToCard,
+    REVIEW_CARD_SLOTS,
+    withReviewCards,
+  } from '../lib/homeReviews.js';
+  import { fetchRecentReviews } from '../lib/reviews.js';
   import {
     compareByKey,
     DEFAULT_SORT,
@@ -2010,14 +2023,54 @@ const newsSearchItems = searchableNewsItems(news);
       }
     }
 
+    async function addRecentReviewCards() {
+      const strip = document.querySelector<HTMLElement>('section[data-row-id="mixed-feed"] .feed-strip');
+      const template = document.getElementById('review-card-template');
+      const prototype = template instanceof HTMLTemplateElement ? template.content.firstElementChild : null;
+      if (!strip || !prototype) return;
+
+      const reviewCards = (await fetchRecentReviews(base, REVIEW_CARD_SLOTS.length))
+        .map((review) => recentReviewToCard(review, base))
+        .filter((item) => item !== null)
+        .map((item) => {
+          const card = prototype.cloneNode(true) as HTMLElement;
+          fillReviewCard(card, item);
+          return card;
+        });
+      if (!reviewCards.length) return;
+
+      const feedCards = Array.from(strip.querySelectorAll<HTMLElement>(':scope > .feed-card'));
+      const tiles = packBentoTiles(
+        withReviewCards(feedCards, reviewCards).map((el) => ({
+          el,
+          kind: el.getAttribute('data-card-kind') as FeedCardKind,
+          span: el.classList.contains('feed-card--wide') ? ('wide' as const) : undefined,
+        })),
+        4,
+      );
+      const endCard = strip.querySelector<HTMLElement>('.strip-end-card');
+      for (const tile of tiles) {
+        tile.item.el.style.gridColumn = `${tile.colStart} / span ${tile.colSpan}`;
+        tile.item.el.style.gridRow = `${tile.rowStart} / span ${tile.rowSpan}`;
+        strip.insertBefore(tile.item.el, endCard);
+      }
+      if (endCard) {
+        endCard.style.gridColumn = String(Math.max(...tiles.map((t) => t.colStart + t.colSpan - 1)) + 1);
+      }
+    }
+
     applyUndergroundPinState(isUndergroundPinned());
     applyPersistedHidden();
 
-    void hydrateWatches();
-    void hydrateStacks();
-    void hydrateRatingsSummaries();
-    void hydrateEngagement();
-    setupImpressionTracking();
+    void (async () => {
+      await addRecentReviewCards();
+      applyPersistedHidden();
+      void hydrateWatches();
+      void hydrateStacks();
+      void hydrateRatingsSummaries();
+      void hydrateEngagement();
+      setupImpressionTracking();
+    })();
 
     document.addEventListener('click', async (e) => {
       const target = e.target;

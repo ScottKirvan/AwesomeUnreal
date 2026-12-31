@@ -406,6 +406,78 @@ describe('Reviews & Ratings API (/api/reviews, /api/ratings-summary)', () => {
     });
   });
 
+  describe('GET /api/reviews?recent=', () => {
+    const listedUrl = 'https://github.com/Voxel/VoxelPlugin';
+    const unlistedUrl = 'https://github.com/Someone/NotListed';
+
+    async function seedRecentReviews() {
+      await seedUser({ did: 'did:plc:r1', handle: 'r1.bsky.social' });
+      await seedUser({ did: 'did:plc:r2', handle: 'r2.bsky.social' });
+      await seedUser({ did: 'did:plc:r3', handle: 'r3.bsky.social', suspended: true });
+      const record = {
+        id: 'voxel-1',
+        name: 'Voxel Plugin',
+        subjectUrl: listedUrl,
+        category: 'Procedural',
+        categorySlug: 'procedural',
+        categoryGroupSlug: 'plugins',
+        sourceType: 'github',
+        ueVersions: ['5.6'],
+        moduleType: 'runtime',
+        isArchived: false,
+        githubStars: 10,
+        imageUrl: 'https://cdn.example.com/voxel.png',
+        updatedAt: '2026-12-01T00:00:00Z',
+      };
+      const insertReview = baseEnv.DB.prepare(
+        `INSERT INTO reviews (at_uri, author_did, subject_url, rating, title, body, compat_status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      );
+      await baseEnv.DB.batch([
+        baseEnv.DB.prepare('INSERT INTO resources (id, record_json) VALUES (?, ?)').bind(
+          record.id,
+          JSON.stringify(record),
+        ),
+        insertReview.bind('at://did:plc:r1/org.awesomeunreal.review/1', 'did:plc:r1', listedUrl, 5, 'Oldest', 'b', 'works', '2026-12-01T00:00:00Z'),
+        insertReview.bind('at://did:plc:r2/org.awesomeunreal.review/2', 'did:plc:r2', unlistedUrl, 3, 'Middle', 'b', 'works', '2026-12-02T00:00:00Z'),
+        insertReview.bind('at://did:plc:r1/org.awesomeunreal.review/3', 'did:plc:r1', listedUrl, 4, 'Newest', 'b', 'needs-patch', '2026-12-03T00:00:00Z'),
+        insertReview.bind('at://did:plc:r3/org.awesomeunreal.review/4', 'did:plc:r3', listedUrl, 1, 'Suspended', 'b', 'broken', '2026-12-04T00:00:00Z'),
+      ]);
+    }
+
+    async function getRecent(query: string) {
+      const res = await handle(new Request(`${ORIGIN}/api/reviews?${query}`), baseEnv, makeCtx(), dummyCache);
+      return { res, body: (await res.json()) as { reviews?: Array<Record<string, unknown>>; error?: string } };
+    }
+
+    it('given reviews across plugins, then it returns the newest from active accounts, newest first, up to the limit', async () => {
+      await seedRecentReviews();
+      const { res, body } = await getRecent('recent=2');
+      expect(res.status).toBe(200);
+      expect(body.reviews?.map((r) => r.title)).toEqual(['Newest', 'Middle']);
+    });
+
+    it('given a review of a listed plugin, then it carries that plugin, and an unlisted subject carries none', async () => {
+      await seedRecentReviews();
+      const { body } = await getRecent('recent=5');
+      const byTitle = new Map(body.reviews?.map((r) => [r.title, r]));
+      expect(byTitle.get('Newest')?.resource).toEqual({
+        id: 'voxel-1',
+        name: 'Voxel Plugin',
+        category: 'Procedural',
+        categoryGroupSlug: 'plugins',
+        imageUrl: 'https://cdn.example.com/voxel.png',
+      });
+      expect(byTitle.get('Middle')?.resource).toBeNull();
+    });
+
+    it.each(['recent=0', 'recent=21', 'recent=abc'])('given %s, then it is refused as an invalid parameter', async (query) => {
+      const { res, body } = await getRecent(query);
+      expect(res.status).toBe(400);
+      expect(body.error).toBe('invalid_parameter');
+    });
+  });
+
   describe('GET /api/ratings-summary', () => {
     it('computes accurate averageRating, ratingCount, reviewCount, and compat counts excluding suspended accounts', async () => {
       await seedUser({ did: 'did:plc:u1', handle: 'u1.bsky.social' });

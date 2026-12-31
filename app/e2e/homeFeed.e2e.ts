@@ -35,3 +35,61 @@ test('given no community stacks, then the homepage shows no stacks row and no in
   await expect(page.locator('section[data-row-id="stacks"] .feed-card')).toHaveCount(0);
   await expect(page.locator('body')).not.toContainText(/UE5 Gameplay & AI Starter|sandboxen\.bsky\.social/);
 });
+
+const pluginId = 'remremremre-remabilityutility-1fd781';
+
+function recentReview(overrides: Record<string, unknown>) {
+  return {
+    atUri: 'at://did:plc:a/org.awesomeunreal.review/1',
+    authorDid: 'did:plc:a',
+    authorHandle: 'alice.bsky.social',
+    authorDisplayName: 'Alice',
+    authorAvatarUrl: null,
+    authorGithubLogin: null,
+    subjectUrl: 'https://github.com/RemRemRemRe/RemAbilityUtility',
+    rating: 4,
+    title: '<img src=x onerror="window.__injected=1">',
+    body: 'Works fine in 5.6.',
+    ueVersion: '5.6',
+    compatStatus: 'needs-patch',
+    platform: 'Win64',
+    createdAt: '2026-12-20T10:00:00Z',
+    resource: { id: pluginId, name: 'RemAbilityUtility', category: 'Ability System', categoryGroupSlug: null, imageUrl: null },
+    ...overrides,
+  };
+}
+
+test("given recent reviews, then a listed plugin's review joins the mixed feed as a card and an unlisted subject's does not", async ({
+  page,
+}) => {
+  await page.route(
+    (url) => url.pathname.endsWith('/api/reviews') && url.searchParams.has('recent'),
+    (route) =>
+      route.fulfill({
+        json: {
+          ok: true,
+          reviews: [
+            recentReview({}),
+            recentReview({ atUri: 'at://did:plc:b/org.awesomeunreal.review/2', subjectUrl: 'https://example.com/x', resource: null }),
+          ],
+        },
+      }),
+  );
+  await page.goto(`${site.origin}${base}`);
+
+  const strip = page.locator('section[data-row-id="mixed-feed"] .feed-strip');
+  const card = strip.locator('.feed-card--review');
+  await expect(card).toHaveCount(1);
+  await expect(strip.locator('.feed-card').nth(1)).toHaveAttribute('data-card-kind', 'review');
+  await expect(card).toContainText('@alice.bsky.social reviewed RemAbilityUtility');
+  await expect(card).toContainText('<img src=x onerror="window.__injected=1">');
+  await expect(card.locator('.badge-stars')).toHaveText('★★★★');
+  await expect(card).toContainText('UE 5.6 needs-patch');
+  await expect(card.locator('.author-monogram')).toHaveText('A');
+  await expect(card.locator('a.feed-card-body')).toHaveAttribute('href', `${base}resources/${pluginId}/#community-reviews`);
+  expect(
+    await card.evaluate((el) => [(el as HTMLElement).style.gridColumnEnd, (el as HTMLElement).style.gridRowEnd]),
+  ).toEqual(['span 2', 'span 1']);
+  expect(await page.evaluate(() => (window as unknown as { __injected?: number }).__injected)).toBeUndefined();
+  expect(await strip.innerHTML()).not.toContain('__REVIEW_');
+});
