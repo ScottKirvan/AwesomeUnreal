@@ -1,13 +1,13 @@
 import { computeDevMeterScore, popularScore, ueVersionScore } from './sort.js';
 import type { CatalogResource } from './types.js';
 
-export interface DevRankEntry {
+interface DevRankEntry {
   ownerSlug: string;
   devRank: number;
   score: number;
 }
 
-export interface PluginRankEntry {
+interface PluginRankEntry {
   resourceId: string;
   popularityRank: number;
   score: number;
