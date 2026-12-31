@@ -6,34 +6,14 @@ export {
   LEXICON_NAMESPACE,
   LEXICON_NSIDS,
   parseNsid,
-  type LexiconName,
 } from './namespace.js';
-export { normalizeSubjectUrl, type NormalizeSubjectUrlOptions } from './subjectUrl.js';
+export { normalizeSubjectUrl } from './subjectUrl.js';
 export type {
   AuthorMetaRecord,
-  CompatibilityStatus,
-  FeedModuleType,
-  FeedQuery,
   FeedRecord,
-  LexiconArrayDef,
-  LexiconDocument,
-  LexiconIntegerDef,
-  LexiconObjectDef,
-  LexiconPropertyDef,
-  LexiconRecordDef,
-  LexiconRecordMap,
-  LexiconRefDef,
-  LexiconStringDef,
-  MediaItem,
-  ProfileLink,
-  ProfileLinkPlatform,
   ProfileRecord,
-  ProfileSource,
   ReviewRecord,
-  StackItem,
   StackRecord,
-  UeCompatibility,
-  UePlatform,
   WatchRecord,
 } from './types.js';
 export {
@@ -45,6 +25,4 @@ export {
   utf8ByteLength,
   validateByNsid,
   validateRecord,
-  type ValidationIssue,
-  type ValidationResult,
 } from './validate.js';

@@ -1,7 +1,7 @@
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-export interface PublicEcJwk {
+interface PublicEcJwk {
   kty: 'EC';
   crv: 'P-256';
   x: string;
@@ -11,48 +11,48 @@ export interface PublicEcJwk {
   kid?: string;
 }
 
-export interface PrivateEcJwk extends PublicEcJwk {
+interface PrivateEcJwk extends PublicEcJwk {
   d: string;
   key_ops?: string[];
   ext?: boolean;
 }
 
-export interface PublicJwks {
+interface PublicJwks {
   keys: PublicEcJwk[];
 }
 
-export interface PkcePair {
+interface PkcePair {
   verifier: string;
   challenge: string;
   method: 'S256';
 }
 
-export interface DpopKeyPair {
+interface DpopKeyPair {
   privateJwk: PrivateEcJwk;
   publicJwk: PublicEcJwk;
   privateJwkJson: string;
 }
 
-export interface AuthServerMetadata {
+interface AuthServerMetadata {
   issuer: string;
   authorization_endpoint: string;
   token_endpoint: string;
   pushed_authorization_request_endpoint: string;
 }
 
-export interface ResolvedIdentity {
+interface ResolvedIdentity {
   did: string;
   handle: string | null;
   pdsUrl: string;
 }
 
-export interface ParResult {
+interface ParResult {
   requestUri: string;
   expiresIn: number;
   dpopNonce?: string;
 }
 
-export interface TokenExchangeResult {
+interface TokenExchangeResult {
   accessToken: string;
   refreshToken: string | null;
   expiresIn: number | null;
@@ -194,7 +194,7 @@ function normalizeHtu(htu: string): string {
   return url.toString();
 }
 
-export interface SignDpopProofInput {
+interface SignDpopProofInput {
   privateJwk: PrivateEcJwk | string;
   htm: string;
   htu: string;
@@ -232,7 +232,7 @@ export async function signDpopProof(input: SignDpopProofInput): Promise<string> 
   );
 }
 
-export interface SignClientAssertionInput {
+interface SignClientAssertionInput {
   privateJwkJson: string;
   clientId: string;
   audience: string;
@@ -455,7 +455,7 @@ async function postWithDpopRetry(
   throw new OAuthFlowError('dpop_nonce_retry_failed', 'DPoP nonce retry exhausted', 502);
 }
 
-export interface PushAuthorizationRequestInput {
+interface PushAuthorizationRequestInput {
   parEndpoint: string;
   issuer: string;
   clientId: string;
@@ -523,7 +523,7 @@ export async function pushAuthorizationRequest(input: PushAuthorizationRequestIn
   };
 }
 
-export interface ExchangeAuthorizationCodeInput {
+interface ExchangeAuthorizationCodeInput {
   tokenEndpoint: string;
   issuer: string;
   clientId: string;
@@ -597,7 +597,7 @@ export async function exchangeAuthorizationCode(
   };
 }
 
-export interface RefreshTokensInput {
+interface RefreshTokensInput {
   tokenEndpoint: string;
   issuer: string;
   clientId: string;
@@ -608,7 +608,7 @@ export interface RefreshTokensInput {
   fetchFn?: FetchLike;
 }
 
-export interface RefreshTokensResult {
+interface RefreshTokensResult {
   accessToken: string;
   refreshToken: string | null;
   expiresIn: number | null;

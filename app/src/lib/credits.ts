@@ -1,12 +1,12 @@
 import { CANDIDATE_NEWS_FEEDS, type NewsFeedSource } from './newsIngestor.js';
 
-export interface Credit {
+interface Credit {
   name: string;
   href: string;
   note?: string;
 }
 
-export interface CreditGroup {
+interface CreditGroup {
   title: string;
   credits: Credit[];
 }

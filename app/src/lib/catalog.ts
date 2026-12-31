@@ -4,7 +4,7 @@ import { applyCurationOverrides, loadCurationData, type CurationData } from './c
 import { normalizeUeVersions } from './uplugin.js';
 import type { CatalogOutput, CatalogResource, CodeReviewReport } from './types.js';
 
-export interface SavedCodeReviewRecord {
+interface SavedCodeReviewRecord {
   commitSha?: string;
   branch?: string;
   codeReview: CodeReviewReport;
@@ -47,7 +47,7 @@ export function loadCatalog(options: { includeRejected?: boolean } = {}): Catalo
   };
 }
 
-export interface SiteResourceOptions {
+interface SiteResourceOptions {
   curation?: CurationData;
   reviewsDir?: string;
   includeRejected?: boolean;

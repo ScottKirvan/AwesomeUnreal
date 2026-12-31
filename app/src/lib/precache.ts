@@ -5,7 +5,7 @@ export function parsePrecacheUrls(swSource: string): string[] {
   return [...swSource.matchAll(/\burl:\s*(["'`])(.*?)\1/g)].map((match) => match[2]);
 }
 
-export interface PrecacheHost {
+interface PrecacheHost {
   scope: string;
   files: ReadonlySet<string>;
   /** Scope-relative path prefixes that must never be precached. */
@@ -15,16 +15,16 @@ export interface PrecacheHost {
 }
 
 // Detail pages and README previews are cached at runtime when opened, never precached.
-export const APP_SHELL_EXCLUDED_PREFIXES = ['resources/', 'readmes/'] as const;
+const APP_SHELL_EXCLUDED_PREFIXES = ['resources/', 'readmes/'] as const;
 
 // A precached page is served before the network, so a deploy would show the old page until the
 // new service worker installs. Pages are network-first; only the offline 404 page is precached.
-export const PRECACHED_PAGES = ['404.html'] as const;
+const PRECACHED_PAGES = ['404.html'] as const;
 
 // Static hosts (GitHub Pages, Workers Static Assets) answer 200 only for a file's own
 // path or for a directory path ending in "/" with an index.html. Anything else is a
 // redirect or a 404, which fails the service worker install.
-export function precacheFilePath(url: string, scope: string): string | null {
+function precacheFilePath(url: string, scope: string): string | null {
   const origin = 'https://host.invalid';
   const { pathname } = new URL(url, new URL(scope, origin));
   if (!pathname.startsWith(scope)) return null;
@@ -61,7 +61,7 @@ export function findPrecacheProblems(urls: readonly string[], host: PrecacheHost
   return problems;
 }
 
-export interface BuildAudit {
+interface BuildAudit {
   problems: string[];
   entries: number;
   bytes: number;

@@ -1,5 +1,5 @@
 export const JSON_CONTENT_TYPE = 'application/json; charset=utf-8';
-export const READ_METHODS = 'GET, HEAD';
+const READ_METHODS = 'GET, HEAD';
 
 export function json(body: unknown, init: ResponseInit = {}): Response {
   return jsonText(JSON.stringify(body), init);

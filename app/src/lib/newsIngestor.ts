@@ -28,7 +28,7 @@ export interface NewsJournalData {
   items?: NewsItem[];
 }
 
-export const NEWS_SECTION_HEADINGS: Array<Omit<NewsSectionGroup, 'items'>> = [
+const NEWS_SECTION_HEADINGS: Array<Omit<NewsSectionGroup, 'items'>> = [
   {
     id: 'official',
     title: 'Official & Engine',
@@ -251,7 +251,7 @@ function findImageUrl(block: string): string | undefined {
   return undefined;
 }
 
-export function isYouTubeShortUrl(url: string): boolean {
+function isYouTubeShortUrl(url: string): boolean {
   try {
     const u = new URL(url.trim());
     const host = u.hostname.toLowerCase();
@@ -416,7 +416,7 @@ export function parseGhostPosts(body: string, feed: NewsFeedSource): NewsItem[] 
   return items;
 }
 
-export function scoreNewsItem(item: NewsItem, nowMs = Date.now()): number {
+function scoreNewsItem(item: NewsItem, nowMs = Date.now()): number {
   const ts = Date.parse(item.publishedAt);
   const ageDays = Number.isNaN(ts) ? 30 : Math.max(0, (nowMs - ts) / 86_400_000);
   const recency = Math.exp(-ageDays / 21);
@@ -426,7 +426,7 @@ export function scoreNewsItem(item: NewsItem, nowMs = Date.now()): number {
   return recency * popularity;
 }
 
-export interface NewsDuplicate {
+interface NewsDuplicate {
   dropped: NewsItem;
   keptAs: NewsItem;
 }

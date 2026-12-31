@@ -27,7 +27,7 @@ export function loadCurationData(filePath?: string): CurationData {
 }
 
 /** Look up a human curation override by resource id or lowercase owner/repo key. */
-export function lookupCurationOverride(
+function lookupCurationOverride(
   curation: CurationData,
   resource: Pick<CatalogResource, 'id' | 'githubOwner' | 'githubRepo'>,
 ): CurationOverride | null {

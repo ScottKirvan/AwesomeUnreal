@@ -1,11 +1,11 @@
-export type TokenStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+type TokenStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 import {
   AUTH_ERROR_MESSAGES,
   type AuthErrorCode,
   DEFAULT_AUTH_ERROR_MESSAGE,
 } from './authErrorCodes.js';
 
-export const SIGNED_IN_COOKIE_NAME = 'au_signed_in';
+const SIGNED_IN_COOKIE_NAME = 'au_signed_in';
 
 export interface GitHubLinkSummary {
   githubUserId: string;
@@ -28,7 +28,7 @@ export interface MeResponse {
 
 export type MeUser = MeResponse;
 
-export interface ClickModifiers {
+interface ClickModifiers {
   ctrlKey?: boolean;
   metaKey?: boolean;
   shiftKey?: boolean;

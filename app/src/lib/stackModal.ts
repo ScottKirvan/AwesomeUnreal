@@ -7,7 +7,7 @@ import {
 } from './communityCollections.js';
 import { normalizeSubjectUrl } from './subjectUrl.js';
 
-export interface StackModalTarget {
+interface StackModalTarget {
   title: string;
   subjectUrl: string;
 }

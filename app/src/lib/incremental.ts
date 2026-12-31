@@ -5,7 +5,7 @@ import { normalizeSubjectUrl } from './url.js';
 
 export type EnrichMode = 'incremental' | 'full' | 'single' | 'slice';
 
-export interface EnrichPlan {
+interface EnrichPlan {
   toEnrich: ParsedEntry[];
   cachedToKeep: CatalogResource[];
 }
@@ -109,13 +109,13 @@ export function unreferencedReadmeFiles(fileNames: string[], resources: CatalogR
   return fileNames.filter((name) => name.endsWith('.html') && !referenced.has(name));
 }
 
-export function enrichmentFailed(resource: CatalogResource): boolean {
+function enrichmentFailed(resource: CatalogResource): boolean {
   return resource.enrichmentStatus !== undefined && resource.enrichmentStatus !== 'ok';
 }
 
 const TRANSIENT_FAILURES = new Set<EnrichmentStatus>(['rate_limited', 'error']);
 
-export interface FreshEnrichment {
+interface FreshEnrichment {
   resource: CatalogResource;
   failure: EnrichFailure | null;
 }

@@ -15,7 +15,7 @@ export const API_FEEDS_ROUTE = '/api/feeds';
 const MAX_FEED_BODY_BYTES = 32 * 1024;
 const MAX_FEEDS_LIMIT = 50;
 
-export interface EnrichedFeed {
+interface EnrichedFeed {
   atUri: string;
   authorDid: string;
   authorHandle: string | null;

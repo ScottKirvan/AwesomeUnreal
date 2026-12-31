@@ -2,7 +2,7 @@ import type { DeployOutcome } from '../../../app/src/lib/adminQueue.js';
 import type { Outbound } from '../github.js';
 import { canStartWorkflows, startWorkflow, type WorkflowEnv } from '../workflows.js';
 
-export const DEPLOY_WORKFLOW = 'deploy.yml';
+const DEPLOY_WORKFLOW = 'deploy.yml';
 
 export type DeployEnv = WorkflowEnv;
 

@@ -24,7 +24,7 @@ export interface ActivityResponse {
   feed: ActivityFeedItem[];
 }
 
-export interface StreakGridCell {
+interface StreakGridCell {
   date: string;
   count: number;
   level: 0 | 1 | 2 | 3 | 4;
@@ -39,11 +39,11 @@ export interface ApiKeyMetadata {
   revokedAt: string | null;
 }
 
-export type CreateApiKeyResult =
+type CreateApiKeyResult =
   | { ok: true; key: ApiKeyMetadata; secret: string }
   | { ok: false; status: number; error: string; message?: string };
 
-export type RevokeApiKeyResult =
+type RevokeApiKeyResult =
   | { ok: true; id: string; revokedAt: string }
   | { ok: false; status: number; error: string; message?: string };
 

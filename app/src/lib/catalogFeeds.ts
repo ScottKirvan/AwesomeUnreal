@@ -1,7 +1,7 @@
 import { categoryFeedPath, generateCategoryRss, generateLlmsTxt } from './generators.js';
 import type { CatalogOutput, CatalogResource } from './types.js';
 
-export interface CatalogFeedFile {
+interface CatalogFeedFile {
   /** Path under the app's public directory. */
   path: string;
   content: string;

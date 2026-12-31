@@ -5,7 +5,7 @@ import { LISTED_STATUSES } from './submittedListings.js';
 import type { AutoqaOutcome } from './types.js';
 
 export const ADMIN_QUEUE_ENDPOINT = '/api/admin/queue';
-export const ADMIN_SUBMISSIONS_ENDPOINT = '/api/admin/submissions/';
+const ADMIN_SUBMISSIONS_ENDPOINT = '/api/admin/submissions/';
 export const QUEUE_LIMITS = { defaultPage: 50, maxPage: 100 } as const;
 export const REJECT_REASON_LIMIT = 500;
 
@@ -122,13 +122,13 @@ export function isListed(status: string): boolean {
   return (LISTED_STATUSES as readonly string[]).includes(status);
 }
 
-export interface SubmissionEdit {
+interface SubmissionEdit {
   name?: string;
   description?: string;
   category?: string;
 }
 
-export type EditParse = { ok: true; edit: SubmissionEdit } | { ok: false; field?: string; message: string };
+type EditParse = { ok: true; edit: SubmissionEdit } | { ok: false; field?: string; message: string };
 
 const EDITABLE = ['name', 'description', 'category'] as const;
 

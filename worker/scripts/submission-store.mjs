@@ -10,7 +10,7 @@ const LISTED_STATUSES_SQL = LISTED_STATUSES.map((status) => `'${status}'`).join(
 
 // A run that has held a claim this long has stopped: a run's jobs are capped well below it
 // (the scanner's job has GitHub's default 6-hour limit). `[Proposed — unconfirmed]`
-export const STALE_CLAIM_HOURS = 8;
+const STALE_CLAIM_HOURS = 8;
 
 // D1 documents PRAGMA table_info (https://developers.cloudflare.com/d1/sql-api/sql-statements/).
 export const SCHEMA_SQL = 'PRAGMA table_info(submissions)';
@@ -84,14 +84,14 @@ export function claimedSubmission(row) {
 
 // The largest autoqa_json that still fits D1's statement limit as a hex literal, with
 // room for the rest of the UPDATE.
-export const MAX_AUTOQA_JSON_BYTES = Math.floor((MAX_STATEMENT_BYTES - 4_000) / 2);
+const MAX_AUTOQA_JSON_BYTES = Math.floor((MAX_STATEMENT_BYTES - 4_000) / 2);
 
 /**
  * autoqa_json for the record, made smaller when it would not fit: first without the
  * findings' evidence, then without the findings (the bucket scores stay).
  * @param {import('../../app/src/lib/submittedListings.js').AutoqaRecord} record
  */
-export function autoqaJson(record) {
+function autoqaJson(record) {
   const fits = (/** @type {string} */ text) => Buffer.byteLength(text, 'utf8') <= MAX_AUTOQA_JSON_BYTES;
   const full = JSON.stringify(record);
   if (fits(full) || !record.codeReview) {

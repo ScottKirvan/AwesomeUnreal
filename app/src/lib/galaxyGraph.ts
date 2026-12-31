@@ -157,7 +157,7 @@ export interface GalaxyEdge {
   weight: number;
 }
 
-export interface SimNode extends GalaxyNode {
+interface SimNode extends GalaxyNode {
   x: number;
   y: number;
   z: number;
@@ -183,7 +183,7 @@ export interface SimNode extends GalaxyNode {
   ueIndex: number | null;
 }
 
-export interface SimEdge extends GalaxyEdge {
+interface SimEdge extends GalaxyEdge {
   a: SimNode;
   b: SimNode;
   visible: boolean;
@@ -198,7 +198,7 @@ interface BgStar {
   alpha: number;
 }
 
-export interface GalaxyOptions {
+interface GalaxyOptions {
   canvas: HTMLCanvasElement;
   nodes: GalaxyNode[];
   edges: GalaxyEdge[];
@@ -241,16 +241,7 @@ const PLUGIN_PALETTE: Array<[number, number, number]> = [
   [56, 189, 248],  // cerulean-indigo
 ];
 
-/** Parse a UE version string (e.g. "5.9", "4.2", "UE5") into a comparable numeric rank matching sortUeVersionsDesc. */
-export function parseUeVersionRank(v: string): number | null {
-  const minorMatch = v.match(/^(\d+)\.(\d+)$/);
-  if (minorMatch) return Number(minorMatch[1]) * 100 + Number(minorMatch[2]) + 0.5;
-  const majorMatch = v.match(/^UE(\d+)$/i);
-  if (majorMatch) return Number(majorMatch[1]) * 100;
-  return null;
-}
-
-export const UE_NO_VERSION_RGB: [number, number, number] = ueHeatColor(0);
+const UE_NO_VERSION_RGB: [number, number, number] = ueHeatColor(0);
 
 function linearToSrgbByte(c: number): number {
   const clamped = Math.max(0, Math.min(1, c));
@@ -350,7 +341,7 @@ function pickStarColor(n: GalaxyNode, degree: number): [number, number, number] 
   return PLUGIN_PALETTE[catHash % PLUGIN_PALETTE.length];
 }
 
-export interface GalaxyCameraState {
+interface GalaxyCameraState {
   mode: '2d' | '3d';
   camX: number;
   camY: number;
@@ -361,7 +352,7 @@ export interface GalaxyCameraState {
   centerOffsetY: number;
 }
 
-export interface GalaxyController {
+interface GalaxyController {
   setVisibleIds: (visibleIds: Set<string> | null) => void;
   setMatchedIds: (matchedIds: Set<string> | null) => void;
   setVisualSettings: (partial: Partial<GalaxyVisualSettings>) => void;

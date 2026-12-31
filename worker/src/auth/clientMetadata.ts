@@ -2,7 +2,7 @@ export const CLIENT_METADATA_ROUTE = '/oauth/client-metadata.json';
 export const OAUTH_CALLBACK_ROUTE = '/oauth/callback';
 export const OAUTH_JWKS_ROUTE = '/oauth/jwks.json';
 
-export interface OAuthClientMetadata {
+interface OAuthClientMetadata {
   client_id: string;
   client_name: string;
   client_uri: string;
@@ -17,7 +17,7 @@ export interface OAuthClientMetadata {
   jwks_uri?: string;
 }
 
-export interface ClientMetadataOptions {
+interface ClientMetadataOptions {
   hasPublicJwk?: boolean;
 }
 

@@ -3,7 +3,7 @@ import type { CatalogQuery } from './catalogQuery.js';
 
 // FTS5 trigram queries need at least 3 characters (sqlite.org/fts5.html §4.3.4).
 const MIN_TRIGRAM_QUERY = 3;
-export const FTS_COLUMNS = [
+const FTS_COLUMNS = [
   'search_name', 'search_desc', 'search_owner', 'search_author', 'search_contributors', 'search_topics',
   'search_category', 'search_category_group',
 ];
@@ -113,7 +113,7 @@ export function sortByPopularity<T extends SortableItem>(items: T[], dir: SortDi
     .map(({ item }) => item);
 }
 
-export interface CatalogPage {
+interface CatalogPage {
   total: number;
   /** Each record's projection as JSON text, in page order. */
   records: string[];
@@ -125,7 +125,7 @@ export interface Projection {
   params: unknown[];
 }
 
-export const FULL_RECORD: Projection = { sql: 'r.record_json', params: [] };
+const FULL_RECORD: Projection = { sql: 'r.record_json', params: [] };
 
 // The page of a query: every visible match sorted as the app sorts, then sliced.
 export async function catalogPage(db: D1Database, query: CatalogQuery, projection = FULL_RECORD): Promise<CatalogPage> {

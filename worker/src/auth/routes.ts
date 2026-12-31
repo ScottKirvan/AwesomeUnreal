@@ -44,8 +44,8 @@ import {
   verifySessionToken,
 } from './session.js';
 
-export const OAUTH_LOGIN_ROUTE = '/oauth/login';
-export const OAUTH_LOGOUT_ROUTE = '/oauth/logout';
+const OAUTH_LOGIN_ROUTE = '/oauth/login';
+const OAUTH_LOGOUT_ROUTE = '/oauth/logout';
 export const API_ME_ROUTE = '/api/me';
 
 const STATE_TTL_MS = 10 * 60 * 1000;

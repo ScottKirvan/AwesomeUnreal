@@ -169,11 +169,11 @@ export interface AiReviewStub {
   summary: string | null;
 }
 
-export type CodeReviewBucketId = 'safety' | 'style' | 'quality' | 'health';
+type CodeReviewBucketId = 'safety' | 'style' | 'quality' | 'health';
 
-export type CodeReviewSeverity = 'pass' | 'info' | 'warn' | 'fail';
+type CodeReviewSeverity = 'pass' | 'info' | 'warn' | 'fail';
 
-export interface CodeReviewFinding {
+interface CodeReviewFinding {
   bucket: CodeReviewBucketId;
   severity: CodeReviewSeverity;
   rule: string;

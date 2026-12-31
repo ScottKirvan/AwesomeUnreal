@@ -12,10 +12,10 @@ import {
 } from '../permissions.js';
 import type { AdminEnv } from './routes.js';
 
-export const ADMIN_USERS_ROUTE = '/api/admin/users';
-export const ADMIN_ROLES_ROUTE = '/api/admin/roles';
-export const ADMIN_OPS_SCOPES_ROUTE = '/api/admin/ops-scopes';
-export const ADMIN_MODERATION_ROUTE = '/api/admin/moderation';
+const ADMIN_USERS_ROUTE = '/api/admin/users';
+const ADMIN_ROLES_ROUTE = '/api/admin/roles';
+const ADMIN_OPS_SCOPES_ROUTE = '/api/admin/ops-scopes';
+const ADMIN_MODERATION_ROUTE = '/api/admin/moderation';
 
 const BODY_BYTES = 8 * 1024;
 const DEFAULT_USERS_LIMIT = 50;
@@ -53,7 +53,7 @@ interface RawUserRow {
   ops_scopes_json: string | null;
 }
 
-export interface AdminUserEntry {
+interface AdminUserEntry {
   did: string;
   handle: string | null;
   displayName: string | null;

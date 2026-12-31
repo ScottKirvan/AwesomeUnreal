@@ -1,20 +1,20 @@
 import { normalizeBase } from './authLoginUi.js';
 import { normalizeSubjectUrl } from './subjectUrl.js';
 
-export interface VoteCounts {
+interface VoteCounts {
   upvotes: number;
   downvotes: number;
 }
 
 export type VoteValue = 1 | -1 | 0;
 
-export interface FetchVotesResult {
+interface FetchVotesResult {
   ok: boolean;
   counts: Record<string, VoteCounts>;
   myVotes: Record<string, 1 | -1>;
 }
 
-export type SubmitVoteResult =
+type SubmitVoteResult =
   | {
       ok: true;
       subjectKey: string;
@@ -28,7 +28,7 @@ export type SubmitVoteResult =
       message: string;
     };
 
-export interface ImpressionsResult {
+interface ImpressionsResult {
   ok: boolean;
   impressions: Record<string, number>;
 }

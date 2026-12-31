@@ -15,7 +15,7 @@ export function appKey(): { privateKey: string; publicKey: string } {
   return { privateKey, publicKey };
 }
 
-export interface GitHubRequest {
+interface GitHubRequest {
   method: string;
   path: string;
   authorization: string | null;

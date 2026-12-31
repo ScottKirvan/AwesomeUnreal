@@ -74,7 +74,7 @@ export function environmentProblems({ config, wranglerEnv, buildEnv, gitRef }) {
  * @param {{ assetsDir: string, environment: import('../../site-address.d.mts').SiteEnvironment }} options
  * @returns {string[]}
  */
-export function stagedEnvironmentProblems({ assetsDir, environment }) {
+function stagedEnvironmentProblems({ assetsDir, environment }) {
   const { appBase, docsBase } = siteAddress(environment);
   const problems = [];
   for (const [label, dir] of /** @type {const} */ ([

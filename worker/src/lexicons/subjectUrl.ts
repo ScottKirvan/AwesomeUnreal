@@ -1,4 +1,4 @@
-export interface NormalizeSubjectUrlOptions {
+interface NormalizeSubjectUrlOptions {
   /**
    * Preserve query parameters for non-GitHub tool URLs that require them.
    * Ignored for GitHub URLs, where query and hash fragments are always stripped.

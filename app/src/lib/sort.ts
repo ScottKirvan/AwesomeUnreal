@@ -161,7 +161,7 @@ export function matchesActiveTimeframe(
   return true;
 }
 
-export interface DevMeterInput {
+interface DevMeterInput {
   maintainedStars: number;
   contributedStars: number;
   maintainedCount: number;

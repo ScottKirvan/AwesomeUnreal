@@ -6,6 +6,7 @@
  */
 export const DEFAULT_LEXICON_NAMESPACE = 'org.awesomeunreal' as const;
 
+/** @alias */
 export const LEXICON_NAMESPACE: string = DEFAULT_LEXICON_NAMESPACE;
 
 export const LEXICON_NAMES = [

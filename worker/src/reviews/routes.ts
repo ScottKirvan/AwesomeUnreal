@@ -19,7 +19,7 @@ const MAX_REVIEWS_LIMIT = 100;
 const MAX_RECENT_REVIEWS = 20;
 const MAX_SUMMARY_SUBJECTS = 50;
 
-export interface EnrichedReview {
+interface EnrichedReview {
   atUri: string;
   authorDid: string;
   authorHandle: string | null;
@@ -37,7 +37,7 @@ export interface EnrichedReview {
   resource: ReviewedResource | null;
 }
 
-export interface ReviewedResource {
+interface ReviewedResource {
   id: string;
   name: string;
   category: string;
@@ -45,7 +45,7 @@ export interface ReviewedResource {
   imageUrl: string | null;
 }
 
-export interface RatingSummary {
+interface RatingSummary {
   ratingCount: number;
   averageRating: number | null;
   reviewCount: number;

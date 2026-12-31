@@ -157,7 +157,7 @@ export function deriveModuleScope(modules: UpluginModule[]): ModuleScope {
 
 const UE4_ONLY_PLUGINS = new Set(['ApexDestruction', 'PhysXVehicles']);
 
-export interface UeVersionSignals {
+interface UeVersionSignals {
   engineVersion?: string;
   lastPushedAt?: string | null;
   description?: string;

@@ -12,14 +12,14 @@ const ACTIVITY_WINDOW_DAYS = 365;
 const MAX_FEED_ITEMS = 30;
 const API_KEY_PREFIX = 'au_live_';
 
-export interface ActivityDayItem {
+interface ActivityDayItem {
   date: string;
   visitCount: number;
   apiCount: number;
   total: number;
 }
 
-export interface ActivityFeedItem {
+interface ActivityFeedItem {
   id: string;
   kind: 'review' | 'watch' | 'stack' | 'submission';
   title: string;
@@ -28,7 +28,7 @@ export interface ActivityFeedItem {
   createdAt: string;
 }
 
-export interface ApiKeyMetadata {
+interface ApiKeyMetadata {
   id: string;
   label: string;
   keyPrefix: string;
@@ -52,7 +52,7 @@ interface RawApiKeyRow {
   revoked_at: string | null;
 }
 
-export function formatUtcDate(date: Date): string {
+function formatUtcDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
@@ -174,29 +174,6 @@ export async function resolveApiKeyAuthor(
     .bind(now.toISOString(), row.id)
     .run();
   return row.author_did;
-}
-
-/**
- * Records API activity when a request carries a valid API key or authenticated session.
- */
-export async function recordRequestApiActivity(
-  request: Request,
-  db: D1Database,
-  sessionSecret?: string,
-): Promise<string | null> {
-  const apiKeyDid = await resolveApiKeyAuthor(request, db);
-  if (apiKeyDid) {
-    await recordApiActivity(db, apiKeyDid);
-    return apiKeyDid;
-  }
-  const session = await resolveSessionFromRequest(request, db, sessionSecret, {
-    allowSuspended: true,
-  });
-  if (session) {
-    await recordApiActivity(db, session.did);
-    return session.did;
-  }
-  return null;
 }
 
 async function fetchUserActivityFeed(db: D1Database, authorDid: string): Promise<ActivityFeedItem[]> {
