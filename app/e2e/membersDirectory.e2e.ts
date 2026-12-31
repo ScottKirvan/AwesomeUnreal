@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { MeResponse } from '../src/lib/authLoginUi.js';
 import type { CommunityMemberEntry } from '../src/lib/membersDirectory.js';
-import { expect, test, type Page, type Route } from './pageErrors.js';
+import { expect, test, type Page } from './pageErrors.js';
+import { type MeBody, SIGNED_OUT, sentTo, signedInAs, stubApi } from './signedInApi.js';
 import { startStaticServer, type StaticServer } from './staticServer.js';
 
 const distDir = fileURLToPath(new URL('../dist', import.meta.url));
@@ -21,26 +21,13 @@ test.afterAll(async () => {
   await site.close();
 });
 
-type MeBody =
-  | { authenticated: true; user: Omit<MeResponse, 'authenticated'> }
-  | { authenticated: false; user: null };
-
 interface MembersBody {
   ok: true;
   members: CommunityMemberEntry[];
 }
 
-const signedIn = (roles: string[], opsScopes: string[] = []): MeBody => ({
-  authenticated: true,
-  user: {
-    did: 'did:plc:viewer',
-    handle: 'viewer.example.com',
-    pdsUrl: 'https://pds.example.com',
-    githubLink: null,
-    roles,
-    opsScopes,
-  },
-});
+const signedIn = (roles: string[], opsScopes: string[] = []): MeBody =>
+  signedInAs({ did: 'did:plc:viewer', handle: 'viewer.example.com', roles, opsScopes });
 
 const member = (overrides: Partial<CommunityMemberEntry> & Pick<CommunityMemberEntry, 'did'>): CommunityMemberEntry => ({
   handle: null,
@@ -78,20 +65,11 @@ const NEW_MEMBER = member({
 
 const UNRESOLVED = member({ did: 'did:plc:anon' });
 
-async function stubApi(page: Page, options: { me?: MeBody; members?: MembersBody } = {}) {
-  const asked: string[] = [];
-  await page.route(
-    (url) => url.origin === site.origin && (url.pathname === '/api/me' || url.pathname === '/api/members'),
-    async (route: Route) => {
-      const { pathname } = new URL(route.request().url());
-      asked.push(pathname);
-      if (pathname === '/api/me') {
-        await route.fulfill({ json: options.me ?? { authenticated: false, user: null } });
-        return;
-      }
-      await route.fulfill({ json: options.members ?? { ok: true, members: [] } });
-    },
-  );
+async function stubMembersApi(page: Page, options: { me?: MeBody; members?: MembersBody } = {}) {
+  const stubbed = await stubApi(page, site.origin, {
+    'GET /api/me': () => ({ json: options.me ?? SIGNED_OUT }),
+    'GET /api/members': () => ({ json: options.members ?? { ok: true, members: [] } }),
+  });
   await page.route('https://public.api.bsky.app/**', (route) =>
     route.fulfill({
       json: {
@@ -103,7 +81,7 @@ async function stubApi(page: Page, options: { me?: MeBody; members?: MembersBody
       },
     }),
   );
-  return asked;
+  return stubbed;
 }
 
 const membersUrl = () => `${site.origin}${base}members/`;
@@ -115,7 +93,7 @@ const BY_RANK = ['FixtureContributor', 'fixture-cams', 'fixture-fx', 'fixture-to
 
 test.describe('given a visitor who is not signed in', () => {
   test('when they open /members/, then the directory stays hidden behind a Bluesky sign-in prompt', async ({ page }) => {
-    await stubApi(page);
+    await stubMembersApi(page);
     await page.goto(membersUrl());
 
     await expect(page.locator('#members-gate-msg')).toHaveText('Sign in with Bluesky to view the Members Directory.');
@@ -131,7 +109,7 @@ test.describe('given a visitor who is not signed in', () => {
   });
 
   test('when they press Sign in with Bluesky, then the login dialog opens with the handle field focused', async ({ page }) => {
-    await stubApi(page);
+    await stubMembersApi(page);
     await page.goto(membersUrl());
     await page.getByRole('button', { name: 'Sign in with Bluesky' }).click();
 
@@ -140,17 +118,17 @@ test.describe('given a visitor who is not signed in', () => {
   });
 
   test('then the page never asks for the community members list', async ({ page }) => {
-    const asked = await stubApi(page, { members: { ok: true, members: [TOOLS_CLAIMED] } });
+    const stubbed = await stubMembersApi(page, { members: { ok: true, members: [TOOLS_CLAIMED] } });
     await page.goto(membersUrl());
     await expect(page.locator('#members-gate-msg')).toHaveText('Sign in with Bluesky to view the Members Directory.');
 
-    expect(asked).not.toContain('/api/members');
+    expect(sentTo(stubbed, 'GET', '/api/members')).toEqual([]);
   });
 });
 
 test.describe('given a signed-in member without staff permissions', () => {
   test('when they open /members/, then they are told it needs Moderator, Editor or Admin and see no directory', async ({ page }) => {
-    await stubApi(page, { me: signedIn(['maintainer']) });
+    await stubMembersApi(page, { me: signedIn(['maintainer']) });
     await page.goto(membersUrl());
 
     await expect(page.locator('#members-gate-msg')).toHaveText('This page requires Moderator, Editor, or Admin permissions.');
@@ -166,7 +144,7 @@ for (const [label, me] of [
   ['an ops member with the petitions scope', signedIn(['ops'], ['petitions'])],
 ] as const) {
   test(`given ${label}, when they open /members/, then the directory replaces the permissions check`, async ({ page }) => {
-    await stubApi(page, { me });
+    await stubMembersApi(page, { me });
     await page.goto(membersUrl());
 
     await expect(page.locator('#members-workspace')).toBeVisible();
@@ -176,7 +154,7 @@ for (const [label, me] of [
 
 test.describe('given an editor and no community members from the Worker', () => {
   test.beforeEach(async ({ page }) => {
-    await stubApi(page, { me: signedIn(['editor']) });
+    await stubMembersApi(page, { me: signedIn(['editor']) });
     await page.goto(membersUrl());
     await expect(page.locator('#members-workspace')).toBeVisible();
   });
@@ -305,7 +283,7 @@ test.describe('given an editor and no community members from the Worker', () => 
 
 test.describe('given an editor and community members from the Worker', () => {
   test.beforeEach(async ({ page }) => {
-    await stubApi(page, {
+    await stubMembersApi(page, {
       me: signedIn(['editor']),
       members: { ok: true, members: [TOOLS_CLAIMED, NEW_MEMBER, UNRESOLVED] },
     });

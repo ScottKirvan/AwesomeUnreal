@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { MeResponse } from '../src/lib/authLoginUi.js';
 import type { CommunityStackItem } from '../src/lib/communityCollections.js';
-import { expect, test, type Page, type Route } from './pageErrors.js';
+import { expect, test, type Page } from './pageErrors.js';
+import { type ApiAnswer, type ApiRequest, type MeBody, SIGNED_OUT, sentTo, signedInAs, stubApi } from './signedInApi.js';
 import { startStaticServer, type StaticServer } from './staticServer.js';
 
 const distDir = fileURLToPath(new URL('../dist', import.meta.url));
@@ -21,18 +21,11 @@ test.afterAll(async () => {
   await site.close();
 });
 
-type MeBody =
-  | { authenticated: true; user: Omit<MeResponse, 'authenticated'> }
-  | { authenticated: false; user: null };
-
 type ApiError = { error: string; message?: string };
 
 const ALICE = 'did:plc:alice';
 
-const signedIn = (did: string): MeBody => ({
-  authenticated: true,
-  user: { did, handle: 'alice.bsky.social', pdsUrl: 'https://pds.example.com', githubLink: null, roles: [], opsScopes: [] },
-});
+const signedIn = (did: string): MeBody => signedInAs({ did, handle: 'alice.bsky.social' });
 
 const CAMERA_RIG: CommunityStackItem = {
   atUri: `at://${ALICE}/org.awesomeunreal.stack/3camrig`,
@@ -67,49 +60,29 @@ const BOBS_LINT: CommunityStackItem = {
   createdAt: '2026-12-21T12:00:00.000Z',
 };
 
-interface Sent {
-  method: string;
-  url: URL;
-  body: unknown;
-}
-
-interface Answer {
-  status?: number;
-  json: unknown;
-}
-
-async function stubApi(
+async function stubStacksApi(
   page: Page,
   options: {
     me?: MeBody;
     stacks?: CommunityStackItem[] | (() => CommunityStackItem[]);
-    write?: (sent: Sent) => Answer;
+    write?: (sent: ApiRequest) => ApiAnswer;
   } = {},
 ) {
-  const reads: URL[] = [];
-  const writes: Sent[] = [];
-  await page.route(
-    (url) => url.origin === site.origin && (url.pathname === '/api/me' || url.pathname === '/api/stacks'),
-    async (route: Route) => {
-      const request = route.request();
-      const url = new URL(request.url());
-      if (url.pathname === '/api/me') {
-        await route.fulfill({ json: options.me ?? { authenticated: false, user: null } });
-        return;
-      }
-      if (request.method() === 'GET') {
-        reads.push(url);
-        const stacks = typeof options.stacks === 'function' ? options.stacks() : (options.stacks ?? []);
-        await route.fulfill({ json: { ok: true, stacks } });
-        return;
-      }
-      const sent = { method: request.method(), url, body: request.postData() ? JSON.parse(request.postData()!) : null };
-      writes.push(sent);
-      const answer = options.write?.(sent) ?? { status: 500, json: { error: 'unexpected' } satisfies ApiError };
-      await route.fulfill({ status: answer.status ?? 200, json: answer.json });
-    },
-  );
-  return { reads, writes };
+  const write = (sent: ApiRequest): ApiAnswer =>
+    options.write?.(sent) ?? { status: 500, json: { error: 'unexpected' } satisfies ApiError };
+  const stubbed = await stubApi(page, site.origin, {
+    'GET /api/me': () => ({ json: options.me ?? SIGNED_OUT }),
+    'GET /api/stacks': () => ({
+      json: { ok: true, stacks: typeof options.stacks === 'function' ? options.stacks() : (options.stacks ?? []) },
+    }),
+    'POST /api/stacks': write,
+    'PATCH /api/stacks': write,
+    'DELETE /api/stacks': write,
+  });
+  return {
+    reads: () => sentTo(stubbed, 'GET', '/api/stacks'),
+    writes: () => stubbed.requests.filter((r) => r.path === '/api/stacks' && r.method !== 'GET'),
+  };
 }
 
 const stacksUrl = (query = '') => `${site.origin}${base}stacks/${query}`;
@@ -123,7 +96,7 @@ const SEEDED = ['UE5 Gameplay & AI Starter', 'Multiplayer & Backend Kit', 'AI Ag
 
 test.describe('given no stacks from the Worker', () => {
   test('when a visitor opens /stacks/, then the three starter stacks built from the catalog are shown', async ({ page }) => {
-    await stubApi(page);
+    await stubStacksApi(page);
     await page.goto(stacksUrl());
 
     await expect(page.getByRole('heading', { name: 'Project Stacks', level: 1 })).toBeVisible();
@@ -145,14 +118,14 @@ test.describe('given no stacks from the Worker', () => {
   });
 
   test('then the manage link goes to the stacks view of the profile', async ({ page }) => {
-    await stubApi(page);
+    await stubStacksApi(page);
     await page.goto(stacksUrl());
 
     await expect(page.getByRole('link', { name: '+ New / Manage My Stacks' })).toHaveAttribute('href', `${base}profile/?view=stacks`);
   });
 
   test('when they open a starter stack, then its detail lists each catalog item with its listing link', async ({ page }) => {
-    await stubApi(page);
+    await stubStacksApi(page);
     await page.goto(stacksUrl());
     await poster(page, SEEDED[0]).locator('.stack-poster-title').click();
 
@@ -170,14 +143,14 @@ test.describe('given no stacks from the Worker', () => {
   });
 
   test('when a starter stack is linked by #hash, then its detail opens', async ({ page }) => {
-    await stubApi(page);
+    await stubStacksApi(page);
     await page.goto(stacksUrl('#stack-multiplayer'));
 
     await expect(page.locator('#stack-detail-title')).toHaveText(SEEDED[1]);
   });
 
   test('when the linked stack does not exist, then the index shows instead', async ({ page }) => {
-    await stubApi(page);
+    await stubStacksApi(page);
     await page.goto(stacksUrl('?stack=no-such-stack'));
 
     await expect(posterTitles(page)).toHaveText(SEEDED);
@@ -185,7 +158,7 @@ test.describe('given no stacks from the Worker', () => {
   });
 
   test('when they follow the back link from a detail, then the index returns', async ({ page }) => {
-    await stubApi(page);
+    await stubStacksApi(page);
     await page.goto(stacksUrl('?stack=stack-gameplay'));
     await page.getByRole('link', { name: '← All Project Stacks' }).click();
 
@@ -194,16 +167,16 @@ test.describe('given no stacks from the Worker', () => {
   });
 
   test('when a signed-out visitor presses Clone, then they are asked to sign in and nothing is sent', async ({ page }) => {
-    const { writes } = await stubApi(page);
+    const api = await stubStacksApi(page);
     await page.goto(stacksUrl('?stack=stack-gameplay'));
     await page.getByRole('button', { name: 'Clone this stack' }).click();
 
     await expect(status(page)).toHaveText('Sign in to clone this stack.');
-    expect(writes).toEqual([]);
+    expect(api.writes()).toEqual([]);
   });
 
   test('then a starter stack offers no owner controls, even to a signed-in visitor', async ({ page }) => {
-    await stubApi(page, { me: signedIn(ALICE) });
+    await stubStacksApi(page, { me: signedIn(ALICE) });
     await page.goto(stacksUrl('?stack=stack-gameplay'));
     await expect(page.locator('#stack-detail-title')).toHaveText(SEEDED[0]);
 
@@ -214,7 +187,7 @@ test.describe('given no stacks from the Worker', () => {
 
 test.describe('given stacks from the Worker', () => {
   test('when a visitor opens /stacks/, then the live stacks replace the starter stacks', async ({ page }) => {
-    const { reads } = await stubApi(page, { stacks: [CAMERA_RIG, BOBS_LINT] });
+    const api = await stubStacksApi(page, { stacks: [CAMERA_RIG, BOBS_LINT] });
     await page.goto(stacksUrl());
 
     await expect(posterTitles(page)).toHaveText(['Camera Rig Kit', 'Lint Everything']);
@@ -226,11 +199,11 @@ test.describe('given stacks from the Worker', () => {
       'href',
       `${base}stacks/${stackQuery(CAMERA_RIG.atUri)}`,
     );
-    expect(reads.map((url) => url.searchParams.get('includePrivate'))).toEqual([null]);
+    expect(api.reads().map((r) => r.query.get('includePrivate'))).toEqual([null]);
   });
 
   test('when a stack is linked, then the page asks for private stacks too and shows its detail', async ({ page }) => {
-    const { reads } = await stubApi(page, { stacks: [CAMERA_RIG] });
+    const api = await stubStacksApi(page, { stacks: [CAMERA_RIG] });
     await page.goto(stacksUrl(stackQuery(CAMERA_RIG.atUri)));
 
     await expect(page.locator('#stack-detail-title')).toHaveText('Camera Rig Kit');
@@ -240,11 +213,11 @@ test.describe('given stacks from the Worker', () => {
     await expect(page.locator('#stack-detail-desc')).toHaveText(CAMERA_RIG.description!);
     await expect(page.locator('#stack-detail-vis')).toBeHidden();
     await expect(page.locator('#stack-detail-count')).toHaveText('2');
-    expect(reads.map((url) => url.searchParams.get('includePrivate'))).toEqual(['1']);
+    expect(api.reads().map((r) => r.query.get('includePrivate'))).toEqual(['1']);
   });
 
   test('then a catalog item shows its listing details and the curator note', async ({ page }) => {
-    await stubApi(page, { stacks: [CAMERA_RIG] });
+    await stubStacksApi(page, { stacks: [CAMERA_RIG] });
     await page.goto(stacksUrl(stackQuery(CAMERA_RIG.atUri)));
 
     const orbit = detailCards(page).first();
@@ -260,7 +233,7 @@ test.describe('given stacks from the Worker', () => {
   });
 
   test('then an item outside the catalog is shown by its URL and opens in a new tab', async ({ page }) => {
-    await stubApi(page, { stacks: [CAMERA_RIG] });
+    await stubStacksApi(page, { stacks: [CAMERA_RIG] });
     await page.goto(stacksUrl(stackQuery(CAMERA_RIG.atUri)));
 
     const outside = detailCards(page).nth(1);
@@ -275,14 +248,14 @@ test.describe('given stacks from the Worker', () => {
   });
 
   test('when a starter stack is linked while live stacks exist, then the starter stack still opens', async ({ page }) => {
-    await stubApi(page, { stacks: [CAMERA_RIG] });
+    await stubStacksApi(page, { stacks: [CAMERA_RIG] });
     await page.goto(stacksUrl('?stack=stack-gameplay'));
 
     await expect(page.locator('#stack-detail-title')).toHaveText(SEEDED[0]);
   });
 
   test('when a visitor presses Export JSON, then the stack downloads as a JSON file named after it', async ({ page }) => {
-    await stubApi(page, { stacks: [CAMERA_RIG] });
+    await stubStacksApi(page, { stacks: [CAMERA_RIG] });
     await page.goto(stacksUrl(stackQuery(CAMERA_RIG.atUri)));
 
     const [download] = await Promise.all([
@@ -295,7 +268,7 @@ test.describe('given stacks from the Worker', () => {
 
   test('when a visitor presses Share link, then the stack link is copied', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: site.origin });
-    await stubApi(page, { stacks: [CAMERA_RIG] });
+    await stubStacksApi(page, { stacks: [CAMERA_RIG] });
     await page.goto(stacksUrl(stackQuery(CAMERA_RIG.atUri)));
     await page.getByRole('button', { name: 'Share link' }).click();
 
@@ -309,7 +282,7 @@ test.describe('given stacks from the Worker', () => {
         value: { writeText: () => Promise.reject(new Error('denied')) },
       });
     });
-    await stubApi(page, { stacks: [CAMERA_RIG] });
+    await stubStacksApi(page, { stacks: [CAMERA_RIG] });
     await page.goto(stacksUrl(stackQuery(CAMERA_RIG.atUri)));
     await page.getByRole('button', { name: 'Share link' }).click();
 
@@ -317,7 +290,7 @@ test.describe('given stacks from the Worker', () => {
   });
 
   test('then a visitor who is not the author sees no visibility or delete controls', async ({ page }) => {
-    await stubApi(page, { me: signedIn('did:plc:someone-else'), stacks: [CAMERA_RIG] });
+    await stubStacksApi(page, { me: signedIn('did:plc:someone-else'), stacks: [CAMERA_RIG] });
     await page.goto(stacksUrl(stackQuery(CAMERA_RIG.atUri)));
     await expect(page.locator('#stack-detail-title')).toHaveText('Camera Rig Kit');
 
@@ -331,7 +304,7 @@ test.describe('given a signed-in visitor cloning a stack', () => {
 
   test('when the Worker creates it, then a private copy is posted and its page opens', async ({ page }) => {
     let created: CommunityStackItem | null = null;
-    const { writes } = await stubApi(page, {
+    const api = await stubStacksApi(page, {
       me: signedIn('did:plc:carol'),
       stacks: () => (created ? [created, CAMERA_RIG] : [CAMERA_RIG]),
       write: ({ method, body }) => {
@@ -355,7 +328,7 @@ test.describe('given a signed-in visitor cloning a stack', () => {
     await expect(page.locator('#stack-detail-title')).toHaveText('Camera Rig Kit (Copy)');
     await expect(page.locator('#stack-detail-vis')).toHaveText('Private');
     await expect(page.locator('#stack-detail-vis')).toBeVisible();
-    expect(writes.map(({ method, body }) => ({ method, body }))).toEqual([
+    expect(api.writes().map(({ method, body }) => ({ method, body }))).toEqual([
       {
         method: 'POST',
         body: {
@@ -370,7 +343,7 @@ test.describe('given a signed-in visitor cloning a stack', () => {
   });
 
   test('when the Worker refuses, then its message is shown and the button works again', async ({ page }) => {
-    await stubApi(page, {
+    await stubStacksApi(page, {
       me: signedIn('did:plc:carol'),
       stacks: [CAMERA_RIG],
       write: () => ({
@@ -389,7 +362,7 @@ test.describe('given a signed-in visitor cloning a stack', () => {
 
 test.describe('given the author viewing their own stack', () => {
   test('then they can change its visibility and delete it', async ({ page }) => {
-    await stubApi(page, { me: signedIn(ALICE), stacks: [CAMERA_RIG] });
+    await stubStacksApi(page, { me: signedIn(ALICE), stacks: [CAMERA_RIG] });
     await page.goto(stacksUrl(stackQuery(CAMERA_RIG.atUri)));
 
     await expect(page.getByRole('button', { name: 'Make this stack private' })).toBeVisible();
@@ -397,7 +370,7 @@ test.describe('given the author viewing their own stack', () => {
   });
 
   test('when they make it private, then the Worker is told and the page shows it as private', async ({ page }) => {
-    const { writes } = await stubApi(page, {
+    const api = await stubStacksApi(page, {
       me: signedIn(ALICE),
       stacks: [CAMERA_RIG],
       write: ({ body }) => ({ json: { ok: true, atUri: CAMERA_RIG.atUri, isPublic: (body as { isPublic: boolean }).isPublic } }),
@@ -408,13 +381,13 @@ test.describe('given the author viewing their own stack', () => {
     await expect(status(page)).toHaveText('Stack is now private.');
     await expect(page.locator('#stack-detail-vis')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Make this stack public' })).toBeEnabled();
-    expect(writes.map(({ method, body }) => ({ method, body }))).toEqual([
+    expect(api.writes().map(({ method, body }) => ({ method, body }))).toEqual([
       { method: 'PATCH', body: { atUri: CAMERA_RIG.atUri, isPublic: false } },
     ]);
   });
 
   test('when their private stack is made public again, then the private badge goes away', async ({ page }) => {
-    const { writes } = await stubApi(page, {
+    const api = await stubStacksApi(page, {
       me: signedIn(ALICE),
       stacks: [{ ...CAMERA_RIG, isPublic: false }],
       write: ({ body }) => ({ json: { ok: true, atUri: CAMERA_RIG.atUri, isPublic: (body as { isPublic: boolean }).isPublic } }),
@@ -426,11 +399,11 @@ test.describe('given the author viewing their own stack', () => {
     await expect(status(page)).toHaveText('Stack is now public.');
     await expect(page.locator('#stack-detail-vis')).toBeHidden();
     await expect(page.getByRole('button', { name: 'Make this stack private' })).toBeVisible();
-    expect(writes.map(({ body }) => body)).toEqual([{ atUri: CAMERA_RIG.atUri, isPublic: true }]);
+    expect(api.writes().map(({ body }) => body)).toEqual([{ atUri: CAMERA_RIG.atUri, isPublic: true }]);
   });
 
   test('when changing visibility fails, then the Worker message shows and nothing changes', async ({ page }) => {
-    await stubApi(page, {
+    await stubStacksApi(page, {
       me: signedIn(ALICE),
       stacks: [CAMERA_RIG],
       write: () => ({ status: 403, json: { error: 'forbidden', message: 'Not permitted to update this stack' } satisfies ApiError }),
@@ -445,7 +418,7 @@ test.describe('given the author viewing their own stack', () => {
 
   test('when they delete it, then the Worker is told and they land on the stacks index', async ({ page }) => {
     let deleted = false;
-    const { writes } = await stubApi(page, {
+    const api = await stubStacksApi(page, {
       me: signedIn(ALICE),
       stacks: () => (deleted ? [BOBS_LINT] : [CAMERA_RIG, BOBS_LINT]),
       write: () => {
@@ -458,13 +431,13 @@ test.describe('given the author viewing their own stack', () => {
 
     await expect(page).toHaveURL(stacksUrl());
     await expect(posterTitles(page)).toHaveText(['Lint Everything']);
-    expect(writes.map(({ method, url }) => ({ method, atUri: url.searchParams.get('atUri') }))).toEqual([
+    expect(api.writes().map(({ method, query }) => ({ method, atUri: query.get('atUri') }))).toEqual([
       { method: 'DELETE', atUri: CAMERA_RIG.atUri },
     ]);
   });
 
   test('when deleting fails, then the Worker message shows and they stay on the stack', async ({ page }) => {
-    await stubApi(page, {
+    await stubStacksApi(page, {
       me: signedIn(ALICE),
       stacks: [CAMERA_RIG],
       write: () => ({ status: 404, json: { error: 'not_found', message: 'Stack not found' } satisfies ApiError }),
