@@ -81,7 +81,7 @@ export function sqlText(text) {
 }
 
 // resources_fts's columns, in order (0001_stage2.sql).
-export const FTS_COLUMNS =
+const FTS_COLUMNS =
   'search_name, search_desc, search_owner, search_author, search_contributors, search_topics, search_category, search_category_group';
 
 /**

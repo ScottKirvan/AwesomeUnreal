@@ -40,7 +40,7 @@ const USAGE =
  * @param {string[]} argv
  * @returns {LoadOptions}
  */
-export function parseLoadArgs(argv) {
+function parseLoadArgs(argv) {
   const { values } = parseArgs({
     args: argv,
     options: {
@@ -104,7 +104,7 @@ export function bucketName(config) {
  * @param {LoadOptions & { bucket: string }} options
  * @returns {import('./catalog-load.mjs').CatalogTarget}
  */
-export function wranglerTarget({ remote, persistTo, env, database, bucket }) {
+function wranglerTarget({ remote, persistTo, env, database, bucket }) {
   const where = whereFlags({ remote, persistTo, env });
   const query = d1Query({ remote, persistTo, env, database });
 

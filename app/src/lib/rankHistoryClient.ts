@@ -55,7 +55,7 @@ function trendWords(trend: RankTrend): string {
 }
 
 /** Shows `trend` in a RankTrend element: an arrow and the places moved, or a dash for none. */
-export function renderTrend(el: HTMLElement, trend: RankTrend): void {
+function renderTrend(el: HTMLElement, trend: RankTrend): void {
   if (trend.direction === 'none') {
     el.hidden = true;
     return;
@@ -136,7 +136,7 @@ function describeChart(history: RankPoint[], currentRank: number): string {
  * trend element it names (the page's badge, and the card's own change cell). The current rank
  * comes from the page, so it shows whether or not the fetch succeeds.
  */
-export async function hydrateRankHistoryCard(root: HTMLElement, nowMs = Date.now()): Promise<void> {
+async function hydrateRankHistoryCard(root: HTMLElement, nowMs = Date.now()): Promise<void> {
   const url = root.dataset.historyUrl ?? '';
   const currentRank = Number(root.dataset.currentRank);
   const chartEl = root.querySelector<HTMLElement>('[data-rank-chart]');

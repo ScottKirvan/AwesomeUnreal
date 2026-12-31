@@ -61,7 +61,7 @@ export function rankTrend(
   };
 }
 
-export interface RankSummary {
+interface RankSummary {
   current: number;
   best: number;
   worst: number;
@@ -80,18 +80,18 @@ export function rankSummary(history: readonly RankPoint[], currentRank: number):
   };
 }
 
-export interface ChartSize {
+interface ChartSize {
   width: number;
   height: number;
   padding: { top: number; right: number; bottom: number; left: number };
 }
 
-export interface ChartPoint extends RankPoint {
+interface ChartPoint extends RankPoint {
   x: number;
   y: number;
 }
 
-export interface RankChart {
+interface RankChart {
   points: ChartPoint[];
   path: string;
   yTicks: Array<{ rank: number; y: number }>;
