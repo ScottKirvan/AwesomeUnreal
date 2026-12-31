@@ -28,11 +28,11 @@
 
 ## 3. Stage 3 Community & Profile Prototypes (`/preview/*`)
 
-- **Current state:** Client-side mock prototypes with no network calls (`app/src/pages/preview/`).
+- **Current state:** Client-side mock prototypes with no network calls (`app/src/pages/preview/`). The dashboard, profile and review prototypes (`/preview/dashboard/`, `/preview/profile/`, `/preview/review/`) have been removed; the hooks below are still needed.
 - **CF hooks needed:**
-  - [ ] `/preview/dashboard/` (`app/src/pages/preview/dashboard.astro`): Wire Saved Feeds (`org.awesomeunreal.feed`) + Discord webhook delivery, Project Stacks (`org.awesomeunreal.stack`), Watchlist alerts (`org.awesomeunreal.watch`), and Submissions (`POST /api/submissions` with Turnstile + Rate Limiting).
-  - [ ] `/preview/profile/` (`app/src/pages/preview/profile.astro`): Wire `org.awesomeunreal.profile`, ATProto OAuth sessions (`KV`), and GitHub account linking.
-  - [ ] `/preview/review/` (`app/src/pages/preview/review.astro`): Wire community ratings, UE Compatibility Matrix (`org.awesomeunreal.review`), Code Review commit-drift attestation (`org.awesomeunreal.codeReview`), and Verified Author customization (`org.awesomeunreal.authorMeta`) to AppView D1 + Jetstream consumer.
+  - [ ] Dashboard: Wire Saved Feeds (`org.awesomeunreal.feed`) + Discord webhook delivery, Project Stacks (`org.awesomeunreal.stack`), Watchlist alerts (`org.awesomeunreal.watch`), and Submissions (`POST /api/submissions` with Turnstile + Rate Limiting).
+  - [ ] Profile: Wire `org.awesomeunreal.profile`, ATProto OAuth sessions (`KV`), and GitHub account linking.
+  - [ ] Review: Wire community ratings, UE Compatibility Matrix (`org.awesomeunreal.review`), Code Review commit-drift attestation (`org.awesomeunreal.codeReview`), and Verified Author customization (`org.awesomeunreal.authorMeta`) to AppView D1 + Jetstream consumer.
 
 ---
 

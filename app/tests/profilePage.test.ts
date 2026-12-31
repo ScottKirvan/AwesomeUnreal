@@ -150,7 +150,6 @@ describe('Layout.astro #auth-nav-link target', () => {
   it('links #auth-nav-link to ${base}/profile/ in HTML, renderLoggedOut, and renderLoggedIn', () => {
     const layout = readLayout();
     expect(layout).toContain('id="auth-nav-link" href={`${base}/profile/`}');
-    expect(layout).not.toContain('/preview/profile/');
     expect(layout).not.toContain("localStorage.getItem('awesomeue_session')");
   });
 });
