@@ -18,8 +18,9 @@ const LINTER = 'fixture-tools-blueprintlinter-d99918';
 const LEGACY = 'fixture-fx-legacyweatherfx-5ed0c2';
 
 // Five plugins, their five owners and one non-bot contributor who isn't an owner: 11 stars.
-// Five "maintains" links plus FixtureContributor's link to RemAbilityUtility: 6 links.
-const ALL_STATS = '11 active · 6 links';
+// Five "maintains" links plus FixtureContributor's links to RemAbilityUtility and
+// OrbitCameraKit: 7 links.
+const ALL_STATS = '11 active · 7 links';
 
 // The recency buckets count from the page's clock, so it is pinned a few weeks after the
 // fixture's last pushes: OrbitCameraKit is active, RemAbilityUtility and BlueprintLinter
@@ -221,7 +222,7 @@ test.describe('filter lists', () => {
     ]);
   });
 
-  test('given the fixture graph of five unconnected families, when it loads, then it lists five Louvain clusters covering every star', async ({
+  test('given the fixture graph, where FixtureContributor joins the RemAbilityUtility and OrbitCameraKit families, when it loads, then it lists five Louvain clusters covering every star', async ({
     page,
   }) => {
     await openNetwork(page);
@@ -234,18 +235,20 @@ test.describe('filter lists', () => {
 });
 
 test.describe('search and filters', () => {
-  test('given the Network page, when a plugin name is searched, then only it and its owner stay active', async ({ page }) => {
+  test('given the Network page, when a plugin name is searched, then only it, its owner and its contributor stay active', async ({
+    page,
+  }) => {
     await openNetwork(page);
     await page.fill('#galaxy-search', 'orbit');
-    await expect(page.locator('#galaxy-stats')).toHaveText('2 active · 1 links');
+    await expect(page.locator('#galaxy-stats')).toHaveText('3 active · 2 links');
   });
 
-  test('given the Network page, when a contributor is searched, then they and the plugin they contribute to stay active', async ({
+  test('given the Network page, when a contributor is searched, then they and the two plugins they contribute to stay active', async ({
     page,
   }) => {
     await openNetwork(page);
     await page.fill('#galaxy-search', 'FixtureContributor');
-    await expect(page.locator('#galaxy-stats')).toHaveText('2 active · 1 links');
+    await expect(page.locator('#galaxy-stats')).toHaveText('3 active · 2 links');
   });
 
   test('given a search with no match, when Clear is pressed, then every star is active again', async ({ page }) => {
@@ -263,12 +266,12 @@ test.describe('search and filters', () => {
     await openNetwork(page);
     await page.locator('#galaxy-filters > details.tree-group', { hasText: 'Misc' }).locator(':scope > summary').click();
     await page.uncheck('#galaxy-show-archived');
-    await expect(page.locator('#galaxy-stats')).toHaveText('9 active · 5 links');
+    await expect(page.locator('#galaxy-stats')).toHaveText('9 active · 6 links');
   });
 
   for (const { label, name, value, stats } of [
-    { label: 'the Camera category', name: 'filter-cat', value: 'camera', stats: '2 active · 1 links' },
-    { label: 'UE 5.4', name: 'filter-ue', value: '5.4', stats: '2 active · 1 links' },
+    { label: 'the Camera category', name: 'filter-cat', value: 'camera', stats: '3 active · 2 links' },
+    { label: 'UE 5.4', name: 'filter-ue', value: '5.4', stats: '3 active · 2 links' },
     { label: 'the older UE 4.26', name: 'filter-ue', value: '4.26', stats: '2 active · 1 links' },
     { label: 'No UE Version', name: 'filter-ue', value: '__none__', stats: '2 active · 1 links' },
     { label: 'the Editor module scope', name: 'filter-module', value: 'editor', stats: '2 active · 1 links' },
@@ -276,7 +279,7 @@ test.describe('search and filters', () => {
     { label: 'Plugin (.uplugin)', name: 'filter-role', value: 'plugin-uplugin', stats: '1 active · 0 links' },
     { label: 'Maintainer', name: 'filter-role', value: 'maintainer', stats: '5 active · 0 links' },
     { label: 'Contributor', name: 'filter-role', value: 'contributor', stats: '1 active · 0 links' },
-    { label: 'Active recency', name: 'filter-recency', value: 'active', stats: '2 active · 1 links' },
+    { label: 'Active recency', name: 'filter-recency', value: 'active', stats: '3 active · 2 links' },
     { label: 'Recent recency', name: 'filter-recency', value: 'recent', stats: '5 active · 3 links' },
     { label: 'Dormant recency', name: 'filter-recency', value: 'dormant', stats: '4 active · 2 links' },
   ]) {
@@ -309,7 +312,7 @@ test.describe('search and filters', () => {
 
     await page.click('#g-ue-all');
     expect(await ticked()).toBe(7);
-    await expect(page.locator('#galaxy-stats')).toHaveText('11 active · 6 links');
+    await expect(page.locator('#galaxy-stats')).toHaveText('11 active · 7 links');
 
     await page.click('#g-ue-none');
     expect(await ticked()).toBe(0);
