@@ -191,7 +191,8 @@ found. A commit or PR isn't finished until that check has run.
   history card (`RankTrend.astro`, `RankHistoryCard.astro`) fetch `GET /api/devrank-history` /
   `GET /api/plugin-rank-history` (`worker/src/profile/members.ts`) in the browser
   (`app/src/lib/rankHistoryClient.ts`); trend, stats and chart geometry are
-  `app/src/lib/rankTrend.ts`.
+  `app/src/lib/rankTrend.ts`. The trend compares the current rank with the rank held 24 hours
+  ago (`TREND_WINDOW_MS`).
 - **Deploy:** `.github/workflows/deploy.yml` enriches once (`enrich` job), then the
   `cloudflare` job builds `app/` and `docs/` into one Workers Static Assets directory,
   applies D1 migrations, loads the catalog and runs `wrangler deploy`. Push to `main`, the

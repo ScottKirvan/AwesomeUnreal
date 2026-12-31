@@ -3,7 +3,6 @@
 // rendered at build time; the history, best, worst and change come from the Worker at
 // runtime (rankHistoryClient), so the card reads correctly offline or before any history.
 import RankTrend from './RankTrend.astro';
-import { TREND_WINDOW_DAYS } from '../lib/rankTrend.js';
 
 interface Props {
   id: string;
@@ -44,7 +43,7 @@ const cardTrendId = `${id}-trend`;
       <dd data-stat="worst">—</dd>
     </div>
     <div class="rank-stat">
-      <dt>{TREND_WINDOW_DAYS}-day change</dt>
+      <dt>24-hour change</dt>
       <dd data-stat="change"><span data-stat="change-none">—</span><RankTrend id={cardTrendId} /></dd>
     </div>
     <div class="rank-stat">

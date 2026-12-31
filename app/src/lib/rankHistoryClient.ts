@@ -42,11 +42,13 @@ export async function loadRankHistory(
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 const tickFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
+// The trend window is 24 hours, so its start is shown to the minute.
+const sinceFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
 function trendWords(trend: RankTrend): string {
   if (trend.direction === 'none') return '';
   const places = `${trend.places} ${trend.places === 1 ? 'place' : 'places'}`;
-  const since = `since ${dateFormat.format(trend.since)}`;
+  const since = `since ${sinceFormat.format(trend.since)}`;
   if (trend.direction === 'up') return `Up ${places} ${since}`;
   if (trend.direction === 'down') return `Down ${places} ${since}`;
   return `No change ${since}`;

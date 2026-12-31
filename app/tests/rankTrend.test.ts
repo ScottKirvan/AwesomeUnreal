@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  TREND_WINDOW_DAYS,
+  TREND_WINDOW_MS,
   parseRankHistory,
   rankChart,
   rankSummary,
@@ -10,59 +10,74 @@ import {
 const DAY = 86_400_000;
 const NOW = Date.parse('2027-03-01T00:00:00Z');
 const at = (daysAgo: number) => NOW - daysAgo * DAY;
+const HOUR = 3_600_000;
+const hoursAgo = (hours: number) => NOW - hours * HOUR;
+const WINDOW_START = hoursAgo(24);
 
 describe('rankTrend', () => {
+  it('then the window is the last 24 hours', () => {
+    expect(TREND_WINDOW_MS).toBe(24 * HOUR);
+  });
+
   it('given no history, then there is no trend', () => {
     expect(rankTrend([], 5, NOW)).toEqual({ direction: 'none' });
   });
 
-  it('given a rank number that got smaller over the window, then it is up by the places gained', () => {
+  it('given a rank number that got smaller 2 hours ago, then it is up by the places gained since 24 hours ago', () => {
     const history = [
-      { rank: 12, recordedAt: at(60) },
+      { rank: 12, recordedAt: at(3) },
+      { rank: 9, recordedAt: hoursAgo(2) },
+    ];
+    expect(rankTrend(history, 9, NOW)).toEqual({ direction: 'up', places: 3, since: WINDOW_START });
+  });
+
+  it('given a rank number that got larger 2 hours ago, then it is down by the places lost', () => {
+    const history = [
+      { rank: 4, recordedAt: hoursAgo(30) },
+      { rank: 7, recordedAt: hoursAgo(2) },
+    ];
+    expect(rankTrend(history, 7, NOW)).toEqual({ direction: 'down', places: 3, since: WINDOW_START });
+  });
+
+  it('given the last change 2 days ago, then it does not count and the rank is unchanged over the 24 hours', () => {
+    const history = [
+      { rank: 20, recordedAt: at(5) },
+      { rank: 8, recordedAt: at(2) },
+    ];
+    expect(rankTrend(history, 8, NOW)).toEqual({ direction: 'same', places: 0, since: WINDOW_START });
+  });
+
+  it('given a change exactly 24 hours ago, then it is the baseline and does not count as movement', () => {
+    const history = [
       { rank: 9, recordedAt: at(3) },
+      { rank: 5, recordedAt: WINDOW_START },
     ];
-    expect(rankTrend(history, 9, NOW)).toEqual({ direction: 'up', places: 3, since: at(TREND_WINDOW_DAYS) });
+    expect(rankTrend(history, 5, NOW)).toEqual({ direction: 'same', places: 0, since: WINDOW_START });
   });
 
-  it('given a rank number that got larger, then it is down by the places lost', () => {
+  it('given history younger than 24 hours, then the trend is measured from the first recorded rank', () => {
     const history = [
-      { rank: 4, recordedAt: at(40) },
-      { rank: 7, recordedAt: at(1) },
+      { rank: 10, recordedAt: hoursAgo(5) },
+      { rank: 6, recordedAt: hoursAgo(2) },
     ];
-    expect(rankTrend(history, 7, NOW)).toEqual({ direction: 'down', places: 3, since: at(TREND_WINDOW_DAYS) });
-  });
-
-  it('given changes before the window only, then the trend inside the window is unchanged', () => {
-    const history = [
-      { rank: 20, recordedAt: at(90) },
-      { rank: 8, recordedAt: at(45) },
-    ];
-    expect(rankTrend(history, 8, NOW)).toEqual({ direction: 'same', places: 0, since: at(TREND_WINDOW_DAYS) });
-  });
-
-  it('given history younger than the window, then the trend is measured from the first recorded rank', () => {
-    const history = [
-      { rank: 10, recordedAt: at(2) },
-      { rank: 6, recordedAt: at(1) },
-    ];
-    expect(rankTrend(history, 6, NOW)).toEqual({ direction: 'up', places: 4, since: at(2) });
+    expect(rankTrend(history, 6, NOW)).toEqual({ direction: 'up', places: 4, since: hoursAgo(5) });
   });
 
   it('given a single point equal to the current rank, then it is unchanged since that point', () => {
-    expect(rankTrend([{ rank: 3, recordedAt: at(1) }], 3, NOW)).toEqual({
+    expect(rankTrend([{ rank: 3, recordedAt: hoursAgo(1) }], 3, NOW)).toEqual({
       direction: 'same',
       places: 0,
-      since: at(1),
+      since: hoursAgo(1),
     });
   });
 
   it('given a window of a different length, then it measures from that window', () => {
     const history = [
-      { rank: 10, recordedAt: at(10) },
-      { rank: 5, recordedAt: at(3) },
+      { rank: 10, recordedAt: hoursAgo(10) },
+      { rank: 5, recordedAt: hoursAgo(3) },
     ];
-    expect(rankTrend(history, 5, NOW, 2)).toEqual({ direction: 'same', places: 0, since: at(2) });
-    expect(rankTrend(history, 5, NOW)).toEqual({ direction: 'up', places: 5, since: at(10) });
+    expect(rankTrend(history, 5, NOW, 2 * HOUR)).toEqual({ direction: 'same', places: 0, since: hoursAgo(2) });
+    expect(rankTrend(history, 5, NOW)).toEqual({ direction: 'up', places: 5, since: hoursAgo(10) });
   });
 });
 
