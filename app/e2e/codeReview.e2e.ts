@@ -10,6 +10,7 @@ const { scope: base } = JSON.parse(
 ) as { scope: string };
 const reviewedWithUplugin = 'remremremre-remabilityutility-1fd781';
 const reviewedWithoutUplugin = 'example-org-pendingtoolkit-0b8b0f';
+const flaggedWithFullUplugin = 'fixture-fx-legacyweatherfx-5ed0c2';
 const unreviewed = 'fixture-cams-orbitcamerakit-d3a17a';
 
 let site: StaticServer;
@@ -155,10 +156,16 @@ test('given a plugin with .uplugin data, then the summary lists its file, module
 
 test('given .uplugin data without optional fields, then no row is shown for the missing ones', async ({ page }) => {
   await page.goto(codeReviewUrl(reviewedWithUplugin));
-  for (const term of ['Version', 'Author', 'UE Category', 'EngineVersion', 'Platforms', 'Links']) {
+  for (const term of ['Version', 'UE Category', 'EngineVersion', 'Platforms', 'Links']) {
     await expect(upluginValue(page, term), term).toHaveCount(0);
   }
   await expect(upluginSection(page).getByRole('link')).toHaveCount(0);
+});
+
+test('given .uplugin data naming an author without a URL, then the author is shown as plain text', async ({ page }) => {
+  await page.goto(codeReviewUrl(reviewedWithUplugin));
+  await expect(upluginValue(page, 'Author')).toHaveText('RemRemRemRe');
+  await expect(upluginValue(page, 'Author').getByRole('link')).toHaveCount(0);
 });
 
 test('given a reviewed plugin without .uplugin data, then the header, bars and empty buckets render and there is no .uplugin summary', async ({
@@ -194,4 +201,120 @@ test('given a plugin without a full code review, when its code review address is
   const response = await page.goto(codeReviewUrl(unreviewed));
   expect(response?.status()).toBe(404);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Page not found');
+});
+
+test('given a review that detected AI slop, then a warning names it with its summary and a link to how the review works', async ({
+  page,
+}) => {
+  await page.goto(codeReviewUrl(flaggedWithFullUplugin));
+  const warning = page.locator('section.panel').getByRole('alert');
+  await expect(warning).toHaveCount(1);
+  await expect(warning.locator('.badge')).toHaveText('Suspected AI Slop / Unfinished Prototype');
+  await expect(warning).toContainText(
+    'Detected 2 Unreal prototype/hallucination tells (placeholder-todos, no-automation-tests) alongside a big-bang commit shape.',
+  );
+  const howItWorks = warning.getByRole('link', { name: 'How this works ↗' });
+  await expect(howItWorks).toHaveAttribute('href', '/docs/code-review.html#how-the-review-works');
+  await expect(howItWorks).toHaveAttribute('target', '_blank');
+  await expect(howItWorks).toHaveAttribute('rel', 'noopener');
+});
+
+test('given a low-scoring review on a branch, then the chit shows grade F and the meta line names the branch', async ({
+  page,
+}) => {
+  await page.goto(codeReviewUrl(flaggedWithFullUplugin));
+  const chit = page.getByLabel('Code review grade F, score 58 out of 100');
+  await expect(chit.locator('.cr-chit-grade')).toHaveText('F');
+  await expect(chit.locator('.cr-chit-symbol')).toHaveText('Lw');
+  await expect(chit.locator('.cr-chit-score')).toHaveText('58/100');
+  await expect(page.locator('.cr-head .muted')).toContainText('2026-12-21 09:30 UTC, master ·');
+});
+
+test('given a failing finding with evidence, then it shows FAIL, its message, its evidence and its points', async ({
+  page,
+}) => {
+  await page.goto(codeReviewUrl(flaggedWithFullUplugin));
+  const finding = page
+    .locator('#code-review-summary-safety .cr-finding')
+    .filter({ hasText: 'Found 1 prebuilt binary file(s) outside ThirdParty/.' });
+  await expect(finding.locator('.badge')).toHaveText('FAIL');
+  await expect(finding.locator('.cr-finding-evidence')).toHaveText('Binaries/Win64/UnrealEditor-LegacyWeatherFX.dll');
+  await expect(finding.locator('.cr-penalty')).toHaveText('0/30');
+});
+
+test('given a failing secret-scan finding, then its message is replaced by a restricted notice and its evidence is withheld', async ({
+  page,
+}) => {
+  await page.goto(codeReviewUrl(flaggedWithFullUplugin));
+  const safety = page.locator('#code-review-summary-safety');
+  await expect(safety.locator('.cr-finding')).toHaveCount(2);
+  const secret = safety.locator('.cr-finding').first();
+  await expect(secret.locator('.badge')).toHaveText('FAIL');
+  await expect(secret.locator('.cr-finding-body')).toHaveText(
+    'Potential secret or webhook detected (details restricted to admins, editors, and repo owner).',
+  );
+  await expect(secret.locator('.cr-finding-evidence')).toHaveCount(0);
+  await expect(secret.locator('.cr-penalty')).toHaveText('0/35');
+  await expect(page.locator('body')).not.toContainText('generic-api-key');
+  await expect(page.locator('body')).not.toContainText('Config/DefaultWeather.ini');
+});
+
+test('given a partly earned finding, then it shows the points earned out of the maximum with its evidence', async ({
+  page,
+}) => {
+  await page.goto(codeReviewUrl(flaggedWithFullUplugin));
+  const finding = page.locator('#code-review-summary-quality .cr-finding');
+  await expect(finding.locator('.badge')).toHaveText('WARN');
+  await expect(finding.locator('.cr-finding-body > span')).toHaveText('Found 14 TODO/FIXME placeholder comment(s).');
+  await expect(finding.locator('.cr-finding-evidence')).toHaveText('Source/LegacyWeatherFX/Private/RainComponent.cpp');
+  await expect(finding.locator('.cr-penalty')).toHaveText('5/20');
+});
+
+test('given findings without a points maximum, then a penalty shows as minus its points and a zero penalty shows nothing', async ({
+  page,
+}) => {
+  await page.goto(codeReviewUrl(flaggedWithFullUplugin));
+  const health = page.locator('#code-review-summary-health');
+  await expect(health).toHaveAttribute('open', '');
+  const penalised = health.locator('.cr-finding').filter({ hasText: 'No CHANGELOG file found.' });
+  await expect(penalised.locator('.badge')).toHaveText('INFO');
+  await expect(penalised.locator('.cr-penalty')).toHaveText('-5');
+  const unpenalised = health.locator('.cr-finding').filter({ hasText: 'GitHub Actions CI workflow(s) present.' });
+  await expect(unpenalised.locator('.badge')).toHaveText('PASS');
+  await expect(unpenalised.locator('.cr-penalty')).toHaveCount(0);
+});
+
+test('given .uplugin data with every optional field, then the summary shows each row and opens its links in a new tab', async ({
+  page,
+}) => {
+  await page.goto(codeReviewUrl(flaggedWithFullUplugin));
+  await expect(upluginValue(page, 'File')).toHaveText('LegacyWeatherFX.uplugin');
+  await expect(upluginValue(page, 'Version')).toHaveText('2.1');
+  const author = upluginValue(page, 'Author').getByRole('link', { name: 'fixture-fx' });
+  await expect(author).toHaveAttribute('href', 'https://github.com/fixture-fx');
+  await expect(author).toHaveAttribute('target', '_blank');
+  await expect(upluginValue(page, 'UE Category')).toHaveText('Effects');
+  await expect(upluginValue(page, 'EngineVersion')).toHaveText('4.26.0');
+  await expect(upluginValue(page, 'Platforms')).toHaveText('Win64, Mac');
+
+  const links = upluginValue(page, 'Links');
+  for (const [name, href] of [
+    ['Docs ↗', 'https://fixture-fx.example/legacyweatherfx/docs'],
+    ['Support ↗', 'https://github.com/fixture-fx/LegacyWeatherFX/issues'],
+    ['Fab ↗', 'https://www.fab.com/listings/00000000-0000-0000-0000-000000000000'],
+  ]) {
+    const link = links.getByRole('link', { name });
+    await expect(link, name).toHaveAttribute('href', href);
+    await expect(link, name).toHaveAttribute('target', '_blank');
+    await expect(link, name).toHaveAttribute('rel', 'noopener');
+  }
+});
+
+test('given .uplugin data with no modules, no required plugins and prebuilt binaries, then the summary says so', async ({
+  page,
+}) => {
+  await page.goto(codeReviewUrl(flaggedWithFullUplugin));
+  await expect(upluginValue(page, 'Modules')).toHaveText('None declared');
+  await expect(upluginValue(page, 'Required Plugins')).toHaveText('None');
+  await expect(upluginValue(page, 'Prebuilt Binaries')).toHaveText('Yes (detected)');
 });
