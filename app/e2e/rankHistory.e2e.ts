@@ -60,6 +60,7 @@ test.describe('given the catalog the site was built from and the load of that ca
     for (const { ownerSlug, devRank } of recorded) {
       await page.goto(`${site.origin}${base}members/${ownerSlug}/`);
       await expect(page.locator('#mpv-devmeter-badge')).toContainText(`DEVmeter #${devRank}`);
+      await expect(page.locator('#mpv-devmeter-badge')).toHaveAttribute('title', `DEVmeter #${devRank} of ${recorded.length}`);
       await expect(page.locator('#devmeter-history [data-stat="current"]')).toContainText(`#${devRank} of ${recorded.length}`);
     }
   });
@@ -70,6 +71,7 @@ test.describe('given the catalog the site was built from and the load of that ca
     for (const { resourceId, popularityRank } of recorded) {
       await page.goto(`${site.origin}${base}resources/${resourceId}/`);
       await expect(page.locator('#popularity-rank-badge')).toContainText(`Popularity #${popularityRank}`);
+      await expect(page.locator('#popularity-rank-badge')).toHaveAttribute('title', `Popularity #${popularityRank} of ${recorded.length}`);
       await expect(page.locator('#popularity-history [data-stat="current"]')).toContainText(`#${popularityRank} of ${recorded.length}`);
     }
   });
