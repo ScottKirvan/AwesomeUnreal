@@ -16,6 +16,7 @@ export const API_RATINGS_SUMMARY_ROUTE = '/api/ratings-summary';
 
 const MAX_REVIEW_BODY_BYTES = 32 * 1024;
 const MAX_REVIEWS_LIMIT = 100;
+const MAX_RECENT_REVIEWS = 20;
 const MAX_SUMMARY_SUBJECTS = 50;
 
 export interface EnrichedReview {
@@ -33,6 +34,15 @@ export interface EnrichedReview {
   compatStatus: CompatibilityStatus | null;
   platform: UePlatform | null;
   createdAt: string;
+  resource: ReviewedResource | null;
+}
+
+export interface ReviewedResource {
+  id: string;
+  name: string;
+  category: string;
+  categoryGroupSlug: string | null;
+  imageUrl: string | null;
 }
 
 export interface RatingSummary {
@@ -60,6 +70,11 @@ interface RawReviewRow {
   compat_status: CompatibilityStatus | null;
   platform: UePlatform | null;
   created_at: string;
+  resource_id: string | null;
+  resource_name: string | null;
+  resource_category: string | null;
+  resource_category_group_slug: string | null;
+  resource_image_url: string | null;
 }
 
 interface RawSummaryRow {
@@ -108,10 +123,17 @@ async function handleGetReviews(request: Request, env: AuthEnv): Promise<Respons
   const url = new URL(request.url);
   const rawSubjectUrl = url.searchParams.get('subjectUrl')?.trim() ?? '';
   const authorDid = url.searchParams.get('authorDid')?.trim() ?? '';
+  const rawRecent = url.searchParams.get('recent');
+  const recent = rawRecent === null ? null : Number(rawRecent);
 
-  if (!rawSubjectUrl && !authorDid) {
+  if (recent !== null && !(Number.isInteger(recent) && recent >= 1 && recent <= MAX_RECENT_REVIEWS)) {
     return apiError(400, 'invalid_parameter', {
-      message: 'subjectUrl or authorDid query parameter is required',
+      message: `recent must be a whole number from 1 to ${MAX_RECENT_REVIEWS}`,
+    });
+  }
+  if (!rawSubjectUrl && !authorDid && recent === null) {
+    return apiError(400, 'invalid_parameter', {
+      message: 'subjectUrl, authorDid or recent query parameter is required',
     });
   }
 
@@ -126,7 +148,7 @@ async function handleGetReviews(request: Request, env: AuthEnv): Promise<Respons
     conditions.push('r.author_did = ?');
     bindings.push(authorDid);
   }
-  bindings.push(MAX_REVIEWS_LIMIT);
+  bindings.push(recent ?? MAX_REVIEWS_LIMIT);
 
   const { results } = await env.DB.prepare(
     `SELECT
@@ -151,11 +173,17 @@ async function handleGetReviews(request: Request, env: AuthEnv): Promise<Respons
        r.ue_version,
        r.compat_status,
        r.platform,
-       r.created_at
+       r.created_at,
+       res.id AS resource_id,
+       res.name AS resource_name,
+       res.category AS resource_category,
+       res.category_group_slug AS resource_category_group_slug,
+       res.record_json ->> '$.imageUrl' AS resource_image_url
      FROM reviews r
      JOIN accounts a ON a.did = r.author_did
      LEFT JOIN profiles p ON p.author_did = r.author_did
      LEFT JOIN github_links g ON g.author_did = r.author_did
+     LEFT JOIN resources res ON res.subject_url = r.subject_url
      WHERE ${conditions.join(' AND ')}
      ORDER BY r.created_at DESC
      LIMIT ?`,
@@ -180,6 +208,16 @@ async function handleGetReviews(request: Request, env: AuthEnv): Promise<Respons
       compatStatus: row.compat_status,
       platform: row.platform,
       createdAt: row.created_at,
+      resource:
+        row.resource_id && row.resource_name && row.resource_category
+          ? {
+              id: row.resource_id,
+              name: row.resource_name,
+              category: row.resource_category,
+              categoryGroupSlug: asNonEmptyString(row.resource_category_group_slug),
+              imageUrl: asNonEmptyString(row.resource_image_url),
+            }
+          : null,
     };
   });
 
