@@ -289,16 +289,6 @@ const newsSearchItems = searchableNewsItems(newsJournal);
                   </li>
                 ))
               }
-              {/* [Proposed — unconfirmed] label "No version tag", placed after the current versions. */}
-              <li>
-                <label class="tree-row tree-subrow checkbox-row">
-                  <span class="tree-label">
-                    <input type="checkbox" name="filter-ue" value={UE_UNTAGGED} />
-                    <span>No version tag</span>
-                  </span>
-                  <span class="pill-count">{ueUntaggedCount}</span>
-                </label>
-              </li>
               {
                 olderUeVersions.length > 0 && (
                   <li>
@@ -327,6 +317,16 @@ const newsSearchItems = searchableNewsItems(newsJournal);
                   </li>
                 )
               }
+              {/* [Proposed — unconfirmed] the label "No version tag". */}
+              <li>
+                <label class="tree-row tree-subrow checkbox-row">
+                  <span class="tree-label">
+                    <input type="checkbox" name="filter-ue" value={UE_UNTAGGED} />
+                    <span>No version tag</span>
+                  </span>
+                  <span class="pill-count">{ueUntaggedCount}</span>
+                </label>
+              </li>
             </ul>
           </details>
 
