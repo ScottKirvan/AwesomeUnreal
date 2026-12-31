@@ -315,11 +315,12 @@ describe('deploy.yml Cloudflare deploy', () => {
     }
   });
 
-  it('given the cached catalog, then it holds only enrichment output, not the files each build renders', () => {
+  it('given the cache, then it holds the enrichment output and the last news, not the files each build renders', () => {
     const cache = enrich.steps?.find((s) => s.uses?.startsWith('actions/cache@'));
     expect(cache?.with?.path?.split('\n').filter(Boolean).sort()).toEqual([
       'app/public/catalog.json',
       'app/public/readmes',
+      'app/src/data/news.json',
     ]);
   });
 

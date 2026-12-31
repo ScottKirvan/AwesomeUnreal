@@ -113,12 +113,14 @@ jobs:
           npm ci
           npm run autoqa -- listed --remote ${WRANGLER_ENV:+--env "$WRANGLER_ENV"} --out /tmp/listed-submissions.json
 
+      # news.json is cached so a news feed that fails one run keeps its earlier stories.
       - name: Restore Enriched Catalog Cache
         uses: actions/cache@v4
         with:
           path: |
             app/public/catalog.json
             app/public/readmes
+            app/src/data/news.json
           key: enrich-${{ github.run_id }}
           restore-keys: |
             enrich-

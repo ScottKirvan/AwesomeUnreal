@@ -337,6 +337,12 @@ function toIsoDate(raw: string | null | undefined): string {
   return (Number.isNaN(parsed) ? new Date() : new Date(parsed)).toISOString().slice(0, 10);
 }
 
+function sectionFor(feed: NewsFeedSource, url: string): Pick<NewsItem, 'section' | 'sectionLabel'> {
+  return feed.sendShortsToUnderground && isYouTubeShortUrl(url)
+    ? { section: 'underground', sectionLabel: 'Underground' }
+    : { section: feed.section, sectionLabel: feed.sectionLabel };
+}
+
 function buildNewsItem(
   feed: NewsFeedSource,
   index: number,
@@ -351,13 +357,11 @@ function buildNewsItem(
 ): NewsItem {
   const { title, url, summary, publishedAt, imageUrl } = fields;
   const author = stripHtmlAndTruncate(fields.author ?? feed.name, 48) || feed.name;
-  const routeToUnderground = Boolean(feed.sendShortsToUnderground && isYouTubeShortUrl(url));
   return {
     id: `${feed.id}-${index}`,
     title: /[.?!]$/.test(title) ? title : `${title}.`,
     summary: summary || `Latest update from ${feed.name}.`,
-    section: routeToUnderground ? 'underground' : feed.section,
-    sectionLabel: routeToUnderground ? 'Underground' : feed.sectionLabel,
+    ...sectionFor(feed, url),
     source: feed.name,
     author,
     publishedAt,
@@ -485,6 +489,24 @@ export function rankNewsItemsWithReport(
     }
   }
   return { ranked, duplicates };
+}
+
+/**
+ * Adds the earlier stories of each feed that failed this run, filed by that feed's current rules;
+ * a feed that answered keeps only its fresh stories.
+ */
+export function carryForwardFailedFeeds(
+  fresh: NewsItem[],
+  earlier: NewsItem[],
+  failedSources: string[],
+  feeds: NewsFeedSource[] = CANDIDATE_NEWS_FEEDS,
+): NewsItem[] {
+  const failedFeeds = new Map(feeds.filter((f) => failedSources.includes(f.name)).map((f) => [f.name, f]));
+  const carried = earlier.flatMap((item) => {
+    const feed = failedFeeds.get(item.source);
+    return feed ? [{ ...item, ...sectionFor(feed, item.url) }] : [];
+  });
+  return [...fresh, ...carried];
 }
 
 export function rankNewsItems(items: NewsItem[], nowMs = Date.now()): NewsItem[] {
