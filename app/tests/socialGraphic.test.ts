@@ -27,7 +27,7 @@ describe('socialGraphic', () => {
     expect(svg).toContain('viewBox="0 0 1280 640"');
     expect(svg).toContain('width="1280"');
     expect(svg).toContain('height="640"');
-    expect(svg).toContain('fill="#f8fafc"');
+    expect(svg).toMatch(/text-anchor="middle" fill="hsl\(/);
     expect(svg).toContain('ABILITY SYSTEM');
     expect(svg).toContain('Gameplay Ability Helpers');
     expect(svg).toContain('<linearGradient id="sg-bg-');
@@ -125,7 +125,8 @@ describe('socialGraphic', () => {
       category: 'Framework',
       categoryGroupSlug: 'plugins',
     });
-    const textMatches = svg.match(/<text x="640" y="\d+" text-anchor="middle" fill="#f8fafc"/g) ?? [];
+    const textMatches =
+      svg.match(/<text x="640" y="(?:3\d\d|4\d\d)" text-anchor="middle" fill="hsl\([^"]+\)"/g) ?? [];
     expect(textMatches.length).toBe(2);
   });
 
