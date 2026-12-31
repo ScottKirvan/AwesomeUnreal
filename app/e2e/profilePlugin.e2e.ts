@@ -279,17 +279,33 @@ test.describe('given a signed-in maintainer on /profile/plugin/', () => {
     ]);
   });
 
-  test('when a queued run finishes, then the list polls until it shows the result', async ({ page }) => {
-    await page.clock.install();
+  test('when a run is in progress, then the list is fetched again every 4 seconds until it finishes', async ({ page }) => {
+    // Paused before the page loads, so the poll is set at a known time and only runFor moves it.
+    const start = new Date('2026-12-31T12:00:00Z');
+    await page.clock.install({ time: start });
+    await page.clock.pauseAt(start);
     const state = workspace({ runs: [run({ status: 'running', progressText: 'Scanning…', overallScore: null })] });
-    await openLoadedWorkspace(page, state);
+    const stubbed = await openLoadedWorkspace(page, state);
     await expect(page.locator('#review-progress-text')).toHaveText('Scanning…');
+    const runFetches = () => sentTo(stubbed, 'GET', '/api/code-review/runs').length;
+    expect(runFetches()).toBe(1);
+
+    await page.clock.runFor(3999);
+    await expect(page.locator('#review-runs-list .run-status')).toHaveText(['Running']);
+    expect(runFetches()).toBe(1);
+
+    await page.clock.runFor(1);
+    await expect.poll(runFetches).toBe(2);
+    await expect(page.locator('#review-runs-list .run-status')).toHaveText(['Running']);
 
     state.runs = [run()];
     await page.clock.runFor(4000);
-
     await expect(page.locator('#review-runs-list .run-status')).toHaveText(['Completed']);
     await expect(page.locator('#review-progress-banner')).toBeHidden();
+    expect(runFetches()).toBe(3);
+
+    await page.clock.runFor(12000);
+    expect(runFetches()).toBe(3);
   });
 
   test('when checking for releases is refused, then the Worker message is shown', async ({ page }) => {
