@@ -1,6 +1,6 @@
 ---
 import MemberProfileView from '../../components/MemberProfileView.astro';
-import RankHistoryCard from '../../components/RankHistoryCard.astro';
+import DevMeterHistoryCard from '../../components/DevMeterHistoryCard.astro';
 import Layout from '../../layouts/Layout.astro';
 import { loadCatalog } from '../../lib/catalog.js';
 import type { GalaxyEdge, GalaxyNode } from '../../lib/galaxyGraph.js';
@@ -185,16 +185,7 @@ const localGalaxyPayload = {
     </section>
   )}
 
-  {devRank > 0 && (
-    <RankHistoryCard
-      id="devmeter-history"
-      title="DEVmeter rank history"
-      historyUrl={`${base}/api/devrank-history?owner=${encodeURIComponent(centerKey)}`}
-      currentRank={devRank}
-      total={totalMaintainers}
-      trendTargets={['mpv-devmeter-trend']}
-    />
-  )}
+  <DevMeterHistoryCard base={base} owner={owner} devRank={devRank} totalMaintainers={totalMaintainers} />
 </Layout>
 
 <script id="local-galaxy-data" type="application/json" set:html={serializeJsonForScript(localGalaxyPayload)}></script>

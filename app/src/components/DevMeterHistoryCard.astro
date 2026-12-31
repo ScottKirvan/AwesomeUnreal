@@ -1,0 +1,28 @@
+---
+// A member profile's "DEVmeter rank history" card, filling MemberProfileView's DEVmeter badge
+// trend. Given the owner and rank it is built filled (members/[owner]); without an owner it is
+// built hidden for renderMemberDevRank to fill once the page knows whose profile it shows.
+import RankHistoryCard from './RankHistoryCard.astro';
+import { devRankHistoryUrl } from '../lib/devMeterRank.js';
+
+interface Props {
+  base: string;
+  owner?: string;
+  devRank?: number;
+  totalMaintainers?: number;
+}
+
+const { base, owner, devRank = 0, totalMaintainers = 0 } = Astro.props;
+const card = { id: 'devmeter-history', title: 'DEVmeter rank history', trendTargets: ['mpv-devmeter-trend'] };
+---
+
+{owner === undefined ? (
+  <RankHistoryCard {...card} />
+) : devRank > 0 && (
+  <RankHistoryCard
+    {...card}
+    historyUrl={devRankHistoryUrl(base, owner)}
+    currentRank={devRank}
+    total={totalMaintainers}
+  />
+)}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   TREND_WINDOW_MS,
+  formatRankOf,
   parseRankHistory,
   rankChart,
   rankSummary,
@@ -184,5 +185,12 @@ describe('parseRankHistory', () => {
   it('given a body that is not a history response, then it throws', () => {
     expect(() => parseRankHistory({ ok: false })).toThrow();
     expect(() => parseRankHistory(null)).toThrow();
+  });
+});
+
+describe('formatRankOf', () => {
+  it('given a ranking size, then it is "of" the size with en-US grouping', () => {
+    expect(formatRankOf(842)).toBe('of 842');
+    expect(formatRankOf(12345)).toBe('of 12,345');
   });
 });

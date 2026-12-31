@@ -192,7 +192,11 @@ found. A commit or PR isn't finished until that check has run.
   `GET /api/plugin-rank-history` (`worker/src/profile/members.ts`) in the browser
   (`app/src/lib/rankHistoryClient.ts`); trend, stats and chart geometry are
   `app/src/lib/rankTrend.ts`. The trend compares the current rank with the rank held 24 hours
-  ago (`TREND_WINDOW_MS`).
+  ago (`TREND_WINDOW_MS`). A member profile's DEVmeter badge (`MemberProfileView.astro`) and
+  card (`DevMeterHistoryCard.astro`) are one implementation on `members/[owner]` (built with
+  the rank) and `/profile/`, which embeds the `computeDevRanks` order (`mpv-devmeter-ranking`)
+  and fills both in the browser for the shown profile's GitHub login (`renderMemberDevRank`,
+  `app/src/lib/devMeterRank.ts`) [Proposed — unconfirmed].
 - **Deploy:** `.github/workflows/deploy.yml` enriches once (`enrich` job), then the
   `cloudflare` job builds `app/` and `docs/` into one Workers Static Assets directory,
   applies D1 migrations, loads the catalog and runs `wrangler deploy`. Push to `main`, the

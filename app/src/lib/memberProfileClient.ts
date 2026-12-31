@@ -5,7 +5,9 @@ import {
   type CommunityStackItem,
   type MaintainedPluginSummary,
 } from './communityCollections.js';
+import { devMeterBadge, devMeterRankOf, devRankHistoryUrl } from './devMeterRank.js';
 import { fetchCommunityMembers } from './membersDirectory.js';
+import { hideRankHistoryCard, showRankHistoryCard } from './rankHistoryClient.js';
 import { normalizeSubjectUrl } from './subjectUrl.js';
 import {
   fetchSavedProfile,
@@ -198,6 +200,48 @@ export function renderMemberGitHubAndRoles(me: Pick<MeResponse, 'githubLink' | '
   }
   if (maintainerBadge && Array.isArray(me.roles) && me.roles.includes('maintainer')) {
     maintainerBadge.hidden = false;
+  }
+}
+
+function readDevMeterRanking(): string[] | null {
+  const el = document.getElementById('mpv-devmeter-ranking');
+  if (!el) return null;
+  try {
+    const parsed = JSON.parse(el.textContent || '[]') as unknown;
+    return Array.isArray(parsed) ? parsed.filter((s): s is string => typeof s === 'string') : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * On a MemberProfileView built without an owner (`/profile/`), shows the DEVmeter badge and
+ * rank history card for the GitHub login of the profile shown, as `members/[owner]` builds
+ * them, or hides both when that login has no rank. Pages built with the rank are left alone.
+ */
+export function renderMemberDevRank(base: string, githubLogin: string | null | undefined) {
+  const ranking = readDevMeterRanking();
+  const badgeEl = document.getElementById('mpv-devmeter-badge');
+  const card = document.getElementById('devmeter-history');
+  if (!ranking || !badgeEl) return;
+  const rank = devMeterRankOf(ranking, githubLogin);
+  if (!rank) {
+    badgeEl.hidden = true;
+    if (card) hideRankHistoryCard(card);
+    return;
+  }
+  const badge = devMeterBadge(rank);
+  const label = badgeEl.querySelector<HTMLElement>('[data-devmeter-label]');
+  if (label) label.textContent = badge.label;
+  badgeEl.title = badge.title;
+  badgeEl.classList.toggle('badge-amber', badge.highlighted);
+  badgeEl.hidden = false;
+  if (card) {
+    showRankHistoryCard(card, {
+      historyUrl: devRankHistoryUrl(base, ranking[rank.devRank - 1]),
+      currentRank: rank.devRank,
+      total: rank.total,
+    });
   }
 }
 
