@@ -1,8 +1,19 @@
 {
   "generatedAt": "2026-12-18T15:10:51.075Z",
   "sourceRepo": "ScottKirvan/awesome-unreal",
-  "totalCount": 2,
-  "categories": [{ "name": "Ability System", "slug": "ability-system", "count": 2 }],
+  "totalCount": 5,
+  "categories": [
+    { "name": "Ability System", "slug": "ability-system", "count": 2, "group": "Plugins", "groupSlug": "plugins" },
+    { "name": "Camera", "slug": "camera", "count": 1, "group": "Plugins", "groupSlug": "plugins" },
+    { "name": "Effects", "slug": "effects", "count": 1, "group": "Plugins", "groupSlug": "plugins" },
+    {
+      "name": "Build Tools and CI",
+      "slug": "build-tools-and-ci",
+      "count": 1,
+      "group": "Tools and Integrations",
+      "groupSlug": "tools-and-integrations"
+    }
+  ],
   "resources": [
     {
       "id": "remremremre-remabilityutility-1fd781",
@@ -10,6 +21,8 @@
       "name": "RemAbilityUtility",
       "category": "Ability System",
       "categorySlug": "ability-system",
+      "categoryGroup": "Plugins",
+      "categoryGroupSlug": "plugins",
       "description": "Utilities for gameplay ability system",
       "sourceType": "github",
       "githubOwner": "RemRemRemRe",
@@ -98,6 +111,8 @@
       "name": "PendingToolkit",
       "category": "Ability System",
       "categorySlug": "ability-system",
+      "categoryGroup": "Plugins",
+      "categoryGroupSlug": "plugins",
       "description": "Gameplay helpers published by autoQA from a submission and not yet in the README.",
       "sourceType": "github",
       "githubOwner": "example-org",
@@ -179,6 +194,114 @@
           }
         ]
       }
+    },
+    {
+      "id": "fixture-cams-orbitcamerakit-d3a17a",
+      "subjectUrl": "https://github.com/fixture-cams/OrbitCameraKit",
+      "name": "OrbitCameraKit",
+      "category": "Camera",
+      "categorySlug": "camera",
+      "categoryGroup": "Plugins",
+      "categoryGroupSlug": "plugins",
+      "description": "Spring-arm orbit cameras for third-person games",
+      "sourceType": "github",
+      "githubOwner": "fixture-cams",
+      "githubRepo": "OrbitCameraKit",
+      "githubStars": 40,
+      "githubForks": 0,
+      "lastPushedAt": "2026-12-10T09:00:00Z",
+      "repoCreatedAt": null,
+      "isArchived": false,
+      "license": "Apache-2.0",
+      "headSha": null,
+      "topics": [
+        "third-person"
+      ],
+      "fundingLinks": [],
+      "ueVersions": [
+        "5.4",
+        "5.5"
+      ],
+      "upluginMeta": null,
+      "moduleType": "both",
+      "hasBuildCs": false,
+      "aiReviewSummary": {
+        "status": "stub",
+        "summary": null
+      },
+      "readmeHtmlPath": null,
+      "updatedAt": "2026-12-18T15:10:49.913Z"
+    },
+    {
+      "id": "fixture-tools-blueprintlinter-d99918",
+      "subjectUrl": "https://github.com/fixture-tools/BlueprintLinter",
+      "name": "BlueprintLinter",
+      "category": "Build Tools and CI",
+      "categorySlug": "build-tools-and-ci",
+      "categoryGroup": "Tools and Integrations",
+      "categoryGroupSlug": "tools-and-integrations",
+      "description": "Checks Blueprints for common mistakes in CI",
+      "sourceType": "github",
+      "githubOwner": "fixture-tools",
+      "githubRepo": "BlueprintLinter",
+      "githubStars": 25,
+      "githubForks": 0,
+      "lastPushedAt": "2026-10-01T12:00:00Z",
+      "repoCreatedAt": null,
+      "isArchived": false,
+      "license": "MIT",
+      "headSha": null,
+      "topics": [
+        "static-analysis"
+      ],
+      "fundingLinks": [],
+      "ueVersions": [
+        "5.3",
+        "4.27"
+      ],
+      "upluginMeta": null,
+      "moduleType": "editor",
+      "hasBuildCs": false,
+      "aiReviewSummary": {
+        "status": "stub",
+        "summary": null
+      },
+      "readmeHtmlPath": null,
+      "updatedAt": "2026-12-18T15:10:49.913Z"
+    },
+    {
+      "id": "fixture-fx-legacyweatherfx-5ed0c2",
+      "subjectUrl": "https://github.com/fixture-fx/LegacyWeatherFX",
+      "name": "LegacyWeatherFX",
+      "category": "Effects",
+      "categorySlug": "effects",
+      "categoryGroup": "Plugins",
+      "categoryGroupSlug": "plugins",
+      "description": "Rain and snow particle effects, no longer maintained",
+      "sourceType": "github",
+      "githubOwner": "fixture-fx",
+      "githubRepo": "LegacyWeatherFX",
+      "githubStars": 60,
+      "githubForks": 0,
+      "lastPushedAt": "2022-03-01T08:00:00Z",
+      "repoCreatedAt": null,
+      "isArchived": true,
+      "license": null,
+      "headSha": null,
+      "topics": [],
+      "fundingLinks": [],
+      "ueVersions": [
+        "4.26"
+      ],
+      "upluginMeta": null,
+      "moduleType": "runtime",
+      "hasBuildCs": false,
+      "aiReviewSummary": {
+        "status": "stub",
+        "summary": null
+      },
+      "readmeHtmlPath": null,
+      "updatedAt": "2026-12-18T15:10:49.913Z"
     }
   ]
 }
