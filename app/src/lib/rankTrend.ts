@@ -1,6 +1,6 @@
 // Trend, summary and chart geometry for a rank history (DEVmeter or plugin popularity),
-// shared by both rank cards. Rank 1 is best, so a smaller rank number is an improvement
-// ("up"). [Proposed — unconfirmed]: that mapping, and the trend window below.
+// shared by both rank cards. Rank 1 is the leader, so a smaller rank number is an
+// improvement ("up").
 
 const DAY_MS = 86_400_000;
 
