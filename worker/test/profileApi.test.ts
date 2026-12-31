@@ -174,10 +174,9 @@ describe('Profile API (/api/profile) with PDS write-through and D1 upsert', () =
       const res = await handle(
         new Request(`${ORIGIN}/api/profile`, {
           method: 'PUT',
-          headers: {
+          headers: { origin: ORIGIN,
             cookie: cookieHeader,
-            'content-type': 'application/json',
-          },
+            'content-type': 'application/json', },
           body: JSON.stringify({ ueVersion: '5.7' }),
         }),
         baseEnv,
@@ -204,7 +203,7 @@ describe('Profile API (/api/profile) with PDS write-through and D1 upsert', () =
       const badJsonRes = await handle(
         new Request(`${ORIGIN}/api/profile`, {
           method: 'PUT',
-          headers: { cookie: cookieHeader, 'content-type': 'application/json' },
+          headers: { origin: ORIGIN, cookie: cookieHeader, 'content-type': 'application/json' },
           body: '{not-json',
         }),
         baseEnv,
@@ -218,7 +217,7 @@ describe('Profile API (/api/profile) with PDS write-through and D1 upsert', () =
       const badSchemaRes = await handle(
         new Request(`${ORIGIN}/api/profile`, {
           method: 'PUT',
-          headers: { cookie: cookieHeader, 'content-type': 'application/json' },
+          headers: { origin: ORIGIN, cookie: cookieHeader, 'content-type': 'application/json' },
           body: JSON.stringify({
             ueVersion: '5.7',
             websiteUrl: 'not-a-valid-uri',
@@ -242,7 +241,7 @@ describe('Profile API (/api/profile) with PDS write-through and D1 upsert', () =
       const res = await handle(
         new Request(`${ORIGIN}/api/profile`, {
           method: 'PUT',
-          headers: { cookie: cookieHeader, 'content-type': 'application/json' },
+          headers: { origin: ORIGIN, cookie: cookieHeader, 'content-type': 'application/json' },
           body: oversized,
         }),
         baseEnv,
@@ -295,7 +294,7 @@ describe('Profile API (/api/profile) with PDS write-through and D1 upsert', () =
       const putRes = await handle(
         new Request(`${ORIGIN}/api/profile`, {
           method: 'PUT',
-          headers: { cookie: cookieHeader, 'content-type': 'application/json' },
+          headers: { origin: ORIGIN, cookie: cookieHeader, 'content-type': 'application/json' },
           body: JSON.stringify({
             displayName: 'Alice Unreal',
             ueVersion: '5.7',
@@ -370,7 +369,7 @@ describe('Profile API (/api/profile) with PDS write-through and D1 upsert', () =
 
       // Verify GET /api/profile (authenticated) and GET /api/profile?did=... (public)
       const meGetRes = await handle(
-        new Request(`${ORIGIN}/api/profile`, { headers: { cookie: cookieHeader } }),
+        new Request(`${ORIGIN}/api/profile`, { headers: { origin: ORIGIN, cookie: cookieHeader } }),
         baseEnv,
         makeCtx(),
         dummyCache,
@@ -461,7 +460,7 @@ describe('Profile API (/api/profile) with PDS write-through and D1 upsert', () =
       const res = await handle(
         new Request(`${ORIGIN}/api/profile`, {
           method: 'PUT',
-          headers: { cookie: cookieHeader, 'content-type': 'application/json' },
+          headers: { origin: ORIGIN, cookie: cookieHeader, 'content-type': 'application/json' },
           body: JSON.stringify({ ueVersion: '5.8', platforms: ['Win64'] }),
         }),
         baseEnv,
@@ -517,7 +516,7 @@ describe('Profile API (/api/profile) with PDS write-through and D1 upsert', () =
       const tooManyRes = await handle(
         new Request(`${ORIGIN}/api/profile`, {
           method: 'PUT',
-          headers: { cookie: cookieHeader, 'content-type': 'application/json' },
+          headers: { origin: ORIGIN, cookie: cookieHeader, 'content-type': 'application/json' },
           body: JSON.stringify({
             techStack: Array.from({ length: 21 }, (_, i) => `Tag-${i}`),
           }),
@@ -533,7 +532,7 @@ describe('Profile API (/api/profile) with PDS write-through and D1 upsert', () =
       const putRes = await handle(
         new Request(`${ORIGIN}/api/profile`, {
           method: 'PUT',
-          headers: { cookie: cookieHeader, 'content-type': 'application/json' },
+          headers: { origin: ORIGIN, cookie: cookieHeader, 'content-type': 'application/json' },
           body: JSON.stringify({
             displayName: 'Tech Dev',
             techStack: [' C++ ', 'GAS', 'C++', '', 'Replication'],

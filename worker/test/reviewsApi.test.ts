@@ -181,7 +181,7 @@ describe('Reviews & Ratings API (/api/reviews, /api/ratings-summary)', () => {
       const res = await handle(
         new Request(`${ORIGIN}/api/reviews`, {
           method: 'POST',
-          headers: { cookie: cookieHeader, 'content-type': 'application/json' },
+          headers: { origin: ORIGIN, cookie: cookieHeader, 'content-type': 'application/json' },
           body: JSON.stringify({
             subjectUrl: 'https://github.com/EpicGames/UnrealEngine',
             rating: 5,
@@ -208,7 +208,7 @@ describe('Reviews & Ratings API (/api/reviews, /api/ratings-summary)', () => {
       const badRes = await handle(
         new Request(`${ORIGIN}/api/reviews`, {
           method: 'POST',
-          headers: { cookie: cookieHeader, 'content-type': 'application/json' },
+          headers: { origin: ORIGIN, cookie: cookieHeader, 'content-type': 'application/json' },
           body: JSON.stringify({
             subjectUrl: 'not-a-uri',
             rating: 6,
@@ -236,7 +236,7 @@ describe('Reviews & Ratings API (/api/reviews, /api/ratings-summary)', () => {
       const res = await handle(
         new Request(`${ORIGIN}/api/reviews`, {
           method: 'POST',
-          headers: { cookie: cookieHeader, 'content-type': 'application/json' },
+          headers: { origin: ORIGIN, cookie: cookieHeader, 'content-type': 'application/json' },
           body: oversized,
         }),
         baseEnv,
@@ -310,7 +310,7 @@ describe('Reviews & Ratings API (/api/reviews, /api/ratings-summary)', () => {
       const postRes = await handle(
         new Request(`${ORIGIN}/api/reviews`, {
           method: 'POST',
-          headers: { cookie: alice.cookieHeader, 'content-type': 'application/json' },
+          headers: { origin: ORIGIN, cookie: alice.cookieHeader, 'content-type': 'application/json' },
           body: JSON.stringify({
             subjectUrl: 'https://www.github.com/EpicGames/UnrealEngine.git/',
             rating: 5,
@@ -592,7 +592,7 @@ describe('Reviews & Ratings API (/api/reviews, /api/ratings-summary)', () => {
       const forbiddenRes = await handle(
         new Request(`${ORIGIN}/api/reviews?atUri=${encodeURIComponent(ownerUri1)}`, {
           method: 'DELETE',
-          headers: { cookie: other.cookieHeader },
+          headers: { origin: ORIGIN, cookie: other.cookieHeader },
         }),
         baseEnv,
         makeCtx(),
@@ -607,7 +607,7 @@ describe('Reviews & Ratings API (/api/reviews, /api/ratings-summary)', () => {
       const ownerRes = await handle(
         new Request(`${ORIGIN}/api/reviews?atUri=${encodeURIComponent(ownerUri1)}`, {
           method: 'DELETE',
-          headers: { cookie: owner.cookieHeader },
+          headers: { origin: ORIGIN, cookie: owner.cookieHeader },
         }),
         baseEnv,
         makeCtx(),
@@ -629,7 +629,7 @@ describe('Reviews & Ratings API (/api/reviews, /api/ratings-summary)', () => {
       const modRes = await handle(
         new Request(`${ORIGIN}/api/reviews?atUri=${encodeURIComponent(ownerUri2)}`, {
           method: 'DELETE',
-          headers: { cookie: mod.cookieHeader },
+          headers: { origin: ORIGIN, cookie: mod.cookieHeader },
         }),
         baseEnv,
         makeCtx(),

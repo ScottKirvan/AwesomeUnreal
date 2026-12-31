@@ -470,8 +470,6 @@ export async function handleAdminApi(request: Request, env: AdminEnv, outbound: 
   }
   const allowed = route.action ? 'POST' : 'PATCH';
   if (request.method !== allowed) return methodNotAllowed(allowed);
-  // A browser always sends Origin on these methods; one from another site is refused.
-  if (request.headers.get('origin') !== url.origin) return apiError(403, 'cross_origin', { message: 'Send changes from the dashboard itself.' });
   const now = new Date(nowMs).toISOString();
   if (route.action === 'accept') return accept(env, editor, route.id, now, outbound);
   if (route.action === 'reject') return reject(request, env, editor, route.id, now, outbound);

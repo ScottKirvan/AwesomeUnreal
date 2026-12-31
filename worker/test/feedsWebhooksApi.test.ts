@@ -256,10 +256,9 @@ describe('Saved Feeds & Discord Webhooks API (/api/feeds, /api/webhooks/discord)
       const suspRes = await handle(
         new Request(`${ORIGIN}/api/feeds`, {
           method: 'POST',
-          headers: {
+          headers: { origin: ORIGIN,
             'content-type': 'application/json',
-            cookie: suspended.cookieHeader,
-          },
+            cookie: suspended.cookieHeader, },
           body: JSON.stringify({ name: 'Test', query: { q: 'vr' } }),
         }),
         baseEnv,
@@ -273,10 +272,9 @@ describe('Saved Feeds & Discord Webhooks API (/api/feeds, /api/webhooks/discord)
       const memberRes = await handle(
         new Request(`${ORIGIN}/api/feeds`, {
           method: 'POST',
-          headers: {
+          headers: { origin: ORIGIN,
             'content-type': 'application/json',
-            cookie: member.cookieHeader,
-          },
+            cookie: member.cookieHeader, },
           body: JSON.stringify({ name: 'Member Feed', query: { q: 'vr' } }),
         }),
         baseEnv,
@@ -291,10 +289,9 @@ describe('Saved Feeds & Discord Webhooks API (/api/feeds, /api/webhooks/discord)
       const oversizedRes = await handle(
         new Request(`${ORIGIN}/api/feeds`, {
           method: 'POST',
-          headers: {
+          headers: { origin: ORIGIN,
             'content-type': 'application/json',
-            cookie: alice.cookieHeader,
-          },
+            cookie: alice.cookieHeader, },
           body: JSON.stringify({ name: 'Big', query: { q: 'x'.repeat(33 * 1024) } }),
         }),
         baseEnv,
@@ -306,10 +303,9 @@ describe('Saved Feeds & Discord Webhooks API (/api/feeds, /api/webhooks/discord)
       const invalidRes = await handle(
         new Request(`${ORIGIN}/api/feeds`, {
           method: 'POST',
-          headers: {
+          headers: { origin: ORIGIN,
             'content-type': 'application/json',
-            cookie: alice.cookieHeader,
-          },
+            cookie: alice.cookieHeader, },
           body: JSON.stringify({ name: 'Missing Query' }),
         }),
         baseEnv,
@@ -335,10 +331,9 @@ describe('Saved Feeds & Discord Webhooks API (/api/feeds, /api/webhooks/discord)
       const createRes = await handle(
         new Request(`${ORIGIN}/api/feeds`, {
           method: 'POST',
-          headers: {
+          headers: { origin: ORIGIN,
             'content-type': 'application/json',
-            cookie: alice.cookieHeader,
-          },
+            cookie: alice.cookieHeader, },
           body: JSON.stringify({
             name: 'Rendering Tools',
             description: 'Shaders and post-processing',
@@ -409,7 +404,7 @@ describe('Saved Feeds & Discord Webhooks API (/api/feeds, /api/webhooks/discord)
       const missing = await handle(
         new Request(
           `${ORIGIN}/api/feeds?atUri=${encodeURIComponent('at://did:plc:editor/org.awesomeunreal.feed/missing')}`,
-          { method: 'DELETE', headers: { cookie: editor.cookieHeader } },
+          { method: 'DELETE', headers: { origin: ORIGIN, cookie: editor.cookieHeader } },
         ),
         baseEnv,
         makeCtx(),
@@ -421,7 +416,7 @@ describe('Saved Feeds & Discord Webhooks API (/api/feeds, /api/webhooks/discord)
       const memberOwnForbidden = await handle(
         new Request(`${ORIGIN}/api/feeds?atUri=${encodeURIComponent(feed2)}`, {
           method: 'DELETE',
-          headers: { cookie: alice.cookieHeader },
+          headers: { origin: ORIGIN, cookie: alice.cookieHeader },
         }),
         baseEnv,
         makeCtx(),
@@ -432,7 +427,7 @@ describe('Saved Feeds & Discord Webhooks API (/api/feeds, /api/webhooks/discord)
       const forbidden = await handle(
         new Request(`${ORIGIN}/api/feeds?atUri=${encodeURIComponent(feed1)}`, {
           method: 'DELETE',
-          headers: { cookie: bob.cookieHeader },
+          headers: { origin: ORIGIN, cookie: bob.cookieHeader },
         }),
         baseEnv,
         makeCtx(),
@@ -453,7 +448,7 @@ describe('Saved Feeds & Discord Webhooks API (/api/feeds, /api/webhooks/discord)
       const modDel = await handle(
         new Request(`${ORIGIN}/api/feeds?atUri=${encodeURIComponent(feed2)}`, {
           method: 'DELETE',
-          headers: { cookie: mod.cookieHeader },
+          headers: { origin: ORIGIN, cookie: mod.cookieHeader },
         }),
         baseEnv,
         makeCtx(),
@@ -467,7 +462,7 @@ describe('Saved Feeds & Discord Webhooks API (/api/feeds, /api/webhooks/discord)
       const ownerDel = await handle(
         new Request(`${ORIGIN}/api/feeds?atUri=${encodeURIComponent(feed1)}`, {
           method: 'DELETE',
-          headers: { cookie: editor.cookieHeader },
+          headers: { origin: ORIGIN, cookie: editor.cookieHeader },
         }),
         baseEnv,
         makeCtx(),
@@ -497,7 +492,7 @@ describe('Saved Feeds & Discord Webhooks API (/api/feeds, /api/webhooks/discord)
 
       const memberGet = await handle(
         new Request(`${ORIGIN}/api/webhooks/discord`, {
-          headers: { cookie: bob.cookieHeader },
+          headers: { origin: ORIGIN, cookie: bob.cookieHeader },
         }),
         baseEnv,
         makeCtx(),
@@ -534,7 +529,7 @@ describe('Saved Feeds & Discord Webhooks API (/api/feeds, /api/webhooks/discord)
 
       const res = await handle(
         new Request(`${ORIGIN}/api/webhooks/discord`, {
-          headers: { cookie: alice.cookieHeader },
+          headers: { origin: ORIGIN, cookie: alice.cookieHeader },
         }),
         baseEnv,
         makeCtx(),
@@ -581,10 +576,9 @@ describe('Saved Feeds & Discord Webhooks API (/api/feeds, /api/webhooks/discord)
       const suspRes = await handle(
         new Request(`${ORIGIN}/api/webhooks/discord`, {
           method: 'POST',
-          headers: {
+          headers: { origin: ORIGIN,
             'content-type': 'application/json',
-            cookie: suspended.cookieHeader,
-          },
+            cookie: suspended.cookieHeader, },
           body: JSON.stringify({
             webhookUrl: 'https://discord.com/api/webhooks/123456789/token1234',
           }),
@@ -600,10 +594,9 @@ describe('Saved Feeds & Discord Webhooks API (/api/feeds, /api/webhooks/discord)
       const memberRes = await handle(
         new Request(`${ORIGIN}/api/webhooks/discord`, {
           method: 'POST',
-          headers: {
+          headers: { origin: ORIGIN,
             'content-type': 'application/json',
-            cookie: member.cookieHeader,
-          },
+            cookie: member.cookieHeader, },
           body: JSON.stringify({
             webhookUrl: 'https://discord.com/api/webhooks/123456789/token1234',
           }),
@@ -628,10 +621,9 @@ describe('Saved Feeds & Discord Webhooks API (/api/feeds, /api/webhooks/discord)
         const res = await handle(
           new Request(`${ORIGIN}/api/webhooks/discord`, {
             method: 'POST',
-            headers: {
+            headers: { origin: ORIGIN,
               'content-type': 'application/json',
-              cookie: alice.cookieHeader,
-            },
+              cookie: alice.cookieHeader, },
             body: JSON.stringify({ webhookUrl: badUrl }),
           }),
           baseEnv,
@@ -645,10 +637,9 @@ describe('Saved Feeds & Discord Webhooks API (/api/feeds, /api/webhooks/discord)
       const missingFeedRes = await handle(
         new Request(`${ORIGIN}/api/webhooks/discord`, {
           method: 'POST',
-          headers: {
+          headers: { origin: ORIGIN,
             'content-type': 'application/json',
-            cookie: alice.cookieHeader,
-          },
+            cookie: alice.cookieHeader, },
           body: JSON.stringify({
             webhookUrl: 'https://discord.com/api/webhooks/123456789/token1234',
             feedAtUri: 'at://did:plc:alice/org.awesomeunreal.feed/nonexistent',
@@ -675,10 +666,9 @@ describe('Saved Feeds & Discord Webhooks API (/api/feeds, /api/webhooks/discord)
       const createRes = await handle(
         new Request(`${ORIGIN}/api/webhooks/discord`, {
           method: 'POST',
-          headers: {
+          headers: { origin: ORIGIN,
             'content-type': 'application/json',
-            cookie: alice.cookieHeader,
-          },
+            cookie: alice.cookieHeader, },
           body: JSON.stringify({
             webhookUrl: 'https://discordapp.com/api/webhooks/123456789/mySecretToken9876',
             feedAtUri: feedUri,
@@ -703,10 +693,9 @@ describe('Saved Feeds & Discord Webhooks API (/api/feeds, /api/webhooks/discord)
         const res = await handle(
           new Request(`${ORIGIN}/api/webhooks/discord`, {
             method: 'POST',
-            headers: {
+            headers: { origin: ORIGIN,
               'content-type': 'application/json',
-              cookie: alice.cookieHeader,
-            },
+              cookie: alice.cookieHeader, },
             body: JSON.stringify({
               webhookUrl: `https://discord.com/api/webhooks/12345678${i}/token${i}xyz`,
             }),
@@ -721,10 +710,9 @@ describe('Saved Feeds & Discord Webhooks API (/api/feeds, /api/webhooks/discord)
       const overLimit = await handle(
         new Request(`${ORIGIN}/api/webhooks/discord`, {
           method: 'POST',
-          headers: {
+          headers: { origin: ORIGIN,
             'content-type': 'application/json',
-            cookie: alice.cookieHeader,
-          },
+            cookie: alice.cookieHeader, },
           body: JSON.stringify({
             webhookUrl: 'https://discord.com/api/webhooks/999999999/overlimit',
           }),
@@ -770,7 +758,7 @@ describe('Saved Feeds & Discord Webhooks API (/api/feeds, /api/webhooks/discord)
       const missing = await handle(
         new Request(`${ORIGIN}/api/webhooks/discord?id=does-not-exist`, {
           method: 'DELETE',
-          headers: { cookie: alice.cookieHeader },
+          headers: { origin: ORIGIN, cookie: alice.cookieHeader },
         }),
         baseEnv,
         makeCtx(),
@@ -781,7 +769,7 @@ describe('Saved Feeds & Discord Webhooks API (/api/feeds, /api/webhooks/discord)
       const otherUser = await handle(
         new Request(`${ORIGIN}/api/webhooks/discord?id=wh-owned-1`, {
           method: 'DELETE',
-          headers: { cookie: bob.cookieHeader },
+          headers: { origin: ORIGIN, cookie: bob.cookieHeader },
         }),
         baseEnv,
         makeCtx(),
@@ -792,7 +780,7 @@ describe('Saved Feeds & Discord Webhooks API (/api/feeds, /api/webhooks/discord)
       const adminAttempt = await handle(
         new Request(`${ORIGIN}/api/webhooks/discord?id=wh-owned-1`, {
           method: 'DELETE',
-          headers: { cookie: admin.cookieHeader },
+          headers: { origin: ORIGIN, cookie: admin.cookieHeader },
         }),
         baseEnv,
         makeCtx(),
@@ -803,7 +791,7 @@ describe('Saved Feeds & Discord Webhooks API (/api/feeds, /api/webhooks/discord)
       const ownerDel = await handle(
         new Request(`${ORIGIN}/api/webhooks/discord?id=wh-owned-1`, {
           method: 'DELETE',
-          headers: { cookie: alice.cookieHeader },
+          headers: { origin: ORIGIN, cookie: alice.cookieHeader },
         }),
         baseEnv,
         makeCtx(),

@@ -119,10 +119,9 @@ describe('Profile Media API (/api/profile/media and /api/profile-media/:didHash/
       const res = await handle(
         new Request(`${ORIGIN}/api/profile/media?kind=avatar`, {
           method: 'POST',
-          headers: {
+          headers: { origin: ORIGIN,
             cookie: cookieHeader,
-            'content-type': 'image/webp',
-          },
+            'content-type': 'image/webp', },
           body: new Uint8Array([1, 2, 3]),
         }),
         baseEnv,
@@ -141,10 +140,9 @@ describe('Profile Media API (/api/profile/media and /api/profile-media/:didHash/
         const res = await handle(
           new Request(`${ORIGIN}/api/profile/media${query}`, {
             method: 'POST',
-            headers: {
+            headers: { origin: ORIGIN,
               cookie: cookieHeader,
-              'content-type': 'image/webp',
-            },
+              'content-type': 'image/webp', },
             body: new Uint8Array([1, 2, 3]),
           }),
           baseEnv,
@@ -161,10 +159,9 @@ describe('Profile Media API (/api/profile/media and /api/profile-media/:didHash/
       const res = await handle(
         new Request(`${ORIGIN}/api/profile/media?kind=avatar`, {
           method: 'POST',
-          headers: {
+          headers: { origin: ORIGIN,
             cookie: cookieHeader,
-            'content-type': 'image/gif',
-          },
+            'content-type': 'image/gif', },
           body: new Uint8Array([1, 2, 3]),
         }),
         baseEnv,
@@ -180,10 +177,9 @@ describe('Profile Media API (/api/profile/media and /api/profile-media/:didHash/
       const res = await handle(
         new Request(`${ORIGIN}/api/profile/media?kind=avatar`, {
           method: 'POST',
-          headers: {
+          headers: { origin: ORIGIN,
             cookie: cookieHeader,
-            'content-type': 'image/png',
-          },
+            'content-type': 'image/png', },
           body: new Uint8Array([]),
         }),
         baseEnv,
@@ -201,10 +197,9 @@ describe('Profile Media API (/api/profile/media and /api/profile-media/:didHash/
       const avatarRes = await handle(
         new Request(`${ORIGIN}/api/profile/media?kind=avatar`, {
           method: 'POST',
-          headers: {
+          headers: { origin: ORIGIN,
             cookie: cookieHeader,
-            'content-type': 'image/webp',
-          },
+            'content-type': 'image/webp', },
           body: tooBigAvatar,
         }),
         baseEnv,
@@ -218,10 +213,9 @@ describe('Profile Media API (/api/profile/media and /api/profile-media/:didHash/
       const bannerRes = await handle(
         new Request(`${ORIGIN}/api/profile/media?kind=banner`, {
           method: 'POST',
-          headers: {
+          headers: { origin: ORIGIN,
             cookie: cookieHeader,
-            'content-type': 'image/jpeg',
-          },
+            'content-type': 'image/jpeg', },
           body: tooBigBanner,
         }),
         baseEnv,
@@ -241,10 +235,9 @@ describe('Profile Media API (/api/profile/media and /api/profile-media/:didHash/
       const upload1 = await handle(
         new Request(`${ORIGIN}/api/profile/media?kind=avatar`, {
           method: 'POST',
-          headers: {
+          headers: { origin: ORIGIN,
             cookie: cookieHeader,
-            'content-type': 'image/png',
-          },
+            'content-type': 'image/png', },
           body: firstAvatar,
         }),
         baseEnv,
@@ -261,10 +254,9 @@ describe('Profile Media API (/api/profile/media and /api/profile-media/:didHash/
       const upload2 = await handle(
         new Request(`${ORIGIN}/api/profile/media?kind=avatar`, {
           method: 'POST',
-          headers: {
+          headers: { origin: ORIGIN,
             cookie: cookieHeader,
-            'content-type': 'image/webp',
-          },
+            'content-type': 'image/webp', },
           body: secondAvatar,
         }),
         baseEnv,
@@ -290,10 +282,9 @@ describe('Profile Media API (/api/profile/media and /api/profile-media/:didHash/
       const uploadBanner = await handle(
         new Request(`${ORIGIN}/api/profile/media?kind=banner`, {
           method: 'POST',
-          headers: {
+          headers: { origin: ORIGIN,
             cookie: cookieHeader,
-            'content-type': 'image/jpeg',
-          },
+            'content-type': 'image/jpeg', },
           body: bannerBytes,
         }),
         baseEnv,
