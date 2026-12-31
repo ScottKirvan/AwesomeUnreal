@@ -22,6 +22,7 @@ import {
 } from './engagement/routes.js';
 import { FEED_CONTENT_TYPE, FEED_ROUTE, feedBody } from './feed.js';
 import { apiError, conditional, forMethod, isReadMethod, json, jsonText, methodNotAllowed, strongEtag } from './http.js';
+import { refuseCrossSiteWrite } from './auth/crossSiteWrites.js';
 import { MCP_ROUTE, mcp } from './mcp.js';
 import {
   API_PROFILE_MEDIA_ROUTE,
@@ -228,6 +229,8 @@ export async function handle(
     : pathname.startsWith('/api/') ? api
     : null;
   if (route) {
+    const refused = refuseCrossSiteWrite(request, { acceptsRawBody: pathname === API_PROFILE_MEDIA_ROUTE });
+    if (refused) return refused;
     try {
       const response = forMethod(request, await route(request, env, ctx, cache));
       if (

@@ -101,7 +101,7 @@ describe('Feed engagement API (/api/votes, /api/impressions)', () => {
     const upRes = await handle(
       new Request(`${ORIGIN}/api/votes`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', cookie: cookie1 },
+        headers: { origin: ORIGIN, 'content-type': 'application/json', cookie: cookie1 },
         body: JSON.stringify({ subjectKey: rawUrl, vote: 1 }),
       }),
       baseEnv,
@@ -121,7 +121,7 @@ describe('Feed engagement API (/api/votes, /api/impressions)', () => {
     const flipRes = await handle(
       new Request(`${ORIGIN}/api/votes`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', cookie: cookie1 },
+        headers: { origin: ORIGIN, 'content-type': 'application/json', cookie: cookie1 },
         body: JSON.stringify({ subjectKey: normalizedUrl, vote: -1 }),
       }),
       baseEnv,
@@ -141,7 +141,7 @@ describe('Feed engagement API (/api/votes, /api/impressions)', () => {
     const user2UpRes = await handle(
       new Request(`${ORIGIN}/api/votes`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', cookie: cookie2 },
+        headers: { origin: ORIGIN, 'content-type': 'application/json', cookie: cookie2 },
         body: JSON.stringify({ subjectKey: normalizedUrl, vote: 1 }),
       }),
       baseEnv,
@@ -177,7 +177,7 @@ describe('Feed engagement API (/api/votes, /api/impressions)', () => {
     // Authenticated batch GET as User 1 returns myVotes
     const authedGet = await handle(
       new Request(`${ORIGIN}/api/votes?subjectKeys=${encodeURIComponent(`${normalizedUrl},card-other`)}`, {
-        headers: { cookie: cookie1 },
+        headers: { origin: ORIGIN, cookie: cookie1 },
       }),
       baseEnv,
       makeCtx(),
@@ -199,7 +199,7 @@ describe('Feed engagement API (/api/votes, /api/impressions)', () => {
     const toggleOffRes = await handle(
       new Request(`${ORIGIN}/api/votes`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', cookie: cookie1 },
+        headers: { origin: ORIGIN, 'content-type': 'application/json', cookie: cookie1 },
         body: JSON.stringify({ subjectKey: normalizedUrl, vote: 0 }),
       }),
       baseEnv,
@@ -222,7 +222,7 @@ describe('Feed engagement API (/api/votes, /api/impressions)', () => {
     const badVote = await handle(
       new Request(`${ORIGIN}/api/votes`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', cookie },
+        headers: { origin: ORIGIN, 'content-type': 'application/json', cookie },
         body: JSON.stringify({ subjectKey: 'card-1', vote: 2 }),
       }),
       baseEnv,

@@ -148,6 +148,10 @@ found. A commit or PR isn't finished until that check has run.
   starts workerd once and restores the migrated D1 before each test with
   `worker/test/freshState.ts` rather than `server.reset()`; rate-limit counts are kept
   apart with `freshRateLimiter` (`worker/test/rateLimitWindow.ts`) [Proposed — unconfirmed].
+  Every route's writes that carry the session cookie must come from the site's own origin and,
+  with a body, send JSON (the profile media upload excepted); `handle()` enforces this once with
+  `worker/src/auth/crossSiteWrites.ts`, so tests send `origin` on cookie writes as a browser
+  would [Proposed — unconfirmed].
 - **Submissions:** the form is `app/src/pages/submit.astro` (`/submit/`); `POST
   /api/submissions` and `GET /api/submissions/preview` (the form's prefill from the URL)
   are `worker/src/submissions.ts`, sharing `app/src/lib/submissionForm.ts` with the form.

@@ -142,7 +142,7 @@ describe('GitHub OAuth Account Linking', () => {
     };
 
     const redirectRes = await handle(
-      new Request(`${ORIGIN}/oauth/github/login`, { headers: { cookie } }),
+      new Request(`${ORIGIN}/oauth/github/login`, { headers: { origin: ORIGIN, cookie } }),
       unconfiguredEnv,
       makeCtx(),
       dummyCache,
@@ -152,7 +152,7 @@ describe('GitHub OAuth Account Linking', () => {
 
     const jsonRes = await handle(
       new Request(`${ORIGIN}/oauth/github/login`, {
-        headers: { cookie, accept: 'application/json' },
+        headers: { origin: ORIGIN, cookie, accept: 'application/json' },
       }),
       unconfiguredEnv,
       makeCtx(),
@@ -166,7 +166,7 @@ describe('GitHub OAuth Account Linking', () => {
     const cookie = await createSessionCookie(ALICE_DID);
     const res = await handle(
       new Request(`${ORIGIN}/oauth/github/login?returnTo=/profile/edit/`, {
-        headers: { cookie },
+        headers: { origin: ORIGIN, cookie },
       }),
       baseEnv,
       makeCtx(),
@@ -200,7 +200,7 @@ describe('GitHub OAuth Account Linking', () => {
   it('GET /oauth/github/callback handles access_denied and consumes state', async () => {
     const cookie = await createSessionCookie(ALICE_DID);
     const loginRes = await handle(
-      new Request(`${ORIGIN}/oauth/github/login?returnTo=/profile/edit/`, { headers: { cookie } }),
+      new Request(`${ORIGIN}/oauth/github/login?returnTo=/profile/edit/`, { headers: { origin: ORIGIN, cookie } }),
       baseEnv,
       makeCtx(),
       dummyCache,
@@ -209,7 +209,7 @@ describe('GitHub OAuth Account Linking', () => {
 
     const cbRes = await handle(
       new Request(`${ORIGIN}/oauth/github/callback?error=access_denied&state=${encodeURIComponent(state)}`, {
-        headers: { cookie },
+        headers: { origin: ORIGIN, cookie },
       }),
       baseEnv,
       makeCtx(),
@@ -231,7 +231,7 @@ describe('GitHub OAuth Account Linking', () => {
 
     const unknownStateRes = await handle(
       new Request(`${ORIGIN}/oauth/github/callback?code=c1&state=nonexistent`, {
-        headers: { cookie: aliceCookie },
+        headers: { origin: ORIGIN, cookie: aliceCookie },
       }),
       baseEnv,
       makeCtx(),
@@ -241,7 +241,7 @@ describe('GitHub OAuth Account Linking', () => {
     expect(unknownStateRes.headers.get('location')).toBe('/profile/edit/?githubError=expired');
 
     const loginRes = await handle(
-      new Request(`${ORIGIN}/oauth/github/login`, { headers: { cookie: aliceCookie } }),
+      new Request(`${ORIGIN}/oauth/github/login`, { headers: { origin: ORIGIN, cookie: aliceCookie } }),
       baseEnv,
       makeCtx(),
       dummyCache,
@@ -250,7 +250,7 @@ describe('GitHub OAuth Account Linking', () => {
 
     const mismatchRes = await handle(
       new Request(`${ORIGIN}/oauth/github/callback?code=c1&state=${encodeURIComponent(state)}`, {
-        headers: { cookie: bobCookie },
+        headers: { origin: ORIGIN, cookie: bobCookie },
       }),
       baseEnv,
       makeCtx(),
@@ -265,7 +265,7 @@ describe('GitHub OAuth Account Linking', () => {
     await seedCatalogResource('alice-plugin', 'AliceDev');
 
     const loginRes = await handle(
-      new Request(`${ORIGIN}/oauth/github/login?returnTo=/profile/edit/`, { headers: { cookie } }),
+      new Request(`${ORIGIN}/oauth/github/login?returnTo=/profile/edit/`, { headers: { origin: ORIGIN, cookie } }),
       baseEnv,
       makeCtx(),
       dummyCache,
@@ -288,7 +288,7 @@ describe('GitHub OAuth Account Linking', () => {
 
     const cbRes = await handle(
       new Request(`${ORIGIN}/oauth/github/callback?code=gh-code-1&state=${encodeURIComponent(state)}`, {
-        headers: { cookie },
+        headers: { origin: ORIGIN, cookie },
       }),
       baseEnv,
       makeCtx(),
@@ -318,7 +318,7 @@ describe('GitHub OAuth Account Linking', () => {
     });
 
     const meRes = await handle(
-      new Request(`${ORIGIN}/api/me`, { headers: { cookie } }),
+      new Request(`${ORIGIN}/api/me`, { headers: { origin: ORIGIN, cookie } }),
       baseEnv,
       makeCtx(),
       dummyCache,
@@ -353,7 +353,7 @@ describe('GitHub OAuth Account Linking', () => {
       .run();
 
     const loginRes = await handle(
-      new Request(`${ORIGIN}/oauth/github/login`, { headers: { cookie: bobCookie } }),
+      new Request(`${ORIGIN}/oauth/github/login`, { headers: { origin: ORIGIN, cookie: bobCookie } }),
       baseEnv,
       makeCtx(),
       dummyCache,
@@ -373,7 +373,7 @@ describe('GitHub OAuth Account Linking', () => {
 
     const cbRes = await handle(
       new Request(`${ORIGIN}/oauth/github/callback?code=gh-code-2&state=${encodeURIComponent(state)}`, {
-        headers: { cookie: bobCookie },
+        headers: { origin: ORIGIN, cookie: bobCookie },
       }),
       baseEnv,
       makeCtx(),
@@ -391,7 +391,7 @@ describe('GitHub OAuth Account Linking', () => {
 
     // Ensure Alice's link is untouched
     const aliceMe = await handle(
-      new Request(`${ORIGIN}/api/me`, { headers: { cookie: aliceCookie } }),
+      new Request(`${ORIGIN}/api/me`, { headers: { origin: ORIGIN, cookie: aliceCookie } }),
       baseEnv,
       makeCtx(),
       dummyCache,
@@ -433,7 +433,7 @@ describe('GitHub OAuth Account Linking', () => {
     ]);
 
     const delRes = await handle(
-      new Request(`${ORIGIN}/api/github-link`, { method: 'DELETE', headers: { cookie } }),
+      new Request(`${ORIGIN}/api/github-link`, { method: 'DELETE', headers: { origin: ORIGIN, cookie } }),
       baseEnv,
       makeCtx(),
       dummyCache,
@@ -442,7 +442,7 @@ describe('GitHub OAuth Account Linking', () => {
     expect(await delRes.json()).toEqual({ ok: true });
 
     const meRes = await handle(
-      new Request(`${ORIGIN}/api/me`, { headers: { cookie } }),
+      new Request(`${ORIGIN}/api/me`, { headers: { origin: ORIGIN, cookie } }),
       baseEnv,
       makeCtx(),
       dummyCache,

@@ -495,8 +495,8 @@ async function handleModerationMutation(
 
 /**
  * Handles `/api/admin/users`, `/api/admin/roles`, `/api/admin/ops-scopes`, and
- * `/api/admin/moderation` with session authentication, Origin CSRF checks on mutations,
- * and fine-grained RBAC checks.
+ * `/api/admin/moderation` with session authentication and fine-grained RBAC checks.
+ * Cross-site writes are refused before this runs (`auth/crossSiteWrites.ts`).
  */
 export async function handleAdminPermissionsRoute(
   request: Request,
@@ -517,9 +517,6 @@ export async function handleAdminPermissionsRoute(
 
   if (request.method !== 'POST') {
     return methodNotAllowed('POST');
-  }
-  if (request.headers.get('origin') !== url.origin) {
-    return apiError(403, 'cross_origin', { message: 'Send changes from the dashboard itself.' });
   }
 
   const now = new Date(nowMs).toISOString();

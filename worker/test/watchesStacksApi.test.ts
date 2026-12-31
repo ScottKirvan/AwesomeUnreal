@@ -191,7 +191,7 @@ describe('Watchlist & Project Stacks API (/api/watch, /api/stacks)', () => {
       const suspRes = await handle(
         new Request(`${ORIGIN}/api/watch`, {
           method: 'POST',
-          headers: { cookie: suspended.cookieHeader, 'content-type': 'application/json' },
+          headers: { origin: ORIGIN, cookie: suspended.cookieHeader, 'content-type': 'application/json' },
           body: JSON.stringify({ subjectUrl: 'https://github.com/EpicGames/UnrealEngine' }),
         }),
         baseEnv,
@@ -206,7 +206,7 @@ describe('Watchlist & Project Stacks API (/api/watch, /api/stacks)', () => {
       const badRes = await handle(
         new Request(`${ORIGIN}/api/watch`, {
           method: 'POST',
-          headers: { cookie: alice.cookieHeader, 'content-type': 'application/json' },
+          headers: { origin: ORIGIN, cookie: alice.cookieHeader, 'content-type': 'application/json' },
           body: JSON.stringify({ subjectUrl: 'not-a-uri' }),
         }),
         baseEnv,
@@ -250,7 +250,7 @@ describe('Watchlist & Project Stacks API (/api/watch, /api/stacks)', () => {
       const post1 = await handle(
         new Request(`${ORIGIN}/api/watch`, {
           method: 'POST',
-          headers: { cookie: alice.cookieHeader, 'content-type': 'application/json' },
+          headers: { origin: ORIGIN, cookie: alice.cookieHeader, 'content-type': 'application/json' },
           body: JSON.stringify({ subjectUrl: 'HTTPS://GitHub.com/EpicGames/UnrealEngine/' }),
         }),
         baseEnv,
@@ -272,7 +272,7 @@ describe('Watchlist & Project Stacks API (/api/watch, /api/stacks)', () => {
       const postRepeat = await handle(
         new Request(`${ORIGIN}/api/watch`, {
           method: 'POST',
-          headers: { cookie: alice.cookieHeader, 'content-type': 'application/json' },
+          headers: { origin: ORIGIN, cookie: alice.cookieHeader, 'content-type': 'application/json' },
           body: JSON.stringify({ subjectUrl: 'https://github.com/EpicGames/UnrealEngine' }),
         }),
         baseEnv,
@@ -289,7 +289,7 @@ describe('Watchlist & Project Stacks API (/api/watch, /api/stacks)', () => {
       const bobPost = await handle(
         new Request(`${ORIGIN}/api/watch`, {
           method: 'POST',
-          headers: { cookie: bob.cookieHeader, 'content-type': 'application/json' },
+          headers: { origin: ORIGIN, cookie: bob.cookieHeader, 'content-type': 'application/json' },
           body: JSON.stringify({ subjectUrl: 'https://github.com/EpicGames/UnrealEngine' }),
         }),
         baseEnv,
@@ -303,7 +303,7 @@ describe('Watchlist & Project Stacks API (/api/watch, /api/stacks)', () => {
       // 4. GET with subjectUrl (authenticated & unauthenticated) sees watchCount = 2
       const aliceGetOne = await handle(
         new Request(`${ORIGIN}/api/watch?subjectUrl=https://github.com/EpicGames/UnrealEngine`, {
-          headers: { cookie: alice.cookieHeader },
+          headers: { origin: ORIGIN, cookie: alice.cookieHeader },
         }),
         baseEnv,
         makeCtx(),
@@ -334,7 +334,7 @@ describe('Watchlist & Project Stacks API (/api/watch, /api/stacks)', () => {
       // 5. GET /api/watch (authenticated, no subjectUrl) lists Alice's watches
       const aliceList = await handle(
         new Request(`${ORIGIN}/api/watch`, {
-          headers: { cookie: alice.cookieHeader },
+          headers: { origin: ORIGIN, cookie: alice.cookieHeader },
         }),
         baseEnv,
         makeCtx(),
@@ -352,7 +352,7 @@ describe('Watchlist & Project Stacks API (/api/watch, /api/stacks)', () => {
       const modDel = await handle(
         new Request(`${ORIGIN}/api/watch?atUri=${encodeURIComponent(post1Body.atUri)}`, {
           method: 'DELETE',
-          headers: { cookie: mod.cookieHeader },
+          headers: { origin: ORIGIN, cookie: mod.cookieHeader },
         }),
         baseEnv,
         makeCtx(),
@@ -366,7 +366,7 @@ describe('Watchlist & Project Stacks API (/api/watch, /api/stacks)', () => {
       const missingDel = await handle(
         new Request(`${ORIGIN}/api/watch?subjectUrl=https://github.com/Other/Repo`, {
           method: 'DELETE',
-          headers: { cookie: alice.cookieHeader },
+          headers: { origin: ORIGIN, cookie: alice.cookieHeader },
         }),
         baseEnv,
         makeCtx(),
@@ -379,7 +379,7 @@ describe('Watchlist & Project Stacks API (/api/watch, /api/stacks)', () => {
       const aliceDel = await handle(
         new Request(`${ORIGIN}/api/watch?subjectUrl=https://github.com/EpicGames/UnrealEngine`, {
           method: 'DELETE',
-          headers: { cookie: alice.cookieHeader },
+          headers: { origin: ORIGIN, cookie: alice.cookieHeader },
         }),
         baseEnv,
         makeCtx(),
@@ -392,7 +392,7 @@ describe('Watchlist & Project Stacks API (/api/watch, /api/stacks)', () => {
 
       const afterDel = await handle(
         new Request(`${ORIGIN}/api/watch?subjectUrl=https://github.com/EpicGames/UnrealEngine`, {
-          headers: { cookie: alice.cookieHeader },
+          headers: { origin: ORIGIN, cookie: alice.cookieHeader },
         }),
         baseEnv,
         makeCtx(),
@@ -434,7 +434,7 @@ describe('Watchlist & Project Stacks API (/api/watch, /api/stacks)', () => {
       const suspRes = await handle(
         new Request(`${ORIGIN}/api/stacks`, {
           method: 'POST',
-          headers: { cookie: suspended.cookieHeader, 'content-type': 'application/json' },
+          headers: { origin: ORIGIN, cookie: suspended.cookieHeader, 'content-type': 'application/json' },
           body: JSON.stringify({
             name: 'My Stack',
             items: [{ subjectUrl: 'https://github.com/EpicGames/UnrealEngine' }],
@@ -457,7 +457,7 @@ describe('Watchlist & Project Stacks API (/api/watch, /api/stacks)', () => {
       const tooLargeRes = await handle(
         new Request(`${ORIGIN}/api/stacks`, {
           method: 'POST',
-          headers: { cookie: alice.cookieHeader, 'content-type': 'application/json' },
+          headers: { origin: ORIGIN, cookie: alice.cookieHeader, 'content-type': 'application/json' },
           body: oversized,
         }),
         baseEnv,
@@ -471,7 +471,7 @@ describe('Watchlist & Project Stacks API (/api/watch, /api/stacks)', () => {
       const badLexiconRes = await handle(
         new Request(`${ORIGIN}/api/stacks`, {
           method: 'POST',
-          headers: { cookie: alice.cookieHeader, 'content-type': 'application/json' },
+          headers: { origin: ORIGIN, cookie: alice.cookieHeader, 'content-type': 'application/json' },
           body: JSON.stringify({
             name: 'Broken Stack',
             items: [{ subjectUrl: 'not-a-uri' }],
@@ -545,7 +545,7 @@ describe('Watchlist & Project Stacks API (/api/watch, /api/stacks)', () => {
       const create1 = await handle(
         new Request(`${ORIGIN}/api/stacks`, {
           method: 'POST',
-          headers: { cookie: alice.cookieHeader, 'content-type': 'application/json' },
+          headers: { origin: ORIGIN, cookie: alice.cookieHeader, 'content-type': 'application/json' },
           body: JSON.stringify({
             name: 'UE 5.5 Core Plugins',
             description: 'Essential plugins',
@@ -571,7 +571,7 @@ describe('Watchlist & Project Stacks API (/api/watch, /api/stacks)', () => {
       const create2 = await handle(
         new Request(`${ORIGIN}/api/stacks`, {
           method: 'POST',
-          headers: { cookie: alice.cookieHeader, 'content-type': 'application/json' },
+          headers: { origin: ORIGIN, cookie: alice.cookieHeader, 'content-type': 'application/json' },
           body: JSON.stringify({
             name: 'Networking Stack',
             items: [{ subjectUrl: 'https://github.com/SomeOrg/NetPlugin' }],
@@ -626,7 +626,7 @@ describe('Watchlist & Project Stacks API (/api/watch, /api/stacks)', () => {
       const bobDel = await handle(
         new Request(`${ORIGIN}/api/stacks?atUri=${encodeURIComponent(stack1.atUri)}`, {
           method: 'DELETE',
-          headers: { cookie: bob.cookieHeader },
+          headers: { origin: ORIGIN, cookie: bob.cookieHeader },
         }),
         baseEnv,
         makeCtx(),
@@ -640,7 +640,7 @@ describe('Watchlist & Project Stacks API (/api/watch, /api/stacks)', () => {
       const aliceDel = await handle(
         new Request(`${ORIGIN}/api/stacks?atUri=${encodeURIComponent(stack1.atUri)}`, {
           method: 'DELETE',
-          headers: { cookie: alice.cookieHeader },
+          headers: { origin: ORIGIN, cookie: alice.cookieHeader },
         }),
         baseEnv,
         makeCtx(),
@@ -654,7 +654,7 @@ describe('Watchlist & Project Stacks API (/api/watch, /api/stacks)', () => {
       const modDel = await handle(
         new Request(`${ORIGIN}/api/stacks?atUri=${encodeURIComponent(stack2.atUri)}`, {
           method: 'DELETE',
-          headers: { cookie: mod.cookieHeader },
+          headers: { origin: ORIGIN, cookie: mod.cookieHeader },
         }),
         baseEnv,
         makeCtx(),
@@ -697,7 +697,7 @@ describe('Watchlist & Project Stacks API (/api/watch, /api/stacks)', () => {
       const pubRes = await handle(
         new Request(`${ORIGIN}/api/stacks`, {
           method: 'POST',
-          headers: { cookie: alice.cookieHeader, 'content-type': 'application/json' },
+          headers: { origin: ORIGIN, cookie: alice.cookieHeader, 'content-type': 'application/json' },
           body: JSON.stringify({
             name: 'Public Stack',
             isPublic: true,
@@ -716,7 +716,7 @@ describe('Watchlist & Project Stacks API (/api/watch, /api/stacks)', () => {
       const privRes = await handle(
         new Request(`${ORIGIN}/api/stacks`, {
           method: 'POST',
-          headers: { cookie: alice.cookieHeader, 'content-type': 'application/json' },
+          headers: { origin: ORIGIN, cookie: alice.cookieHeader, 'content-type': 'application/json' },
           body: JSON.stringify({
             name: 'Secret Stack',
             isPublic: false,
@@ -748,7 +748,7 @@ describe('Watchlist & Project Stacks API (/api/watch, /api/stacks)', () => {
       const bobList = await handle(
         new Request(
           `${ORIGIN}/api/stacks?authorDid=${encodeURIComponent(alice.did)}&includePrivate=1`,
-          { headers: { cookie: bob.cookieHeader } },
+          { headers: { origin: ORIGIN, cookie: bob.cookieHeader } },
         ),
         baseEnv,
         makeCtx(),
@@ -762,7 +762,7 @@ describe('Watchlist & Project Stacks API (/api/watch, /api/stacks)', () => {
       const aliceList = await handle(
         new Request(
           `${ORIGIN}/api/stacks?authorDid=${encodeURIComponent(alice.did)}&includePrivate=1`,
-          { headers: { cookie: alice.cookieHeader } },
+          { headers: { origin: ORIGIN, cookie: alice.cookieHeader } },
         ),
         baseEnv,
         makeCtx(),
@@ -779,7 +779,7 @@ describe('Watchlist & Project Stacks API (/api/watch, /api/stacks)', () => {
       const bobPatch = await handle(
         new Request(`${ORIGIN}/api/stacks`, {
           method: 'PATCH',
-          headers: { cookie: bob.cookieHeader, 'content-type': 'application/json' },
+          headers: { origin: ORIGIN, cookie: bob.cookieHeader, 'content-type': 'application/json' },
           body: JSON.stringify({ atUri: privBody.atUri, isPublic: true }),
         }),
         baseEnv,
@@ -792,7 +792,7 @@ describe('Watchlist & Project Stacks API (/api/watch, /api/stacks)', () => {
       const alicePatch = await handle(
         new Request(`${ORIGIN}/api/stacks`, {
           method: 'PATCH',
-          headers: { cookie: alice.cookieHeader, 'content-type': 'application/json' },
+          headers: { origin: ORIGIN, cookie: alice.cookieHeader, 'content-type': 'application/json' },
           body: JSON.stringify({ atUri: privBody.atUri, isPublic: true }),
         }),
         baseEnv,

@@ -202,7 +202,7 @@ describe('Account Activity, API Keys & Watchlist Notifications', () => {
     const pingRes = await handle(
       new Request(`${ORIGIN}/api/activity/ping`, {
         method: 'POST',
-        headers: { cookie },
+        headers: { origin: ORIGIN, cookie },
       }),
       baseEnv,
       makeCtx(),
@@ -218,7 +218,7 @@ describe('Account Activity, API Keys & Watchlist Notifications', () => {
     await recordApiActivity(baseEnv.DB, did);
 
     const getRes = await handle(
-      new Request(`${ORIGIN}/api/activity`, { headers: { cookie } }),
+      new Request(`${ORIGIN}/api/activity`, { headers: { origin: ORIGIN, cookie } }),
       baseEnv,
       makeCtx(),
       dummyCache,
@@ -247,7 +247,7 @@ describe('Account Activity, API Keys & Watchlist Notifications', () => {
     const createRes = await handle(
       new Request(`${ORIGIN}/api/keys`, {
         method: 'POST',
-        headers: { cookie, 'content-type': 'application/json' },
+        headers: { origin: ORIGIN, cookie, 'content-type': 'application/json' },
         body: JSON.stringify({ label: 'Local MCP' }),
       }),
       baseEnv,
@@ -277,7 +277,7 @@ describe('Account Activity, API Keys & Watchlist Notifications', () => {
     expect(healthRes.status).toBe(200);
 
     const listRes = await handle(
-      new Request(`${ORIGIN}/api/keys`, { headers: { cookie } }),
+      new Request(`${ORIGIN}/api/keys`, { headers: { origin: ORIGIN, cookie } }),
       baseEnv,
       makeCtx(),
       dummyCache,
@@ -296,7 +296,7 @@ describe('Account Activity, API Keys & Watchlist Notifications', () => {
     const forbiddenDel = await handle(
       new Request(`${ORIGIN}/api/keys?id=${encodeURIComponent(created.key.id)}`, {
         method: 'DELETE',
-        headers: { cookie: otherCookie },
+        headers: { origin: ORIGIN, cookie: otherCookie },
       }),
       baseEnv,
       makeCtx(),
@@ -308,7 +308,7 @@ describe('Account Activity, API Keys & Watchlist Notifications', () => {
     const reissueRes = await handle(
       new Request(`${ORIGIN}/api/keys`, {
         method: 'POST',
-        headers: { cookie, 'content-type': 'application/json' },
+        headers: { origin: ORIGIN, cookie, 'content-type': 'application/json' },
         body: JSON.stringify({ label: 'Local MCP', reissueId: created.key.id }),
       }),
       baseEnv,
@@ -324,7 +324,7 @@ describe('Account Activity, API Keys & Watchlist Notifications', () => {
     const delRes = await handle(
       new Request(`${ORIGIN}/api/keys?id=${encodeURIComponent(reissued.key.id)}`, {
         method: 'DELETE',
-        headers: { cookie },
+        headers: { origin: ORIGIN, cookie },
       }),
       baseEnv,
       makeCtx(),
@@ -389,7 +389,7 @@ describe('Account Activity, API Keys & Watchlist Notifications', () => {
       .run();
 
     const res = await handle(
-      new Request(`${ORIGIN}/api/watch?notifications=1`, { headers: { cookie } }),
+      new Request(`${ORIGIN}/api/watch?notifications=1`, { headers: { origin: ORIGIN, cookie } }),
       baseEnv,
       makeCtx(),
       dummyCache,

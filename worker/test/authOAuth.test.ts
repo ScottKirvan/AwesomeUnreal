@@ -479,7 +479,7 @@ describe('ATProto OAuth Worker routes and full login lifecycle', () => {
     const logoutRes = await handle(
       new Request('https://awesomeunreal.scottkirvan.com/oauth/logout', {
         method: 'POST',
-        headers: { cookie: cookiePair },
+        headers: { origin: 'https://awesomeunreal.scottkirvan.com', cookie: cookiePair },
       }),
       env,
       makeCtx(),
