@@ -10,6 +10,9 @@
   --green: #22c55e;
   --amber: #f59e0b;
   --red: #ef4444;
+  /* Rank trend arrows: at least 3:1 against both white and the dark surfaces. */
+  --rank-up: #16a34a;
+  --rank-down: #ef4444;
   --radius: 10px;
 }
 

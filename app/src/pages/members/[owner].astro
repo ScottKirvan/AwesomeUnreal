@@ -1,152 +1,19 @@
 ---
 import MemberProfileView from '../../components/MemberProfileView.astro';
+import RankHistoryCard from '../../components/RankHistoryCard.astro';
 import Layout from '../../layouts/Layout.astro';
 import { loadCatalog } from '../../lib/catalog.js';
 import type { GalaxyEdge, GalaxyNode } from '../../lib/galaxyGraph.js';
+import { rankReferenceTime } from '../../lib/devRank.js';
 import { serializeJsonForScript } from '../../lib/jsonScript.js';
-import { computeDevMeterScore } from '../../lib/sort.js';
-import type { CatalogResource, MemberProfile } from '../../lib/types.js';
+import { memberPageEntries, type MemberPageProps } from '../../lib/memberPages.js';
 
 export function getStaticPaths() {
   const catalog = loadCatalog();
-  const byOwner = new Map<
-    string,
-    {
-      owner: string;
-      displayName: string;
-      memberProfile: MemberProfile | null;
-      avatarUrl: string | null;
-      resources: CatalogResource[];
-      contributedResources: Array<{ resource: CatalogResource; contributions: number }>;
-    }
-  >();
-
-  for (const r of catalog.resources) {
-    if (!r.githubOwner) continue;
-    const key = r.githubOwner.toLowerCase();
-    const existing = byOwner.get(key);
-    const createdBy = r.upluginMeta?.createdBy;
-    if (existing) {
-      existing.resources.push(r);
-      if (!existing.memberProfile && r.memberProfile) existing.memberProfile = r.memberProfile;
-      if (!existing.avatarUrl && r.memberProfile?.avatarUrl) existing.avatarUrl = r.memberProfile.avatarUrl;
-      if (r.memberProfile?.name) existing.displayName = r.memberProfile.name;
-      else if (!existing.displayName && createdBy) existing.displayName = createdBy;
-    } else {
-      byOwner.set(key, {
-        owner: r.githubOwner,
-        displayName: r.memberProfile?.name || createdBy || r.githubOwner,
-        memberProfile: r.memberProfile ?? null,
-        avatarUrl: r.memberProfile?.avatarUrl ?? null,
-        resources: [r],
-        contributedResources: [],
-      });
-    }
-  }
-
-  for (const r of catalog.resources) {
-    const ownerKey = (r.githubOwner ?? '').toLowerCase();
-    for (const c of r.contributors ?? []) {
-      if (c.isBot) continue;
-      const cKey = c.login.toLowerCase();
-      if (cKey === ownerKey) continue;
-      const existing = byOwner.get(cKey);
-      if (existing) {
-        if (!existing.contributedResources.some((x) => x.resource.id === r.id)) {
-          existing.contributedResources.push({ resource: r, contributions: c.contributions });
-        }
-        if (!existing.avatarUrl && c.avatarUrl) existing.avatarUrl = c.avatarUrl;
-      } else {
-        byOwner.set(cKey, {
-          owner: c.login,
-          displayName: c.login,
-          memberProfile: null,
-          avatarUrl: c.avatarUrl ?? null,
-          resources: [],
-          contributedResources: [{ resource: r, contributions: c.contributions }],
-        });
-      }
-    }
-  }
-
-  const allOwners = Array.from(byOwner.entries()).map(([slug, data]) => {
-    const stars = data.resources.reduce((s, r) => s + (r.githubStars ?? 0), 0);
-    const contribStars = data.contributedResources.reduce(
-      (s, c) => s + (c.resource.githubStars ?? 0),
-      0,
-    );
-    const allRes = [...data.resources, ...data.contributedResources.map((c) => c.resource)];
-    const latestPushedAt = allRes.reduce((max, r) => {
-      const ts = Date.parse(r.defaultBranchCommittedAt || r.lastPushedAt || '') || 0;
-      return ts > max ? ts : max;
-    }, 0);
-    const popularScore = computeDevMeterScore({
-      maintainedStars: stars,
-      contributedStars: contribStars,
-      maintainedCount: data.resources.length,
-      contributedCount: data.contributedResources.length,
-      latestPushedAt,
-    });
-    return {
-      slug,
-      owner: data.owner,
-      displayName: data.displayName,
-      pluginCount: data.resources.length,
-      stars,
-      popularScore,
-      topTopic: allRes.flatMap((r) => r.topics ?? [])[0] ?? 'Unreal Engine',
-    };
-  });
-
-  const rankedSlugs = [...allOwners]
-    .sort((a, b) => b.popularScore - a.popularScore)
-    .map((o) => o.slug);
-  const rankMap = new Map(rankedSlugs.map((slug, idx) => [slug, idx + 1]));
-
-  return Array.from(byOwner.entries()).map(([ownerSlug, data]) => {
-    const otherMembers = allOwners
-      .filter((o) => o.slug !== ownerSlug)
-      .sort((a, b) => b.stars - a.stars)
-      .slice(0, 3);
-    return {
-      params: { owner: ownerSlug },
-      props: {
-        owner: data.owner,
-        displayName: data.displayName,
-        memberProfile: data.memberProfile,
-        avatarUrl: data.avatarUrl,
-        resources: data.resources.sort((a, b) => b.githubStars - a.githubStars),
-        contributedResources: data.contributedResources.sort(
-          (a, b) => b.contributions - a.contributions,
-        ),
-        otherMembers,
-        devRank: rankMap.get(ownerSlug) ?? allOwners.length,
-        totalMaintainers: allOwners.length,
-      },
-    };
-  });
+  return memberPageEntries(catalog.resources, rankReferenceTime(catalog));
 }
 
-interface OtherMember {
-  slug: string;
-  owner: string;
-  displayName: string;
-  pluginCount: number;
-  stars: number;
-  topTopic: string;
-}
-
-interface Props {
-  owner: string;
-  displayName: string;
-  memberProfile: MemberProfile | null;
-  avatarUrl: string | null;
-  resources: CatalogResource[];
-  contributedResources: Array<{ resource: CatalogResource; contributions: number }>;
-  otherMembers: OtherMember[];
-  devRank: number;
-  totalMaintainers: number;
-}
+type Props = MemberPageProps;
 
 const {
   owner,
@@ -316,6 +183,17 @@ const localGalaxyPayload = {
         ))}
       </div>
     </section>
+  )}
+
+  {devRank > 0 && (
+    <RankHistoryCard
+      id="devmeter-history"
+      title="DEVmeter rank history"
+      historyUrl={`${base}/api/devrank-history?owner=${encodeURIComponent(centerKey)}`}
+      currentRank={devRank}
+      total={totalMaintainers}
+      trendTargets={['mpv-devmeter-trend']}
+    />
   )}
 </Layout>
 

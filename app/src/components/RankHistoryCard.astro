@@ -1,0 +1,163 @@
+---
+// The rank-history card at the foot of member and resource pages. The current rank is
+// rendered at build time; the history, best, worst and change come from the Worker at
+// runtime (rankHistoryClient), so the card reads correctly offline or before any history.
+import RankTrend from './RankTrend.astro';
+import { TREND_WINDOW_DAYS } from '../lib/rankTrend.js';
+
+interface Props {
+  id: string;
+  title: string;
+  historyUrl: string;
+  currentRank: number;
+  total: number;
+  /** Ids of the page's other RankTrend elements (the badge) to fill from the same history. */
+  trendTargets?: string[];
+}
+
+const { id, title, historyUrl, currentRank, total, trendTargets = [] } = Astro.props;
+const cardTrendId = `${id}-trend`;
+---
+
+<section
+  class="panel rank-card"
+  id={id}
+  aria-labelledby={`${id}-title`}
+  data-rank-history
+  data-history-url={historyUrl}
+  data-current-rank={String(currentRank)}
+  data-trend-targets={[...trendTargets, cardTrendId].join(' ')}
+  data-state="loading"
+>
+  <h2 class="rank-card-title" id={`${id}-title`}>{title}</h2>
+  <dl class="rank-stats">
+    <div class="rank-stat">
+      <dt>Current</dt>
+      <dd data-stat="current">#{currentRank} <span class="rank-of">of {total.toLocaleString('en-US')}</span></dd>
+    </div>
+    <div class="rank-stat">
+      <dt>Best</dt>
+      <dd data-stat="best">—</dd>
+    </div>
+    <div class="rank-stat">
+      <dt>Worst</dt>
+      <dd data-stat="worst">—</dd>
+    </div>
+    <div class="rank-stat">
+      <dt>{TREND_WINDOW_DAYS}-day change</dt>
+      <dd data-stat="change"><span data-stat="change-none">—</span><RankTrend id={cardTrendId} /></dd>
+    </div>
+    <div class="rank-stat">
+      <dt>Recorded since</dt>
+      <dd data-stat="since">—</dd>
+    </div>
+  </dl>
+  <div class="rank-chart" data-rank-chart role="img" hidden></div>
+  <div class="rank-status-row">
+    <p class="rank-status" data-rank-status role="status">Loading rank history…</p>
+    <button type="button" class="btn rank-retry" data-rank-retry hidden>Try again</button>
+  </div>
+</section>
+
+<script>
+  import { hydrateRankHistoryCards } from '../lib/rankHistoryClient.js';
+
+  hydrateRankHistoryCards();
+</script>
+
+<style>
+  .rank-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.15rem;
+    margin-top: 1.5rem;
+    min-width: 0;
+  }
+  .rank-card-title {
+    margin: 0 0 0.75rem;
+    font-size: 1.05rem;
+  }
+  .rank-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+    gap: 0.75rem;
+    margin: 0 0 1rem;
+  }
+  .rank-stat dt {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
+  .rank-stat dd {
+    margin: 0.1rem 0 0;
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .rank-stat dd :global(.rank-trend) {
+    margin-left: 0;
+  }
+  .rank-of {
+    margin-left: 0.3rem;
+    font-size: 0.8rem;
+    font-weight: 400;
+    color: var(--text-muted);
+  }
+  .rank-chart {
+    width: 100%;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .rank-chart :global(.rank-chart-svg) {
+    display: block;
+  }
+  .rank-chart :global(.rank-grid) {
+    stroke: var(--border);
+    stroke-width: 1;
+  }
+  .rank-chart :global(.rank-axis) {
+    stroke: var(--text-muted);
+    stroke-width: 1;
+  }
+  .rank-chart :global(.rank-tick) {
+    fill: var(--text-muted);
+    font-size: 11px;
+  }
+  .rank-chart :global(.rank-axis-title) {
+    fill: var(--text-muted);
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .rank-chart :global(.rank-line) {
+    stroke: var(--accent);
+    stroke-width: 2;
+    stroke-linejoin: round;
+  }
+  .rank-chart :global(.rank-point) {
+    fill: var(--accent);
+    stroke: var(--surface);
+    stroke-width: 2;
+  }
+  .rank-chart :global(.rank-point-now) {
+    fill: var(--surface);
+    stroke: var(--accent);
+  }
+  .rank-status-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+  .rank-status {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+  }
+  .rank-retry {
+    padding: 0.25rem 0.7rem;
+    font-size: 0.8rem;
+  }
+</style>

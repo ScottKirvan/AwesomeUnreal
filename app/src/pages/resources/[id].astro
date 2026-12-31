@@ -1,5 +1,7 @@
 ---
 import HeartIcon from '../../components/HeartIcon.astro';
+import RankHistoryCard from '../../components/RankHistoryCard.astro';
+import RankTrend from '../../components/RankTrend.astro';
 import Layout from '../../layouts/Layout.astro';
 import { loadCatalog, loadReadmeHtml } from '../../lib/catalog.js';
 import { contributorsMaintainerFirst } from '../../lib/contributors.js';
@@ -10,6 +12,7 @@ import {
   scoreColor,
 } from '../../lib/codeReview.js';
 import { getCurationFlags } from '../../lib/curation.js';
+import { computePluginPopularityRanks, rankReferenceTime } from '../../lib/devRank.js';
 import { resolveChipSpec, socialGraphicDataUri, type SocialGraphicColor } from '../../lib/socialGraphic.js';
 import { siteEnvironment } from '../../../../site-address.mjs';
 import { activeTimeframe, sortUeVersionsDesc } from '../../lib/sort.js';
@@ -17,17 +20,21 @@ import type { CatalogResource } from '../../lib/types.js';
 
 export function getStaticPaths() {
   const catalog = loadCatalog();
+  const ranks = computePluginPopularityRanks(catalog.resources, rankReferenceTime(catalog));
+  const rankOf = new Map(ranks.map((entry) => [entry.resourceId, entry.popularityRank]));
   return catalog.resources.map((resource) => ({
     params: { id: resource.id },
-    props: { resource },
+    props: { resource, popularityRank: rankOf.get(resource.id) ?? 0, totalRanked: ranks.length },
   }));
 }
 
 interface Props {
   resource: CatalogResource;
+  popularityRank: number;
+  totalRanked: number;
 }
 
-const { resource } = Astro.props;
+const { resource, popularityRank, totalRanked } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 const chipSpec = resolveChipSpec({
   id: resource.id,
@@ -144,6 +151,16 @@ const heroImageUrl = resource.imageUrl || fallbackSocialImage;
           )}
           <p id="author-meta-tagline" class="author-meta-tagline" hidden></p>
           <div class="badges">
+            {popularityRank > 0 && (
+              <span
+                id="popularity-rank-badge"
+                class={popularityRank <= 10 ? 'badge badge-amber' : 'badge'}
+                title={`Popularity #${popularityRank} of ${totalRanked}`}
+              >
+                Popularity #{popularityRank}
+                <RankTrend id="popularity-rank-trend" />
+              </span>
+            )}
             {resource.categoryGroup && resource.categoryGroupSlug && (
               <a
                 href={`${base}/?categoryGroup=${encodeURIComponent(resource.categoryGroupSlug)}`}
@@ -529,6 +546,17 @@ const heroImageUrl = resource.imageUrl || fallbackSocialImage;
       )
     }
   </section>
+
+  {popularityRank > 0 && (
+    <RankHistoryCard
+      id="popularity-history"
+      title="Popularity rank history"
+      historyUrl={`${base}/api/plugin-rank-history?id=${encodeURIComponent(resource.id)}`}
+      currentRank={popularityRank}
+      total={totalRanked}
+      trendTargets={['popularity-rank-trend']}
+    />
+  )}
 </Layout>
 
 <script>

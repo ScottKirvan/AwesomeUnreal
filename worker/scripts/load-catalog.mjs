@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { siteResources } from '../../app/src/lib/catalog.js';
+import { rankReferenceTime } from '../../app/src/lib/devRank.js';
 import { loadCurationData } from '../../app/src/lib/curation.js';
 import {
   PROTECTED_IDS_SQL,
@@ -182,8 +183,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     // The same wrangler config, found from the working directory, that the wrangler commands use.
     const { unstable_readConfig } = await import('wrangler');
     const bucket = bucketName(unstable_readConfig({ env: options.env }));
-    const records = siteRecords(JSON.parse(readFileSync(options.catalog, 'utf8')));
-    const result = await loadCatalog({ records, target: wranglerTarget({ ...options, bucket }) });
+    const catalog = JSON.parse(readFileSync(options.catalog, 'utf8'));
+    const records = siteRecords(catalog);
+    const result = await loadCatalog({
+      records,
+      target: wranglerTarget({ ...options, bucket }),
+      rankedAtMs: rankReferenceTime(catalog),
+    });
     const rowsWritten = result.rowsWritten ?? 'not reported by wrangler for a local database';
     console.log(
       `Loaded ${records.length} resources from ${options.catalog} into D1 ${options.database} ` +

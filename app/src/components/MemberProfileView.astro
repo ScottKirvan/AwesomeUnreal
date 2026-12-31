@@ -1,5 +1,6 @@
 ---
 import HeartIcon from './HeartIcon.astro';
+import RankTrend from './RankTrend.astro';
 import { siteEnvironment } from '../../../site-address.mjs';
 import { siteAddress } from '../../../site-address.mjs';
 import { loadCatalog } from '../lib/catalog.js';
@@ -127,6 +128,7 @@ const resolvedAvatar =
                 title={`DEVmeter #${devRank} of ${totalMaintainers} maintainers by stars, plugins, and recent activity`}
               >
                 DEVmeter #{devRank}
+                <RankTrend id="mpv-devmeter-trend" />
               </span>
             )}
             <span class="badge badge-green" id="mpv-maintainer-badge" hidden={resources.length === 0}>
