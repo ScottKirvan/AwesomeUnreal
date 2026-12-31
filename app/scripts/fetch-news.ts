@@ -1,9 +1,10 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { NewsItem } from '../src/lib/news.js';
 import {
   CANDIDATE_NEWS_FEEDS,
   buildJournalLayout,
+  carryForwardFailedFeeds,
   parseFeedXml,
   parseGhostPosts,
   rankNewsItemsWithReport,
@@ -37,7 +38,19 @@ async function fetchFeed(feed: NewsFeedSource): Promise<{ ok: boolean; items: Ne
   }
 }
 
+function readEarlierItems(newsPath: string): NewsItem[] {
+  if (!existsSync(newsPath)) return [];
+  try {
+    const earlier = JSON.parse(readFileSync(newsPath, 'utf8')) as { items?: unknown };
+    return Array.isArray(earlier.items) ? (earlier.items as NewsItem[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 async function main() {
+  const outPath = path.resolve(process.cwd(), 'src/data/news.json');
+  const earlierItems = readEarlierItems(outPath);
   const results = await Promise.all(CANDIDATE_NEWS_FEEDS.map((f) => fetchFeed(f)));
   const sourcesOk: string[] = [];
   const sourcesFailed: string[] = [];
@@ -55,14 +68,17 @@ async function main() {
     }
   });
 
-  const { ranked, duplicates } = rankNewsItemsWithReport(allItems);
+  const withCarried = carryForwardFailedFeeds(allItems, earlierItems, sourcesFailed);
+  if (withCarried.length > allItems.length) {
+    console.log(`[fetch-news] Kept ${withCarried.length - allItems.length} earlier items from feeds that failed this run.`);
+  }
+  const { ranked, duplicates } = rankNewsItemsWithReport(withCarried);
   console.log(`[fetch-news] Dropped ${duplicates.length} same-story duplicates across sources.`);
   for (const { dropped, keptAs } of duplicates) {
     console.log(`[fetch-news]   dropped "${dropped.title}" (${dropped.source}); kept "${keptAs.title}" (${keptAs.source})`);
   }
   const journal = buildJournalLayout(ranked, { sourcesOk, sourcesFailed });
 
-  const outPath = path.resolve(process.cwd(), 'src/data/news.json');
   mkdirSync(path.dirname(outPath), { recursive: true });
   writeFileSync(outPath, `${JSON.stringify(journal, null, 2)}\n`, 'utf8');
   console.log(

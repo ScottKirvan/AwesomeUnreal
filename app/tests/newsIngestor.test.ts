@@ -3,6 +3,7 @@ import { loadNewsJournal, searchableNewsItems } from '../src/lib/news.js';
 import {
   buildJournalLayout,
   CANDIDATE_NEWS_FEEDS,
+  carryForwardFailedFeeds,
   catalogReleasesToNewsItems,
   parseFeedXml,
   parseGhostPosts,
@@ -523,5 +524,36 @@ describe('searchableNewsItems', () => {
     const b = newsItem({ id: 'b', url: 'https://example.com/b' });
     const journal = { ...buildJournalLayout([], { sourcesOk: [], sourcesFailed: [] }), featured: [a], spotlight: [a, b] };
     expect(searchableNewsItems(journal).map((i) => i.id)).toEqual(['a', 'b']);
+  });
+});
+
+describe('carryForwardFailedFeeds', () => {
+  const fresh = newsItem({ id: 'forum-0', source: 'Epic Dev Forums', url: 'https://example.com/forum' });
+  const earlierVideo = newsItem({ id: 'yt-0', source: 'Unreal Engine (YouTube)', url: 'https://example.com/video' });
+  const earlierForum = newsItem({ id: 'forum-old', source: 'Epic Dev Forums', url: 'https://example.com/old-forum' });
+
+  it('given a feed that failed this run, then its earlier stories are kept, so one bad fetch does not wipe it off the site', () => {
+    const items = carryForwardFailedFeeds([fresh], [earlierVideo, earlierForum], ['Unreal Engine (YouTube)']);
+    expect(items.map((i) => i.id)).toEqual(['forum-0', 'yt-0']);
+  });
+
+  it('given feeds that all worked, then only this run\'s stories are used', () => {
+    expect(carryForwardFailedFeeds([fresh], [earlierVideo, earlierForum], [])).toEqual([fresh]);
+  });
+
+  it('given no earlier news, then a failed feed simply has no stories', () => {
+    expect(carryForwardFailedFeeds([fresh], [], ['Unreal Engine (YouTube)'])).toEqual([fresh]);
+  });
+
+  it("given an earlier Short filed under Official, then it is carried forward under today's rules, in Underground", () => {
+    const shortFiledEarlier = newsItem({
+      id: 'unreal-engine-yt-0',
+      source: 'Unreal Engine (YouTube)',
+      url: 'https://www.youtube.com/shorts/7Ko3zXYA9T0',
+      section: 'official',
+      sectionLabel: 'Official & Engine',
+    });
+    const [carried] = carryForwardFailedFeeds([], [shortFiledEarlier], ['Unreal Engine (YouTube)']);
+    expect(carried).toMatchObject({ section: 'underground', sectionLabel: 'Underground' });
   });
 });
