@@ -19,14 +19,8 @@ test.afterAll(async () => {
   await site.close();
 });
 
-test('given the news page, then its heart counts are not pink, since pink is only for sponsor links', async ({
-  page,
-}) => {
+test('given the news page, then it shows no heart counts, since nobody can heart news yet', async ({ page }) => {
   await page.goto(`${site.origin}${base}news/`);
-  const hearts = page.locator('.news-heart-pill svg');
-  expect(await hearts.count()).toBeGreaterThan(0);
-  const colours = await hearts.evaluateAll((svgs) =>
-    svgs.map((svg) => `${getComputedStyle(svg).fill} ${getComputedStyle(svg).stroke}`),
-  );
-  for (const colour of colours) expect(colour).not.toContain('rgb(236, 72, 153)');
+  await expect(page.locator('.news-lead')).toBeVisible();
+  await expect(page.locator('.news-heart-pill')).toHaveCount(0);
 });

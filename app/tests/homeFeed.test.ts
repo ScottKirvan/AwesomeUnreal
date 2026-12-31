@@ -65,6 +65,29 @@ describe('homeFeed & FeedCard', () => {
     expect(gems.map((g) => g.name)).toEqual(['QuietGem']);
   });
 
+  describe('given a catalog and news with no community activity', () => {
+    const catalog: CatalogOutput = {
+      generatedAt: '2026-12-24T00:00:00Z',
+      sourceRepo: 'ScottKirvan/awesome-unreal',
+      totalCount: 2,
+      categories: [{ name: 'Utilities', slug: 'utilities', count: 2 }],
+      resources: [
+        makeResource({ id: 'r1', name: 'PluginOne', githubStars: 300 }),
+        makeResource({ id: 'r2', name: 'PluginTwo', githubStars: 0 }),
+      ],
+    };
+    const items = buildHomeRows(catalog, loadNewsJournal(), '').flatMap((row) => row.items);
+
+    it('then no card carries engagement counts, since only the live API knows them', () => {
+      expect(items.length).toBeGreaterThan(0);
+      for (const item of items) expect(item).not.toHaveProperty('stats');
+    });
+
+    it('then the feed shows no review cards, since nobody has written a review', () => {
+      expect(items.filter((item) => item.kind === 'review')).toEqual([]);
+    });
+  });
+
   it('builds configurable rows that can be reordered by user config', () => {
     const catalog: CatalogOutput = {
       generatedAt: '2026-12-24T00:00:00Z',
@@ -456,7 +479,6 @@ describe('homeFeed & FeedCard', () => {
   });
 
   it('packs 2x2, 2x1, 1x2, and 1x1 bento tiles deterministically with zero overlaps', () => {
-    const baseStats = { upvotes: 10, comments: 2, impressions: '100' };
     const mk = (id: string, kind: 'news' | 'review' | 'resource' | 'stack' | 'quiet-gem', span?: 'wide') => ({
       id,
       kind,
@@ -465,7 +487,6 @@ describe('homeFeed & FeedCard', () => {
       authorName: 'Author',
       tags: [],
       metaText: 'Now',
-      stats: baseStats,
       reason: 'Test',
       span,
     });

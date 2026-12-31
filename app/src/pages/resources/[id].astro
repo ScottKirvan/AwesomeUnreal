@@ -10,7 +10,6 @@ import {
   scoreColor,
 } from '../../lib/codeReview.js';
 import { getCurationFlags } from '../../lib/curation.js';
-import { buildExampleReviews } from '../../lib/reviews.js';
 import { resolveChipSpec, socialGraphicDataUri, type SocialGraphicColor } from '../../lib/socialGraphic.js';
 import { siteEnvironment } from '../../../../site-address.mjs';
 import { activeTimeframe, sortUeVersionsDesc } from '../../lib/sort.js';
@@ -41,7 +40,6 @@ const isEnrichFailed = enrichStatus !== 'ok';
 const deployRef = process.env.GITHUB_REF_NAME || 'main';
 const deployTarget = siteEnvironment();
 const readmeHtml = loadReadmeHtml(resource.readmeHtmlPath);
-const exampleReviews = buildExampleReviews(resource);
 const codeReview = resource.codeReview?.scope === 'full' ? resource.codeReview : null;
 const codeReviewScore = codeReview ? overallCodeReviewScore(codeReview) : null;
 const codeReviewLetter = codeReviewScore !== null ? codeReviewGrade(codeReviewScore) : null;
@@ -486,7 +484,6 @@ const heroImageUrl = resource.imageUrl || fallbackSocialImage;
         <h2>Community Reviews</h2>
         <span id="reviews-summary-badge" class="badge" hidden></span>
       </div>
-      <span id="reviews-example-badge" class="badge badge-amber">Example Reviews (Not Real)</span>
     </div>
 
     <div id="reviews-write-area" class="reviews-write-area">
@@ -500,47 +497,10 @@ const heroImageUrl = resource.imageUrl || fallbackSocialImage;
       <span id="review-form-status" class="review-form-status muted" aria-live="polite"></span>
     </div>
 
-    <p id="reviews-example-note" class="reviews-example-note">
-      Placeholder examples showing where community reviews and UE compatibility reports will appear.
-      They are replaced automatically when the first real review is submitted.
+    <p id="reviews-empty" class="reviews-empty" hidden>
+      No reviews yet. Be the first to share how it works in your project.
     </p>
-    <div id="reviews-list" class="reviews-list">
-      {
-        exampleReviews.map((rev) => (
-          <article class="review-card is-example">
-            <div class="review-top">
-              <div class="review-rating-row">
-                <span class="review-stars" aria-label={`${rev.rating} out of 5 stars`}>
-                  {'★'.repeat(rev.rating)}
-                  {'☆'.repeat(5 - rev.rating)}
-                </span>
-                <strong class="review-title">{rev.title}</strong>
-              </div>
-              <span class="badge badge-amber">Example</span>
-            </div>
-            <p class="review-body">{rev.body}</p>
-            <div class="review-meta">
-              {rev.ueVersion && <span class="badge badge-green">UE {rev.ueVersion}</span>}
-              <span
-                class={`badge ${
-                  rev.compatStatus === 'works'
-                    ? 'badge-green'
-                    : rev.compatStatus === 'needs-patch'
-                      ? 'badge-amber'
-                      : 'badge-red'
-                }`}
-              >
-                {rev.compatStatus}
-              </span>
-              <span class="badge">{rev.platform}</span>
-              <span class="muted">
-                @{rev.authorHandle} · {new Date(rev.createdAt).toLocaleDateString('en-US', { dateStyle: 'medium' })}
-              </span>
-            </div>
-          </article>
-        ))
-      }
-    </div>
+    <div id="reviews-list" class="reviews-list"></div>
   </section>
 
   <section class="panel readme-panel">
@@ -650,14 +610,12 @@ const heroImageUrl = resource.imageUrl || fallbackSocialImage;
   // Stage 3 hydration: load community reviews, ratings summary, and auth state.
   const reviewsSection = document.getElementById('community-reviews');
   const reviewsList = document.getElementById('reviews-list');
-  const reviewsExampleBadge = document.getElementById('reviews-example-badge');
-  const reviewsExampleNote = document.getElementById('reviews-example-note');
+  const reviewsEmpty = document.getElementById('reviews-empty');
   const reviewsSummaryBadge = document.getElementById('reviews-summary-badge');
   const reviewFormStatus = document.getElementById('review-form-status');
 
   const reviewsSubjectUrl = reviewsSection?.getAttribute('data-subject-url') ?? '';
   const reviewsBase = normalizeBase(reviewsSection?.getAttribute('data-base') ?? '');
-  const initialExampleReviewsHtml = reviewsList?.innerHTML ?? '';
 
   function renderSummaryBadge(summary: RatingSummaryItem | null) {
     if (!reviewsSummaryBadge) return;
@@ -676,16 +634,8 @@ const heroImageUrl = resource.imageUrl || fallbackSocialImage;
     onRefresh: () => Promise<void>,
   ) {
     if (!reviewsList) return;
-    if (realReviews.length === 0) {
-      if (reviewsExampleBadge) reviewsExampleBadge.hidden = false;
-      if (reviewsExampleNote) reviewsExampleNote.hidden = false;
-      reviewsList.innerHTML = initialExampleReviewsHtml;
-      return;
-    }
-
-    if (reviewsExampleBadge) reviewsExampleBadge.hidden = true;
-    if (reviewsExampleNote) reviewsExampleNote.hidden = true;
     reviewsList.textContent = '';
+    if (reviewsEmpty) reviewsEmpty.hidden = realReviews.length > 0;
 
     for (const rev of realReviews) {
       const card = document.createElement('article');
@@ -1594,7 +1544,7 @@ const heroImageUrl = resource.imageUrl || fallbackSocialImage;
     opacity: 0.65;
     cursor: not-allowed;
   }
-  .reviews-example-note {
+  .reviews-empty {
     margin: 0 0 1rem;
     padding: 0.6rem 0.85rem;
     border-radius: 8px;
@@ -1612,9 +1562,6 @@ const heroImageUrl = resource.imageUrl || fallbackSocialImage;
     border-radius: 8px;
     border: 1px solid var(--border);
     background: var(--bg);
-  }
-  .reviews-list :global(.review-card.is-example) {
-    border-style: dashed;
   }
   .reviews-list :global(.review-top) {
     display: flex;

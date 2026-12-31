@@ -73,7 +73,6 @@ const news: NewsItem = {
   author: 'Epic Games',
   publishedAt: '2026-12-13',
   url: 'https://www.unrealengine.com/news/ue-5-9',
-  hearts: 30,
 };
 
 describe('parseReleasePleaseChangelog', () => {
@@ -286,7 +285,6 @@ describe('submittedBy and release deduplication on Underground', () => {
       author: 'owner',
       publishedAt: '2026-12-26',
       url: 'https://github.com/owner/sub/releases/tag/v1.0.0',
-      hearts: 10,
     };
     const entries = buildUndergroundEntries({
       resources: [submitted],

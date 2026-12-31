@@ -78,3 +78,14 @@ test('given the admin gate is closed, then the admin controls are on the plugin 
   expect(await page.locator('.badge-save-btn').count()).toBeGreaterThan(0);
   await expect(page.locator('.badge-save-btn').first()).toBeHidden();
 });
+
+test('given a plugin nobody has reviewed, then the reviews section says so and shows no example reviews', async ({
+  page,
+}) => {
+  await page.goto(`${site.origin}${base}resources/${id}/`);
+  const reviews = page.locator('#community-reviews');
+  await expect(reviews.locator('#reviews-empty')).toBeVisible();
+  await expect(reviews.locator('#reviews-empty')).toContainText('No reviews yet');
+  await expect(reviews.locator('.review-card')).toHaveCount(0);
+  await expect(reviews).not.toContainText(/example/i);
+});

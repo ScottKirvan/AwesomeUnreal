@@ -3,13 +3,9 @@
 interface Props {
   size?: number;
   label?: string;
-  /** Pink is reserved for sponsor links; plain follows the surrounding text colour. */
-  tone?: 'pink' | 'plain';
 }
 
-const { size = 14, label, tone = 'pink' } = Astro.props;
-const fill = tone === 'pink' ? '#ec4899' : 'none';
-const stroke = tone === 'pink' ? '#ec4899' : 'currentColor';
+const { size = 14, label } = Astro.props;
 ---
 
 <svg
@@ -18,8 +14,8 @@ const stroke = tone === 'pink' ? '#ec4899' : 'currentColor';
   width={size}
   height={size}
   viewBox="0 0 24 24"
-  fill={fill}
-  stroke={stroke}
+  fill="#ec4899"
+  stroke="#ec4899"
   stroke-width="2"
   stroke-linecap="round"
   stroke-linejoin="round"
