@@ -26,9 +26,9 @@
 
 ---
 
-## 3. Stage 3 Community & Profile Prototypes (`/preview/*`)
+## 3. Stage 3 Community & Profile Prototypes
 
-- **Current state:** Client-side mock prototypes with no network calls (`app/src/pages/preview/`). The dashboard, profile and review prototypes (`/preview/dashboard/`, `/preview/profile/`, `/preview/review/`) have been removed; the hooks below are still needed.
+- **Current state:** The client-side mock prototypes (`/preview/`, `/preview/dashboard/`, `/preview/profile/`, `/preview/review/`) have been removed; the hooks below are still needed.
 - **CF hooks needed:**
   - [ ] Dashboard: Wire Saved Feeds (`org.awesomeunreal.feed`) + Discord webhook delivery, Project Stacks (`org.awesomeunreal.stack`), Watchlist alerts (`org.awesomeunreal.watch`), and Submissions (`POST /api/submissions` with Turnstile + Rate Limiting).
   - [ ] Profile: Wire `org.awesomeunreal.profile`, ATProto OAuth sessions (`KV`), and GitHub account linking.
@@ -63,4 +63,3 @@
 
 - [ ] Remove `"Testing Data Only"` volatile banner from `app/src/pages/review.astro`.
 - [ ] Migrate any confirmed overrides from `app/src/data/curation.json` into D1 `curation_overrides` (keep `curation.json` as export/backup if desired).
-- [ ] Remove Stage 3 mock-data banners from `app/src/pages/preview/*` as each route goes live.

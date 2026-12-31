@@ -19,7 +19,7 @@ test.afterAll(async () => {
   await site.close();
 });
 
-for (const route of ['preview/dashboard/', 'preview/profile/', 'preview/review/']) {
+for (const route of ['preview/', 'preview/dashboard/', 'preview/profile/', 'preview/review/']) {
   test(`given the built site, when the retired prototype ${route} is requested, then it is not found`, async ({
     request,
   }) => {
