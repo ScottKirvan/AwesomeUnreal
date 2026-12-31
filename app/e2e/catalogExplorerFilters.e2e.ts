@@ -240,14 +240,6 @@ test.describe('filters', () => {
     await expectShown(page, [REM, PENDING]);
   });
 
-  test('when No versions is chosen, then no resource is shown and its chip says so', async ({ page }) => {
-    await page.goto(explorer());
-    await openGroup(page, 'details[data-filter-group="ue"]');
-    await page.locator('#ue-preset-none').click();
-    await expectShown(page, []);
-    await expect(page.locator('#active-filter-chips')).toContainText('No versions');
-  });
-
   test.describe('UE version presets and the No version tag checkbox', () => {
     const ueGroup = 'details[data-filter-group="ue"]';
 
@@ -324,22 +316,48 @@ test.describe('filters', () => {
       expect(search(page).get('ue')?.split(',').sort()).toEqual(['5.4', 'untagged']);
     });
 
-    test('given No versions, then a reload keeps it, and removing its chip brings the full set back', async ({ page }) => {
+    test('given All versions is active, when it is chosen again, then every version checkbox is cleared, the URL and chips drop them and a reload keeps that', async ({
+      page,
+    }) => {
       await page.goto(explorer());
       await openGroup(page, ueGroup);
-      await page.locator('#ue-preset-none').click();
-      await expectShown(page, []);
+      await page.locator('#ue-preset-all').click();
+      await expect(page.locator('#ue-preset-all')).toHaveClass(/is-active/);
+      await expect(page.locator('#active-filter-chips')).toContainText('No version tag');
+
+      await page.locator('#ue-preset-all').click();
+      await expectShown(page, UNARCHIVED);
+      await expect(page.locator('input[name="filter-ue"]:checked')).toHaveCount(0);
+      expect(search(page).has('ue')).toBe(false);
+      await expect(page.locator('#active-filter-chips')).toBeHidden();
+      await expect(page.locator('#ue-preset-all')).not.toHaveClass(/is-active/);
 
       await page.reload();
-      await expectShown(page, []);
-      await expect(page.locator('#ue-preset-none')).toHaveClass(/is-active/);
-
-      await page.getByRole('button', { name: 'Remove UE No versions' }).click();
       await expectShown(page, UNARCHIVED);
-      expect(new URL(page.url()).search).toBe('');
+      await expect(page.locator('input[name="filter-ue"]:checked')).toHaveCount(0);
+      await expect(page.locator('#ue-preset-all')).not.toHaveClass(/is-active/);
     });
 
-    for (const preset of ['current', 'all', 'none']) {
+    test('there is no No versions preset', async ({ page }) => {
+      await page.goto(explorer());
+      await expect(page.locator('#ue-preset-none')).toHaveCount(0);
+    });
+
+    test('given an old URL with ueNone=1, then it is ignored and the other filters still apply', async ({ page }) => {
+      const errors: Error[] = [];
+      page.on('pageerror', (e) => errors.push(e));
+      await page.goto(explorer('?ueNone=1'));
+      await expectShown(page, UNARCHIVED);
+      await expect(page.locator('#active-filter-chips')).toBeHidden();
+      expect(search(page).has('ueNone')).toBe(false);
+
+      await page.goto(explorer('?ueNone=1&ue=5.4'));
+      await expectShown(page, [ORBIT]);
+      await expect(page.locator('input[name="filter-ue"][value="5.4"]')).toBeChecked();
+      expect(errors).toEqual([]);
+    });
+
+    for (const preset of ['current', 'all']) {
       test(`given the ${preset} preset, when Clear is chosen, then the version filter is reset`, async ({ page }) => {
         await page.goto(explorer());
         await openGroup(page, ueGroup);
