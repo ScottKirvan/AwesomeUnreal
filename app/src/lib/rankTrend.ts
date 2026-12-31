@@ -4,8 +4,8 @@
 
 const DAY_MS = 86_400_000;
 
-/** [Proposed — unconfirmed] How far back the badge's trend looks. */
-export const TREND_WINDOW_DAYS = 30;
+/** How far back the badge's trend and the card's change look: the last 24 hours. */
+export const TREND_WINDOW_MS = 24 * 3_600_000;
 
 export interface RankPoint {
   rank: number;
@@ -46,10 +46,10 @@ export function rankTrend(
   history: readonly RankPoint[],
   currentRank: number,
   nowMs: number,
-  windowDays = TREND_WINDOW_DAYS,
+  windowMs = TREND_WINDOW_MS,
 ): RankTrend {
   if (history.length === 0) return { direction: 'none' };
-  const windowStart = nowMs - windowDays * DAY_MS;
+  const windowStart = nowMs - windowMs;
   const before = history.filter((p) => p.recordedAt <= windowStart);
   const baseline = before.length > 0 ? before[before.length - 1] : history[0];
   const since = before.length > 0 ? windowStart : history[0].recordedAt;

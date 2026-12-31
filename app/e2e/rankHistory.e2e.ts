@@ -11,7 +11,7 @@ const distDir = fileURLToPath(new URL('../dist', import.meta.url));
 const { scope: base } = JSON.parse(
   readFileSync(path.join(distDir, 'manifest.webmanifest'), 'utf8'),
 ) as { scope: string };
-const DAY = 86_400_000;
+const HOUR = 3_600_000;
 
 // Ranks as the built pages show them, from the shared calculations on the built catalog, so
 // the stubbed histories below are relative to whatever rank each page has.
@@ -36,16 +36,16 @@ test.afterAll(async () => {
 
 test.use({ timezoneId: 'UTC', locale: 'en-US' });
 
-const devHistory = (points: Array<[rank: number, daysAgo: number]>) => ({
+const devHistory = (points: Array<[rank: number, hoursAgo: number]>) => ({
   ok: true,
   owner: OWNER,
-  history: points.map(([rank, daysAgo]) => ({ devRank: rank, score: 1, recordedAt: Date.now() - daysAgo * DAY })),
+  history: points.map(([rank, hoursAgo]) => ({ devRank: rank, score: 1, recordedAt: Date.now() - hoursAgo * HOUR })),
 });
 
-const pluginHistory = (points: Array<[rank: number, daysAgo: number]>, id = RESOURCE) => ({
+const pluginHistory = (points: Array<[rank: number, hoursAgo: number]>, id = RESOURCE) => ({
   ok: true,
   id,
-  history: points.map(([rank, daysAgo]) => ({ popularityRank: rank, score: 1, stars: 4, recordedAt: Date.now() - daysAgo * DAY })),
+  history: points.map(([rank, hoursAgo]) => ({ popularityRank: rank, score: 1, stars: 4, recordedAt: Date.now() - hoursAgo * HOUR })),
 });
 
 async function stub(page: Page, pattern: string, answer: (route: Route) => Promise<void>) {
@@ -89,15 +89,16 @@ test.describe('member page DEVmeter history', () => {
   const card = (page: Page) => page.locator('#devmeter-history');
   const badgeTrend = (page: Page) => page.locator('#mpv-devmeter-trend');
 
-  test('given a rank that improved in the last 30 days, then the badge shows a green up arrow and the card charts it', async ({ page }) => {
-    await stub(page, 'devrank-history', json(devHistory([[R + 2, 60], [R + 3, 40], [R, 2]])));
+  test('given a rank that improved 2 hours ago, within the last 24 hours, then the badge shows a green up arrow and the card charts it', async ({ page }) => {
+    await stub(page, 'devrank-history', json(devHistory([[R + 2, 72], [R + 3, 48], [R, 2]])));
     await page.goto(`${site.origin}${base}members/${OWNER}/`);
     await expect(page.locator('#mpv-devmeter-badge')).toContainText(`DEVmeter #${R}`);
     await expect(badgeTrend(page)).toBeVisible();
     await expect(badgeTrend(page).locator('[data-trend-icon="up"]')).toBeVisible();
     await expect(badgeTrend(page).locator('[data-trend-icon="down"]')).toBeHidden();
     await expect(badgeTrend(page).locator('[data-trend-places]')).toHaveText('3');
-    await expect(badgeTrend(page)).toHaveAttribute('title', /^Up 3 places since /);
+    await expect(badgeTrend(page)).toHaveAttribute('title', /^Up 3 places since \w{3} \d{1,2}, \d{1,2}:\d{2}/);
+    await expect(badgeTrend(page).locator('[data-trend-label]')).toHaveText(/^Up 3 places since /);
     const upColor = await badgeTrend(page).locator('[data-trend-icon="up"]').evaluate((el) => getComputedStyle(el).color);
     expect(upColor).toBe('rgb(22, 163, 74)');
 
@@ -114,6 +115,22 @@ test.describe('member page DEVmeter history', () => {
     await expect(chart.locator('.rank-axis-title')).toHaveText(['Date', 'Rank']);
     await expect(chart.locator('.rank-tick-y').first()).toHaveText(`#${R}`);
     await expect(card(page).locator('[data-rank-status]')).toBeHidden();
+  });
+
+  test('given a rank that changed 2 days ago and not since, then the trend over the last 24 hours is unchanged', async ({ page }) => {
+    await stub(page, 'devrank-history', json(devHistory([[R + 3, 72], [R, 48]])));
+    await page.goto(`${site.origin}${base}members/${OWNER}/`);
+    await expect(card(page)).toHaveAttribute('data-state', 'history');
+    await expect(badgeTrend(page).locator('[data-trend-icon="same"]')).toBeVisible();
+    await expect(badgeTrend(page).locator('[data-trend-icon="up"]')).toBeHidden();
+    await expect(badgeTrend(page)).toHaveAttribute('title', /^No change since /);
+    await expect(card(page).locator('[data-stat="worst"]')).toHaveText(`#${R + 3}`);
+  });
+
+  test('then the change stat is labelled for 24 hours', async ({ page }) => {
+    await stub(page, 'devrank-history', json(devHistory([])));
+    await page.goto(`${site.origin}${base}members/${OWNER}/`);
+    await expect(card(page).locator('.rank-stat dt')).toContainText(['24-hour change']);
   });
 
   test('given no history yet, then the badge has no trend and the card says so, keeping the current rank', async ({ page }) => {
@@ -210,7 +227,7 @@ test.describe('resource page popularity history', () => {
     const trend = page.locator('#popularity-rank-trend');
     await expect(trend.locator('[data-trend-icon="down"]')).toBeVisible();
     await expect(trend.locator('[data-trend-places]')).toHaveText('1');
-    await expect(trend).toHaveAttribute('title', /^Down 1 place since /);
+    await expect(trend).toHaveAttribute('title', /^Down 1 place since \w{3} \d{1,2}, \d{1,2}:\d{2}/);
     const downColor = await trend.locator('[data-trend-icon="down"]').evaluate((el) => getComputedStyle(el).color);
     expect(downColor).toBe('rgb(239, 68, 68)');
   });
@@ -220,7 +237,7 @@ test.describe('at phone width', () => {
   test.use({ viewport: { width: 375, height: 800 } });
 
   for (const [name, pathname, api, body] of [
-    ['member', `members/${OWNER}/`, 'devrank-history', devHistory([[R + 2, 60], [R + 3, 40], [R, 2]])],
+    ['member', `members/${OWNER}/`, 'devrank-history', devHistory([[R + 2, 72], [R + 3, 48], [R, 2]])],
     ['resource', `resources/${RESOURCE}/`, 'plugin-rank-history', pluginHistory([[P + 2, 60], [P, 2]])],
   ] as const) {
     test(`given the ${name} page with history, then the card fits with no horizontal scroll`, async ({ page }) => {
