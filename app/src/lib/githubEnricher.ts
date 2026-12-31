@@ -46,7 +46,7 @@ export interface EnrichFailure {
   detail: string;
 }
 
-export interface EnrichResult {
+interface EnrichResult {
   resource: CatalogResource;
   readmeHtml: string | null;
   failure: EnrichFailure | null;
@@ -62,7 +62,7 @@ function truncateDetail(text: string): string {
 // GitHub signals a primary rate limit with 403/429 and x-ratelimit-remaining: 0, and a
 // secondary rate limit with 403/429, optionally retry-after, and a "rate limit" message.
 // https://docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api#rate-limit-errors
-export async function describeFailedResponse(
+async function describeFailedResponse(
   res: Response,
   url: string,
   stage: EnrichFailureStage,
@@ -219,7 +219,7 @@ interface GraphQLRepoExtras {
   failure: EnrichFailure | null;
 }
 
-export const RELEASE_NOTES_MAX_CHARS = 3000;
+const RELEASE_NOTES_MAX_CHARS = 3000;
 const RECENT_COMMITS_KEPT = 5;
 
 function emptyExtras(failure: EnrichFailure): GraphQLRepoExtras {

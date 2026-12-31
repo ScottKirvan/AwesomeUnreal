@@ -32,12 +32,12 @@ export interface SubmissionDeadlines {
 }
 export const SUBMISSION_DEADLINES: SubmissionDeadlines = { reachabilityMs: REACHABILITY_TIMEOUT_MS, githubMs: GITHUB_TIMEOUT_MS };
 
-export const TURNSTILE_ACTION = 'submit-resource';
+const TURNSTILE_ACTION = 'submit-resource';
 
 // Cloudflare's documented test secrets
 // (https://developers.cloudflare.com/turnstile/troubleshooting/testing/). Their tokens are
 // served on example.com with no action, so only they skip the hostname and action checks.
-export const TURNSTILE_TEST_SECRETS: ReadonlySet<string> = new Set([
+const TURNSTILE_TEST_SECRETS: ReadonlySet<string> = new Set([
   '1x0000000000000000000000000000000AA',
   '2x0000000000000000000000000000000AA',
   '3x0000000000000000000000000000000AA',
@@ -53,7 +53,7 @@ export const subjectKey = (sql: string) => `CASE WHEN ${sql} LIKE 'https://githu
 export type SubmissionEnv = Env &
   WorkflowEnv & { TURNSTILE_SECRET_KEY?: string; GITHUB_APP_CLIENT_ID?: string; GITHUB_APP_PRIVATE_KEY?: string };
 
-export const AUTOQA_WORKFLOW = 'autoqa.yml';
+const AUTOQA_WORKFLOW = 'autoqa.yml';
 
 interface Submission {
   // Null for a GitHub repository, whose name the Worker takes from GitHub.

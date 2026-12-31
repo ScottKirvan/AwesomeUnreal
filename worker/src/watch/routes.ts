@@ -14,13 +14,13 @@ export const API_WATCH_ROUTE = '/api/watch';
 
 const MAX_WATCH_BODY_BYTES = 16 * 1024;
 
-export interface WatchItem {
+interface WatchItem {
   atUri: string;
   subjectUrl: string;
   createdAt: string;
 }
 
-export interface WatchNotificationItem {
+interface WatchNotificationItem {
   id: string;
   kind: 'release' | 'update' | 'review';
   subjectUrl: string;

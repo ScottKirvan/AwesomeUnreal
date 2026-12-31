@@ -3,9 +3,9 @@ import { call, GitHubError, type GitHubApp, type InstallationScope, installation
 // The Worker starts workflows in this repository with the refresh GitHub App
 // (cloudflare.md §5): installed only here, with Actions read/write and nothing else.
 // `[Proposed — unconfirmed]`
-export const WORKFLOW_REPO = 'ScottKirvan/AwesomeUnreal';
-export const WORKFLOW_SCOPE: InstallationScope = { repository: WORKFLOW_REPO, permissions: { actions: 'write' } };
-export const DISPATCH_TIMEOUT_MS = 5000;
+const WORKFLOW_REPO = 'ScottKirvan/AwesomeUnreal';
+const WORKFLOW_SCOPE: InstallationScope = { repository: WORKFLOW_REPO, permissions: { actions: 'write' } };
+const DISPATCH_TIMEOUT_MS = 5000;
 
 export interface WorkflowEnv {
   SITE_ENV: string;
@@ -16,16 +16,16 @@ export interface WorkflowEnv {
   DEPLOY_REF?: string;
 }
 
-export type WorkflowOutcome = { status: 'started' } | { status: 'not_configured' } | { status: 'failed'; message: string };
+type WorkflowOutcome = { status: 'started' } | { status: 'not_configured' } | { status: 'failed'; message: string };
 
-export function refreshApp(env: WorkflowEnv): GitHubApp | null {
+function refreshApp(env: WorkflowEnv): GitHubApp | null {
   const clientId = env.GITHUB_REFRESH_APP_CLIENT_ID?.trim();
   const privateKey = env.GITHUB_REFRESH_APP_PRIVATE_KEY;
   return clientId && privateKey ? { clientId, privateKey } : null;
 }
 
 // Production runs only from main (deploy.yml and check-deploy-config refuse anything else).
-export function workflowRef(env: WorkflowEnv): string | null {
+function workflowRef(env: WorkflowEnv): string | null {
   if (env.SITE_ENV === 'production') return 'main';
   return env.DEPLOY_REF?.trim() || null;
 }

@@ -9,7 +9,7 @@ export type SocialGraphicColor =
   | 'crimson'
   | 'slate';
 
-export type SocialGraphicPattern = 'grid' | 'circuit' | 'waves' | 'hex';
+type SocialGraphicPattern = 'grid' | 'circuit' | 'waves' | 'hex';
 
 export const SOCIAL_GRAPHIC_COLORS: readonly SocialGraphicColor[] = [
   'indigo',
@@ -64,7 +64,7 @@ const CATEGORY_GROUP_ICONS: Record<string, ChipIconKey> = {
   other: 'cpu',
 };
 
-export interface SocialGraphicOptions {
+interface SocialGraphicOptions {
   id: string;
   name: string;
   category: string;
@@ -74,7 +74,7 @@ export interface SocialGraphicOptions {
   icon?: ChipIconKey | string | null;
 }
 
-export interface ChipSpec {
+interface ChipSpec {
   iconKey: ChipIconKey;
   svgPaths: string;
   gradientCss: string;

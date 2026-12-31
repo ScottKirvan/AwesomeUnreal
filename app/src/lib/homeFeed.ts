@@ -14,7 +14,7 @@ export type FeedCardKind =
   | 'creator'
   | 'underground';
 export type HomeRowLayout = 'poster-row' | 'mixed-bento' | 'stacks-row' | 'creators-row';
-export type HomeRowAudience = 'all' | 'signed-in' | 'signed-out';
+type HomeRowAudience = 'all' | 'signed-in' | 'signed-out';
 
 export interface FeedCardItem {
   id: string;
@@ -41,7 +41,7 @@ export interface FeedCardItem {
   undergroundHeadlines?: Array<{ title: string; href: string }>;
 }
 
-export interface HomeRowConfig {
+interface HomeRowConfig {
   id: string;
   title: string;
   actionLabel?: string;
@@ -51,9 +51,9 @@ export interface HomeRowConfig {
   items: FeedCardItem[];
 }
 
-export type BentoItem = Pick<FeedCardItem, 'kind' | 'span'>;
+type BentoItem = Pick<FeedCardItem, 'kind' | 'span'>;
 
-export interface BentoTile<T extends BentoItem = FeedCardItem> {
+interface BentoTile<T extends BentoItem = FeedCardItem> {
   item: T;
   colStart: number;
   colSpan: number;
@@ -110,7 +110,7 @@ const CORPORATE_SUFFIX_RE =
   /\b(inc\.?|llc|ltd\.?|corp\.?|corporation|gmbh|pty|plc|s\.a\.|co\.?,?\s*ltd\.?|technologies|interactive|entertainment)\b/i;
 
 /** Returns true when a GitHub owner or plugin creator looks like a corporate org. */
-export function isCorporateCreator(login: string, resources: CatalogResource[]): boolean {
+function isCorporateCreator(login: string, resources: CatalogResource[]): boolean {
   const lowerLogin = login.trim().toLowerCase();
   if (CORPORATE_ORGS.has(lowerLogin)) return true;
   if (CORPORATE_SUFFIX_RE.test(login)) return true;
@@ -198,14 +198,14 @@ export function packBentoTiles<T extends BentoItem>(items: T[], rowCount = 4): B
   return tiles;
 }
 
-export interface HomeFeedOptions {
+interface HomeFeedOptions {
   rowOrder?: string[];
   signedIn?: boolean;
   undergroundEntries?: UndergroundEntry[];
   pinUndergroundFirst?: boolean;
 }
 
-export interface CodeReviewStandout {
+interface CodeReviewStandout {
   id: string;
   name: string;
   score: number;
@@ -214,7 +214,7 @@ export interface CodeReviewStandout {
   detailHref: string;
 }
 
-export interface UndergroundSpotlight {
+interface UndergroundSpotlight {
   id: string;
   title: string;
   excerpt: string;

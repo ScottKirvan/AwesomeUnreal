@@ -48,7 +48,7 @@ export interface ItemMaintainer {
   acceptedAt?: string | null;
 }
 
-export interface Resource {
+interface Resource {
   itemId?: string;
   authorDid?: string;
   maintainers?: readonly ItemMaintainer[];
@@ -89,9 +89,9 @@ export type Action =
   | 'owner:billing_org'
   | 'owner:break_glass_transfer';
 
-export type EvaluationStep = 1 | 2 | 3 | 4 | 5 | 6;
+type EvaluationStep = 1 | 2 | 3 | 4 | 5 | 6;
 
-export interface PermissionDecision {
+interface PermissionDecision {
   allowed: boolean;
   step: EvaluationStep;
   reason: string;

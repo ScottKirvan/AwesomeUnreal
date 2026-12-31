@@ -1,7 +1,7 @@
 import type { ReviewSignal } from './types.js';
 
 /** Standard Epic Games / Unreal Engine built-in plugins that don't indicate a 3rd-party dependency. */
-export const BUILT_IN_UE_PLUGINS = new Set<string>([
+const BUILT_IN_UE_PLUGINS = new Set<string>([
   'OnlineSubsystem',
   'OnlineSubsystemUtils',
   'OnlineSubsystemNull',
@@ -48,7 +48,7 @@ export const BUILT_IN_UE_PLUGINS = new Set<string>([
   'RenderDocPlugin',
 ]);
 
-export interface ReviewSignalInput {
+interface ReviewSignalInput {
   name: string;
   description?: string | null;
   readmeText?: string | null;

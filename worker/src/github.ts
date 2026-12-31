@@ -5,7 +5,7 @@ export const GITHUB_API = 'https://api.github.com';
 export const APP_INSTALLATION_REPO = 'ScottKirvan/awesome-unreal';
 export const GITHUB_TIMEOUT_MS = 5000;
 // An installation token lasts an hour; one this close to expiring is replaced.
-export const TOKEN_REFRESH_MARGIN_MS = 5 * 60 * 1000;
+const TOKEN_REFRESH_MARGIN_MS = 5 * 60 * 1000;
 
 export type Outbound = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -14,7 +14,7 @@ export interface GitHubApp {
   privateKey: string;
 }
 
-export interface Repository {
+interface Repository {
   name: string;
   description: string;
 }
@@ -27,7 +27,7 @@ export interface InstallationScope {
 }
 
 // Public repositories need no permission; the token is narrowed to the least it can hold.
-export const SUBMISSION_SCOPE: InstallationScope = { repository: APP_INSTALLATION_REPO, permissions: { metadata: 'read' } };
+const SUBMISSION_SCOPE: InstallationScope = { repository: APP_INSTALLATION_REPO, permissions: { metadata: 'read' } };
 
 export class GitHubError extends Error {
   constructor(readonly step: 'installation' | 'token' | 'repository' | 'dispatch', readonly status: number) {
@@ -133,7 +133,7 @@ export function configuredApp(env: { GITHUB_APP_CLIENT_ID?: string; GITHUB_APP_P
 
 // From here to the end of the file: report-relay's GitHub App auth
 // (ScottKirvan/report-relay, src/github.ts at 18c0eb3a3379af2270a640a8cb69ced08e80f9f1), unchanged.
-export async function createAppJwt(clientId: string, privateKeyPem: string, now: number): Promise<string> {
+async function createAppJwt(clientId: string, privateKeyPem: string, now: number): Promise<string> {
   const key = await crypto.subtle.importKey(
     'pkcs8',
     pemToPkcs8(privateKeyPem),

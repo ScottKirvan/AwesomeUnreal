@@ -10,7 +10,7 @@ const MAX_BODY_BYTES = 16 * 1024;
 const MAX_SUBJECT_KEYS = 50;
 const MAX_SUBJECT_KEY_LENGTH = 512;
 
-export interface VoteCounts {
+interface VoteCounts {
   upvotes: number;
   downvotes: number;
 }

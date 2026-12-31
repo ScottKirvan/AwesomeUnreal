@@ -1,6 +1,6 @@
 import type { SiteEnvironment } from '../../../site-address.mjs';
 
-export interface RefreshDispatch {
+interface RefreshDispatch {
   ref: string;
   inputs: { enrich_mode: 'single'; target: string; deploy_target: SiteEnvironment };
 }
@@ -25,7 +25,7 @@ export function refreshDispatch({
   };
 }
 
-export interface CodeReviewDispatch {
+interface CodeReviewDispatch {
   ref: string;
   inputs: { target: string; deploy_target: SiteEnvironment };
 }

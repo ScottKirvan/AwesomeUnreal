@@ -50,7 +50,7 @@ export function parseListedSubmissions(file: unknown): ListedSubmission[] {
   });
 }
 
-export type CategoryFields = Pick<ParsedEntry, 'categorySlug' | 'categoryGroup' | 'categoryGroupSlug'>;
+type CategoryFields = Pick<ParsedEntry, 'categorySlug' | 'categoryGroup' | 'categoryGroupSlug'>;
 
 /** A submission's catalog entry: what the enricher turns into its listing's record. */
 export function submittedEntry(

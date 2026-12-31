@@ -24,7 +24,7 @@ export type CatalogQuery = Record<MultiParam, string[]> & {
   offset: number;
 };
 
-export type ParseResult =
+type ParseResult =
   | { ok: true; query: CatalogQuery }
   | { ok: false; parameter: string; message: string };
 

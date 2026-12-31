@@ -35,7 +35,7 @@ export interface StackRecord {
 
 export type ProfileSource = 'custom' | 'bsky' | 'github';
 
-export type ProfileLinkPlatform =
+type ProfileLinkPlatform =
   | 'mobygames'
   | 'imdb'
   | 'igdb'

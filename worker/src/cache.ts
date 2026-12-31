@@ -4,7 +4,7 @@ export const EDGE_CACHE_CONTROL = 'public, max-age=3600';
 // Browsers revalidate every time, so a new generation reaches them at once.
 export const CLIENT_CACHE_CONTROL = 'no-cache';
 
-export async function cacheGeneration(db: D1Database): Promise<number> {
+async function cacheGeneration(db: D1Database): Promise<number> {
   return (await db.prepare('SELECT generation FROM cache_generation WHERE id = 1').first<number>('generation')) ?? 0;
 }
 

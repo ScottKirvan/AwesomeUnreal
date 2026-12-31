@@ -9,7 +9,7 @@ import { evaluatePermission } from '../permissions.js';
 export const API_PROFILE_MEDIA_ROUTE = '/api/profile/media';
 export const PROFILE_MEDIA_SERVE_PREFIX = '/api/profile-media/';
 
-export type ProfileMediaKind = 'avatar' | 'banner';
+type ProfileMediaKind = 'avatar' | 'banner';
 
 const ALLOWED_CONTENT_TYPES = new Set(['image/webp', 'image/png', 'image/jpeg']);
 const MAX_AVATAR_BYTES = 1 * 1024 * 1024;

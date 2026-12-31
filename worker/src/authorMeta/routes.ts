@@ -42,7 +42,7 @@ interface RawResourceRow {
   github_owner: string | null;
 }
 
-export interface AuthorMetaResponseEntry extends AuthorMetaRecord {
+interface AuthorMetaResponseEntry extends AuthorMetaRecord {
   authorDid: string;
 }
 

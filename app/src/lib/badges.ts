@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-export type BadgeId =
+type BadgeId =
   | 'og'
   | 'supporter'
   | 'maintainer'
@@ -14,10 +14,10 @@ export type BadgeId =
   | 'night-owl'
   | 'early-bird';
 
-export type BadgeCategory = 'membership' | 'contribution' | 'impact' | 'activity';
-export type BadgeStage = 'stage1' | 'stage2';
+type BadgeCategory = 'membership' | 'contribution' | 'impact' | 'activity';
+type BadgeStage = 'stage1' | 'stage2';
 
-export interface BadgeDefinition {
+interface BadgeDefinition {
   id: BadgeId;
   name: string;
   description: string;
@@ -27,13 +27,13 @@ export interface BadgeDefinition {
   icon: string;
 }
 
-export interface BadgeManifest {
+interface BadgeManifest {
   version: number;
   defaultIcon: string;
   badges: BadgeDefinition[];
 }
 
-export interface MemberBadgeInput {
+interface MemberBadgeInput {
   maintainedCount: number;
   contributedCount: number;
   totalStars: number;
@@ -42,7 +42,7 @@ export interface MemberBadgeInput {
   awardedIds?: BadgeId[];
 }
 
-export interface EvaluatedBadge extends BadgeDefinition {
+interface EvaluatedBadge extends BadgeDefinition {
   earned: boolean;
 }
 

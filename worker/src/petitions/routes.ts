@@ -12,13 +12,13 @@ const MAX_PETITION_BODY_BYTES = 16 * 1024;
 const MAX_PETITION_ID_LENGTH = 128;
 const NO_STORE = { 'cache-control': 'no-store' };
 
-export type PetitionType = 'org_claim' | 'replacement_repo' | 'external_claim';
-export type PetitionStatus = 'pending' | 'approved' | 'denied';
+type PetitionType = 'org_claim' | 'replacement_repo' | 'external_claim';
+type PetitionStatus = 'pending' | 'approved' | 'denied';
 
 const PETITION_TYPES = new Set<PetitionType>(['org_claim', 'replacement_repo', 'external_claim']);
 const ADMIN_STATUS_FILTERS = new Set(['pending', 'approved', 'denied', 'all']);
 
-export interface PetitionEntry {
+interface PetitionEntry {
   id: string;
   itemId: string;
   type: PetitionType;
@@ -29,7 +29,7 @@ export interface PetitionEntry {
   resolvedByDid: string | null;
 }
 
-export interface AdminPetitionEntry extends PetitionEntry {
+interface AdminPetitionEntry extends PetitionEntry {
   requesterHandle: string | null;
   requesterDisplayName: string | null;
   requesterGitHubLogin: string | null;

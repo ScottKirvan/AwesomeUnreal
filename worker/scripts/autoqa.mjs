@@ -128,7 +128,7 @@ export async function pass1({ query, submission, now, token, fetchFn }) {
  * @param {{ query: Query, token?: string, fetchFn?: typeof fetch }} options
  * @returns {Promise<import('../../app/src/lib/autoqa.js').RejectedSubmission[]>}
  */
-export async function rejectedSubmissions({ query, token, fetchFn }) {
+async function rejectedSubmissions({ query, token, fetchFn }) {
   const [rows] = await query(REJECTIONS_SQL);
   return Promise.all(
     rows.map(async (row) => {
@@ -178,7 +178,7 @@ const USAGE =
   '[--env <wrangler environment>] [--database <name-or-binding>] --out <file> [--github-output <file>] ...';
 
 /** @param {string[]} argv */
-export function parseAutoqaArgs(argv) {
+function parseAutoqaArgs(argv) {
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
@@ -237,7 +237,7 @@ export function writeOutputs(file, outputs) {
 }
 
 /** @param {string[]} argv */
-export async function main(argv, { now = new Date().toISOString(), token = process.env.GITHUB_TOKEN || undefined } = {}) {
+async function main(argv, { now = new Date().toISOString(), token = process.env.GITHUB_TOKEN || undefined } = {}) {
   const { command, values, runId } = parseAutoqaArgs(argv);
   const query = d1Query({ remote: values.remote, persistTo: values['persist-to'], env: values.env, database: values.database });
   const out = /** @type {string} */ (values.out);

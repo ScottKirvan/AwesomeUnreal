@@ -1,7 +1,7 @@
 import type { CatalogResource } from './types.js';
 
 /** The text the catalog page's search matches, one lowercased string per field. */
-export interface CatalogSearchFields {
+interface CatalogSearchFields {
   name: string;
   desc: string;
   owner: string;

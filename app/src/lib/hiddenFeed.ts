@@ -1,7 +1,7 @@
-export const HIDDEN_FEED_STORAGE_KEY = 'awesomeue_hidden_feed_items';
-export const PIN_UNDERGROUND_STORAGE_KEY = 'awesomeue_pin_underground';
+const HIDDEN_FEED_STORAGE_KEY = 'awesomeue_hidden_feed_items';
+const PIN_UNDERGROUND_STORAGE_KEY = 'awesomeue_pin_underground';
 
-export interface HiddenFeedEntry {
+interface HiddenFeedEntry {
   id: string;
   title: string;
   kind: string;

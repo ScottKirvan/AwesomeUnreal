@@ -17,7 +17,7 @@ import { makeResourceId, parseGitHubRepo } from './url.js';
 // each rule's outcome is decided are `[Proposed — unconfirmed]`.
 
 // A repository with no push for this long counts as abandoned (au_vetting.md rule 4).
-export const ABANDONED_AFTER_YEARS = 3;
+const ABANDONED_AFTER_YEARS = 3;
 
 // The blacklist is the submissions table: an editor's rejection is a submission with status
 // 'unpublished' and the reason in status_detail (the author's decision; au_vetting.md step 6).
@@ -139,7 +139,7 @@ function listingRepoKey(listing: ListingSnapshot): string | null {
 }
 
 /** The fork's listed parent, when it is a fork of a catalog listing. */
-export function listedParent(record: CatalogResource, listings: ListingSnapshot[]): ListingSnapshot | null {
+function listedParent(record: CatalogResource, listings: ListingSnapshot[]): ListingSnapshot | null {
   if (!record.isFork || !record.forkParent) return null;
   const parent = record.forkParent.toLowerCase();
   return listings.find((l) => listingRepoKey(l) === parent) ?? null;
@@ -302,7 +302,7 @@ export function redactCodeReview(report: CodeReviewReport): CodeReviewReport {
 }
 
 /** Unsafe when any Safety check fails outright. `[Proposed — unconfirmed]` */
-export function safetyOf(report: CodeReviewReport, scan: { commitSha?: string; branch?: string }): AutoqaSafety {
+function safetyOf(report: CodeReviewReport, scan: { commitSha?: string; branch?: string }): AutoqaSafety {
   const safety = report.buckets.find((b) => b.id === 'safety');
   const failedChecks = (safety?.findings ?? []).filter((f) => f.severity === 'fail').map((f) => f.rule);
   return {
@@ -314,7 +314,7 @@ export function safetyOf(report: CodeReviewReport, scan: { commitSha?: string; b
   };
 }
 
-export type AutoqaStatus = 'published' | 'held' | 'autoqa_failed';
+type AutoqaStatus = 'published' | 'held' | 'autoqa_failed';
 
 export interface AutoqaDecision {
   status: AutoqaStatus;

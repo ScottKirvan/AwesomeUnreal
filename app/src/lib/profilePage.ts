@@ -4,7 +4,6 @@ export const UE_PLATFORMS = ['Win64', 'Linux', 'Mac', 'Android', 'IOS'] as const
 export type UePlatform = (typeof UE_PLATFORMS)[number];
 
 export const UE_VERSIONS = ['5.9', '5.8', '5.7', '5.6', '5.5', '5.4', '5.3', '4.27'] as const;
-export type UeVersion = (typeof UE_VERSIONS)[number];
 
 export const PROFILE_LINK_PLATFORMS = [
   'mobygames',
@@ -51,19 +50,19 @@ export interface SavedProfileData {
   updatedAt?: string;
 }
 
-export type SaveProfileResult =
+type SaveProfileResult =
   | { ok: true; profile: SavedProfileData; atUri: string }
   | { ok: false; error: string };
 
-export type UploadProfileMediaResult =
+type UploadProfileMediaResult =
   | { ok: true; url: string }
   | { ok: false; error: string };
 
-export type UnlinkGitHubResult =
+type UnlinkGitHubResult =
   | { ok: true }
   | { ok: false; error: string };
 
-export interface BskyPublicProfile {
+interface BskyPublicProfile {
   handle?: string;
   displayName?: string;
   description?: string;
@@ -89,7 +88,7 @@ export interface ProfileViewModel {
   profileSource: ProfileSource | null;
 }
 
-export interface EditProfileInitialValues {
+interface EditProfileInitialValues {
   profileSource: 'custom' | 'bsky';
   displayName: string;
   bio: string;

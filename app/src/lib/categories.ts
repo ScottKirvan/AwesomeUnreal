@@ -1,4 +1,4 @@
-export interface CategoryInfo {
+interface CategoryInfo {
   name: string;
   slug: string;
   count: number;
@@ -6,7 +6,7 @@ export interface CategoryInfo {
   groupSlug?: string;
 }
 
-export interface CategoryGroup {
+interface CategoryGroup {
   id: string;
   label: string;
   totalCount: number;

@@ -15,7 +15,7 @@ import {
 } from './profilePage.js';
 import { sortUeVersionsDesc } from './sort.js';
 
-export interface CommunityReviewItem {
+interface CommunityReviewItem {
   atUri: string;
   authorDid: string;
   subjectUrl: string;

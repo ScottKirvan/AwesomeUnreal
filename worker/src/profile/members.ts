@@ -6,7 +6,7 @@ import { apiError, isReadMethod, json, methodNotAllowed } from '../http.js';
 export const API_MEMBERS_ROUTE = '/api/members';
 const MAX_MEMBERS_LIMIT = 200;
 
-export interface CommunityMemberEntry {
+interface CommunityMemberEntry {
   did: string;
   handle: string | null;
   displayName: string | null;

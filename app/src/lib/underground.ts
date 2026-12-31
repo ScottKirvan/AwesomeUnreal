@@ -25,7 +25,7 @@ export interface UndergroundEntry {
   submittedBy?: SubmittedBy | null;
 }
 
-export interface ChangelogRelease {
+interface ChangelogRelease {
   version: string;
   url: string;
   date: string;
@@ -40,7 +40,7 @@ function markdownToText(line: string): string {
 }
 
 /** Release notes markdown as plain lines: no markup, fences, HTML or blank lines. */
-export function releaseNotesToLines(notes: string): string[] {
+function releaseNotesToLines(notes: string): string[] {
   return notes
     .split(/\r?\n/)
     .filter((line) => !/^\s*(```|~~~)/.test(line))
@@ -220,7 +220,7 @@ export function undergroundAnchorId(entryId: string): string {
   return `ug-${slug || 'entry'}`;
 }
 
-export const BODY_LINES_BEFORE_MORE = 3;
+const BODY_LINES_BEFORE_MORE = 3;
 
 export function splitBody(
   body: string[],

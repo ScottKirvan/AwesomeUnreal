@@ -1,9 +1,9 @@
 import { normalizeBase } from './authLoginUi.js';
 
 export type PetitionType = 'org_claim' | 'replacement_repo' | 'external_claim';
-export type PetitionStatus = 'pending' | 'approved' | 'denied';
+type PetitionStatus = 'pending' | 'approved' | 'denied';
 export type PetitionDecision = 'approved' | 'denied';
-export type AdminPetitionStatusFilter = PetitionStatus | 'all';
+type AdminPetitionStatusFilter = PetitionStatus | 'all';
 
 export interface SupportLinkOverride {
   platform: string;
@@ -28,7 +28,7 @@ export interface AuthorMetaEntry {
   updatedAt: string;
 }
 
-export interface SaveAuthorMetaPayload {
+interface SaveAuthorMetaPayload {
   subjectUrl: string;
   tagline?: string;
   category?: string;
@@ -78,7 +78,7 @@ export interface CodeReviewRunEntry {
   updatedAt: string;
 }
 
-export interface PetitionEntry {
+interface PetitionEntry {
   id: string;
   itemId: string;
   type: PetitionType;
@@ -95,37 +95,37 @@ export interface AdminPetitionEntry extends PetitionEntry {
   requesterGitHubLogin: string | null;
 }
 
-export interface SubmitPetitionPayload {
+interface SubmitPetitionPayload {
   itemId: string;
   type: PetitionType;
   githubOrgId?: string;
   replacementRepoUrl?: string;
 }
 
-export interface MaintainerApiError {
+interface MaintainerApiError {
   ok: false;
   status: number;
   error: string;
   message: string;
 }
 
-export type FetchAuthorMetaResult =
+type FetchAuthorMetaResult =
   | { ok: true; authorMeta: AuthorMetaEntry | null }
   | MaintainerApiError;
 
-export type SaveAuthorMetaResult =
+type SaveAuthorMetaResult =
   | { ok: true; atUri: string; authorMeta: AuthorMetaEntry }
   | MaintainerApiError;
 
-export type SubmitPetitionResult =
+type SubmitPetitionResult =
   | { ok: true; petition: PetitionEntry }
   | MaintainerApiError;
 
-export type FetchAdminPetitionsResult =
+type FetchAdminPetitionsResult =
   | { ok: true; petitions: AdminPetitionEntry[] }
   | MaintainerApiError;
 
-export type ResolveAdminPetitionResult =
+type ResolveAdminPetitionResult =
   | { ok: true; id: string; status: PetitionStatus }
   | MaintainerApiError;
 

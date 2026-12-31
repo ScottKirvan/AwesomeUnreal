@@ -1,7 +1,6 @@
 import { normalizeBase } from './authLoginUi.js';
 
 export const ASSIGNABLE_ROLES = ['editor', 'mod', 'ops', 'maintainer', 'admin'] as const;
-export type AssignableRole = (typeof ASSIGNABLE_ROLES)[number];
 
 export const OPS_SCOPES = [
   'petitions',
@@ -12,7 +11,6 @@ export const OPS_SCOPES = [
   'user_edit',
   'data_mgmt',
 ] as const;
-export type OpsScope = (typeof OPS_SCOPES)[number];
 
 export interface AdminUserRecord {
   did: string;
@@ -27,12 +25,12 @@ export interface AdminUserRecord {
   updatedAt?: string;
 }
 
-export interface AdminUsersResponse {
+interface AdminUsersResponse {
   users: AdminUserRecord[];
   total?: number;
 }
 
-export interface AdminMutationResult {
+interface AdminMutationResult {
   ok: boolean;
   user?: AdminUserRecord;
   roles?: string[];
@@ -42,7 +40,7 @@ export interface AdminMutationResult {
   message?: string;
 }
 
-export type AdminApiResult<T> =
+type AdminApiResult<T> =
   | { ok: true; status: number; data: T }
   | { ok: false; status: number; error: string; message: string };
 

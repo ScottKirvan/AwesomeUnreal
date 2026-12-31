@@ -45,12 +45,12 @@ export function getAllLexiconSchemas(
   };
 }
 
-export interface ValidationIssue {
+interface ValidationIssue {
   path: string;
   message: string;
 }
 
-export type ValidationResult<T> =
+type ValidationResult<T> =
   | { ok: true; value: T }
   | { ok: false; errors: ValidationIssue[] };
 

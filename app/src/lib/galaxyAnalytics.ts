@@ -7,7 +7,7 @@ export interface ClusterInfo {
   nodeIds: string[];
 }
 
-export interface GalaxyAnalyticsResult {
+interface GalaxyAnalyticsResult {
   pageRank: Map<string, number>;
   nodeCluster: Map<string, number>;
   clusters: ClusterInfo[];

@@ -4,7 +4,7 @@ import { normalizeSubjectUrl } from './subjectUrl.js';
 
 export const SUBMISSIONS_ENDPOINT = '/api/submissions';
 export const SUBMISSION_CONFIG_ENDPOINT = '/api/submissions/config';
-export const SUBMISSION_PREVIEW_ENDPOINT = '/api/submissions/preview';
+const SUBMISSION_PREVIEW_ENDPOINT = '/api/submissions/preview';
 export const TURNSTILE_SCRIPT = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 export const TURNSTILE_ACTION = 'submit-resource';
 
@@ -81,19 +81,19 @@ export function isSubmissionPreview(value: unknown): value is SubmissionPreview 
   return fromRepository && typeof record.name === 'string' && record.name !== '';
 }
 
-export interface SubmissionFields {
+interface SubmissionFields {
   name: string;
   url: string;
   category: string;
   description: string;
 }
 
-export interface SubmissionConfig {
+interface SubmissionConfig {
   turnstileSiteKey: string;
   accepting: boolean;
 }
 
-export type SubmissionOutcome =
+type SubmissionOutcome =
   | { ok: true; id: string; status: string }
   | { ok: false; message: string; field?: string };
 

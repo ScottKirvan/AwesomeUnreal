@@ -9,7 +9,7 @@ import {
 import { CLIENT_METADATA_ROUTE } from './clientMetadata.js';
 import { type OAuthSessionRecord, updateOAuthSessionTokens } from './session.js';
 
-export interface PutPdsRecordInput {
+interface PutPdsRecordInput {
   session: OAuthSessionRecord;
   db: D1Database;
   clientPrivateJwkJson?: string;
@@ -21,12 +21,12 @@ export interface PutPdsRecordInput {
   outbound?: Outbound;
 }
 
-export interface PutPdsRecordResult {
+interface PutPdsRecordResult {
   uri: string;
   cid: string;
 }
 
-export interface PdsClientEnv {
+interface PdsClientEnv {
   ATPROTO_OAUTH_JWK?: string;
   SITE_ENV?: string;
 }

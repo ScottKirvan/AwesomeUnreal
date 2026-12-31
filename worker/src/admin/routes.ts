@@ -37,7 +37,7 @@ import { handleAdminPermissionsRoute, isAdminPermissionsRoute } from './permissi
 // (worker/src/permissions.ts). `[Proposed — unconfirmed]`
 
 export const ADMIN_API_PREFIX = '/api/admin/';
-export const ADMIN_BODY_BYTES = 8 * 1024;
+const ADMIN_BODY_BYTES = 8 * 1024;
 const MAX_SUBMISSION_ID_LENGTH = 200;
 
 export type AdminEnv = AuthEnv & DeployEnv;

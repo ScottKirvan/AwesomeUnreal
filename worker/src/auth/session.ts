@@ -8,15 +8,15 @@ const DEFAULT_SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-export type AccountStatus = 'active' | 'suspended';
+type AccountStatus = 'active' | 'suspended';
 
-export interface AccountRecord {
+interface AccountRecord {
   did: string;
   status: AccountStatus;
   createdAt: string;
 }
 
-export interface SaveOAuthStateInput {
+interface SaveOAuthStateInput {
   state: string;
   pkceVerifier: string;
   did?: string | null;
@@ -27,7 +27,7 @@ export interface SaveOAuthStateInput {
   createdAt?: string;
 }
 
-export interface OAuthStateRecord {
+interface OAuthStateRecord {
   state: string;
   pkceVerifier: string;
   did: string | null;
@@ -38,7 +38,7 @@ export interface OAuthStateRecord {
   createdAt: string;
 }
 
-export interface CreateOAuthSessionInput {
+interface CreateOAuthSessionInput {
   sessionId: string;
   did: string;
   handle?: string | null;

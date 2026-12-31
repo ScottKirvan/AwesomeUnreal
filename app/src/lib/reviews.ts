@@ -63,7 +63,7 @@ export interface SubmitReviewPayload {
   compatibility?: SubmitReviewCompatibility;
 }
 
-export type ReviewMutationResult =
+type ReviewMutationResult =
   | { ok: true; atUri?: string; review?: CommunityReviewItem }
   | { ok: false; status: number; error: string; message?: string };
 

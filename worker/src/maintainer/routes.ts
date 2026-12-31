@@ -10,17 +10,17 @@ export const API_HELP_REQUESTS_ROUTE = '/api/help-requests';
 export const API_CODE_REVIEW_RUNS_ROUTE = '/api/code-review/runs';
 export const CODE_REVIEW_WORKFLOW = 'code-review.yml';
 
-export const VALID_HELP_STATUSES = ['open', 'resolved', 'dismissed'] as const;
-export type HelpRequestStatus = (typeof VALID_HELP_STATUSES)[number];
+const VALID_HELP_STATUSES = ['open', 'resolved', 'dismissed'] as const;
+type HelpRequestStatus = (typeof VALID_HELP_STATUSES)[number];
 
-export const VALID_TRIGGER_KINDS = ['submit', 'release', 'branch', 'manual'] as const;
-export type CodeReviewTriggerKind = (typeof VALID_TRIGGER_KINDS)[number];
+const VALID_TRIGGER_KINDS = ['submit', 'release', 'branch', 'manual'] as const;
+type CodeReviewTriggerKind = (typeof VALID_TRIGGER_KINDS)[number];
 
-export const VALID_RUN_STATUSES = ['queued', 'running', 'completed', 'failed'] as const;
-export type CodeReviewRunStatus = (typeof VALID_RUN_STATUSES)[number];
+const VALID_RUN_STATUSES = ['queued', 'running', 'completed', 'failed'] as const;
+type CodeReviewRunStatus = (typeof VALID_RUN_STATUSES)[number];
 
 export const VALID_REVIEW_CHECKS = ['safety', 'quality', 'style', 'health'] as const;
-export type CodeReviewCheckType = (typeof VALID_REVIEW_CHECKS)[number];
+type CodeReviewCheckType = (typeof VALID_REVIEW_CHECKS)[number];
 
 const MAX_BODY_BYTES = 16 * 1024;
 const MAX_HELP_MESSAGE_LENGTH = 2000;
@@ -39,7 +39,7 @@ interface RawHelpRequestRow {
   updated_at: string;
 }
 
-export interface HelpRequestEntry {
+interface HelpRequestEntry {
   id: string;
   resourceId: string;
   authorDid: string;
@@ -67,7 +67,7 @@ interface RawCodeReviewRunRow {
   updated_at: string;
 }
 
-export interface CodeReviewRunEntry {
+interface CodeReviewRunEntry {
   id: string;
   resourceId: string;
   triggerKind: CodeReviewTriggerKind;

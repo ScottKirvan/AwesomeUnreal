@@ -1,6 +1,6 @@
 import type { CatalogResource, RepoContributor } from './types.js';
 
-export interface ContributorChip {
+interface ContributorChip {
   login: string;
   avatarUrl: string | null;
   /** null for a maintainer who has no commits of their own, such as an organisation. */

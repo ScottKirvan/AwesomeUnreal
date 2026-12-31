@@ -79,9 +79,9 @@ export const TOOLS = [
   },
 ] as const;
 
-export type ToolName = (typeof TOOLS)[number]['name'];
+type ToolName = (typeof TOOLS)[number]['name'];
 
-export interface ToolOutcome {
+interface ToolOutcome {
   isError: boolean;
   text: string;
 }

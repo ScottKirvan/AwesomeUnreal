@@ -19,7 +19,7 @@ export interface WatchNotificationItem {
   url?: string;
 }
 
-export interface WatchStatusResponse {
+interface WatchStatusResponse {
   ok: boolean;
   watching: boolean;
   watch: WatchItem | null;
@@ -46,7 +46,7 @@ export interface CommunityStackItem {
   createdAt: string;
 }
 
-export interface CreateStackPayload {
+interface CreateStackPayload {
   name: string;
   description?: string;
   targetUeVersion?: string;
@@ -54,7 +54,7 @@ export interface CreateStackPayload {
   isPublic?: boolean;
 }
 
-export type FeedModuleType = 'runtime' | 'editor' | 'all';
+type FeedModuleType = 'runtime' | 'editor' | 'all';
 
 export interface FeedQuery {
   q?: string;
@@ -78,7 +78,7 @@ export interface CommunityFeedItem {
   createdAt: string;
 }
 
-export interface CreateFeedPayload {
+interface CreateFeedPayload {
   name: string;
   description?: string;
   query: FeedQuery;
@@ -91,31 +91,31 @@ export interface DiscordWebhookItem {
   createdAt: string;
 }
 
-export interface CreateDiscordWebhookPayload {
+interface CreateDiscordWebhookPayload {
   webhookUrl: string;
   feedAtUri?: string | null;
 }
 
-export interface CollectionErrorResult {
+interface CollectionErrorResult {
   ok: false;
   status: number;
   error: string;
   message?: string;
 }
 
-export type WatchMutationResult =
+type WatchMutationResult =
   | { ok: true; atUri?: string; watch?: WatchItem }
   | CollectionErrorResult;
 
-export type StackMutationResult =
+type StackMutationResult =
   | { ok: true; atUri?: string; stack?: CommunityStackItem }
   | CollectionErrorResult;
 
-export type FeedMutationResult =
+type FeedMutationResult =
   | { ok: true; atUri?: string; feed?: CommunityFeedItem }
   | CollectionErrorResult;
 
-export type DiscordWebhookMutationResult =
+type DiscordWebhookMutationResult =
   | { ok: true; webhook?: DiscordWebhookItem }
   | CollectionErrorResult;
 

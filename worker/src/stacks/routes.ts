@@ -16,7 +16,7 @@ export const API_STACKS_ROUTE = '/api/stacks';
 const MAX_STACK_BODY_BYTES = 64 * 1024;
 const MAX_STACKS_LIMIT = 50;
 
-export interface EnrichedStack {
+interface EnrichedStack {
   atUri: string;
   authorDid: string;
   authorHandle: string | null;

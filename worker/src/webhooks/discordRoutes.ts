@@ -11,7 +11,7 @@ const MAX_WEBHOOKS_PER_USER = 10;
 const DISCORD_WEBHOOK_HOSTS = new Set(['discord.com', 'discordapp.com']);
 const DISCORD_WEBHOOK_PATH_PATTERN = /^\/api\/webhooks\/[0-9]+\/[A-Za-z0-9._-]+$/;
 
-export interface MaskedDiscordWebhook {
+interface MaskedDiscordWebhook {
   id: string;
   feedAtUri: string | null;
   maskedUrl: string;
@@ -28,7 +28,7 @@ interface RawDiscordWebhookRow {
 /**
  * Masks a Discord webhook URL so the webhook ID and token secret are never exposed.
  */
-export function maskWebhookUrl(webhookUrl: string): string {
+function maskWebhookUrl(webhookUrl: string): string {
   try {
     const parsed = new URL(webhookUrl);
     const segments = parsed.pathname.split('/').filter(Boolean);

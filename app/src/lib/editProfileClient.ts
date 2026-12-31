@@ -18,7 +18,7 @@ import {
 
 const MAX_PROFILE_LINKS = 8;
 
-export interface MountEditProfileOptions {
+interface MountEditProfileOptions {
   base: string;
   me: MeResponse;
   saved?: SavedProfileData | null;

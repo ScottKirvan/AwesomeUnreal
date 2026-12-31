@@ -11,7 +11,7 @@ interface ImageRow {
 }
 
 // uploaded_by is left out: in Stage 2 it is an admin's email address.
-export interface ListingImage {
+interface ListingImage {
   id: string;
   url: string;
   altText: string;
@@ -21,7 +21,7 @@ export interface ListingImage {
   contentType: string;
 }
 
-export function imageUrl(imageId: string): string {
+function imageUrl(imageId: string): string {
   return IMAGE_ROUTE + encodeURIComponent(imageId);
 }
 

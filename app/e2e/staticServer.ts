@@ -27,7 +27,7 @@ export interface StaticServer {
   close: () => Promise<void>;
 }
 
-export interface StaticServerOptions {
+interface StaticServerOptions {
   distDir: string;
   base: string;
   /** Paths under `base` that answer 500, to simulate a broken deploy. */
