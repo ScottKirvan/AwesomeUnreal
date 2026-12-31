@@ -1,4 +1,5 @@
 import {
+  formatRankOf,
   parseRankHistory,
   rankChart,
   rankSummary,
@@ -158,16 +159,21 @@ async function hydrateRankHistoryCard(root: HTMLElement, nowMs = Date.now()): Pr
 
   setState('loading', 'Loading rank history…');
   if (retry) retry.hidden = true;
+  for (const el of trendEls) el.hidden = true;
   let history: RankPoint[];
+  // The card can be refilled for another member while this load is in flight.
+  const superseded = () => root.dataset.historyUrl !== url || Number(root.dataset.currentRank) !== currentRank;
   try {
     history = await loadRankHistory(url);
   } catch {
+    if (superseded()) return;
     setState('error', 'Rank history is unavailable right now.');
     if (chartEl) chartEl.hidden = true;
     if (retry) retry.hidden = false;
     return;
   }
 
+  if (superseded()) return;
   const summary = rankSummary(history, currentRank);
   const trend = rankTrend(history, currentRank, nowMs);
   for (const el of trendEls) renderTrend(el, trend);
@@ -201,12 +207,49 @@ async function hydrateRankHistoryCard(root: HTMLElement, nowMs = Date.now()): Pr
   }
 }
 
-/** Hydrates every RankHistoryCard on the page, with a retry on each one that fails. */
-export function hydrateRankHistoryCards(doc: Document = document): void {
-  for (const root of doc.querySelectorAll<HTMLElement>('[data-rank-history]')) {
+const withRetry = new WeakSet<HTMLElement>();
+
+function mountRankHistoryCard(root: HTMLElement): void {
+  if (!withRetry.has(root)) {
+    withRetry.add(root);
     root.querySelector<HTMLButtonElement>('[data-rank-retry]')?.addEventListener('click', () => {
       void hydrateRankHistoryCard(root);
     });
-    void hydrateRankHistoryCard(root);
   }
+  void hydrateRankHistoryCard(root);
+}
+
+/**
+ * Hydrates every RankHistoryCard on the page that has its rank, with a retry on each one that
+ * fails. A card rendered without a rank waits for showRankHistoryCard.
+ */
+export function hydrateRankHistoryCards(doc: Document = document): void {
+  for (const root of doc.querySelectorAll<HTMLElement>('[data-rank-history]:not([data-rank-deferred])')) {
+    mountRankHistoryCard(root);
+  }
+}
+
+/** Fills a RankHistoryCard rendered without a rank with `rank`, shows it and hydrates it. */
+export function showRankHistoryCard(
+  root: HTMLElement,
+  rank: { historyUrl: string; currentRank: number; total: number },
+): void {
+  if (root.dataset.historyUrl === rank.historyUrl && Number(root.dataset.currentRank) === rank.currentRank && !root.hidden) {
+    return;
+  }
+  root.dataset.historyUrl = rank.historyUrl;
+  root.dataset.currentRank = String(rank.currentRank);
+  const current = root.querySelector<HTMLElement>('[data-stat="current-rank"]');
+  const of = root.querySelector<HTMLElement>('[data-stat="current-of"]');
+  if (current) current.textContent = `#${rank.currentRank}`;
+  if (of) of.textContent = formatRankOf(rank.total);
+  root.hidden = false;
+  mountRankHistoryCard(root);
+}
+
+/** Hides a card shown with showRankHistoryCard, for a profile with no rank. */
+export function hideRankHistoryCard(root: HTMLElement): void {
+  root.hidden = true;
+  delete root.dataset.historyUrl;
+  delete root.dataset.currentRank;
 }

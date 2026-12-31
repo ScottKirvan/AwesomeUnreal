@@ -7,6 +7,11 @@ const DAY_MS = 86_400_000;
 /** How far back the badge's trend and the card's change look: the last 24 hours. */
 export const TREND_WINDOW_MS = 24 * 3_600_000;
 
+/** The card's "of" the ranking's size, as built and as filled in the browser. */
+export function formatRankOf(total: number): string {
+  return `of ${total.toLocaleString('en-US')}`;
+}
+
 export interface RankPoint {
   rank: number;
   recordedAt: number;

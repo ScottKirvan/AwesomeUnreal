@@ -4,6 +4,8 @@ import RankTrend from './RankTrend.astro';
 import { siteEnvironment } from '../../../site-address.mjs';
 import { siteAddress } from '../../../site-address.mjs';
 import { loadCatalog } from '../lib/catalog.js';
+import { computeDevRanks, rankReferenceTime } from '../lib/devRank.js';
+import { devMeterBadge } from '../lib/devMeterRank.js';
 import { serializeJsonForScript } from '../lib/jsonScript.js';
 import { sortUeVersionsDesc } from '../lib/sort.js';
 import { normalizeSubjectUrl } from '../lib/subjectUrl.js';
@@ -39,8 +41,18 @@ const {
 
 const cleanBase = base.replace(/\/+$/, '');
 const siteOrigin = siteAddress(siteEnvironment()).origin;
+const catalog = loadCatalog();
+// Without an owner the page learns whose profile it shows in the browser, so it gets the
+// owner slugs in DEVmeter rank order, computed here as for members/[owner], to look the rank
+// up in (renderMemberDevRank). [Proposed — unconfirmed]: carrying it in the page, not a
+// separate fetch, so it is there whenever the page is, offline included; about 10 KB for
+// 842 members.
+const devMeterRanking = owner
+  ? null
+  : computeDevRanks(catalog.resources, rankReferenceTime(catalog)).map((entry) => entry.ownerSlug);
+const badge = devRank > 0 ? devMeterBadge({ devRank, total: totalMaintainers }) : null;
 const mpvResourceMap = Object.fromEntries(
-  loadCatalog().resources.map((r) => [
+  catalog.resources.map((r) => [
     normalizeSubjectUrl(r.subjectUrl),
     {
       id: r.id,
@@ -121,13 +133,14 @@ const resolvedAvatar =
           </div>
 
           <div class="badge-row" id="mpv-badge-row">
-            {devRank > 0 && (
+            {(badge || devMeterRanking) && (
               <span
                 id="mpv-devmeter-badge"
-                class={devRank <= 10 ? 'badge badge-amber' : 'badge'}
-                title={`DEVmeter #${devRank} of ${totalMaintainers}`}
+                class={badge?.highlighted ? 'badge badge-amber' : 'badge'}
+                title={badge?.title}
+                hidden={!badge}
               >
-                DEVmeter #{devRank}
+                <span data-devmeter-label>{badge?.label}</span>
                 <RankTrend id="mpv-devmeter-trend" />
               </span>
             )}
@@ -479,6 +492,9 @@ const resolvedAvatar =
 </div>
 
 <script id="mpv-resource-map" type="application/json" set:html={serializeJsonForScript(mpvResourceMap)} />
+{devMeterRanking && (
+  <script id="mpv-devmeter-ranking" type="application/json" set:html={serializeJsonForScript(devMeterRanking)} />
+)}
 
 <style>
   .profile-hero {

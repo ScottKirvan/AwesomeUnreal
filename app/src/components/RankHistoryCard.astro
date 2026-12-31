@@ -2,20 +2,24 @@
 // The rank-history card at the foot of member and resource pages. The current rank is
 // rendered at build time; the history, best, worst and change come from the Worker at
 // runtime (rankHistoryClient), so the card reads correctly offline or before any history.
+// Without a rank it is rendered hidden, for a page that learns whose rank it shows in the
+// browser to fill with showRankHistoryCard.
 import RankTrend from './RankTrend.astro';
+import { formatRankOf } from '../lib/rankTrend.js';
 
 interface Props {
   id: string;
   title: string;
-  historyUrl: string;
-  currentRank: number;
-  total: number;
+  historyUrl?: string;
+  currentRank?: number;
+  total?: number;
   /** Ids of the page's other RankTrend elements (the badge) to fill from the same history. */
   trendTargets?: string[];
 }
 
-const { id, title, historyUrl, currentRank, total, trendTargets = [] } = Astro.props;
+const { id, title, historyUrl, currentRank, total = 0, trendTargets = [] } = Astro.props;
 const cardTrendId = `${id}-trend`;
+const deferred = historyUrl === undefined || currentRank === undefined;
 ---
 
 <section
@@ -23,16 +27,18 @@ const cardTrendId = `${id}-trend`;
   id={id}
   aria-labelledby={`${id}-title`}
   data-rank-history
+  data-rank-deferred={deferred ? '' : undefined}
   data-history-url={historyUrl}
-  data-current-rank={String(currentRank)}
+  data-current-rank={deferred ? undefined : String(currentRank)}
   data-trend-targets={[...trendTargets, cardTrendId].join(' ')}
   data-state="loading"
+  hidden={deferred}
 >
   <h2 class="rank-card-title" id={`${id}-title`}>{title}</h2>
   <dl class="rank-stats">
     <div class="rank-stat">
       <dt>Current</dt>
-      <dd data-stat="current">#{currentRank} <span class="rank-of">of {total.toLocaleString('en-US')}</span></dd>
+      <dd data-stat="current"><span data-stat="current-rank">{deferred ? '' : `#${currentRank}`}</span> <span class="rank-of" data-stat="current-of">{deferred ? '' : formatRankOf(total)}</span></dd>
     </div>
     <div class="rank-stat">
       <dt>Best</dt>

@@ -1,4 +1,5 @@
 ---
+import DevMeterHistoryCard from '../components/DevMeterHistoryCard.astro';
 import EditProfileForm from '../components/EditProfileForm.astro';
 import MemberProfileView from '../components/MemberProfileView.astro';
 import Layout from '../layouts/Layout.astro';
@@ -125,6 +126,7 @@ const stackImageByUrl = Object.fromEntries(
         <!-- Default view: unified public member profile -->
         <div class="account-view" data-account-view="public">
           <MemberProfileView base={base} />
+          <DevMeterHistoryCard base={base} />
         </div>
 
         <!-- Edit Profile view -->
@@ -548,6 +550,7 @@ const stackImageByUrl = Object.fromEntries(
     hydrateMemberReviews,
     hydrateMemberStacks,
     renderMaintainedPluginsGrid,
+    renderMemberDevRank,
     renderMemberGitHubAndRoles,
     renderMemberProfileViewModel,
     setSubmittedStat,
@@ -1602,11 +1605,13 @@ const stackImageByUrl = Object.fromEntries(
       onSaved: async (newSaved) => {
         const refreshedMe = await fetchCurrentUser(base);
         renderMemberGitHubAndRoles(refreshedMe);
+        renderMemberDevRank(base, refreshedMe.githubLink?.githubLogin);
         renderMemberProfileViewModel(base, resolveProfileViewModel(refreshedMe, newSaved, null));
         setAccountView('public');
       },
       onGitHubChanged: async (updatedMe) => {
         renderMemberGitHubAndRoles(updatedMe);
+        renderMemberDevRank(base, updatedMe.githubLink?.githubLogin);
         const plugins = await fetchMaintainedPlugins(base, updatedMe.githubLink?.githubLogin);
         renderMaintainedPluginsGrid(base, plugins);
         renderMaintainerResourcesList(plugins);
@@ -1800,6 +1805,7 @@ const stackImageByUrl = Object.fromEntries(
       }
 
       renderMemberGitHubAndRoles(subject);
+      renderMemberDevRank(base, subject.githubLink?.githubLogin);
       renderMemberProfileViewModel(base, resolveProfileViewModel(subject, saved, null));
 
       const [plugins] = await Promise.all([
@@ -1842,6 +1848,7 @@ const stackImageByUrl = Object.fromEntries(
 
     if (authEl) authEl.hidden = false;
     renderMemberGitHubAndRoles(me);
+    renderMemberDevRank(base, me.githubLink?.githubLogin);
     renderMemberProfileViewModel(base, resolveProfileViewModel(me, null, null));
 
     const ownDid = me.did ?? '';
