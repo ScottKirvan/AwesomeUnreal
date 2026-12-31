@@ -243,6 +243,14 @@ test.describe('filters', () => {
   test.describe('UE version presets and the No version tag checkbox', () => {
     const ueGroup = 'details[data-filter-group="ue"]';
 
+    test('the No version tag checkbox is the last row of the version list, below the older versions', async ({ page }) => {
+      await page.goto(explorer());
+      await openGroup(page, ueGroup);
+      const rows = page.locator('#ue-filter-list > li');
+      await expect(rows.last().locator('input[name="filter-ue"][value="untagged"]')).toHaveCount(1);
+      await expect(rows.nth(-2).locator('.older-ue-group')).toHaveCount(1);
+    });
+
     test('the fixture build counts 5.5, 5.4 and 4.27 as the current versions', async ({ page }) => {
       await page.goto(explorer());
       await expect(page.locator('#ue-preset-current')).toHaveAttribute('data-versions', '5.5,5.4,4.27');
