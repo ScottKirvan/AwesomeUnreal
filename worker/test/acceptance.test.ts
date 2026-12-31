@@ -90,6 +90,7 @@ describe(`given the build of the app and docs for ${environment}, when the ${env
     if (!withReadme?.readmeHtmlPath) throw new Error('no resource in the catalog has a README preview');
     return [
       ['home page', 'index.html'],
+      ['Catalog Explorer', 'explore/index.html'],
       ['resource detail page', `resources/${resource.id}/index.html`],
       ['catalog.json', 'catalog.json'],
       ['llms.txt', 'llms.txt'],
@@ -133,6 +134,17 @@ describe(`given the build of the app and docs for ${environment}, when the ${env
     expect(response.status).toBe(200);
     expect((await bytesOf(response)).equals(readApp('index.html'))).toBe(true);
   });
+
+  for (const oldPath of ['preview/home/', 'preview/home', 'preview/home/index.html']) {
+    for (const search of ['', '?q=foo%20bar&sort=popular']) {
+      it(`then the Catalog Explorer's old address ${oldPath}${search} redirects permanently to explore/ with the same query`, async () => {
+        const response = await server.fetch(`${address.appBase}${oldPath}${search}`, { redirect: 'manual' });
+
+        expect(response.status).toBe(301);
+        expect(response.headers.get('location')).toBe(`${address.appBase}explore/${search}`);
+      });
+    }
+  }
 
   it("then a missing app page answers 404 with the app's 404 page", async () => {
     const response = await server.fetch(`${address.appBase}no-such-page-anywhere/`);

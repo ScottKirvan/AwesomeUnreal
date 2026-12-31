@@ -75,10 +75,12 @@ const openedBefore = [
     contains: () => resource.name,
   },
   { name: 'a README preview', path: () => readmePath!, contains: () => '<' },
+  { name: 'the Catalog Explorer', path: () => 'explore/', contains: () => 'id="card-grid"' },
 ];
 
 test.afterEach(() => {
   site.overrides.clear();
+  site.redirects.clear();
 });
 
 test.describe('given the service worker is active and the device is offline', () => {
@@ -187,6 +189,27 @@ test.describe('given the service worker is active and the browser is online', ()
       expect(await response?.text()).toContain('redeployed-marker');
     });
   }
+
+  test('when a page opened before has moved on the server, then the browser follows the redirect with its query, not the cached copy', async ({
+    page,
+  }) => {
+    await page.goto(site.origin + base);
+    await waitForActiveServiceWorker(page);
+    site.overrides.set('preview/home/', '<!doctype html><title>Old</title><p>old-page-marker</p>');
+    await page.goto(`${site.origin}${base}preview/home/`);
+    expect((await cachesHolding(page, `${site.origin}${base}preview/home/`)).runtime).toBe(true);
+    site.overrides.clear();
+    site.redirects.set('preview/home/', 'explore/');
+
+    for (const search of ['', '?q=foo&sort=popular']) {
+      const response = await page.goto(`${site.origin}${base}preview/home/${search}`);
+
+      expect(response?.status(), search).toBe(200);
+      expect(response?.url(), search).toBe(`${site.origin}${base}explore/${search}`);
+      expect(await response?.text(), search).not.toContain('old-page-marker');
+      await expect(page.locator('#card-grid')).toBeAttached();
+    }
+  });
 
   test('when Worker routes are fetched and opened, then none of them is saved to any cache', async ({
     page,

@@ -21,7 +21,7 @@ describe('header navigation and site footer', () => {
     expect(layout).toContain("document.getElementById('home-rows')");
     expect(layout).toContain('id="hamburger-btn"');
     expect(layout).toContain('>Home</a>');
-    expect(layout).toContain('href={`${base}/preview/home/`}');
+    expect(layout).toContain('href={`${base}/explore/`}');
     expect(layout).toContain('>Members (admin)</a>');
     expect(layout).toContain('Suggest New');
   });
@@ -117,8 +117,8 @@ function escapeRe(s: string): string {
 
 describe('left filter sidebar', () => {
 
-  it('renders the left-hand filter sidebar in preview/home.astro', () => {
-    const index = readFileSync(path.resolve(process.cwd(), 'src/pages/preview/home.astro'), 'utf8');
+  it('renders the left-hand filter sidebar in explore/index.astro', () => {
+    const index = readFileSync(path.resolve(process.cwd(), 'src/pages/explore/index.astro'), 'utf8');
     expect(index).toContain('id="filter-sidebar"');
     expect(index).toContain('id="category-list"');
     expect(index).toContain('id="clear-filters-btn"');

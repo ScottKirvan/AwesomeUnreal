@@ -224,7 +224,7 @@ describe('UI RBAC gates and navigation markup', () => {
     expect(layout).toContain('hasStaffAccess');
     expect(layout).toContain('hasEditorAccess');
 
-    const indexPage = read('src/pages/preview/home.astro');
+    const indexPage = read('src/pages/explore/index.astro');
     expect(indexPage).toContain('id="sidebar-members-link"');
     expect(indexPage).toContain('<span>Members (admin)</span>');
     const networkPage = read('src/pages/network.astro');

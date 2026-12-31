@@ -22,7 +22,7 @@ test.afterAll(async () => {
 test('given a first visit to the homepage, then plugins are sorted by Recently Updated, newest first', async ({
   page,
 }) => {
-  await page.goto(`${site.origin}${base}preview/home/`);
+  await page.goto(`${site.origin}${base}explore/`);
   await expect(page.locator('#sidebar-sort-pill')).toHaveText('Updated ↓');
   await expect(page.locator('#sidebar-sort-list [data-sort-key="updated"]')).toHaveClass(/is-active/);
   await expect(page.locator('#sidebar-sort-list [data-sort-key="popular"]')).not.toHaveClass(/is-active/);
@@ -36,7 +36,7 @@ test('given a first visit to the homepage, then plugins are sorted by Recently U
 test('given the homepage, when Popular is chosen, then the URL records it and reloading keeps it', async ({
   page,
 }) => {
-  await page.goto(`${site.origin}${base}preview/home/`);
+  await page.goto(`${site.origin}${base}explore/`);
   await page.locator('summary', { has: page.locator('#sidebar-sort-pill') }).click();
   await page.locator('#sidebar-sort-list [data-sort-key="popular"]').click();
   await expect(page).toHaveURL(/sort=popular/);

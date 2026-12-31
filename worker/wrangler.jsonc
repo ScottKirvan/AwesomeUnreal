@@ -24,8 +24,9 @@
     "binding": "ASSETS",
     "not_found_handling": "404-page",
     // /api/*, /oauth/*, /feeds/rss.xml and /mcp: no static file may shadow a Worker route. /*.html:
-    // see cleanHtmlUrl in src/index.ts.
-    "run_worker_first": ["/api/*", "/oauth/*", "/feeds/rss.xml", "/mcp", "/*.html"]
+    // see cleanHtmlUrl in src/index.ts. /preview/home(/): a moved page (src/movedPages.ts); with
+    // 404-page handling, a path with no asset gets the 404 page without running the Worker.
+    "run_worker_first": ["/api/*", "/oauth/*", "/feeds/rss.xml", "/mcp", "/*.html", "/preview/home", "/preview/home/"]
   },
   "d1_databases": [
     // Migrations live in ./migrations, wrangler's default. Without database_id, wrangler

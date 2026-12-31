@@ -139,7 +139,7 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
             </button>
             <div id="header-menu" class="dropdown-menu" hidden>
               <a href={`${base}/`} class="dropdown-item">Home</a>
-              <a href={`${base}/preview/home/`} class="dropdown-item">Catalog Explorer</a>
+              <a href={`${base}/explore/`} class="dropdown-item">Catalog Explorer</a>
               <a href={`${base}/news/`} class="dropdown-item">News</a>
               <a href={resourcesUrl} class="dropdown-item phone-only">Resources</a>
               <a href={`${base}/review/`} class="dropdown-item phone-only">Reviews</a>
@@ -967,7 +967,7 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
               return;
             }
             const base = searchForm.getAttribute('data-base') || '';
-            window.location.href = q ? `${base}/preview/home/?q=${encodeURIComponent(q)}` : `${base}/preview/home/`;
+            window.location.href = q ? `${base}/explore/?q=${encodeURIComponent(q)}` : `${base}/explore/`;
           });
         }
 

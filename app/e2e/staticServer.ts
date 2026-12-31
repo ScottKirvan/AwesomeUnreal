@@ -22,6 +22,8 @@ export interface StaticServer {
   requests: string[];
   /** Bodies served instead of the built file, keyed by path under `base`, to stand in for a redeploy. */
   overrides: Map<string, string>;
+  /** Paths under `base` answered with a 301 to another path under `base`, keeping the query, as the Worker does for moved pages. */
+  redirects: Map<string, string>;
   close: () => Promise<void>;
 }
 
@@ -47,9 +49,10 @@ export async function startStaticServer(options: StaticServerOptions): Promise<S
   let dynamicCount = 0;
   const requests: string[] = [];
   const overrides = new Map<string, string>();
+  const redirects = new Map<string, string>();
 
   const server: Server = createServer((request, response) => {
-    const { pathname } = new URL(request.url ?? '/', 'http://localhost');
+    const { pathname, search } = new URL(request.url ?? '/', 'http://localhost');
     const send = (status: number, file: string) => {
       response.writeHead(status, {
         'content-type': contentTypes[path.extname(file)] ?? 'application/octet-stream',
@@ -87,6 +90,12 @@ export async function startStaticServer(options: StaticServerOptions): Promise<S
       response.end(override);
       return;
     }
+    const moved = redirects.get(relative);
+    if (moved !== undefined) {
+      response.writeHead(301, { location: `${base}${moved}${search}` });
+      response.end();
+      return;
+    }
 
     const target = path.join(distDir, relative);
     if (relative !== '' && !relative.endsWith('/') && existsSync(target) && statSync(target).isDirectory()) {
@@ -111,6 +120,7 @@ export async function startStaticServer(options: StaticServerOptions): Promise<S
     base,
     requests,
     overrides,
+    redirects,
     close: () => new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve()))),
   };
 }

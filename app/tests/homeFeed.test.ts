@@ -122,6 +122,21 @@ describe('homeFeed & FeedCard', () => {
     expect(reordered.map((r) => r.id)).toEqual(['stacks', 'mixed-feed', 'spotlight', 'creators']);
   });
 
+  it("links the Spotlight row's View All to the Catalog Explorer", () => {
+    const catalog: CatalogOutput = {
+      generatedAt: '2026-12-24T00:00:00Z',
+      sourceRepo: 'ScottKirvan/awesome-unreal',
+      totalCount: 1,
+      categories: [{ name: 'Utilities', slug: 'utilities', count: 1 }],
+      resources: [makeResource({ id: 'r1', name: 'PluginOne' })],
+    };
+
+    for (const [base, expected] of [['/', '/explore/'], ['/sub/', '/sub/explore/'], ['', '/explore/']]) {
+      const spotlight = buildHomeRows(catalog, loadNewsJournal(), base).find((r) => r.id === 'spotlight');
+      expect(spotlight?.actionHref, base).toBe(expected);
+    }
+  });
+
   it('renders FeedCard with top hover menu and bottom engagement bar', () => {
     const card = readFileSync(
       resolve(import.meta.dirname, '../src/components/FeedCard.astro'),
@@ -462,8 +477,8 @@ describe('homeFeed & FeedCard', () => {
     expect(layout).toContain('data-rail-view="home"');
     expect(layout).toContain('data-rail-view="plugins"');
     expect(layout).toContain('data-rail-view="resources"');
-    expect(home).not.toContain('href={`${base}/preview/home/?categoryGroup=plugins`}');
-    expect(home).not.toContain('window.location.replace(`${base}/preview/home/');
+    expect(home).not.toContain('href={`${base}/explore/?categoryGroup=plugins`}');
+    expect(home).not.toContain('window.location.replace(`${base}/explore/');
     expect(home).toContain('id="home-catalog-panel"');
     expect(home).toContain('id="home-catalog-grid"');
     expect(home).toContain('id="maintainer-results"');
