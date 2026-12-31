@@ -34,6 +34,7 @@ const {
         </div>
       </div>
 
+      {NEWS_LEAD ? (
       <article class="news-lead" data-section={NEWS_LEAD.section}>
         <a
           href={NEWS_LEAD.url}
@@ -79,6 +80,9 @@ const {
           </div>
         </div>
       </article>
+      ) : (
+        <p class="news-empty">No news right now. The news feeds couldn't be reached; check back soon.</p>
+      )}
     </div>
 
     <section class="news-featured-grid" aria-label="Featured stories">
@@ -136,6 +140,7 @@ const {
       }
     </section>
 
+    {NEWS_QUOTE && (
     <section class="news-quote-band" aria-label="Community highlight">
       <a
         href={NEWS_QUOTE.url}
@@ -180,7 +185,9 @@ const {
         </div>
       </div>
     </section>
+    )}
 
+    {NEWS_SPOTLIGHT.length > 0 && (
     <section class="news-spotlight-band" aria-label="Spotlight">
       <div class="news-band-head">
         <div>
@@ -244,6 +251,7 @@ const {
         }
       </div>
     </section>
+    )}
 
     {
       NEWS_MORE_FEATURED.length > 0 && (
@@ -304,7 +312,7 @@ const {
 
     <section class="news-directory" aria-label="News sections">
       {
-        NEWS_SECTIONS.map((group) => (
+        NEWS_SECTIONS.filter((group) => group.items.length > 0).map((group) => (
           <div class="news-dir-group" id={group.id} data-section={group.id}>
             <div class="news-dir-head">
               <h2>{group.title}</h2>
@@ -677,6 +685,10 @@ const {
     margin: 0 0 0.25rem;
     font-size: 0.92rem;
     line-height: 1.5;
+  }
+  .news-empty {
+    margin: 2rem 0;
+    color: var(--text-muted);
   }
   .news-dir-meta {
     display: flex;

@@ -1,12 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  loadNewsJournal,
-  NEWS_FEATURED,
-  NEWS_LEAD,
-  NEWS_QUOTE,
-  NEWS_SECTIONS,
-  NEWS_SPOTLIGHT,
-} from '../src/lib/news.js';
+import { loadNewsJournal, searchableNewsItems } from '../src/lib/news.js';
 import {
   buildJournalLayout,
   CANDIDATE_NEWS_FEEDS,
@@ -181,21 +174,21 @@ describe('newsIngestor', () => {
     expect(ranked).toHaveLength(2);
     expect(ranked[0].id).toBe('new');
 
-    const journal = buildJournalLayout(
-      ranked,
-      {
-        lead: NEWS_LEAD,
-        featured: NEWS_FEATURED,
-        quote: NEWS_QUOTE,
-        spotlight: NEWS_SPOTLIGHT,
-        sections: NEWS_SECTIONS,
-      },
-      { sourcesOk: ['Source B'], sourcesFailed: [] },
-    );
-    expect(journal.lead.id).toBe('new');
-    expect(journal.featured).toHaveLength(3);
-    expect(journal.spotlight).toHaveLength(2);
+    const journal = buildJournalLayout(ranked, { sourcesOk: ['Source B'], sourcesFailed: [] });
+    expect(journal.lead?.id).toBe('new');
+    expect(journal.featured.map((i) => i.id)).toEqual(['old']);
+    expect(journal.spotlight).toEqual([]);
     expect(journal.items).toEqual(ranked);
+  });
+
+  it('given no news at all, then the journal has no lead, quote or stories, rather than invented ones', () => {
+    const journal = buildJournalLayout([], { sourcesOk: [], sourcesFailed: ['Unreal Engine News'] });
+    expect(journal.lead).toBeNull();
+    expect(journal.quote).toBeNull();
+    expect(journal.featured).toEqual([]);
+    expect(journal.spotlight).toEqual([]);
+    expect(journal.sections.map((s) => s.id)).toEqual(['official', 'tutorials', 'industry', 'underground']);
+    expect(journal.sections.flatMap((s) => s.items)).toEqual([]);
   });
 });
 
@@ -506,34 +499,29 @@ describe('Unreal Engine YouTube Shorts routing', () => {
     expect(longItem.section).toBe('official');
 
     const ranked = rankNewsItems(parsed, Date.parse('2026-12-30T12:00:00Z'));
-    const fallbackItem = newsItem({ id: 'fallback', title: 'Fallback News.', url: 'https://example.com/fallback', imageUrl: 'https://example.com/fb.jpg' });
     const journal = buildJournalLayout(
       ranked,
-      {
-        lead: fallbackItem,
-        featured: [fallbackItem],
-        quote: {
-          quote: 'Quote',
-          attribution: 'Attr',
-          sectionLabel: 'Official & Engine',
-          articleTitle: 'Fallback',
-          url: fallbackItem.url,
-        },
-        spotlight: [fallbackItem],
-        sections: NEWS_SECTIONS,
-      },
       { sourcesOk: ['Unreal Engine (YouTube)'], sourcesFailed: [] },
     );
 
-    expect(journal.lead.url).toBe('https://www.youtube.com/watch?v=long456');
+    expect(journal.lead?.url).toBe('https://www.youtube.com/watch?v=long456');
     expect(journal.featured.some((i) => i.url.includes('/shorts/'))).toBe(false);
     expect(journal.spotlight.some((i) => i.url.includes('/shorts/'))).toBe(false);
     expect((journal.moreFeatured ?? []).some((i) => i.url.includes('/shorts/'))).toBe(false);
-    expect(journal.quote.url).not.toContain('/shorts/');
+    expect(journal.quote?.url ?? '').not.toContain('/shorts/');
     expect(journal.sections.find((s) => s.id === 'official')?.items.some((i) => i.url.includes('/shorts/'))).toBe(false);
     expect(journal.sections.find((s) => s.id === 'underground')?.items.map((i) => i.url)).toEqual([
       'https://www.youtube.com/shorts/short123',
     ]);
     expect(journal.items?.some((i) => i.url === 'https://www.youtube.com/shorts/short123')).toBe(true);
+  });
+});
+
+describe('searchableNewsItems', () => {
+  it('given a journal with no lead, then it lists the other stories once each, by URL', () => {
+    const a = newsItem({ id: 'a', url: 'https://example.com/a' });
+    const b = newsItem({ id: 'b', url: 'https://example.com/b' });
+    const journal = { ...buildJournalLayout([], { sourcesOk: [], sourcesFailed: [] }), featured: [a], spotlight: [a, b] };
+    expect(searchableNewsItems(journal).map((i) => i.id)).toEqual(['a', 'b']);
   });
 });

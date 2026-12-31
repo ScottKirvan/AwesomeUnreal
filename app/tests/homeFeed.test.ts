@@ -14,6 +14,7 @@ import {
   pickQuietGems,
 } from '../src/lib/homeFeed.js';
 import { loadNewsJournal } from '../src/lib/news.js';
+import { buildJournalLayout } from '../src/lib/newsIngestor.js';
 import type { CatalogOutput, CatalogResource } from '../src/lib/types.js';
 import { undergroundAnchorId } from '../src/lib/underground.js';
 
@@ -85,6 +86,17 @@ describe('homeFeed & FeedCard', () => {
 
     it('then the feed shows no review cards, since nobody has written a review', () => {
       expect(items.filter((item) => item.kind === 'review')).toEqual([]);
+    });
+
+    it('then the stacks row starts empty, since stacks come only from the live API', () => {
+      const rows = buildHomeRows(catalog, loadNewsJournal(), '');
+      expect(rows.find((row) => row.id === 'stacks')?.items).toEqual([]);
+    });
+
+    it('given no news at all, then the feed has no news cards rather than invented ones', () => {
+      const empty = buildJournalLayout([], { sourcesOk: [], sourcesFailed: [] });
+      const noNews = buildHomeRows(catalog, empty, '').flatMap((row) => row.items);
+      expect(noNews.filter((item) => item.kind === 'news')).toEqual([]);
     });
   });
 

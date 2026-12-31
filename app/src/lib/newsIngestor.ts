@@ -18,15 +18,38 @@ export interface NewsJournalData {
   generatedAt: string;
   sourcesOk: string[];
   sourcesFailed: string[];
-  lead: NewsItem;
+  lead: NewsItem | null;
   featured: NewsItem[];
-  quote: NewsQuote;
+  quote: NewsQuote | null;
   spotlight: NewsItem[];
   moreFeatured?: NewsItem[];
   sections: NewsSectionGroup[];
   /** Every ranked item, not just the ones laid out on the news page. */
   items?: NewsItem[];
 }
+
+export const NEWS_SECTION_HEADINGS: Array<Omit<NewsSectionGroup, 'items'>> = [
+  {
+    id: 'official',
+    title: 'Official & Engine',
+    subtitle: 'Release notes, roadmap posts, and Epic Dev Community threads.',
+  },
+  {
+    id: 'tutorials',
+    title: 'C++, UI & Tutorials',
+    subtitle: 'High-signal technical articles and video breakdowns.',
+  },
+  {
+    id: 'industry',
+    title: 'Industry & Press',
+    subtitle: 'Unreal-filtered headlines from across game development.',
+  },
+  {
+    id: 'underground',
+    title: 'Unreal Underground',
+    subtitle: 'Text-only community tips, rumors, and fast-moving links (chronological).',
+  },
+];
 
 export const CANDIDATE_NEWS_FEEDS: NewsFeedSource[] = [
   {
@@ -500,42 +523,28 @@ function pickDiverseItems(
 
 export function buildJournalLayout(
   ranked: NewsItem[],
-  fallback: {
-    lead: NewsItem;
-    featured: NewsItem[];
-    quote: NewsQuote;
-    spotlight: NewsItem[];
-    sections: NewsSectionGroup[];
-  },
   meta: { sourcesOk: string[]; sourcesFailed: string[]; generatedAt?: string },
 ): NewsJournalData {
   const usedIds = new Set<string>();
   const headlinePool = ranked.filter((i) => i.section !== 'underground');
   const withImages = headlinePool.filter((i) => Boolean(i.imageUrl));
-  const lead = withImages[0] ?? headlinePool[0] ?? fallback.lead;
-  usedIds.add(lead.id);
+  const lead = withImages[0] ?? headlinePool[0] ?? null;
+  const leadSources = lead ? [lead.source] : [];
+  if (lead) usedIds.add(lead.id);
 
-  const featured = pickDiverseItems(headlinePool, 6, usedIds, true, [lead.source]);
-  while (featured.length < 3 && fallback.featured[featured.length]) {
-    featured.push(fallback.featured[featured.length]);
-  }
-
+  const featured = pickDiverseItems(headlinePool, 6, usedIds, true, leadSources);
   const spotlight = pickDiverseItems(headlinePool, 6, usedIds, true, [
-    lead.source,
+    ...leadSources,
     ...featured.map((f) => f.source),
   ]);
-  while (spotlight.length < 2 && fallback.spotlight[spotlight.length]) {
-    spotlight.push(fallback.spotlight[spotlight.length]);
-  }
-
   const moreFeatured = pickDiverseItems(headlinePool, 6, usedIds, true, [
-    lead.source,
+    ...leadSources,
     ...spotlight.map((s) => s.source),
   ]);
 
   const quoteItem =
     headlinePool.find((i) => !usedIds.has(i.id) && i.summary.length >= 60) ?? null;
-  const quote: NewsQuote = quoteItem
+  const quote: NewsQuote | null = quoteItem
     ? {
         quote: `“${quoteItem.summary}”`,
         attribution: `${quoteItem.author} via ${quoteItem.source}`,
@@ -544,19 +553,12 @@ export function buildJournalLayout(
         url: quoteItem.url,
         ...(quoteItem.imageUrl ? { imageUrl: quoteItem.imageUrl } : {}),
       }
-    : fallback.quote;
+    : null;
 
-  const sections: NewsSectionGroup[] = fallback.sections.map((group) => {
-    if (group.id === 'underground') {
-      const liveUg = ranked.filter((i) => i.section === 'underground').slice(0, 3);
-      return liveUg.length > 0 ? { ...group, items: liveUg } : group;
-    }
-    const sectionItems = ranked.filter((i) => i.section === group.id).slice(0, 3);
-    return {
-      ...group,
-      items: sectionItems.length > 0 ? sectionItems : group.items,
-    };
-  });
+  const sections: NewsSectionGroup[] = NEWS_SECTION_HEADINGS.map((heading) => ({
+    ...heading,
+    items: ranked.filter((i) => i.section === heading.id).slice(0, 3),
+  }));
 
   return {
     generatedAt: meta.generatedAt ?? new Date().toISOString(),
