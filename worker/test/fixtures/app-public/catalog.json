@@ -267,6 +267,13 @@
         "summary": null
       },
       "readmeHtmlPath": null,
+      "reviewSignals": [
+        {
+          "code": "third-party-plugin-dep",
+          "label": "Third-party plugin dependency",
+          "evidence": "BlueprintLinter.uplugin: depends on BlueprintAssist"
+        }
+      ],
       "updatedAt": "2026-12-18T15:10:49.913Z"
     },
     {
