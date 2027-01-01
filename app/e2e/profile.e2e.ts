@@ -777,3 +777,460 @@ test.describe("given someone viewing another member's /profile/?did=", () => {
     await expect(page.locator('#my-reviews-empty')).toBeHidden();
   });
 });
+
+test.describe('given a signed-in member on /profile/, more of the account views', () => {
+  const FEED: CommunityFeedItem = {
+    atUri: `at://${MEMBER_DID}/org.awesomeunreal.feed/f1`,
+    authorDid: MEMBER_DID,
+    authorHandle: 'dev.example.com',
+    authorDisplayName: 'Cam Maker',
+    authorAvatarUrl: null,
+    authorGithubLogin: 'fixture-cams',
+    name: 'Networking',
+    description: null,
+    query: {},
+    createdAt: '2026-12-18T12:00:00.000Z',
+  };
+  const webhookItem = (overrides: Partial<DiscordWebhookItem> = {}): DiscordWebhookItem => ({
+    id: 'wh-1',
+    feedAtUri: null,
+    maskedUrl: 'https://discord.com/api/webhooks/123/…abcd',
+    createdAt: '2026-12-18T12:05:00.000Z',
+    ...overrides,
+  });
+  const EDITOR = signedInAs({ githubLink: GITHUB_LINK, roles: ['maintainer', 'editor'] });
+
+  test('when they press Edit Profile in Settings, then the editor view shows and the address records it', async ({ page }) => {
+    await openOwnProfile(page, account(), {}, '?view=settings');
+
+    await view(page, 'settings').getByRole('button', { name: 'Edit Profile' }).click();
+
+    await expect(view(page, 'edit')).toBeVisible();
+    await expect(view(page, 'settings')).toBeHidden();
+    await expect(nav(page, 'Edit Profile')).toHaveAttribute('aria-current', 'page');
+    expect(new URL(page.url()).searchParams.get('view')).toBe('edit');
+  });
+
+  test('when the session has no handle or PDS, then Settings shows a dash and no PDS row', async ({ page }) => {
+    await openOwnProfile(page, account({ me: signedInAs({ handle: '', pdsUrl: '', githubLink: GITHUB_LINK }) }), {}, '?view=settings');
+
+    await expect(page.locator('#settings-handle')).toHaveText('—');
+    await expect(page.locator('#settings-did')).toHaveText(MEMBER_DID);
+    await expect(page.locator('#settings-pds-row')).toBeHidden();
+  });
+
+  test('when a maintainer has no linked plugins, then Resources & Plugins is offered with its empty state', async ({ page }) => {
+    await openOwnProfile(page, account({ me: signedInAs({ roles: ['maintainer'] }) }), {}, '?view=resources');
+
+    await expect(nav(page, 'Resources & Plugins')).toBeVisible();
+    await expect(page.locator('#maintainer-resources-list')).toBeHidden();
+    await expect(page.locator('#maintainer-resources-empty')).toBeVisible();
+  });
+
+  test('when they unlink GitHub in the editor, then their Resources & Plugins list empties', async ({ page }) => {
+    const state = account();
+    await openOwnProfile(
+      page,
+      state,
+      {
+        'DELETE /api/github-link': () => {
+          state.me = signedInAs({ roles: ['maintainer'] });
+          return { json: { ok: true } };
+        },
+      },
+      '?view=edit',
+    );
+    await expect(page.locator('#maintainer-resources-list .maintainer-resource-row')).toHaveCount(1);
+
+    await page.getByRole('button', { name: 'Unlink GitHub' }).click();
+
+    await expect(page.locator('#mpv-github-pill')).toBeHidden();
+    await expect(page.locator('#maintainer-resources-list .maintainer-resource-row')).toHaveCount(0);
+    await expect(page.locator('#maintainer-resources-list')).toBeHidden();
+  });
+
+  test('when they have no reviews, then My Reviews shows its empty state', async ({ page }) => {
+    await openOwnProfile(page, account({ reviews: [] }));
+    await nav(page, 'My Reviews').click();
+
+    await expect(page.locator('#my-reviews-empty')).toBeVisible();
+    await expect(page.locator('#my-reviews-list')).toBeHidden();
+  });
+
+  test('when a stack has one item and no version or description, then its row says so', async ({ page }) => {
+    await openOwnProfile(
+      page,
+      account({ stacks: [stack({ items: [{ subjectUrl: UNLISTED_URL }], targetUeVersion: null, description: null })] }),
+      {},
+      '?view=stacks',
+    );
+
+    const row = page.locator('#my-stacks-list .stack-list-row');
+    await expect(row.locator('.collection-badge')).toHaveText(['Public']);
+    await expect(row.locator('.collection-date')).toHaveText(/^1 item · Updated /);
+    await expect(row.locator('.collection-body')).toHaveCount(0);
+    await expect(row.locator('.stack-row-slot img')).toHaveCount(0);
+    await expect(row.getByRole('link', { name: 'View Cards' })).toHaveAttribute('href', `/stacks/?stack=${encodeURIComponent(stack().atUri)}`);
+  });
+
+  test('when the stack name is only spaces, then nothing is posted and a name is asked for', async ({ page }) => {
+    const stubbed = await openOwnProfile(page, account(), {}, '?view=stacks');
+
+    await page.locator('#my-stack-name-input').fill('   ');
+    await page.getByRole('button', { name: 'Create Stack' }).click();
+
+    await expect(page.locator('#my-stack-form-status')).toHaveText('Stack name is required.');
+    expect(sentTo(stubbed, 'POST', '/api/stacks')).toHaveLength(0);
+  });
+
+  test('when they create two stacks in a row, then each submit posts once', async ({ page }) => {
+    const state = account({ stacks: [] });
+    const stubbed = await openOwnProfile(
+      page,
+      state,
+      {
+        'POST /api/stacks': ({ body }) => {
+          const { name } = body as { name: string };
+          const created = stack({ atUri: `at://x/${name}`, name, items: [] });
+          state.stacks = [...state.stacks, created];
+          return { status: 201, json: { ok: true, atUri: created.atUri, stack: created } };
+        },
+      },
+      '?view=stacks',
+    );
+
+    await page.locator('#my-stack-name-input').fill('One');
+    await page.getByRole('button', { name: 'Create Stack' }).click();
+    await expect(page.locator('#my-stacks-list .stack-row-title-link')).toHaveText(['One']);
+    await page.locator('#my-stack-name-input').fill('Two');
+    await page.getByRole('button', { name: 'Create Stack' }).click();
+    await expect(page.locator('#my-stacks-list .stack-row-title-link')).toHaveText(['One', 'Two']);
+
+    expect(sentTo(stubbed, 'POST', '/api/stacks').map((r) => (r.body as { name: string }).name)).toEqual(['One', 'Two']);
+  });
+
+  test('when changing visibility or deleting a stack fails, then the row stays and its buttons work again', async ({ page }) => {
+    await openOwnProfile(
+      page,
+      account(),
+      {
+        'PATCH /api/stacks': () => ({ status: 500, json: { error: 'internal' } }),
+        'DELETE /api/stacks': () => ({ status: 500, json: { error: 'internal' } }),
+      },
+      '?view=stacks',
+    );
+    const row = page.locator('#my-stacks-list .stack-list-row').nth(0);
+
+    await row.getByRole('button', { name: 'Make Private' }).click();
+    await expect(row.getByRole('button', { name: 'Make Private' })).toBeEnabled();
+
+    await row.getByRole('button', { name: 'Delete' }).click();
+    await expect(row.getByRole('button', { name: 'Delete' })).toBeEnabled();
+    await expect(page.locator('#my-stacks-list .stack-list-row')).toHaveCount(2);
+  });
+
+  test('when removing a bookmark fails, then it stays and Remove can be pressed again', async ({ page }) => {
+    await openOwnProfile(page, account(), { 'DELETE /api/watch': () => ({ status: 500, json: { error: 'internal' } }) }, '?view=bookmarks');
+
+    const card = page.locator('#profile-bookmarks-list .collection-card');
+    await card.getByRole('button', { name: 'Remove' }).click();
+
+    await expect(card.getByRole('button', { name: 'Remove' })).toBeEnabled();
+    await expect(page.locator('#profile-bookmarks-list .collection-card')).toHaveCount(1);
+  });
+
+  test('when they unwatch a resource in Watchlist, then the watch is deleted and the empty state shows', async ({ page }) => {
+    const state = account();
+    const stubbed = await openOwnProfile(
+      page,
+      state,
+      {
+        'DELETE /api/watch': ({ query }) => {
+          state.watches = state.watches.filter((w) => w.subjectUrl !== query.get('subjectUrl'));
+          return { json: { ok: true } };
+        },
+      },
+      '?view=watchlist',
+    );
+
+    const card = page.locator('#profile-watches-list .collection-card');
+    await expect(card.locator('.collection-date')).toHaveText(/^Watched /);
+    await card.getByRole('button', { name: 'Unwatch' }).click();
+
+    await expect(page.locator('#profile-watches-empty')).toBeVisible();
+    await expect(page.locator('#profile-watches-list')).toBeHidden();
+    expect(sentTo(stubbed, 'DELETE', '/api/watch').map((r) => r.query.get('subjectUrl'))).toEqual([ORBIT.subjectUrl]);
+  });
+
+  test('when notifications are reviews or updates without their own link, then they are labelled and link to the listing', async ({ page }) => {
+    const notifications: WatchNotificationItem[] = [
+      { ...NOTIFICATION, id: 'review:1', kind: 'review', title: 'New review', detail: undefined, url: undefined },
+      { ...NOTIFICATION, id: 'update:1', kind: 'update', title: 'Repo updated', url: undefined, resourceId: undefined },
+    ];
+    await openOwnProfile(page, account({ notifications }), {}, '?view=watchlist');
+
+    const notes = page.locator('#profile-watch-notifications-list .collection-card');
+    await expect(notes.locator('.badge')).toHaveText(['Review', 'Update']);
+    await expect(notes.nth(0).locator('.collection-title')).toHaveAttribute('href', `/resources/${ORBIT.id}/`);
+    await expect(notes.nth(0).locator('.collection-desc')).toHaveCount(0);
+    await expect(notes.nth(1).locator('.collection-title')).toHaveAttribute('href', ORBIT.subjectUrl);
+    await expect(notes.nth(1).locator('.collection-title')).toHaveAttribute('target', '_blank');
+  });
+
+  test('when there are no notifications or watches, then both empty states show', async ({ page }) => {
+    await openOwnProfile(page, account({ notifications: [], watches: [] }), {}, '?view=watchlist');
+
+    await expect(page.locator('#profile-watch-notifications-empty')).toBeVisible();
+    await expect(page.locator('#profile-watches-empty')).toBeVisible();
+  });
+
+  test('when an editor has webhooks for all watches and for a missing feed, then each says where it is routed', async ({ page }) => {
+    await openOwnProfile(
+      page,
+      account({
+        me: EDITOR,
+        feeds: [FEED],
+        webhooks: [webhookItem(), webhookItem({ id: 'wh-2', feedAtUri: 'at://gone/feed' }), webhookItem({ id: 'wh-3', feedAtUri: FEED.atUri })],
+      }),
+      {},
+      '?view=watchlist',
+    );
+
+    await expect(page.locator('#profile-webhooks-list .collection-badge')).toHaveText([
+      'All Watched Resources',
+      'Feed: at://gone/feed',
+      'Feed: Networking',
+    ]);
+    await expect(page.locator('#profile-feeds-list .collection-card-meta')).toHaveCount(0);
+    await expect(page.locator('#webhook-feed-select option')).toHaveText(['All Watched Resources', 'Networking']);
+  });
+
+  test('when an editor deletes a feed and a webhook, then each is sent and leaves its list', async ({ page }) => {
+    const state = account({ me: EDITOR, feeds: [FEED], webhooks: [webhookItem()] });
+    const stubbed = await openOwnProfile(
+      page,
+      state,
+      {
+        'DELETE /api/feeds': () => {
+          state.feeds = [];
+          return { json: { ok: true } };
+        },
+        'DELETE /api/webhooks/discord': () => {
+          state.webhooks = [];
+          return { json: { ok: true } };
+        },
+      },
+      '?view=watchlist',
+    );
+
+    await page.locator('#profile-feeds-list').getByRole('button', { name: 'Delete' }).click();
+    await expect(page.locator('#profile-feeds-empty')).toBeVisible();
+    await expect(page.locator('#webhook-feed-select option')).toHaveText(['All Watched Resources']);
+
+    await page.locator('#profile-webhooks-list').getByRole('button', { name: 'Delete' }).click();
+    await expect(page.locator('#profile-webhooks-empty')).toBeVisible();
+
+    expect(sentTo(stubbed, 'DELETE', '/api/feeds').map((r) => r.query.get('atUri'))).toEqual([FEED.atUri]);
+    expect(sentTo(stubbed, 'DELETE', '/api/webhooks/discord').map((r) => r.query.get('id'))).toEqual(['wh-1']);
+  });
+
+  test('when deleting a feed or webhook fails, then it stays and Delete can be pressed again', async ({ page }) => {
+    await openOwnProfile(
+      page,
+      account({ me: EDITOR, feeds: [FEED], webhooks: [webhookItem()] }),
+      {
+        'DELETE /api/feeds': () => ({ status: 500, json: { error: 'internal' } }),
+        'DELETE /api/webhooks/discord': () => ({ status: 500, json: { error: 'internal' } }),
+      },
+      '?view=watchlist',
+    );
+
+    await page.locator('#profile-feeds-list').getByRole('button', { name: 'Delete' }).click();
+    await expect(page.locator('#profile-feeds-list').getByRole('button', { name: 'Delete' })).toBeEnabled();
+    await page.locator('#profile-webhooks-list').getByRole('button', { name: 'Delete' }).click();
+    await expect(page.locator('#profile-webhooks-list').getByRole('button', { name: 'Delete' })).toBeEnabled();
+    await expect(page.locator('#profile-feeds-list .collection-card')).toHaveCount(1);
+    await expect(page.locator('#profile-webhooks-list .collection-card')).toHaveCount(1);
+  });
+
+  test('when an editor submits a feed name of only spaces or a refused feed or webhook, then the reason is shown', async ({ page }) => {
+    const stubbed = await openOwnProfile(
+      page,
+      account({ me: EDITOR }),
+      {
+        'POST /api/feeds': () => ({ status: 403, json: { error: 'forbidden', message: 'Editors only.' } }),
+        'POST /api/webhooks/discord': () => ({ status: 400, json: { error: 'invalid_webhook', message: 'Not a Discord webhook.' } }),
+      },
+      '?view=watchlist',
+    );
+
+    await page.locator('#feed-name-input').fill('   ');
+    await page.getByRole('button', { name: 'Save Feed' }).click();
+    await expect(page.locator('#feed-form-status')).toHaveText('Feed name is required.');
+    expect(sentTo(stubbed, 'POST', '/api/feeds')).toHaveLength(0);
+
+    await page.locator('#feed-name-input').fill('Networking');
+    await page.getByRole('button', { name: 'Save Feed' }).click();
+    await expect(page.locator('#feed-form-status')).toHaveText('Editors only.');
+    await expect(page.getByRole('button', { name: 'Save Feed' })).toBeEnabled();
+
+    await page.locator('#webhook-url-input').fill('https://discord.com/api/webhooks/1/x');
+    await page.getByRole('button', { name: 'Add Webhook' }).click();
+    await expect(page.locator('#webhook-form-status')).toHaveText('Not a Discord webhook.');
+    await expect(page.getByRole('button', { name: 'Add Webhook' })).toBeEnabled();
+    expect(sentTo(stubbed, 'POST', '/api/webhooks/discord').map((r) => r.body)).toEqual([
+      { webhookUrl: 'https://discord.com/api/webhooks/1/x', feedAtUri: null },
+    ]);
+  });
+
+  test('when activity items carry details, then the detail is shown under the item', async ({ page }) => {
+    const activity: ActivityResponse = {
+      ...ACTIVITY,
+      currentStreak: 0,
+      longestStreak: 1,
+      feed: [
+        { id: 'sub:1', kind: 'submission', title: 'Submitted a plugin', detail: 'Pending review', createdAt: '2026-12-18T12:00:00.000Z' },
+        { id: 'review:2', kind: 'review', title: 'Reviewed a resource', subjectUrl: UNLISTED_URL, createdAt: '2026-12-18T12:00:00.000Z' },
+      ],
+    };
+    await openProfile(page, accountApi(account(), { 'GET /api/activity': () => ({ json: activity }) }), '?view=activity');
+
+    await expect(page.locator('#activity-longest-streak')).toHaveText('1 day');
+    await expect(page.locator('#activity-current-streak')).toHaveText('0 days');
+    const items = page.locator('#activity-feed-list .collection-card');
+    await expect(items.nth(0).locator('.collection-title')).toHaveText('Submitted a plugin');
+    await expect(items.nth(0).locator('.collection-desc')).toHaveText('Pending review');
+    await expect(items.nth(0).locator('.collection-link')).toHaveCount(0);
+    await expect(items.nth(1).locator('.collection-link')).toHaveText('github.com/someone/not-in-catalog');
+  });
+
+  test('when there is no activity, then the feed shows its empty state', async ({ page }) => {
+    const empty: ActivityResponse = { ...ACTIVITY, days: [], currentStreak: 0, longestStreak: 0, feed: [] };
+    await openProfile(page, accountApi(account(), { 'GET /api/activity': () => ({ json: empty }) }), '?view=activity');
+
+    await expect(page.locator('#activity-feed-empty')).toBeVisible();
+    await expect(page.locator('#activity-longest-streak')).toHaveText('0 days');
+    await expect(page.locator('#activity-feed-list')).toBeHidden();
+    await expect(page.locator('#activity-streak-grid .streak-cell[data-level="0"]')).toHaveCount(364);
+  });
+
+  test('then the activity legend runs through five shades of green from the empty colour', async ({ page }) => {
+    await openOwnProfile(page, account(), {}, '?view=activity');
+
+    const shades = await page
+      .locator('.streak-legend .streak-cell')
+      .evaluateAll((cells) => cells.map((cell) => getComputedStyle(cell).backgroundColor));
+    expect(shades).toEqual(['rgb(15, 17, 23)', 'rgb(14, 68, 41)', 'rgb(0, 109, 50)', 'rgb(38, 166, 65)', 'rgb(57, 211, 83)']);
+  });
+
+  test('when they copy a new API key, then the button says whether the copy worked', async ({ page }) => {
+    await page.addInitScript(() => {
+      const copied: string[] = [];
+      Object.assign(window, { copied });
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: async (text: string) => {
+            if ((window as { failCopy?: boolean }).failCopy) throw new Error('denied');
+            copied.push(text);
+          },
+        },
+      });
+    });
+    await openOwnProfile(
+      page,
+      account(),
+      { 'POST /api/keys': () => ({ status: 201, json: { ok: true, key: apiKey({ id: 'key-2' }), secret: 'au_copy_me' } }) },
+      '?view=settings',
+    );
+
+    await page.locator('#api-key-label-input').fill('CI bot');
+    await page.getByRole('button', { name: 'Generate API Key' }).click();
+    await page.locator('#api-key-copy-btn').click();
+    await expect(page.locator('#api-key-copy-btn')).toHaveText('Copied');
+    expect(await page.evaluate(() => (window as unknown as { copied: string[] }).copied)).toEqual(['au_copy_me']);
+
+    await page.locator('#api-keys-list').getByRole('button', { name: 'Reissue' }).click();
+    await expect(page.locator('#api-key-copy-btn')).toHaveText('Copy');
+    await page.evaluate(() => Object.assign(window, { failCopy: true }));
+    await page.locator('#api-key-copy-btn').click();
+    await expect(page.locator('#api-key-copy-btn')).toHaveText('Copy failed');
+    expect(await page.evaluate(() => (window as unknown as { copied: string[] }).copied)).toEqual(['au_copy_me']);
+  });
+
+  test('when they generate two keys in a row, then each submit posts once', async ({ page }) => {
+    const stubbed = await openOwnProfile(
+      page,
+      account(),
+      { 'POST /api/keys': ({ body }) => ({ status: 201, json: { ok: true, key: apiKey(), secret: `s_${(body as { label: string }).label}` } }) },
+      '?view=settings',
+    );
+
+    await page.locator('#api-key-label-input').fill('one');
+    await page.getByRole('button', { name: 'Generate API Key' }).click();
+    await expect(page.locator('#api-key-secret-value')).toHaveText('s_one');
+    await page.locator('#api-key-label-input').fill('two');
+    await page.getByRole('button', { name: 'Generate API Key' }).click();
+    await expect(page.locator('#api-key-secret-value')).toHaveText('s_two');
+
+    expect(sentTo(stubbed, 'POST', '/api/keys').map((r) => r.body)).toEqual([{ label: 'one' }, { label: 'two' }]);
+  });
+
+  test('when a key has been used or reissuing and revoking fail, then the card says when and its buttons work again', async ({ page }) => {
+    await openOwnProfile(
+      page,
+      account({ keys: [apiKey({ lastUsedAt: '2026-12-12T12:00:00.000Z' })] }),
+      {
+        'POST /api/keys': () => ({ status: 500, json: { error: 'internal' } }),
+        'DELETE /api/keys': () => ({ status: 500, json: { error: 'internal' } }),
+      },
+      '?view=settings',
+    );
+
+    const card = page.locator('#api-keys-list .collection-card');
+    await expect(card.locator('.collection-date')).toHaveText(/^Created .+ · Last used .+$/);
+    await card.getByRole('button', { name: 'Reissue' }).click();
+    await expect(card.getByRole('button', { name: 'Reissue' })).toBeEnabled();
+    await card.getByRole('button', { name: 'Revoke' }).click();
+    await expect(card.getByRole('button', { name: 'Revoke' })).toBeEnabled();
+    await expect(page.locator('#api-key-secret-banner')).toBeHidden();
+  });
+
+  test('when they press Log Out, then the button is disabled while the session ends', async ({ page }) => {
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(`${site.origin}/oauth/logout`, async (route) => {
+      await held;
+      await route.fulfill({ json: { ok: true } });
+    });
+    await openOwnProfile(page, account());
+
+    await page.locator('#account-logout-btn').click();
+    await expect(page.locator('#account-logout-btn')).toBeDisabled();
+    release();
+    await page.waitForURL(`${site.origin}${base}`);
+  });
+
+  test('when they open their own profile by DID, then their stacks, bookmarks, watchlist and keys are filled in', async ({ page }) => {
+    await openProfile(page, accountApi(account()), `?did=${encodeURIComponent(MEMBER_DID)}`);
+
+    await expect(page.locator('#activity-longest-streak')).toHaveText('4 days');
+    await expect(page.locator('#my-stacks-list .stack-list-row')).toHaveCount(2);
+    await expect(page.locator('#profile-bookmarks-list .collection-card')).toHaveCount(1);
+    await expect(page.locator('#profile-watches-list .collection-card')).toHaveCount(1);
+    await expect(page.locator('#api-keys-list .collection-card')).toHaveCount(1);
+    await expect(page.locator('#maintainer-resources-list .maintainer-resource-row')).toHaveText([ORBIT.name]);
+    await expect(page.locator('#settings-handle')).toHaveText('@dev.example.com');
+    await expect(page.locator('#mpv-stat-submitted')).toHaveText('3');
+  });
+
+  test("then the served page carries no one member's account details", async ({ page }) => {
+    const html = await (await page.request.get(`${site.origin}${base}profile/`)).text();
+
+    expect(html).not.toContain('FragMagnet');
+    expect(html).not.toContain('Scott Kirvan');
+    expect(html).not.toContain('did:plc:');
+  });
+});
