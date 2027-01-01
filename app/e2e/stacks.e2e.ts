@@ -111,6 +111,18 @@ test.describe('given no stacks from the Worker', () => {
     await expect(page.locator('#stack-detail-view')).toBeHidden();
   });
 
+  test('when a starter stack targets a catalog label such as UE5, then its badges say UE once', async ({ page }) => {
+    await stubStacksApi(page);
+    await page.goto(stacksUrl());
+
+    // RemAbilityUtility, the Gameplay stack's UE-tagged item, lists only the catalog label "UE5".
+    await expect(poster(page, SEEDED[0]).locator('.badge')).toHaveText('UE5+');
+
+    await poster(page, SEEDED[0]).locator('.stack-poster-title').click();
+    await expect(page.locator('#stack-detail-ue')).toHaveText('UE5+');
+    await expect(detailCards(page).first().locator('.stack-item-badges .badge', { hasText: 'UE' })).toHaveText(['UE5']);
+  });
+
   test('when no Worker answers at all, then the starter stacks still show', async ({ page }) => {
     await page.goto(stacksUrl());
 
