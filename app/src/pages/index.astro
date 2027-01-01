@@ -821,6 +821,7 @@ const newsSearchItems = searchableNewsItems(news);
     type SortableItem,
   } from '../lib/sort.js';
   import { normalizeSubjectUrl } from '../lib/subjectUrl.js';
+  import { ueVersionLabel } from '../lib/ueVersionLabel.js';
   import {
     appendUniqueTokens,
     buildMemberProfileHref,
@@ -1711,7 +1712,7 @@ const newsSearchItems = searchableNewsItems(news);
         const tags = [
           'Project Stack',
           `${stack.items.length} plugin${stack.items.length === 1 ? '' : 's'}`,
-          ...(stack.targetUeVersion ? [`UE ${stack.targetUeVersion}`] : []),
+          ...(stack.targetUeVersion ? [ueVersionLabel(stack.targetUeVersion)] : []),
         ];
         const detailHref = `${base}/stacks/?stack=${encodeURIComponent(stack.atUri)}`;
 
@@ -1790,7 +1791,7 @@ const newsSearchItems = searchableNewsItems(news);
 
         const metaEl = document.createElement('div');
         metaEl.className = 'feed-card-meta';
-        metaEl.textContent = `${stack.items.length} plugin${stack.items.length === 1 ? '' : 's'}${stack.targetUeVersion ? ` · UE ${stack.targetUeVersion}+` : ''}`;
+        metaEl.textContent = `${stack.items.length} plugin${stack.items.length === 1 ? '' : 's'}${stack.targetUeVersion ? ` · ${ueVersionLabel(stack.targetUeVersion)}+` : ''}`;
         body.appendChild(metaEl);
 
         const bottom = document.createElement('div');

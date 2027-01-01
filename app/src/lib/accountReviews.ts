@@ -11,6 +11,7 @@ import {
 } from './collectionCards.js';
 import { hydrateMemberReviews } from './memberProfileClient.js';
 import { deleteReview, type CommunityReviewItem } from './reviews.js';
+import { ueVersionLabel } from './ueVersionLabel.js';
 
 /** Five stars, filled to the rounded rating, or null when there is no 1–5 rating. */
 export function reviewStars(rating: number | null | undefined): string | null {
@@ -72,7 +73,7 @@ function reviewCard(
     titleGroup.appendChild(title);
   }
 
-  if (rev.ueVersion) titleGroup.appendChild(badge(`UE ${rev.ueVersion}`));
+  if (rev.ueVersion) titleGroup.appendChild(badge(ueVersionLabel(rev.ueVersion)));
   if (rev.compatStatus) titleGroup.appendChild(badge(rev.compatStatus));
   head.appendChild(titleGroup);
 

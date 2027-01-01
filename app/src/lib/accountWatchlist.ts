@@ -14,6 +14,7 @@ import {
   type WatchNotificationItem,
 } from './communityCollections.js';
 import { badge, bindPendingAction, createSubjectLink, formatShortDate, resetList } from './collectionCards.js';
+import { ueVersionsLabel } from './ueVersionLabel.js';
 
 export const ALL_WATCHED_RESOURCES = 'All Watched Resources';
 
@@ -37,7 +38,7 @@ export function feedQueryBadges(feed: Pick<CommunityFeedItem, 'query'>): BadgeSp
   const badges: BadgeSpec[] = [];
   if (feed.query?.q) badges.push({ text: `q: ${feed.query.q}`, className: 'collection-badge' });
   if (Array.isArray(feed.query?.ueVersions) && feed.query.ueVersions.length > 0) {
-    badges.push({ text: `UE ${feed.query.ueVersions.join(', ')}`, className: 'collection-badge collection-badge-green' });
+    badges.push({ text: ueVersionsLabel(feed.query.ueVersions), className: 'collection-badge collection-badge-green' });
   }
   return badges;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ueVersionLabel } from '../src/lib/ueVersionLabel.js';
+import { ueVersionLabel, ueVersionsLabel } from '../src/lib/ueVersionLabel.js';
 
 describe('ueVersionLabel', () => {
   it('given a bare engine version, then it is prefixed with UE', () => {
@@ -19,5 +19,19 @@ describe('ueVersionLabel', () => {
 
   it('given surrounding whitespace, then it is trimmed', () => {
     expect(ueVersionLabel('  5.5 ')).toBe('UE 5.5');
+  });
+});
+
+describe('ueVersionsLabel', () => {
+  it('given several versions, then each is labelled and they are joined with commas', () => {
+    expect(ueVersionsLabel(['5.5', '5.4'])).toBe('UE 5.5, UE 5.4');
+  });
+
+  it('given a list mixing catalog labels and bare versions, then UE is never repeated', () => {
+    expect(ueVersionsLabel(['UE5', '5.4'])).toBe('UE5, UE 5.4');
+  });
+
+  it('given no versions, then the label is empty', () => {
+    expect(ueVersionsLabel([])).toBe('');
   });
 });

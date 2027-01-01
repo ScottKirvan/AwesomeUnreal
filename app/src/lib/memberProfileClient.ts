@@ -17,6 +17,7 @@ import {
   type SavedProfileData,
 } from './profilePage.js';
 import { sortUeVersionsDesc } from './sort.js';
+import { ueVersionLabel } from './ueVersionLabel.js';
 
 interface CommunityReviewItem {
   atUri: string;
@@ -504,7 +505,7 @@ export async function hydrateMemberReviews(base: string, targetDid: string) {
       if (rev.ueVersion) {
         const badge = document.createElement('span');
         badge.className = 'collection-badge';
-        badge.textContent = `UE ${rev.ueVersion}`;
+        badge.textContent = ueVersionLabel(rev.ueVersion);
         meta.appendChild(badge);
       }
 
@@ -558,7 +559,7 @@ export async function hydrateMemberStacks(base: string, targetDid: string) {
     if (stack.targetUeVersion) {
       const ueBadge = document.createElement('span');
       ueBadge.className = 'collection-badge';
-      ueBadge.textContent = `UE ${stack.targetUeVersion}`;
+      ueBadge.textContent = ueVersionLabel(stack.targetUeVersion);
       titleGroup.appendChild(ueBadge);
     }
     head.appendChild(titleGroup);

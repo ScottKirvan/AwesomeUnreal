@@ -561,6 +561,7 @@ const heroImageUrl = resource.imageUrl || fallbackSocialImage;
 
 <script>
   import { adminActionsEnabled, hasAdminAccess } from '../../lib/adminGate.js';
+  import { ueVersionLabel } from '../../lib/ueVersionLabel.js';
   import { fetchCurrentUser, normalizeBase, type MeResponse } from '../../lib/authLoginUi.js';
   import {
     fetchWatchStatus,
@@ -734,7 +735,7 @@ const heroImageUrl = resource.imageUrl || fallbackSocialImage;
       if (rev.ueVersion) {
         const ueBadge = document.createElement('span');
         ueBadge.className = 'badge badge-green';
-        ueBadge.textContent = `UE ${rev.ueVersion}`;
+        ueBadge.textContent = ueVersionLabel(rev.ueVersion);
         meta.appendChild(ueBadge);
       }
 

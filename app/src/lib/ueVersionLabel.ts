@@ -3,3 +3,8 @@ export function ueVersionLabel(version: string): string {
   const trimmed = version.trim();
   return /^ue/i.test(trimmed) ? trimmed : `UE ${trimmed}`;
 }
+
+/** Several UE versions on one badge: each labelled by `ueVersionLabel`, joined with commas. */
+export function ueVersionsLabel(versions: readonly string[]): string {
+  return versions.map(ueVersionLabel).join(', ');
+}

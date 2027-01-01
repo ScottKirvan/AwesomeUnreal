@@ -8,6 +8,7 @@ import {
 import { badge, bindPendingAction, formatShortDate, resetList } from './collectionCards.js';
 import { hydrateMemberStacks } from './memberProfileClient.js';
 import { normalizeSubjectUrl } from './subjectUrl.js';
+import { ueVersionLabel } from './ueVersionLabel.js';
 
 export const STACK_STRIP_SLOTS = 5;
 
@@ -114,7 +115,7 @@ function stackRow(
 
   const visibility = stackVisibility(stack);
   titleGroup.appendChild(badge(visibility.badgeText, visibility.badgeClass));
-  if (stack.targetUeVersion) titleGroup.appendChild(badge(`UE ${stack.targetUeVersion}`));
+  if (stack.targetUeVersion) titleGroup.appendChild(badge(ueVersionLabel(stack.targetUeVersion)));
   head.appendChild(titleGroup);
 
   const actions = document.createElement('div');

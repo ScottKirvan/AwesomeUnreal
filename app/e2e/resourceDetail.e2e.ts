@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { expect, test } from '@playwright/test';
+import type { CommunityReviewItem } from '../src/lib/reviews.js';
+import { expect, test } from './pageErrors.js';
 import { startStaticServer, type StaticServer } from './staticServer.js';
 
 const distDir = fileURLToPath(new URL('../dist', import.meta.url));
@@ -88,4 +89,30 @@ test('given a plugin nobody has reviewed, then the reviews section says so and s
   await expect(reviews.locator('#reviews-empty')).toContainText('No reviews yet');
   await expect(reviews.locator('.review-card')).toHaveCount(0);
   await expect(reviews).not.toContainText(/example/i);
+});
+
+test('given a community review tested on "UE5", then its version badge says UE once', async ({ page }) => {
+  const review: CommunityReviewItem = {
+    atUri: 'at://did:plc:a/org.awesomeunreal.review/1',
+    authorDid: 'did:plc:a',
+    authorHandle: 'alice.bsky.social',
+    authorDisplayName: 'Alice',
+    authorAvatarUrl: null,
+    authorGithubLogin: null,
+    subjectUrl: 'https://github.com/RemRemRemRe/RemAbilityUtility',
+    rating: 4,
+    title: 'Solid',
+    body: 'Works.',
+    ueVersion: 'UE5',
+    compatStatus: 'works',
+    platform: null,
+    createdAt: '2026-12-20T10:00:00Z',
+  };
+  await page.route(
+    (url) => url.pathname.endsWith('/api/reviews') && url.searchParams.has('subjectUrl'),
+    (route) => route.fulfill({ json: { ok: true, reviews: [review] } }),
+  );
+  await page.goto(`${site.origin}${base}resources/${id}/`);
+
+  await expect(page.locator('#community-reviews .review-meta .badge', { hasText: 'UE' })).toHaveText(['UE5']);
 });
