@@ -230,7 +230,7 @@ export async function handle(
     : pathname.startsWith('/api/') ? api
     : null;
   if (route) {
-    const refused = refuseCrossSiteWrite(request, { acceptsRawBody: pathname === API_PROFILE_MEDIA_ROUTE });
+    const refused = await refuseCrossSiteWrite(request, { acceptsRawBody: pathname === API_PROFILE_MEDIA_ROUTE });
     if (refused) return refused;
     try {
       const response = forMethod(request, await route(request, env, ctx, cache));

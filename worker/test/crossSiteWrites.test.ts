@@ -22,7 +22,7 @@ function request(
 }
 
 async function refusal(req: Request, options?: { acceptsRawBody?: boolean }) {
-  const response = refuseCrossSiteWrite(req, options);
+  const response = await refuseCrossSiteWrite(req, options);
   return response ? { status: response.status, error: ((await response.json()) as { error: string }).error } : null;
 }
 
@@ -64,6 +64,13 @@ describe('refuseCrossSiteWrite', () => {
     it('given a delete with no body from the site itself, then it is allowed', async () => {
       expect(await refusal(request('DELETE'))).toBeNull();
     });
+
+    it.each(['POST', 'DELETE'])(
+      'given a %s from the site itself whose body is empty but present, as the Workers runtime delivers a browser write sent without one, then it is allowed',
+      async (method) => {
+        expect(await refusal(request(method, { body: '' }))).toBeNull();
+      },
+    );
   });
 
   it('given a read, then it is allowed from anywhere', async () => {
@@ -107,5 +114,16 @@ describe('every API write route', () => {
     });
     const response = await handle(req, unusedEnv, ctx, {} as Cache);
     expect(response.status).toBe(415);
+  });
+
+  it('given a signed-in member presses Log out, when the site posts /oauth/logout with no body, then they are signed out', async () => {
+    const req = new Request(`${ORIGIN}/oauth/logout`, {
+      method: 'POST',
+      headers: { origin: ORIGIN, cookie: SESSION },
+      body: '',
+    });
+    const response = await handle(req, unusedEnv, ctx, {} as Cache);
+    expect(response.status).toBe(200);
+    expect(response.headers.getSetCookie().join('\n')).toMatch(/Max-Age=0/);
   });
 });
