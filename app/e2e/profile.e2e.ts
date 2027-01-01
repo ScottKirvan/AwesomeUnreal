@@ -765,4 +765,15 @@ test.describe("given someone viewing another member's /profile/?did=", () => {
     await expect(nav(page, 'Resources & Plugins')).toBeVisible();
     await expect(page.locator('#activity-longest-streak')).toHaveText('4 days');
   });
+
+  test("when the DID is the viewer's own and they open My Reviews, then their reviews are listed", async ({ page }) => {
+    await openProfile(page, accountApi(account()), `?did=${encodeURIComponent(MEMBER_DID)}`);
+    await expect(page.locator('#mpv-stat-reviews')).toHaveText('1');
+    await expect(page.locator('#activity-longest-streak')).toHaveText('4 days');
+
+    await nav(page, 'My Reviews').click();
+
+    await expect(page.locator('#my-reviews-list .collection-card')).toHaveCount(1);
+    await expect(page.locator('#my-reviews-empty')).toBeHidden();
+  });
 });
