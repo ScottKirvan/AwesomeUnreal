@@ -166,6 +166,12 @@ found. A commit or PR isn't finished until that check has run.
   keys); `collectionCards.ts` holds the card helpers they share with `memberProfileClient.ts`
   [Proposed — unconfirmed]. Their pure parts are unit-tested in `app/tests/profileAccount.test.ts`;
   the DOM wiring is covered by `app/e2e/profile.e2e.ts`.
+- **Homepage engagement:** `app/src/pages/index.astro`'s script hands the feed's cards (`root`),
+  `base` and its toast to `initHomeEngagement` in `app/src/lib/homeEngagement.ts`, which fills
+  rating summaries, vote counts and impression counts, records impressions of cards in view, and
+  casts votes from the page's click handler; it uses `engagementClient.ts` for the vote and
+  impression APIs [Proposed — unconfirmed]. Its pure parts are unit-tested in
+  `app/tests/homeEngagement.test.ts`; the DOM wiring is covered by `app/e2e/homeEngagement.e2e.ts`.
 - **Submissions:** the form is `app/src/pages/submit.astro` (`/submit/`); `POST
   /api/submissions` and `GET /api/submissions/preview` (the form's prefill from the URL)
   are `worker/src/submissions.ts`, sharing `app/src/lib/submissionForm.ts` with the form.

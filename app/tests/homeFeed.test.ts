@@ -323,7 +323,6 @@ describe('homeFeed & FeedCard', () => {
     expect(home).toContain('strip-end-card');
     expect(home).toContain('fetchMyWatches');
     expect(home).toContain('fetchStacks');
-    expect(home).toContain('/api/ratings-summary');
     expect(home).toContain('feed-strip--mixed-bento');
     expect(home).toContain('packBentoTiles');
     expect(home).toContain('grid-column:');
