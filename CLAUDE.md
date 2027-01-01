@@ -156,6 +156,16 @@ found. A commit or PR isn't finished until that check has run.
   with a body, send JSON (the profile media upload excepted); `handle()` enforces this once with
   `worker/src/auth/crossSiteWrites.ts`, so tests send `origin` on cookie writes as a browser
   would [Proposed — unconfirmed].
+- **Profile page:** `app/src/pages/profile.astro` (`/profile/`) keeps its markup, its pre-paint
+  `is:inline` script (the account shell from the sign-in hint cookie) and a short bundled script
+  that hands its elements to `initProfilePage` in `app/src/lib/profileAccountPage.ts`, which runs
+  session, then profile data, then the account views. Each view is its own module, given its
+  `[data-account-view]` panel: `accountViews.ts` (menu and `?view=`), `accountStacks.ts` (My
+  Stacks), `accountReviews.ts` (My Reviews), `accountWatchlist.ts` (Bookmarks, Watchlist, staff
+  feeds and webhooks), `accountActivity.ts` (Activity) and `accountApiKeys.ts` (Settings' API
+  keys); `collectionCards.ts` holds the card helpers they share with `memberProfileClient.ts`
+  [Proposed — unconfirmed]. Their pure parts are unit-tested in `app/tests/profileAccount.test.ts`;
+  the DOM wiring is covered by `app/e2e/profile.e2e.ts`.
 - **Submissions:** the form is `app/src/pages/submit.astro` (`/submit/`); `POST
   /api/submissions` and `GET /api/submissions/preview` (the form's prefill from the URL)
   are `worker/src/submissions.ts`, sharing `app/src/lib/submissionForm.ts` with the form.

@@ -1232,5 +1232,58 @@ test.describe('given a signed-in member on /profile/, more of the account views'
     expect(html).not.toContain('FragMagnet');
     expect(html).not.toContain('Scott Kirvan');
     expect(html).not.toContain('did:plc:');
+
+    await stubApi(page, site.origin, { 'GET /api/me': () => ({ json: SIGNED_OUT }) });
+    await page.goto(`${site.origin}${base}profile/`);
+    await expect(page.locator('#profile-unauthenticated')).toBeVisible();
+    expect(await page.locator('body').innerText()).not.toMatch(/FragMagnet|Scott Kirvan|scottkirvan\.com/);
+  });
+
+  test('when their own or another member\'s profile loads, then Bluesky is never asked for a profile', async ({ page }) => {
+    const hosts = new Set<string>();
+    page.on('request', (request) => hosts.add(new URL(request.url()).hostname));
+
+    await openOwnProfile(page, account());
+    await page.goto(`${site.origin}${base}profile/?did=${encodeURIComponent('did:plc:other1')}`);
+    await expect(page.locator('#profile-authenticated')).toBeVisible();
+    await page.waitForLoadState('networkidle');
+
+    expect([...hosts].filter((host) => /bsky/i.test(host))).toEqual([]);
+  });
+
+  test('when they open the account menu, then Hidden links to the hidden-items page', async ({ page }) => {
+    await openOwnProfile(page, account());
+
+    await expect(page.locator('#profile-account-nav').getByRole('link', { name: 'Hidden', exact: true })).toHaveAttribute('href', '/hidden/');
+  });
+
+  test('when they open Resources & Plugins, then it is headed Your entries with no per-entry edit buttons', async ({ page }) => {
+    await openOwnProfile(page, account(), {}, '?view=resources');
+
+    await expect(view(page, 'resources').getByRole('heading', { name: 'Your entries' })).toBeVisible();
+    await expect(view(page, 'resources')).not.toContainText('Manage your maintained catalog listings');
+    await expect(view(page, 'resources').getByRole('button')).toHaveCount(0);
+  });
+
+  test('when they open My Stacks, then the New Stack form asks for no item URLs', async ({ page }) => {
+    await openOwnProfile(page, account(), {}, '?view=stacks');
+
+    await expect(page.locator('#my-stacks-form').getByRole('textbox')).toHaveCount(3);
+    await expect(page.locator('#my-stacks-form').getByPlaceholder(/url/i)).toHaveCount(0);
+  });
+
+  test('when they open Edit Profile, then the editor is inline, not a dialog, and asks for no licences', async ({ page }) => {
+    await openOwnProfile(page, account(), {}, '?view=edit');
+
+    await expect(view(page, 'edit').locator('form')).toBeVisible();
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    await expect(view(page, 'edit')).not.toContainText(/licen[cs]e/i);
+  });
+
+  test('when an editor opens Watchlist, then the staff sections are marked (admin)', async ({ page }) => {
+    await openOwnProfile(page, account({ me: EDITOR }), {}, '?view=watchlist');
+
+    await expect(view(page, 'watchlist').getByRole('heading', { name: 'Saved Feeds (admin)' })).toBeVisible();
+    await expect(view(page, 'watchlist').getByRole('heading', { name: 'Discord Webhooks (admin)' })).toBeVisible();
   });
 });

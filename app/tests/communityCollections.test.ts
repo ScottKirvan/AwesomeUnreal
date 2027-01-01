@@ -423,11 +423,7 @@ describe('astro page wiring', () => {
     expect(detailSource).toContain('login-dialog');
   });
 
-  it('profile.astro and memberProfileClient.ts wire reviews, stacks, maintained, and watchlist/feeds/discord sections', () => {
-    const profileSource = readFileSync(
-      resolve(process.cwd(), 'src/pages/profile.astro'),
-      'utf8',
-    );
+  it('memberProfileClient.ts reads reviews and stacks without stack editing, and MemberProfileView has a plugins grid', () => {
     const clientSource = readFileSync(
       resolve(process.cwd(), 'src/lib/memberProfileClient.ts'),
       'utf8',
@@ -436,26 +432,11 @@ describe('astro page wiring', () => {
       resolve(process.cwd(), 'src/components/MemberProfileView.astro'),
       'utf8',
     );
-    expect(profileSource).toContain('data-account-view="stacks"');
-    expect(profileSource).toContain('data-account-view="watchlist"');
-    expect(profileSource).toContain('data-account-view="resources"');
     expect(clientSource).toContain('/api/reviews?authorDid=');
     expect(clientSource).toContain('fetchStacks');
     expect(clientSource).not.toContain('createStack');
     expect(clientSource).not.toContain('deleteStack');
-    expect(profileSource).toContain('createStack');
-    expect(profileSource).toContain('deleteStack');
-    expect(profileSource).toContain('updateStackVisibility');
-    expect(profileSource).toContain('fetchMyWatches');
-    expect(profileSource).toContain('fetchFeeds');
-    expect(profileSource).toContain('createFeed');
-    expect(profileSource).toContain('deleteFeed');
-    expect(profileSource).toContain('fetchDiscordWebhooks');
-    expect(profileSource).toContain('createDiscordWebhook');
-    expect(profileSource).toContain('deleteDiscordWebhook');
-    expect(profileSource).toContain('fetchMaintainedPlugins');
     expect(mpvSource).toContain('id="mpv-plugins-grid"');
-    expect(profileSource).toContain('All Watched Resources');
   });
 
   it('fetchMaintainedPlugins filters catalog.json by githubOwner case-insensitively and sorts by stars', async () => {

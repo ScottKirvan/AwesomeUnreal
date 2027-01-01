@@ -1,4 +1,5 @@
 import { normalizeBase, type MeResponse } from './authLoginUi.js';
+import { createSubjectLink, formatShortDate } from './collectionCards.js';
 import {
   fetchMaintainedPlugins,
   fetchStacks,
@@ -31,23 +32,6 @@ interface CommunityReviewItem {
 function setText(id: string, value: string) {
   const el = document.getElementById(id);
   if (el) el.textContent = value;
-}
-
-function formatShortDate(iso: string): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleDateString('en-US', { dateStyle: 'medium' });
-}
-
-function createSubjectLink(url: string): HTMLAnchorElement {
-  const a = document.createElement('a');
-  a.className = 'collection-link';
-  a.href = url;
-  a.target = '_blank';
-  a.rel = 'noopener';
-  a.textContent = url.replace(/^https?:\/\//i, '');
-  return a;
 }
 
 function updateEmptyPublicCard() {

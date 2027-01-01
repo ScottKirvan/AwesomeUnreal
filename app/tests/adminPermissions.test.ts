@@ -230,12 +230,6 @@ describe('UI RBAC gates and navigation markup', () => {
     const networkPage = read('src/pages/network.astro');
     expect(networkPage).toContain('id="network-members-link"');
     expect(networkPage).toContain('>Members (admin)</a>');
-
-    const profilePage = read('src/pages/profile.astro');
-    expect(profilePage).toContain('id="profile-staff-alerts" hidden');
-    expect(profilePage).toContain('Saved Feeds (admin)');
-    expect(profilePage).toContain('Discord Webhooks (admin)');
-    expect(profilePage).toContain('hasStaffAccess');
   });
 
   it('/admin/, /members/, /review/, and /admin/badges/ gate their workspaces behind role checks without (admin) suffixes', () => {
