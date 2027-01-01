@@ -602,7 +602,7 @@ test.describe('given a signed-in maintainer on /profile/', () => {
 
     await expect(page.locator('#feed-form-status')).toHaveText('Saved feed created!');
     await expect(page.locator('#profile-feeds-list .collection-card-title')).toHaveText(['Networking']);
-    await expect(page.locator('#profile-feeds-list .collection-badge')).toHaveText(['q: replication', 'UE 5.5, 5.4']);
+    await expect(page.locator('#profile-feeds-list .collection-badge')).toHaveText(['q: replication', 'UE 5.5, UE 5.4']);
 
     await page.locator('#webhook-url-input').fill('https://discord.com/api/webhooks/123/secretabcd');
     await page.locator('#webhook-feed-select').selectOption({ label: 'Networking' });
@@ -617,6 +617,38 @@ test.describe('given a signed-in maintainer on /profile/', () => {
     expect(sentTo(stubbed, 'POST', '/api/webhooks/discord').map((r) => r.body)).toEqual([
       { webhookUrl: 'https://discord.com/api/webhooks/123/secretabcd', feedAtUri: feed.atUri },
     ]);
+  });
+
+  test('when their review, stack and saved feed name versions such as "UE5", then each badge says UE once', async ({ page }) => {
+    const feed: CommunityFeedItem = {
+      atUri: `at://${MEMBER_DID}/org.awesomeunreal.feed/f1`,
+      authorDid: MEMBER_DID,
+      authorHandle: 'dev.example.com',
+      authorDisplayName: 'Cam Maker',
+      authorAvatarUrl: null,
+      authorGithubLogin: 'fixture-cams',
+      name: 'Labels',
+      description: null,
+      query: { ueVersions: ['UE5', '5.4'] },
+      createdAt: '2026-12-18T12:00:00.000Z',
+    };
+    await openOwnProfile(
+      page,
+      account({
+        me: signedInAs({ githubLink: GITHUB_LINK, roles: ['maintainer', 'editor'] }),
+        reviews: [review({ ueVersion: 'UE5' })],
+        stacks: [stack({ targetUeVersion: 'UE5' })],
+        feeds: [feed],
+      }),
+      {},
+      '?view=reviews',
+    );
+
+    await expect(page.locator('#my-reviews-list .collection-badge', { hasText: 'UE' })).toHaveText(['UE5']);
+    await nav(page, 'My Stacks').click();
+    await expect(page.locator('#my-stacks-list .collection-badge', { hasText: 'UE' })).toHaveText(['UE5']);
+    await nav(page, 'Watchlist').click();
+    await expect(page.locator('#profile-feeds-list .collection-badge')).toHaveText(['UE5, UE 5.4']);
   });
 
   test('when they open Activity, then the visit is pinged and their streaks and feed show', async ({ page }) => {

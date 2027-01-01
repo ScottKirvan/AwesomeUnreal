@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { expect, test } from '@playwright/test';
+import type { CommunityStackItem } from '../src/lib/communityCollections.js';
+import { expect, test } from './pageErrors.js';
 import { startStaticServer, type StaticServer } from './staticServer.js';
 
 const distDir = fileURLToPath(new URL('../dist', import.meta.url));
@@ -92,4 +93,47 @@ test("given recent reviews, then a listed plugin's review joins the mixed feed a
   ).toEqual(['span 2', 'span 1']);
   expect(await page.evaluate(() => (window as unknown as { __injected?: number }).__injected)).toBeUndefined();
   expect(await strip.innerHTML()).not.toContain('__REVIEW_');
+});
+
+test('given a plugin whose catalog version is the label UE5, then its homepage card badge says UE once', async ({ page }) => {
+  await page.goto(`${site.origin}${base}`);
+
+  // RemAbilityUtility lists only "UE5" in the fixture catalog.
+  const card = page.locator('.feed-card', { hasText: 'RemAbilityUtility' }).first();
+  await expect(card.locator('.feed-card-badges .badge', { hasText: 'UE' })).toHaveText(['UE5']);
+});
+
+test('given a recent review tested on "UE5", then its compatibility badge says UE once', async ({ page }) => {
+  await page.route(
+    (url) => url.pathname.endsWith('/api/reviews') && url.searchParams.has('recent'),
+    (route) => route.fulfill({ json: { ok: true, reviews: [recentReview({ ueVersion: 'UE5' })] } }),
+  );
+  await page.goto(`${site.origin}${base}`);
+
+  const card = page.locator('section[data-row-id="mixed-feed"] .feed-card--review');
+  await expect(card.locator('.feed-card-badges .badge:not(.badge-stars)')).toHaveText('UE5 needs-patch');
+});
+
+test('given a community stack targeting "UE5", then its homepage card says UE once', async ({ page }) => {
+  const stack: CommunityStackItem = {
+    atUri: 'at://did:plc:a/org.awesomeunreal.stack/1',
+    authorDid: 'did:plc:a',
+    authorHandle: 'alice.bsky.social',
+    authorDisplayName: 'Alice',
+    authorAvatarUrl: null,
+    authorGithubLogin: null,
+    name: 'Ability kit',
+    description: null,
+    targetUeVersion: 'UE5',
+    items: [{ subjectUrl: 'https://github.com/RemRemRemRe/RemAbilityUtility' }],
+    isPublic: true,
+    createdAt: '2026-12-20T10:00:00Z',
+  };
+  await page.route(
+    (url) => url.pathname.endsWith('/api/stacks'),
+    (route) => route.fulfill({ json: { ok: true, stacks: [stack] } }),
+  );
+  await page.goto(`${site.origin}${base}`);
+
+  await expect(page.locator('section[data-row-id="stacks"] .feed-card--stack .feed-card-meta')).toHaveText('1 plugin · UE5+');
 });

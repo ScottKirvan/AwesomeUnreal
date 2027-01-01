@@ -50,6 +50,10 @@ describe('recentReviewToCard', () => {
     });
   });
 
+  it('given a review whose version already names UE, then its tag says UE once', () => {
+    expect(recentReviewToCard(review({ ueVersion: 'UE5' }), '')?.tags).toEqual(['Procedural', 'UE5']);
+  });
+
   it('given a review with only a body or only a title, then the excerpt is whichever exists', () => {
     expect(recentReviewToCard(review({ title: null }), '')?.excerpt).toBe('Works in 5.6.');
     expect(recentReviewToCard(review({ body: null }), '')?.excerpt).toBe('“Great terrain”');

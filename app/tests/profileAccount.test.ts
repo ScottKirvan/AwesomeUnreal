@@ -146,7 +146,7 @@ describe('Watchlist and staff alerts', () => {
   it('badges a saved feed with its query and UE versions', () => {
     expect(feedQueryBadges({ query: { q: 'replication', ueVersions: ['5.5', '5.4'] } })).toEqual([
       { text: 'q: replication', className: 'collection-badge' },
-      { text: 'UE 5.5, 5.4', className: 'collection-badge collection-badge-green' },
+      { text: 'UE 5.5, UE 5.4', className: 'collection-badge collection-badge-green' },
     ]);
     expect(feedQueryBadges({ query: { ueVersions: [] } })).toEqual([]);
   });

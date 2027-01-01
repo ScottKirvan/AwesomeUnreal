@@ -301,6 +301,24 @@ test.describe('on a GitHub owner page', () => {
     expect(requested).toContain(`/api/stacks?authorDid=${encodeURIComponent(DID)}`);
   });
 
+  test('given a review and a stack whose version is "UE5", then their badges say UE once', async ({ page }) => {
+    await stubApi(page, {
+      members: [member()],
+      reviews: [
+        review({
+          atUri: `at://${DID}/org.awesomeunreal.review/1`,
+          subjectUrl: 'https://github.com/fixture-cams/OrbitCameraKit',
+          ueVersion: 'UE5',
+        }),
+      ],
+      stacks: [stack({ atUri: `at://${DID}/org.awesomeunreal.stack/1`, name: 'Kit', targetUeVersion: 'UE5' })],
+    });
+    await ownerPage(page);
+
+    await expect(reviewsSection(page).locator('.collection-badge', { hasText: 'UE' })).toHaveText(['UE5']);
+    await expect(stacksSection(page).locator('.collection-badge', { hasText: 'UE' })).toHaveText(['UE5']);
+  });
+
   test('given a claimed owner has no reviews or stacks, then neither section is shown and both counts are 0', async ({ page }) => {
     await stubApi(page, { members: [member()] });
     await ownerPage(page);

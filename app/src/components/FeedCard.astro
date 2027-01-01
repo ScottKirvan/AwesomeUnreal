@@ -3,6 +3,7 @@ import YouTubeIcon from './YouTubeIcon.astro';
 import type { FeedCardItem, HomeRowLayout } from '../lib/homeFeed.js';
 import { resolveChipSpec, socialGraphicDataUri } from '../lib/socialGraphic.js';
 import { isYouTubeUrl } from '../lib/url.js';
+import { ueVersionLabel } from '../lib/ueVersionLabel.js';
 
 interface Props {
   item: FeedCardItem;
@@ -169,7 +170,7 @@ const cardClasses = [
         <span class="badge badge-accent">
           {item.resourceType === 'plugin' ? 'Plugin' : 'Resource'}
         </span>
-        {item.ueVersion && <span class="badge badge-green">UE {item.ueVersion}</span>}
+        {item.ueVersion && <span class="badge badge-green">{ueVersionLabel(item.ueVersion)}</span>}
         {typeof item.score === 'number' && <span class="badge badge-green">{item.score}/100</span>}
       </div>
     </a>
@@ -256,7 +257,7 @@ const cardClasses = [
           {item.rating && <span class="badge badge-stars">{'★'.repeat(item.rating)}</span>}
           {item.compatStatus && (
             <span class={`badge ${item.compatStatus === 'works' ? 'badge-green' : 'badge-amber'}`}>
-              {item.ueVersion ? `UE ${item.ueVersion} ${item.compatStatus}` : item.compatStatus}
+              {item.ueVersion ? `${ueVersionLabel(item.ueVersion)} ${item.compatStatus}` : item.compatStatus}
             </span>
           )}
         </div>

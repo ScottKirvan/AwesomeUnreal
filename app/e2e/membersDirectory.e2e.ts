@@ -60,7 +60,7 @@ const NEW_MEMBER = member({
   handle: 'newbee.bsky.social',
   displayName: 'New Bee',
   avatarUrl: 'https://cdn.example.com/newbee.png',
-  ueVersions: ['5.4', '5.5'],
+  ueVersions: ['UE5', '5.4'],
 });
 
 const UNRESOLVED = member({ did: 'did:plc:anon' });
@@ -307,7 +307,7 @@ test.describe('given an editor and community members from the Worker', () => {
     const added = card(page, 'New Bee');
     await expect(added.locator('.role-badge')).toHaveText('Member');
     await expect(added.locator('.member-card-handle')).toHaveText('@newbee.bsky.social');
-    await expect(added.locator('.member-card-foot')).toHaveText('UE 5.4, 5.5');
+    await expect(added.locator('.member-card-foot')).toHaveText('UE5, UE 5.4');
     await expect(added.locator('a.member-card-head')).toHaveAttribute('href', `${base}profile/?did=did%3Aplc%3Anewbee`);
   });
 
@@ -342,7 +342,7 @@ test.describe('given an editor and community members from the Worker', () => {
     const smith = page.locator('.featured-member-card').filter({ hasText: 'Tool Smith' });
     await expect(smith.locator('.featured-card-foot')).toHaveText('1 plugin★ 25');
     const bee = page.locator('.featured-member-card').filter({ hasText: 'New Bee' });
-    await expect(bee.locator('.featured-card-foot')).toHaveText('Community MemberUE 5.4, 5.5');
+    await expect(bee.locator('.featured-card-foot')).toHaveText('Community MemberUE5, UE 5.4');
   });
 
   test('when they pick Claimed, then only the signed-in community members show', async ({ page }) => {

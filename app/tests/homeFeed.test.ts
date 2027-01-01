@@ -100,6 +100,25 @@ describe('homeFeed & FeedCard', () => {
     });
   });
 
+  it('given a plugin whose newest version is a catalog label such as UE5, then its card tag says UE once', () => {
+    const catalog: CatalogOutput = {
+      generatedAt: '2026-12-24T00:00:00Z',
+      sourceRepo: 'ScottKirvan/awesome-unreal',
+      totalCount: 2,
+      categories: [{ name: 'Utilities', slug: 'utilities', count: 2 }],
+      resources: [
+        makeResource({ id: 'label', name: 'LabelledPlugin', githubStars: 300, ueVersions: ['UE5'] }),
+        makeResource({ id: 'bare', name: 'BarePlugin', githubStars: 250, ueVersions: ['5.4'] }),
+      ],
+    };
+    const cards = buildHomeRows(catalog, loadNewsJournal(), '').flatMap((row) => row.items);
+    const tagsOf = (title: string) => cards.find((c) => c.title === title)?.tags;
+
+    expect(tagsOf('LabelledPlugin')).toContain('UE5');
+    expect(tagsOf('LabelledPlugin')).not.toContain('UE UE5');
+    expect(tagsOf('BarePlugin')).toContain('UE 5.4');
+  });
+
   it('builds configurable rows that can be reordered by user config', () => {
     const catalog: CatalogOutput = {
       generatedAt: '2026-12-24T00:00:00Z',

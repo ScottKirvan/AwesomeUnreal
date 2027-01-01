@@ -2,6 +2,7 @@ import { formatNewsDate, type NewsItem } from './news.js';
 import type { NewsJournalData } from './newsIngestor.js';
 import { socialGraphicDataUri } from './socialGraphic.js';
 import { sortUeVersionsDesc } from './sort.js';
+import { ueVersionLabel } from './ueVersionLabel.js';
 import type { CatalogOutput, CatalogResource } from './types.js';
 import { undergroundAnchorId, type UndergroundEntry } from './underground.js';
 
@@ -333,7 +334,7 @@ function resourceToCard(
   const topUe = sortUeVersionsDesc(r.ueVersions)[0];
   const tags = [
     r.category,
-    ...(topUe ? [`UE ${topUe}`] : []),
+    ...(topUe ? [ueVersionLabel(topUe)] : []),
     ...(r.topics ?? []).slice(0, 2),
   ].filter(Boolean);
   const author = r.upluginMeta?.createdBy || r.githubOwner || 'Community';

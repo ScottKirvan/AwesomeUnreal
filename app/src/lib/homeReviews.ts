@@ -1,6 +1,7 @@
 import { shortDate, type FeedCardItem } from './homeFeed.js';
 import type { CommunityReviewItem } from './reviews.js';
 import { socialGraphicDataUri } from './socialGraphic.js';
+import { ueVersionLabel } from './ueVersionLabel.js';
 
 /** Where review cards go in the mixed feed, so they're spread through it rather than bunched. */
 export const REVIEW_CARD_SLOTS = [1, 6, 10, 15];
@@ -26,7 +27,7 @@ export function recentReviewToCard(review: CommunityReviewItem, base: string): F
     authorAvatarUrl:
       review.authorAvatarUrl ||
       (review.authorGithubLogin ? `https://github.com/${review.authorGithubLogin}.png?size=64` : null),
-    tags: [resource.category, ...(review.ueVersion ? [`UE ${review.ueVersion}`] : [])],
+    tags: [resource.category, ...(review.ueVersion ? [ueVersionLabel(review.ueVersion)] : [])],
     metaText: shortDate(review.createdAt),
     imageUrl:
       resource.imageUrl ||
@@ -128,7 +129,7 @@ export function fillReviewCard(card: HTMLElement, item: FeedCardItem): void {
   const compat = card.querySelector('.feed-card-badges .badge:not(.badge-stars)');
   if (compat) {
     if (item.compatStatus) {
-      compat.textContent = item.ueVersion ? `UE ${item.ueVersion} ${item.compatStatus}` : item.compatStatus;
+      compat.textContent = item.ueVersion ? `${ueVersionLabel(item.ueVersion)} ${item.compatStatus}` : item.compatStatus;
       compat.classList.toggle('badge-green', item.compatStatus === 'works');
       compat.classList.toggle('badge-amber', item.compatStatus !== 'works');
     } else {
