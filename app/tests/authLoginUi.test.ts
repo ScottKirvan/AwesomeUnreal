@@ -40,7 +40,7 @@ describe('login dialog and auth UI markup in Layout.astro', () => {
     const menu = layout.slice(menuStart, menuEnd);
     expect(menu).toContain('id="auth-logout-btn"');
     expect(menu).toContain('hidden');
-    expect(menu).toContain('Sign out');
+    expect(menu).toContain('Sign Out');
   });
 
   it('wires /api/me hydration, returnTo capture, and modified-click guard in Layout.astro', () => {

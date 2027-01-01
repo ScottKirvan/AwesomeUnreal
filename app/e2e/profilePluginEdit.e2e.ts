@@ -279,7 +279,7 @@ test.describe('given a signed-in maintainer on /profile/plugin/edit/', () => {
     await expect(page.locator('#plugin-edit-feedback')).toHaveText('Expected a URI');
   });
 
-  test('when they log out, then the session is ended and they land on /profile/', async ({ page }) => {
+  test('when they sign out, then the session is ended and they land on /profile/', async ({ page }) => {
     const logouts: string[] = [];
     await page.route(`${site.origin}/oauth/logout`, async (route) => {
       logouts.push(route.request().method());
@@ -287,7 +287,7 @@ test.describe('given a signed-in maintainer on /profile/plugin/edit/', () => {
     });
     await openLoadedEditor(page, null);
 
-    await page.locator('#account-logout-btn').click();
+    await page.getByRole('button', { name: 'Sign Out', exact: true }).click();
     await page.waitForURL(`${site.origin}${base}profile/`);
 
     expect(logouts).toEqual(['POST']);

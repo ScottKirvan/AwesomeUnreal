@@ -859,6 +859,11 @@ a.badge-link:hover {
     max-height: calc(100dvh - var(--bottom-tabs-height) - 6rem);
     overflow-y: auto;
   }
+  /* The gap keeps a tap meant for the item above from signing the member out. */
+  #auth-logout-btn {
+    margin-top: 1.25rem;
+    color: var(--red);
+  }
 }
 
 .stack-modal {
