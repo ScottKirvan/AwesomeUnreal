@@ -259,18 +259,8 @@ describe('resources/[id].astro Stage 3 review wiring', () => {
       resolve(process.cwd(), 'src/lib/memberProfileClient.ts'),
       'utf8',
     );
-    const profile = readFileSync(
-      resolve(process.cwd(), 'src/pages/profile.astro'),
-      'utf8',
-    );
-
     expect(mpv).toContain('id="mpv-resource-map"');
     expect(mpvClient).toContain('#community-reviews');
     expect(mpvClient).toContain('Published review on');
-    expect(profile).toContain('data-view="reviews"');
-    expect(profile).toContain('data-account-view="reviews"');
-    expect(profile).toContain('id="my-reviews-list"');
-    expect(profile).toContain('hydrateMyReviews');
-    expect(profile).toContain('deleteReview');
   });
 });

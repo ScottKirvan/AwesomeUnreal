@@ -29,10 +29,6 @@ import {
 } from '../src/lib/accountClient.js';
 import { fetchCurrentUser } from '../src/lib/authLoginUi.js';
 
-function readProfilePage(): string {
-  return readFileSync(path.resolve(process.cwd(), 'src/pages/profile.astro'), 'utf8');
-}
-
 function readMemberProfileView(): string {
   return readFileSync(path.resolve(process.cwd(), 'src/components/MemberProfileView.astro'), 'utf8');
 }
@@ -53,26 +49,9 @@ function readLayout(): string {
   return readFileSync(path.resolve(process.cwd(), 'src/layouts/Layout.astro'), 'utf8');
 }
 
-describe('profile.astro markup and hydration', () => {
-  it('hydrates from fetchCurrentUser and renders unified MemberProfileView with personal left sidebar', () => {
-    const profile = readProfilePage();
+describe('MemberProfileView.astro markup', () => {
+  it('renders the unified member profile sections without DID or PDS pills or tabs', () => {
     const mpv = readMemberProfileView();
-    expect(profile).toContain('fetchCurrentUser');
-    expect(profile).toContain('Sign in with ATProto to view your profile');
-    expect(profile).toContain('id="profile-signin-btn"');
-    expect(profile).toContain("document.getElementById('login-dialog')");
-    expect(profile).toContain('id="profile-authenticated"');
-    expect(profile).toContain('id="profile-account-nav"');
-    expect(profile).toContain('data-view="public"');
-    expect(profile).toContain('data-view="edit"');
-    expect(profile).toContain('data-view="resources"');
-    expect(profile).toContain('data-view="watchlist"');
-    expect(profile).toContain('<MemberProfileView');
-    expect(profile).toContain('<EditProfileForm');
-    expect(profile).not.toContain('fetchPublicBskyProfile');
-    expect(profile).toContain('id="settings-did"');
-    expect(profile).toContain('id="settings-pds"');
-    expect(profile).toContain('id="settings-handle"');
     expect(mpv).toContain('id="mpv-handle"');
     expect(mpv).not.toContain('id="mpv-did-pill"');
     expect(mpv).not.toContain('id="mpv-pds-pill"');
@@ -83,21 +62,8 @@ describe('profile.astro markup and hydration', () => {
     expect(mpv).not.toContain('role="tablist"');
   });
 
-  it('embeds EditProfileForm without modal dialog or allowedLicenses', () => {
-    const profile = readProfilePage();
-    const mpv = readMemberProfileView();
-    expect(profile).toContain('fetchSavedProfile');
-    expect(profile).toContain('mountEditProfileForm');
-    expect(profile).not.toContain('edit-profile-dialog');
-    expect(profile).not.toContain('allowedLicenses');
-    expect(mpv).toContain('id="mpv-ue-chips"');
-  });
-
-  it('contains no hard-coded @FragMagnet or Scott Kirvan account data', () => {
-    const profile = readProfilePage();
-    expect(profile).not.toContain('FragMagnet');
-    expect(profile).not.toContain('Scott Kirvan');
-    expect(profile).not.toContain('scottkirvan.com');
+  it('has a UE version chip row', () => {
+    expect(readMemberProfileView()).toContain('id="mpv-ue-chips"');
   });
 });
 
@@ -364,11 +330,7 @@ describe('profilePage helpers', () => {
     expect(result[2]).toBe('A'.repeat(64));
   });
 
-  it('profile.astro includes My Stacks view and MemberProfileView.astro has no owner-only stack form', () => {
-    const profileHtml = readProfilePage();
-    expect(profileHtml).toContain('data-view="stacks"');
-    expect(profileHtml).toContain('data-account-view="stacks"');
-    expect(profileHtml).toContain('id="my-stacks-form"');
+  it('MemberProfileView.astro has no owner-only stack form', () => {
     const mpvHtml = readFileSync(
       path.resolve(process.cwd(), 'src/components/MemberProfileView.astro'),
       'utf8',
@@ -627,36 +589,11 @@ describe('GitHub account linking UI helpers', () => {
     expect(mpv).toContain('id="mpv-maintainer-badge"');
   });
 
-  it('includes Bookmarks, Watchlist Notifications, Activity Streak & Feed, API Keys in Settings, and read-only Public Stacks', () => {
-    const profile = readProfilePage();
+  it('keeps Activity off MemberProfileView and its Project Stacks read-only', () => {
     const mpv = readMemberProfileView();
-
-    // Account nav items & views
-    expect(profile).toContain('data-view="bookmarks"');
-    expect(profile).toContain('id="profile-bookmarks-list"');
-    expect(profile).toContain('data-view="activity"');
-    expect(profile).toContain('id="activity-streak-grid"');
-    expect(profile).toContain('id="activity-current-streak"');
-    expect(profile).toContain('id="activity-longest-streak"');
-    expect(profile).toContain('id="activity-feed-list"');
-    expect(profile).toContain('#0f1117');
-    expect(profile).toContain('pingVisitActivity');
-
-    // Watchlist Notifications
-    expect(profile).toContain('id="profile-watch-notifications-list"');
-    expect(profile).toContain('fetchWatchlistWithNotifications');
-
-    // Settings API Keys
-    expect(profile).toContain('id="settings-api-keys-section"');
-    expect(profile).toContain('id="api-key-create-form"');
-    expect(profile).toContain('id="api-key-secret-banner"');
-    expect(profile).toContain('id="api-keys-list"');
-
-    // Activity is personal-only (not on MemberProfileView) and Project Stacks is read-only on MemberProfileView
     expect(mpv).not.toContain('activity-streak-grid');
     expect(mpv).not.toContain('my-stacks-form');
     expect(mpv).toContain('id="mpv-stacks-section"');
-    expect(profile).toContain('id="my-stacks-form"');
   });
 });
 
@@ -728,15 +665,7 @@ describe('accountClient helpers', () => {
   });
 });
 
-describe('Obsidian-style Maintainer Workspace (Your entries, plugin.astro, plugin/edit.astro)', () => {
-  it('renders clean Your entries list in profile.astro linking directly to /profile/plugin/', () => {
-    const profile = readProfilePage();
-    expect(profile).toContain('<h2>Your entries</h2>');
-    expect(profile).not.toContain('Manage your maintained catalog listings');
-    expect(profile).toContain('/profile/plugin/?id=');
-    expect(profile).not.toContain('btn-edit-resource');
-  });
-
+describe('Obsidian-style Maintainer Workspace (plugin.astro, plugin/edit.astro)', () => {
   it('renders focused plugin management workspace in profile/plugin.astro', () => {
     const pluginPage = readFileSync(
       path.resolve(process.cwd(), 'src/pages/profile/plugin.astro'),

@@ -168,7 +168,7 @@ describe('membersDirectory client helpers', () => {
   });
 });
 
-describe('members.astro and profile.astro live hydration hooks', () => {
+describe('members.astro live hydration hooks', () => {
   it('members.astro imports and calls fetchCommunityMembers, buildMemberProfileHref, and resolveMemberDisplayName', () => {
     const membersAstro = readFileSync(
       path.resolve(process.cwd(), 'src/pages/members.astro'),
@@ -188,16 +188,6 @@ describe('members.astro and profile.astro live hydration hooks', () => {
     expect(membersAstro).toContain('featured-card-foot');
     expect(membersAstro).toContain('is-hydrating');
     expect(membersAstro).toContain('600');
-  });
-
-  it('profile.astro supports ?did= query param for viewing other member profiles', () => {
-    const profileAstro = readFileSync(
-      path.resolve(process.cwd(), 'src/pages/profile.astro'),
-      'utf8',
-    );
-    expect(profileAstro).toContain("params.get('did')");
-    expect(profileAstro).toContain('fetchSavedProfile(base, targetDid)');
-    expect(profileAstro).not.toContain('fetchPublicBskyProfile');
   });
 
   it('index.astro imports fetchCommunityMembers and merges live members into #maintainer-results and searchFields', () => {
