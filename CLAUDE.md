@@ -172,6 +172,17 @@ found. A commit or PR isn't finished until that check has run.
   casts votes from the page's click handler; it uses `engagementClient.ts` for the vote and
   impression APIs [Proposed — unconfirmed]. Its pure parts are unit-tested in
   `app/tests/homeEngagement.test.ts`; the DOM wiring is covered by `app/e2e/homeEngagement.e2e.ts`.
+- **Homepage feed interactions:** the same script makes its toast with `createFeedToast`
+  (`app/src/lib/feedToast.ts`) and hands the feed (`root`), its tabs, `base`, the toast and
+  `engagement.vote` to `initHomeFeedInteractions` in `app/src/lib/homeFeedInteractions.ts`, which
+  owns the feed tabs, card menus, bookmarks, add to stack, hidden cards, the UE Underground pin and
+  the one delegated card click listener, and returns the hydration steps (`applyPersistedHidden`,
+  `hydrateWatches`, `hydrateStacks`) the page runs in order. `homeStackCards.ts` builds the live
+  stack cards, `addRecentReviewCards` in `homeReviews.ts` clones the page's review card
+  `<template>` into the mixed feed, and `homeCommunityMembers.ts` merges signed-in members into the
+  catalog search's maintainer cards (the page then re-runs its catalog filters) [Proposed —
+  unconfirmed]. Their pure parts are unit-tested in `app/tests/homeFeedInteractions.test.ts`; the
+  DOM wiring is covered by `app/e2e/homeFeedInteractions.e2e.ts`.
 - **Submissions:** the form is `app/src/pages/submit.astro` (`/submit/`); `POST
   /api/submissions` and `GET /api/submissions/preview` (the form's prefill from the URL)
   are `worker/src/submissions.ts`, sharing `app/src/lib/submissionForm.ts` with the form.

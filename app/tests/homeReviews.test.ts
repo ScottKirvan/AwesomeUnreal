@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { packBentoTiles } from '../src/lib/homeFeed.js';
-import { recentReviewToCard, withReviewCards } from '../src/lib/homeReviews.js';
+import { bentoEndColumn, recentReviewToCard, withReviewCards } from '../src/lib/homeReviews.js';
 import { fetchRecentReviews, type CommunityReviewItem } from '../src/lib/reviews.js';
 
 function review(overrides: Partial<CommunityReviewItem> = {}): CommunityReviewItem {
@@ -99,6 +99,13 @@ describe('packBentoTiles with review cards', () => {
   it('given a review card, then it takes a wide one-row tile', () => {
     const [tile] = packBentoTiles([{ kind: 'review' as const }]);
     expect(tile).toMatchObject({ colSpan: 2, rowSpan: 1 });
+  });
+});
+
+describe('bentoEndColumn', () => {
+  it('given packed tiles, then the end card goes one column past the furthest column any tile reaches', () => {
+    expect(bentoEndColumn([{ colStart: 1, colSpan: 2 }, { colStart: 3, colSpan: 1 }, { colStart: 2, colSpan: 2 }])).toBe(4);
+    expect(bentoEndColumn([{ colStart: 5, colSpan: 2 }])).toBe(7);
   });
 });
 

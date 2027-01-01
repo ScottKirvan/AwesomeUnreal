@@ -214,7 +214,7 @@ describe('members.astro live hydration hooks', () => {
     expect(appendUniqueTokens(undefined, ['alice', 'alice'])).toBe('alice');
   });
 
-  it('index.astro imports fetchCommunityMembers and merges live members into #maintainer-grid and searchFields', () => {
+  it('index.astro renders the maintainer and news search result grids', () => {
     const homeAstro = readFileSync(
       path.resolve(process.cwd(), 'src/pages/index.astro'),
       'utf8',
@@ -223,14 +223,5 @@ describe('members.astro live hydration hooks', () => {
     expect(homeAstro).toContain('id="maintainer-grid"');
     expect(homeAstro).toContain('id="news-results"');
     expect(homeAstro).toContain('class="news-search-grid"');
-    expect(homeAstro).toContain('fetchCommunityMembers');
-    expect(homeAstro).toContain('resolveMissingMemberProfiles');
-    expect(homeAstro).toContain('buildMemberProfileHref');
-    expect(homeAstro).toContain('resolveMemberDisplayName');
-    expect(homeAstro).toContain('appendUniqueTokens');
-    expect(homeAstro).toContain('maintainerGridEl.appendChild(card)');
-    expect(homeAstro).toContain('maintainerCards.push(card)');
-    expect(homeAstro).toContain('ds.owner = appendUniqueTokens');
-    expect(homeAstro).toContain('ds.author = appendUniqueTokens');
   });
 });

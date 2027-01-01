@@ -1,5 +1,5 @@
-import { shortDate, type FeedCardItem } from './homeFeed.js';
-import type { CommunityReviewItem } from './reviews.js';
+import { packBentoTiles, shortDate, type FeedCardItem, type FeedCardKind } from './homeFeed.js';
+import { fetchRecentReviews, type CommunityReviewItem } from './reviews.js';
 import { socialGraphicDataUri } from './socialGraphic.js';
 import { ueVersionLabel } from './ueVersionLabel.js';
 
@@ -147,5 +147,48 @@ export function fillReviewCard(card: HTMLElement, item: FeedCardItem): void {
     monogram.setAttribute('aria-hidden', 'true');
     monogram.textContent = item.authorName.slice(0, 1).toUpperCase();
     avatar.replaceWith(monogram);
+  }
+}
+
+/** The grid column just past the furthest column the tiles reach, where the strip's end card goes. */
+export function bentoEndColumn(tiles: ReadonlyArray<{ colStart: number; colSpan: number }>): number {
+  return Math.max(...tiles.map((t) => t.colStart + t.colSpan - 1)) + 1;
+}
+
+/**
+ * Fills cloned review card templates with recent reviews of listed plugins and re-packs the
+ * strip's bento grid with them, keeping its end card last. `base` has no trailing slash.
+ */
+export async function addRecentReviewCards(strip: HTMLElement | null, template: Element | null, base: string): Promise<void> {
+  const prototype = template instanceof HTMLTemplateElement ? template.content.firstElementChild : null;
+  if (!strip || !prototype) return;
+
+  const reviewCards = (await fetchRecentReviews(base, REVIEW_CARD_SLOTS.length))
+    .map((review) => recentReviewToCard(review, base))
+    .filter((item) => item !== null)
+    .map((item) => {
+      const card = prototype.cloneNode(true) as HTMLElement;
+      fillReviewCard(card, item);
+      return card;
+    });
+  if (!reviewCards.length) return;
+
+  const feedCards = Array.from(strip.querySelectorAll<HTMLElement>(':scope > .feed-card'));
+  const tiles = packBentoTiles(
+    withReviewCards(feedCards, reviewCards).map((el) => ({
+      el,
+      kind: el.getAttribute('data-card-kind') as FeedCardKind,
+      span: el.classList.contains('feed-card--wide') ? ('wide' as const) : undefined,
+    })),
+    4,
+  );
+  const endCard = strip.querySelector<HTMLElement>('.strip-end-card');
+  for (const tile of tiles) {
+    tile.item.el.style.gridColumn = `${tile.colStart} / span ${tile.colSpan}`;
+    tile.item.el.style.gridRow = `${tile.rowStart} / span ${tile.rowSpan}`;
+    strip.insertBefore(tile.item.el, endCard);
+  }
+  if (endCard) {
+    endCard.style.gridColumn = String(bentoEndColumn(tiles));
   }
 }
