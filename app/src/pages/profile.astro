@@ -576,16 +576,22 @@ const stackImageByUrl = Object.fromEntries(
   const navResourcesItem = document.getElementById('nav-item-resources');
   const accountLogoutBtn = document.getElementById('account-logout-btn') as HTMLButtonElement | null;
 
-  type AccountView =
-    | 'public'
-    | 'edit'
-    | 'resources'
-    | 'stacks'
-    | 'reviews'
-    | 'bookmarks'
-    | 'watchlist'
-    | 'activity'
-    | 'settings';
+  const ACCOUNT_VIEWS = [
+    'public',
+    'edit',
+    'resources',
+    'stacks',
+    'reviews',
+    'bookmarks',
+    'watchlist',
+    'activity',
+    'settings',
+  ] as const;
+  type AccountView = (typeof ACCOUNT_VIEWS)[number];
+
+  function isAccountView(value: string | null): value is AccountView {
+    return (ACCOUNT_VIEWS as readonly string[]).includes(value ?? '');
+  }
 
   function setAccountView(view: AccountView, updateUrl = true) {
     const navButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.account-nav-item[data-view]'));
@@ -1585,17 +1591,7 @@ const stackImageByUrl = Object.fromEntries(
     if (settingsPdsEl) settingsPdsEl.textContent = me.pdsUrl || '';
 
     const requestedView = new URLSearchParams(window.location.search).get('view');
-    const initialView: AccountView =
-      requestedView === 'edit' ||
-      requestedView === 'resources' ||
-      requestedView === 'stacks' ||
-      requestedView === 'bookmarks' ||
-      requestedView === 'watchlist' ||
-      requestedView === 'activity' ||
-      requestedView === 'settings'
-        ? requestedView
-        : 'public';
-    setAccountView(initialView, false);
+    setAccountView(isAccountView(requestedView) ? requestedView : 'public', false);
 
     await mountEditProfileForm({
       base,
