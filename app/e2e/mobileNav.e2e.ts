@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { setSignedInHint, signedInAs, stubApi } from './signedInApi.js';
 import { startStaticServer, type StaticServer } from './staticServer.js';
 
 const distDir = fileURLToPath(new URL('../dist', import.meta.url));
@@ -68,6 +69,23 @@ test.describe('given a phone', () => {
     await page.mouse.click(10, 300);
     await expect(menu).toBeHidden();
     await expect(more).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('given a signed-in member, when More is tapped, then Sign Out is red and set apart from the item above it', async ({ page }) => {
+    await setSignedInHint(page, site.origin);
+    await stubApi(page, site.origin, { 'GET /api/me': () => ({ json: signedInAs() }) });
+    await page.goto(`${site.origin}${base}`);
+    await page.locator('#bottom-tabs-more').click();
+    const menu = page.locator('#header-menu');
+    const signOut = menu.getByRole('button', { name: 'Sign Out', exact: true });
+    await expect(signOut).toBeVisible();
+    await expect(signOut).toHaveCSS('color', 'rgb(239, 68, 68)');
+
+    const items = await menu.locator('.dropdown-item:visible').all();
+    const above = await items[items.length - 2].boundingBox();
+    const signOutBox = await signOut.boundingBox();
+    expect(signOutBox!.y - (above!.y + above!.height)).toBeGreaterThanOrEqual(16);
+    expect(await isOnTop(page, '#auth-logout-btn')).toBe(true);
   });
 
   test('given the homepage, when Plugins is tapped, then the catalog opens in place and Plugins becomes the current tab', async ({ page }) => {
