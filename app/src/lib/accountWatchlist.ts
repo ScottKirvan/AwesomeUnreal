@@ -29,6 +29,10 @@ export function notificationHref(
   return item.url || (item.resourceId ? `${base}/resources/${item.resourceId}/` : item.subjectUrl);
 }
 
+export function opensInNewTab(href: string, pageOrigin: string): boolean {
+  return new URL(href, pageOrigin).origin !== pageOrigin;
+}
+
 export interface BadgeSpec {
   text: string;
   className: string;
@@ -175,7 +179,7 @@ function renderNotifications(section: ParentNode, base: string, notifications: W
 
     const link = document.createElement('a');
     link.href = notificationHref(base, item);
-    if (link.href.startsWith('http')) {
+    if (opensInNewTab(link.href, window.location.origin)) {
       link.target = '_blank';
       link.rel = 'noopener';
     }
