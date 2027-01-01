@@ -1812,16 +1812,8 @@ const stackImageByUrl = Object.fromEntries(
       renderMaintainedPluginsGrid(base, plugins);
 
       if (isSelf) {
-        const isMaintainer =
-          (Array.isArray(me.roles) && me.roles.includes('maintainer')) || plugins.length > 0;
-        if (navResourcesItem) navResourcesItem.hidden = !isMaintainer;
-        renderMaintainerResourcesList(plugins);
-        await initSelfShell(me, saved);
         await Promise.all([
-          hydrateMyStacks(targetDid),
-          hydrateBookmarks(),
-          hydrateWatchlistAndAlerts(targetDid, hasStaffAccess(me)),
-          hydrateActivityAndKeys(),
+          openOwnAccount(me, saved, plugins, targetDid),
           fetchCommunityMembers(base).then((members) => {
             setSubmittedStat(members.find((m) => m.did === targetDid)?.submittedCount);
           }),
@@ -1865,22 +1857,30 @@ const stackImageByUrl = Object.fromEntries(
 
     renderMemberProfileViewModel(base, resolveProfileViewModel(me, saved, null));
     renderMaintainedPluginsGrid(base, plugins);
+    await openOwnAccount(me, saved, plugins, ownDid);
+  }
 
+  /** Sets up the signed-in member's own account views, however their profile was reached. */
+  async function openOwnAccount(
+    me: MeResponse,
+    saved: Awaited<ReturnType<typeof fetchSavedProfile>>,
+    plugins: MaintainedPluginSummary[],
+    ownDid: string,
+  ) {
     const isMaintainer =
       (Array.isArray(me.roles) && me.roles.includes('maintainer')) || plugins.length > 0;
     if (navResourcesItem) navResourcesItem.hidden = !isMaintainer;
     renderMaintainerResourcesList(plugins);
 
     await initSelfShell(me, saved);
-    if (ownDid) {
-      await Promise.all([
-        hydrateMyStacks(ownDid),
-        hydrateMyReviews(ownDid),
-        hydrateBookmarks(),
-        hydrateWatchlistAndAlerts(ownDid, hasStaffAccess(me)),
-        hydrateActivityAndKeys(),
-      ]);
-    }
+    if (!ownDid) return;
+    await Promise.all([
+      hydrateMyStacks(ownDid),
+      hydrateMyReviews(ownDid),
+      hydrateBookmarks(),
+      hydrateWatchlistAndAlerts(ownDid, hasStaffAccess(me)),
+      hydrateActivityAndKeys(),
+    ]);
   }
 
   void hydrateProfile();
