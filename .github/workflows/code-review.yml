@@ -41,7 +41,7 @@ jobs:
       site_env: ${{ steps.deploy-target.outputs.site_env }}
     steps:
       - name: Checkout AwesomeUnreal
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
@@ -131,10 +131,10 @@ jobs:
       actions: write
     steps:
       - name: Checkout AwesomeUnreal
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Download code review report artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: code-review-report
           path: /tmp

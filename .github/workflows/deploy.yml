@@ -66,7 +66,7 @@ jobs:
       new_plugin_ids: ${{ steps.enrich.outputs.new_plugin_ids }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # Manual runs deploy staging unless production is chosen; production only from main.
       - name: Choose Deploy Target
@@ -94,7 +94,7 @@ jobs:
           fi
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
 
@@ -115,7 +115,7 @@ jobs:
 
       # news.json is cached so a news feed that fails one run keeps its earlier stories.
       - name: Restore Enriched Catalog Cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             app/public/catalog.json
@@ -184,7 +184,7 @@ jobs:
 
       # llms.txt and the feeds are left out: the build renders them from the catalog.
       - name: Share Enriched Catalog
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: enriched-catalog
           path: |
@@ -206,15 +206,15 @@ jobs:
       WRANGLER_ENV: ${{ needs.enrich.outputs.wrangler_env }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
 
       - name: Download Enriched Catalog
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: enriched-catalog
           path: app
