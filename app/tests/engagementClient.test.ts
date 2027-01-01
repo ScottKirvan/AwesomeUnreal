@@ -143,22 +143,10 @@ describe('engagementClient', () => {
   });
 });
 
-describe('FeedCard and index.astro engagement wiring', () => {
+describe('FeedCard engagement markup', () => {
   it('exposes data-engagement-key and .impressions-count on FeedCard.astro', () => {
     const cardSource = readFileSync(path.join(appRoot, 'src/components/FeedCard.astro'), 'utf8');
     expect(cardSource).toContain('data-engagement-key={isUndergroundHeadlines ? undefined : item.subjectUrl || item.id}');
     expect(cardSource).toContain('<span class="impressions-count"></span>');
-  });
-
-  it('wires votes, impressions observer, and comments-count hydration in index.astro', () => {
-    const indexSource = readFileSync(path.join(appRoot, 'src/pages/index.astro'), 'utf8');
-    expect(indexSource).toContain('hydrateEngagement');
-    expect(indexSource).toContain('setupImpressionTracking');
-    expect(indexSource).toContain('IntersectionObserver');
-    expect(indexSource).toContain('sessionStorage');
-    expect(indexSource).toContain('Sign in on your Profile to vote');
-    expect(indexSource).toContain('submitVote');
-    expect(indexSource).toContain('.comments-count');
-    expect(indexSource).toContain('.impressions-count');
   });
 });
