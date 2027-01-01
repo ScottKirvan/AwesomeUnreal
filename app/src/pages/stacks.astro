@@ -5,6 +5,7 @@ import { socialGraphicDataUri } from '../lib/socialGraphic.js';
 import { normalizeSubjectUrl } from '../lib/subjectUrl.js';
 import { serializeJsonForScript } from '../lib/jsonScript.js';
 import { sortUeVersionsDesc } from '../lib/sort.js';
+import { ueVersionLabel } from '../lib/ueVersionLabel.js';
 import type { CommunityStackItem } from '../lib/communityCollections.js';
 
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
@@ -115,7 +116,7 @@ const resourceByUrl = Object.fromEntries(
                   <span class="stack-owner">@{s.authorHandle}</span>
                   <span>·</span>
                   <span>{s.items.length} item{s.items.length === 1 ? '' : 's'}</span>
-                  {s.targetUeVersion && <span class="badge">UE {s.targetUeVersion}+</span>}
+                  {s.targetUeVersion && <span class="badge">{ueVersionLabel(s.targetUeVersion)}+</span>}
                 </div>
                 {s.description && <p class="stack-poster-desc">{s.description}</p>}
               </article>
@@ -185,6 +186,7 @@ const resourceByUrl = Object.fromEntries(
   } from '../lib/communityCollections.js';
   import { fetchCurrentUser } from '../lib/authLoginUi.js';
   import { normalizeSubjectUrl } from '../lib/subjectUrl.js';
+  import { ueVersionLabel } from '../lib/ueVersionLabel.js';
 
   interface CatalogCardInfo {
     id: string;
@@ -293,7 +295,7 @@ const resourceByUrl = Object.fromEntries(
         if (stack.targetUeVersion) {
           const ue = document.createElement('span');
           ue.className = 'badge';
-          ue.textContent = `UE ${stack.targetUeVersion}+`;
+          ue.textContent = `${ueVersionLabel(stack.targetUeVersion)}+`;
           meta.appendChild(ue);
         }
         card.appendChild(meta);
@@ -339,7 +341,7 @@ const resourceByUrl = Object.fromEntries(
       if (visEl) visEl.hidden = stack.isPublic !== false;
       if (ueEl) {
         ueEl.hidden = !stack.targetUeVersion;
-        if (stack.targetUeVersion) ueEl.textContent = `UE ${stack.targetUeVersion}+`;
+        if (stack.targetUeVersion) ueEl.textContent = `${ueVersionLabel(stack.targetUeVersion)}+`;
       }
       if (titleEl) titleEl.textContent = stack.name;
       if (descEl) {
@@ -393,7 +395,7 @@ const resourceByUrl = Object.fromEntries(
           for (const ue of match?.ueVersions ?? []) {
             const ueBadge = document.createElement('span');
             ueBadge.className = 'badge';
-            ueBadge.textContent = `UE ${ue}`;
+            ueBadge.textContent = ueVersionLabel(ue);
             badges.appendChild(ueBadge);
           }
           if (match && match.githubStars > 0) {
