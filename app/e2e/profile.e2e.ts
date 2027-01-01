@@ -1155,6 +1155,26 @@ test.describe('given a signed-in member on /profile/, more of the account views'
     expect(shades).toEqual(['rgb(15, 17, 23)', 'rgb(14, 68, 41)', 'rgb(0, 109, 50)', 'rgb(38, 166, 65)', 'rgb(57, 211, 83)']);
   });
 
+  test('then each day in the activity grid is drawn like the legend cell for its level', async ({ page }) => {
+    await openOwnProfile(page, account(), {}, '?view=activity');
+    await expect(page.locator('#activity-streak-grid .streak-cell')).toHaveCount(364);
+
+    const looks = (selector: string) =>
+      page.locator(selector).evaluateAll((cells) =>
+        cells.map((cell) => {
+          const style = getComputedStyle(cell);
+          return { level: cell.getAttribute('data-level'), width: style.width, height: style.height, background: style.backgroundColor };
+        }),
+      );
+    const legend = await looks('.streak-legend .streak-cell');
+    const grid = await looks('#activity-streak-grid .streak-cell');
+
+    expect(grid.some((cell) => cell.level !== '0')).toBe(true);
+    for (const cell of grid) {
+      expect(cell).toEqual(legend.find((shade) => shade.level === cell.level));
+    }
+  });
+
   test('when they copy a new API key, then the button says whether the copy worked', async ({ page }) => {
     await page.addInitScript(() => {
       const copied: string[] = [];

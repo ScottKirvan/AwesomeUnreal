@@ -971,7 +971,8 @@ const stackImageByUrl = Object.fromEntries(
     padding-bottom: 0.25rem;
   }
 
-  .streak-cell {
+  /* :global because accountActivity.ts creates the grid's cells, which carry no scope attribute. */
+  .activity-streak-card :global(.streak-cell) {
     display: inline-block;
     width: 11px;
     height: 11px;
@@ -980,23 +981,23 @@ const stackImageByUrl = Object.fromEntries(
     border: 1px solid rgba(255, 255, 255, 0.06);
   }
 
-  .streak-cell[data-level="0"] {
+  .activity-streak-card :global(.streak-cell[data-level="0"]) {
     background: #0f1117;
   }
 
-  .streak-cell[data-level="1"] {
+  .activity-streak-card :global(.streak-cell[data-level="1"]) {
     background: #0e4429;
   }
 
-  .streak-cell[data-level="2"] {
+  .activity-streak-card :global(.streak-cell[data-level="2"]) {
     background: #006d32;
   }
 
-  .streak-cell[data-level="3"] {
+  .activity-streak-card :global(.streak-cell[data-level="3"]) {
     background: #26a641;
   }
 
-  .streak-cell[data-level="4"] {
+  .activity-streak-card :global(.streak-cell[data-level="4"]) {
     background: #39d353;
   }
 
