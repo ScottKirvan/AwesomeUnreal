@@ -1340,3 +1340,30 @@ test.describe('given a signed-in member on /profile/, more of the account views'
     await expect(view(page, 'watchlist').getByRole('heading', { name: 'Discord Webhooks (admin)' })).toBeVisible();
   });
 });
+
+test.describe('given a signed-in member on a phone, where the activity grid is wider than its card', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  const scrolledToNewest = (page: Page) =>
+    page.locator('#activity-streak-grid').evaluate((grid) => ({
+      overflows: grid.scrollWidth > grid.clientWidth,
+      atEnd: grid.scrollLeft + grid.clientWidth >= grid.scrollWidth - 1,
+    }));
+
+  test('when they open Activity directly, then the grid starts scrolled to the most recent days', async ({ page }) => {
+    await openOwnProfile(page, account(), {}, '?view=activity');
+    await expect(page.locator('#activity-streak-grid .streak-cell')).toHaveCount(364);
+
+    await expect.poll(() => scrolledToNewest(page)).toEqual({ overflows: true, atEnd: true });
+  });
+
+  test('when they switch to Activity from another view, then the grid starts scrolled to the most recent days', async ({ page }) => {
+    await openOwnProfile(page, account());
+    await expect(page.locator('#activity-streak-grid .streak-cell')).toHaveCount(364);
+
+    await nav(page, 'Activity').click();
+
+    await expect(view(page, 'activity')).toBeVisible();
+    await expect.poll(() => scrolledToNewest(page)).toEqual({ overflows: true, atEnd: true });
+  });
+});
