@@ -164,11 +164,12 @@ test.describe('the graph', () => {
 });
 
 test.describe('filter lists', () => {
-  test('given the fixture catalog, when the filters render, then each category group shows its resource count', async ({
+  test('given the fixture catalog, when the filters render, then the category groups are named with their resource counts', async ({
     page,
   }) => {
     await openNetwork(page);
     const groups = page.locator('#galaxy-filters > details.tree-group').filter({ has: page.locator('input[name="filter-cat"]') });
+    await expect(groups.locator(':scope > summary .tree-label > span:not(.chevron)')).toHaveText(['Plugins', 'Tools and Integrations']);
     await expect(groups.locator(':scope > summary .pill-count')).toHaveText(['4', '1']);
   });
 
