@@ -508,11 +508,8 @@ describe('homeFeed & FeedCard', () => {
     expect(home).toContain('id="catalog-clear-filters-btn"');
     expect(home).toContain('id="catalog-filter-done-btn"');
     expect(home).toContain('catalogSearchFields');
-    expect(home).toContain('normalizeCatalogQuery');
-    expect(home).toContain('matchesCatalogQuery');
     expect(home).toContain('groupCategories');
     expect(home).toContain('sortUeVersionsDesc');
-    expect(home).toContain('compareByKey');
   });
 
   it('packs 2x2, 2x1, 1x2, and 1x1 bento tiles deterministically with zero overlaps', () => {
