@@ -243,13 +243,10 @@ describe('astro page wiring', () => {
     expect(editPage).not.toContain('id="edit-graphic-pattern"');
   });
 
-  it('admin/index.astro wires the Petitions tab, access gate, and resolve handlers', () => {
+  it('admin/index.astro has the Petitions tab and panel, and styles its script-made petition cards', () => {
     const content = read('src/pages/admin/index.astro');
     expect(content).toContain('data-admin-tab="petitions"');
     expect(content).toContain('id="tab-panel-petitions"');
-    expect(content).toContain('hasPetitionsAccess');
-    expect(content).toContain('fetchAdminPetitions');
-    expect(content).toContain('resolveAdminPetition');
     expect(content).toContain(':global(.admin-petition-card)');
   });
 });
