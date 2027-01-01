@@ -183,6 +183,16 @@ found. A commit or PR isn't finished until that check has run.
   catalog search's maintainer cards (the page then re-runs its catalog filters) [Proposed —
   unconfirmed]. Their pure parts are unit-tested in `app/tests/homeFeedInteractions.test.ts`; the
   DOM wiring is covered by `app/e2e/homeFeedInteractions.e2e.ts`.
+- **Homepage catalog panel:** the same script first hands the panel's elements, the rail and bottom
+  bar links and `base` to `initHomeCatalogPanel` in `app/src/lib/homeCatalogPanel.ts`, which owns
+  the in-page catalog: the Home, Plugins and Resources rail views, live search, the filter dialog,
+  chips, sort, card badge and avatar links, and the address (read on load, rewritten with
+  `replaceState` after each change). It returns `maintainerCards` and `catalogCardElements` for
+  `loadCommunityMembers` and `applyFilters`, which the page calls with `syncUrl: false` once members
+  merge. The pure parts (address parsing and writing, card matching, sorting, counts and chips) are
+  `app/src/lib/homeCatalogFilters.ts` [Proposed — unconfirmed], unit-tested in
+  `app/tests/homeCatalogFilters.test.ts`; the DOM wiring is covered by
+  `app/e2e/homeCatalogPanel.e2e.ts`.
 - **Submissions:** the form is `app/src/pages/submit.astro` (`/submit/`); `POST
   /api/submissions` and `GET /api/submissions/preview` (the form's prefill from the URL)
   are `worker/src/submissions.ts`, sharing `app/src/lib/submissionForm.ts` with the form.
