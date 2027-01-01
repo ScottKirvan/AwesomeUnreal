@@ -42,7 +42,7 @@ const seededDefs = [
 ];
 
 const seededStacks: CommunityStackItem[] = seededDefs.map((s) => {
-  const topUe = s.items.flatMap((x) => sortUeVersionsDesc(x.ueVersions))[0];
+  const topUe = sortUeVersionsDesc(s.items.flatMap((x) => x.ueVersions))[0];
   return {
     atUri: s.id,
     rkey: s.id,

@@ -123,6 +123,14 @@ test.describe('given no stacks from the Worker', () => {
     await expect(detailCards(page).first().locator('.stack-item-badges .badge', { hasText: 'UE' })).toHaveText(['UE5']);
   });
 
+  test('when a starter stack holds items for several UE versions, then it targets the newest of them', async ({ page }) => {
+    await stubStacksApi(page);
+    await page.goto(stacksUrl());
+
+    // The Multiplayer stack holds RemAbilityUtility (UE5) first and OrbitCameraKit (5.4, 5.5) later.
+    await expect(poster(page, SEEDED[1]).locator('.badge')).toHaveText('UE 5.5+');
+  });
+
   test('when no Worker answers at all, then the starter stacks still show', async ({ page }) => {
     await page.goto(stacksUrl());
 
