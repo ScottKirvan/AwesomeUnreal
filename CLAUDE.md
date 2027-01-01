@@ -201,7 +201,14 @@ found. A commit or PR isn't finished until that check has run.
   (`enrich.ts --submissions`). Spec: `cloudflare.md` §3, `au_vetting.md`.
 - **Editor queue:** the page is `app/src/pages/admin/index.astro` (`/admin/`); `GET
   /api/admin/queue` and the accept, reject, undo-reject and edit routes are `worker/src/admin/`,
-  sharing `app/src/lib/adminQueue.ts` with the page. Site permissions control it: every
+  sharing `app/src/lib/adminQueue.ts` with the page. The page's script hands its elements to
+  `initAdminPage` in `app/src/lib/adminDashboard.ts` (`dashboardAccess`: the gate and tabs from
+  the session, then the first allowed tab, each panel loading when first opened); the panels are
+  `adminQueuePanel.ts` (Editor Queue: views, Load more, card actions), its text in
+  `adminQueueView.ts`, `adminUserPanels.ts` (Permissions & Roles, Moderation),
+  `adminPetitionsPanel.ts` (Petitions) and `adminStatus.ts` (`showStatus`) [Proposed —
+  unconfirmed]. Their pure parts are unit-tested in `app/tests/admin*.test.ts`; the DOM wiring by
+  `app/e2e/adminQueue.e2e.ts` and `app/e2e/adminDashboard.e2e.ts`. Site permissions control it: every
   admin route needs a signed-in session (`worker/src/auth/`) whose subject
   `can(subject, 'editor:curate')` allows (`worker/src/permissions.ts`), else 401 or 403;
   `admin_actions` records the editor's DID and handle. Roles other than `maintainer` are
