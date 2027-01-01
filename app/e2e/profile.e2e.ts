@@ -333,6 +333,18 @@ test.describe('given a signed-in maintainer on /profile/', () => {
     });
   }
 
+  test('when they reload while on My Reviews (/profile/?view=reviews), then My Reviews is still the view shown', async ({ page }) => {
+    await openOwnProfile(page, account());
+    await nav(page, 'My Reviews').click();
+    expect(new URL(page.url()).searchParams.get('view')).toBe('reviews');
+
+    await page.reload();
+    await expect(page.locator('#activity-longest-streak')).toHaveText('4 days');
+
+    await expect(view(page, 'reviews')).toBeVisible();
+    await expect(view(page, 'public')).toBeHidden();
+  });
+
   test('when they open Settings, then it shows the session identity', async ({ page }) => {
     await openOwnProfile(page, account(), {}, '?view=settings');
 
