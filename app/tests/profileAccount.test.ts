@@ -11,6 +11,7 @@ import {
   newWebhookRequest,
   notificationBadgeText,
   notificationHref,
+  opensInNewTab,
   webhookSourceLabel,
 } from '../src/lib/accountWatchlist.js';
 import {
@@ -141,6 +142,14 @@ describe('Watchlist and staff alerts', () => {
     expect(notificationHref('', { url: 'https://x.test/r', resourceId: 'orbit-1', subjectUrl: ORBIT_URL })).toBe('https://x.test/r');
     expect(notificationHref('/b', { url: undefined, resourceId: 'orbit-1', subjectUrl: ORBIT_URL })).toBe('/b/resources/orbit-1/');
     expect(notificationHref('', { url: undefined, resourceId: undefined, subjectUrl: ORBIT_URL })).toBe(ORBIT_URL);
+  });
+
+  it('opens a notification link in a new tab only when it leads to another site', () => {
+    const site = 'https://awesomeunreal.scottkirvan.com';
+    expect(opensInNewTab('/resources/orbit-1/', site)).toBe(false);
+    expect(opensInNewTab(`${site}/resources/orbit-1/`, site)).toBe(false);
+    expect(opensInNewTab('https://github.com/a/b/releases/tag/v2', site)).toBe(true);
+    expect(opensInNewTab('https://staging.awesomeunreal.scottkirvan.com/resources/orbit-1/', site)).toBe(true);
   });
 
   it('badges a saved feed with its query and UE versions', () => {

@@ -1004,6 +1004,7 @@ test.describe('given a signed-in member on /profile/, more of the account views'
     const notes = page.locator('#profile-watch-notifications-list .collection-card');
     await expect(notes.locator('.badge')).toHaveText(['Review', 'Update']);
     await expect(notes.nth(0).locator('.collection-title')).toHaveAttribute('href', `/resources/${ORBIT.id}/`);
+    await expect(notes.nth(0).locator('.collection-title')).not.toHaveAttribute('target', /.*/);
     await expect(notes.nth(0).locator('.collection-desc')).toHaveCount(0);
     await expect(notes.nth(1).locator('.collection-title')).toHaveAttribute('href', ORBIT.subjectUrl);
     await expect(notes.nth(1).locator('.collection-title')).toHaveAttribute('target', '_blank');
