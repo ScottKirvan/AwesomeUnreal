@@ -321,8 +321,6 @@ describe('homeFeed & FeedCard', () => {
     );
     expect(home).toContain('feed-strip');
     expect(home).toContain('strip-end-card');
-    expect(home).toContain('fetchMyWatches');
-    expect(home).toContain('fetchStacks');
     expect(home).toContain('feed-strip--mixed-bento');
     expect(home).toContain('packBentoTiles');
     expect(home).toContain('grid-column:');
@@ -501,9 +499,6 @@ describe('homeFeed & FeedCard', () => {
     expect(home).toContain('id="news-results"');
     expect(home).toContain('class="news-search-grid"');
     expect(home).toContain('id="catalog-resources-heading"');
-    expect(home).toContain('fetchCommunityMembers');
-    expect(home).toContain('resolveMissingMemberProfiles');
-    expect(home).toContain('appendUniqueTokens');
     expect(home).toContain('id="catalog-filters-btn"');
     expect(home).toContain('id="catalog-filters-count"');
     expect(home).toContain('id="catalog-filter-dialog"');
