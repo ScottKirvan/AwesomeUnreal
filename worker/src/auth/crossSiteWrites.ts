@@ -7,10 +7,10 @@ import { readSessionCookie } from './session.js';
  * sends other content types cross-origin without a preflight. Writes without the cookie (API keys,
  * MCP clients) carry no ambient authority, so they're left to the route.
  */
-export function refuseCrossSiteWrite(
+export async function refuseCrossSiteWrite(
   request: Request,
   options: { acceptsRawBody?: boolean } = {},
-): Response | null {
+): Promise<Response | null> {
   if (isReadMethod(request) || request.method === 'OPTIONS') return null;
   if (!readSessionCookie(request)) return null;
 
@@ -19,9 +19,15 @@ export function refuseCrossSiteWrite(
   }
   if (request.body !== null && !options.acceptsRawBody) {
     const mediaType = (request.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
-    if (mediaType !== 'application/json') {
+    if (mediaType !== 'application/json' && (await hasBodyBytes(request))) {
       return apiError(415, 'unsupported_media_type', { message: 'Send application/json.' });
     }
   }
   return null;
+}
+
+// In production the Workers runtime gives a POST or DELETE sent without a body a non-null, empty
+// body stream, so only bytes count as a body. A clone is read so the route can still read it.
+async function hasBodyBytes(request: Request): Promise<boolean> {
+  return (await request.clone().arrayBuffer()).byteLength > 0;
 }
