@@ -61,6 +61,27 @@ function feedCard(item: ActivityFeedItem, resourceMap: ResourceMap): HTMLElement
   return card;
 }
 
+const watchedGrids = new WeakSet<HTMLElement>();
+
+/**
+ * Scrolls the grid to its newest (rightmost) days now and each time it goes from hidden to shown.
+ * It's usually filled while its view is hidden, when it has no width to scroll.
+ */
+function showNewestDays(grid: HTMLElement): void {
+  const scrollToNewest = () => {
+    grid.scrollLeft = grid.scrollWidth;
+  };
+  scrollToNewest();
+  if (watchedGrids.has(grid) || typeof ResizeObserver === 'undefined') return;
+  watchedGrids.add(grid);
+  let wasHidden = grid.clientWidth === 0;
+  new ResizeObserver(() => {
+    const hidden = grid.clientWidth === 0;
+    if (wasHidden && !hidden) scrollToNewest();
+    wasHidden = hidden;
+  }).observe(grid);
+}
+
 /** Fills the Activity view (`section`): streak counts, the 52-week grid and the activity feed. */
 export function renderActivityView(section: ParentNode, activity: ActivityResponse, resourceMap: ResourceMap): void {
   const currentStreakEl = section.querySelector<HTMLElement>('#activity-current-streak');
@@ -82,6 +103,7 @@ export function renderActivityView(section: ParentNode, activity: ActivityRespon
       el.title = streakCellTitle(cell);
       gridEl.appendChild(el);
     }
+    showNewestDays(gridEl);
   }
 
   if (feedListEl && feedEmptyEl && resetList(feedListEl, feedEmptyEl, activity.feed.length)) {
