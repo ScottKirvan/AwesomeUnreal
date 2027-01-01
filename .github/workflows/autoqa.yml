@@ -46,7 +46,7 @@ jobs:
       WRANGLER_SEND_METRICS: 'false'
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
@@ -72,7 +72,7 @@ jobs:
 
       - name: Setup Node.js
         if: steps.cloudflare-credentials.outputs.d1 == 'true'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: 'npm'
@@ -95,7 +95,7 @@ jobs:
 
       - name: Share the Claim
         if: steps.claim.outputs.submission_id != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: autoqa-claim
           path: /tmp/autoqa/claim.json
@@ -115,12 +115,12 @@ jobs:
       WRANGLER_SEND_METRICS: 'false'
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: 'npm'
@@ -129,7 +129,7 @@ jobs:
             worker/package-lock.json
 
       - name: Download the Claim
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: autoqa-claim
           path: /tmp/autoqa
@@ -148,7 +148,7 @@ jobs:
           npm run autoqa -- pass1 --remote ${WRANGLER_ENV:+--env "$WRANGLER_ENV"} --claim /tmp/autoqa/claim.json --out /tmp/autoqa/pass1.json --github-output "$GITHUB_OUTPUT"
 
       - name: Share Pass 1
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: autoqa-pass1
           path: /tmp/autoqa/pass1.json
@@ -180,12 +180,12 @@ jobs:
       WRANGLER_SEND_METRICS: 'false'
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: 'npm'
@@ -194,7 +194,7 @@ jobs:
             worker/package-lock.json
 
       - name: Download the Claim
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: autoqa-claim
           path: /tmp/autoqa
@@ -202,14 +202,14 @@ jobs:
       # Missing when pass 1 failed: the verdict then says so.
       - name: Download Pass 1
         if: needs.pass1.result == 'success'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: autoqa-pass1
           path: /tmp/autoqa
 
       - name: Download the Code Review
         if: needs.scan.result == 'success'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: code-review-report
           path: /tmp/autoqa
