@@ -38,9 +38,9 @@
 
 ## 4. Resource Pages, Enrichment & Media
 
-- **Current state:** Static GitHub Actions enrichment (`app/scripts/enrich.ts`, `app/src/lib/githubEnricher.ts`) + `admin-refresh-btn` in `app/src/pages/resources/[id].astro` requiring a local GitHub PAT in `localStorage`.
+- **Current state:** Static GitHub Actions enrichment (`app/scripts/enrich.ts`, `app/src/lib/githubEnricher.ts`). The plugin page (`app/src/pages/resources/[id].astro`) has no admin controls: its PAT-driven Refresh Now and Run Code Review buttons were removed. A single plugin's refresh runs from GitHub Actions with `.github/workflows/deploy.yml` (`enrich_mode: single`, `target`), and its code review with `.github/workflows/code-review.yml` (`target`).
 - **CF hooks needed:**
-  - [ ] Route single-resource re-enrichment (`#admin-refresh-btn`) through the Worker, controlled by the site's permissions, instead of a browser-stored GitHub PAT.
+  - [ ] Single-plugin refresh and code review started by the Worker, controlled by the site's permissions, with Refresh Now and Run Code Review buttons back on the plugin page.
   - [ ] Store uploaded/cached resource & news thumbnails in R2 (`BUCKET`) instead of hotlinking external URLs.
   - [ ] Expose live `reviewSignals` directly from D1 so `/review/` reflects new data immediately (new submissions already appear at once in the editor queue, `/admin/`).
 

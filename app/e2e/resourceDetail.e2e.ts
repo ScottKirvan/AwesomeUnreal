@@ -68,16 +68,20 @@ test('given the score bars on the code review page, when one is clicked, then th
   await expect(page.locator('#code-review-summary-quality')).toHaveAttribute('open', '');
 });
 
-test('given the admin gate is closed, then the admin controls are on the plugin page and Badge Manager but hidden', async ({
-  page,
-}) => {
+test('given a plugin page, then it has no admin controls', async ({ page }) => {
   await page.goto(`${site.origin}${base}resources/${id}/`);
-  await expect(page.locator('#admin-refresh-btn')).toHaveCount(1);
-  await expect(page.locator('#admin-refresh-btn')).toBeHidden();
-  await expect(page.locator('#admin-code-review-btn')).toBeHidden();
-  await page.goto(`${site.origin}${base}admin/badges/`);
-  expect(await page.locator('.badge-save-btn').count()).toBeGreaterThan(0);
-  await expect(page.locator('.badge-save-btn').first()).toBeHidden();
+  await expect(page.locator('.plugin-hero')).toBeVisible();
+  for (const selector of [
+    '#admin-refresh-btn',
+    '#admin-refresh-dot',
+    '#admin-refresh-label',
+    '#admin-code-review-controls',
+    '#admin-code-review-btn',
+    '#admin-code-review-status',
+  ]) {
+    await expect(page.locator(selector)).toHaveCount(0);
+  }
+  await expect(page.locator('main').getByText('(Admin)')).toHaveCount(0);
 });
 
 test('given a plugin nobody has reviewed, then the reviews section says so and shows no example reviews', async ({

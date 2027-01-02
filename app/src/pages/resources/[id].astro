@@ -14,7 +14,6 @@ import {
 import { getCurationFlags } from '../../lib/curation.js';
 import { computePluginPopularityRanks, rankReferenceTime } from '../../lib/devRank.js';
 import { resolveChipSpec, socialGraphicDataUri, type SocialGraphicColor } from '../../lib/socialGraphic.js';
-import { siteEnvironment } from '../../../../site-address.mjs';
 import { activeTimeframe, sortUeVersionsDesc } from '../../lib/sort.js';
 import type { CatalogResource } from '../../lib/types.js';
 
@@ -42,10 +41,6 @@ const chipSpec = resolveChipSpec({
   category: resource.category,
   categoryGroupSlug: resource.categoryGroupSlug,
 });
-const enrichStatus = resource.enrichmentStatus ?? 'ok';
-const isEnrichFailed = enrichStatus !== 'ok';
-const deployRef = process.env.GITHUB_REF_NAME || 'main';
-const deployTarget = siteEnvironment();
 const readmeHtml = loadReadmeHtml(resource.readmeHtmlPath);
 const codeReview = resource.codeReview?.scope === 'full' ? resource.codeReview : null;
 const codeReviewScore = codeReview ? overallCodeReviewScore(codeReview) : null;
@@ -268,42 +263,6 @@ const heroImageUrl = resource.imageUrl || fallbackSocialImage;
             + Add to Stack
           </button>
           <span id="watch-resource-status" class="muted watch-status" role="status" aria-live="polite"></span>
-          {/* __MISSING_ADMIN_GATE__: hidden until adminActionsEnabled() */}
-          <button
-            id="admin-refresh-btn"
-            type="button"
-            class="btn"
-            data-resource-id={resource.id}
-            data-enrich-status={enrichStatus}
-            data-deploy-ref={deployRef}
-            data-deploy-target={deployTarget}
-            title={
-              isEnrichFailed
-                ? `Showing cached copy (last enrich: ${enrichStatus})`
-                : 'Enrichment data healthy'
-            }
-            hidden
-          >
-            <span
-              id="admin-refresh-dot"
-              class={`status-dot ${isEnrichFailed ? 'status-red' : 'status-green'}`}
-              aria-hidden="true"
-            ></span>
-            <span id="admin-refresh-label">Refresh Now (Admin)</span>
-          </button>
-          <span class="cr-admin-actions" id="admin-code-review-controls" hidden>
-            <button
-              type="button"
-              id="admin-code-review-btn"
-              class="btn"
-              data-resource-id={resource.id}
-              data-deploy-ref={deployRef}
-              data-deploy-target={deployTarget}
-            >
-              Run Code Review (Admin)
-            </button>
-            <span id="admin-code-review-status" class="muted"></span>
-          </span>
           {
             (resource.fundingLinks ?? []).length > 0 && (
               <div class="funding-links">
@@ -560,7 +519,6 @@ const heroImageUrl = resource.imageUrl || fallbackSocialImage;
 </Layout>
 
 <script>
-  import { adminActionsEnabled, hasAdminAccess } from '../../lib/adminGate.js';
   import { ueVersionLabel } from '../../lib/ueVersionLabel.js';
   import { fetchCurrentUser, normalizeBase, type MeResponse } from '../../lib/authLoginUi.js';
   import {
@@ -824,15 +782,6 @@ const heroImageUrl = resource.imageUrl || fallbackSocialImage;
     })();
   }
 
-  // __MISSING_ADMIN_GATE__: the admin controls stay hidden and unwired until the permissions
-  // matrix exists; the actions will run server-side, built with adminRefresh.ts.
-  if (adminActionsEnabled()) {
-    for (const id of ['admin-refresh-btn', 'admin-code-review-controls']) {
-      const el = document.getElementById(id);
-      if (el) el.hidden = false;
-    }
-  }
-
   // Stage 3 hydration: Watchlist toggle button in .plugin-hero actions.
   const watchBtn = document.getElementById('watch-resource-btn') as HTMLButtonElement | null;
   const watchStatusEl = document.getElementById('watch-resource-status');
@@ -1036,32 +985,6 @@ const heroImageUrl = resource.imageUrl || fallbackSocialImage;
 </script>
 
 <style>
-  .status-dot {
-    width: 9px;
-    height: 9px;
-    border-radius: 999px;
-    display: inline-block;
-    flex-shrink: 0;
-  }
-  .status-green {
-    background: var(--green);
-  }
-  .status-yellow {
-    background: var(--amber);
-    animation: pulse-dot 1.1s ease-in-out infinite;
-  }
-  .status-red {
-    background: var(--red);
-  }
-  .cr-admin-actions {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
-  }
-  .cr-admin-actions[hidden] {
-    display: none;
-  }
   .curation-notice {
     display: flex;
     flex-wrap: wrap;
@@ -1322,14 +1245,6 @@ const heroImageUrl = resource.imageUrl || fallbackSocialImage;
   .stat {
     font-size: 0.85rem;
     color: var(--text-muted);
-  }
-  @keyframes pulse-dot {
-    0%, 100% {
-      opacity: 1;
-    }
-    50% {
-      opacity: 0.35;
-    }
   }
   /* Detail grid below hero */
   .detail-grid {
