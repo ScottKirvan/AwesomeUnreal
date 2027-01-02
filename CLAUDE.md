@@ -225,6 +225,18 @@ found. A commit or PR isn't finished until that check has run.
   granted by hand in D1 (`role_grants`, `ops_scopes`). It starts deploys only with the refresh GitHub
   App's optional secrets `GITHUB_REFRESH_APP_CLIENT_ID` and `GITHUB_REFRESH_APP_PRIVATE_KEY`
   (`cloudflare.md` §3, §5).
+- **Permission decisions:** permission rules live only in the Worker (`worker/src/permissions.ts`).
+  `GET /api/me` reports the Worker's decisions for what the app gates on in `user.can`: booleans
+  keyed by the Worker action each reports (`editor:curate`, `mod:suspend_did`, `ops:petitions`,
+  `admin:manage_roles`, `owner:manage_admins`, `feed:create`, `webhook:manage`), plus `staff`
+  (may do any of `editor:curate`, `mod:suspend_did` or `ops:petitions`). `worker/src/auth/meDecisions.ts`
+  computes them with `can` on the subject `loadSubject` gives the routes. The names are
+  `app/src/lib/permissionDecisions.ts`, which the Worker imports; the app reads a decision only
+  with `allows(me, name)` and never decides access from `roles`, which `/api/me` keeps for display
+  [Proposed — unconfirmed]. The Worker's real answers per kind of account are
+  `worker/test/fixtures/me-responses.json`, which the app's unit tests (`app/tests/meFixtures.ts`)
+  and e2e mocks (`signedInAs({ as })`) use; `worker/test/meDecisions.test.ts` fails when it's
+  stale (from `worker/`, rewrite it with `UPDATE_ME_FIXTURES=1 npx vitest run test/meDecisions.test.ts`).
 - **Member badges (hidden):** the earned-badge feature (`app/src/lib/badges.ts`,
   `app/public/badges/`, the Badge Manager in `app/src/pages/admin/_badges.astro`) is hidden, not
   deleted: `BADGES_ENABLED` in `app/src/lib/badgeFeature.ts` is `false`. While it is off, the

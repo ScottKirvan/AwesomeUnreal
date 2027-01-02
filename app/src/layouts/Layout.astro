@@ -738,7 +738,7 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
     </nav>
 
     <script>
-      import { hasEditorAccess, hasStaffAccess } from '../lib/adminGate.js';
+      import { allows } from '../lib/permissionDecisions.js';
       import { mountAddToStackModal } from '../lib/stackModal.js';
       import {
         buildOAuthLoginUrl,
@@ -784,8 +784,8 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
       }
 
       function updateStaffNav(user: MeUser | null) {
-        const staffAccess = hasStaffAccess(user);
-        const editorAccess = hasEditorAccess(user);
+        const staffAccess = allows(user, 'staff');
+        const editorAccess = allows(user, 'editor:curate');
         if (navStaffLinks) navStaffLinks.hidden = !staffAccess;
         if (navMembersLink) navMembersLink.hidden = !staffAccess;
         if (navAdminLink) navAdminLink.hidden = !staffAccess;

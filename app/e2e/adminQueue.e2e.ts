@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, test, type Page, type Route } from './pageErrors.js';
 import type { ActionResult, DeployOutcome, QueuePage, QueueSubmission } from '../src/lib/adminQueue.js';
 import { SIGNED_OUT, signedInAs, type MeBody } from './signedInApi.js';
 import { startStaticServer, type StaticServer } from './staticServer.js';
@@ -96,7 +96,7 @@ interface Sent {
   body: unknown;
 }
 
-const EDITOR = signedInAs({ handle: 'editor.example.com', roles: ['editor'] });
+const EDITOR = signedInAs({ as: 'editor', handle: 'editor.example.com' });
 
 async function stubApi(
   page: Page,

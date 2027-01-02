@@ -383,7 +383,7 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
 </Layout>
 
 <script>
-  import { hasStaffAccess } from '../lib/adminGate.js';
+  import { allows } from '../lib/permissionDecisions.js';
   import { fetchCurrentUser, normalizeBase } from '../lib/authLoginUi.js';
   import {
     buildMemberProfileHref,
@@ -834,7 +834,7 @@ const featuredMembers = [...claimedMembers, ...topMaintainers].slice(0, 4);
       if (membersSignInBtn) membersSignInBtn.hidden = false;
       return;
     }
-    if (!hasStaffAccess(me)) {
+    if (!allows(me, 'staff')) {
       window.clearTimeout(hydrationTimeout);
       if (membersGateMsg) membersGateMsg.textContent = 'This page requires Moderator, Editor, or Admin permissions.';
       return;

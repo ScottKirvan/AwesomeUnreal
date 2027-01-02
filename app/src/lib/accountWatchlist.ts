@@ -313,6 +313,8 @@ interface FormStatusParts {
   statusEl: HTMLElement | null;
 }
 
+const boundForms = new WeakSet<HTMLFormElement>();
+
 function bindAlertForm<Input>(
   form: HTMLFormElement | null,
   parts: () => FormStatusParts,
@@ -323,7 +325,9 @@ function bindAlertForm<Input>(
   doneText: string,
   onDone: () => Promise<void>,
 ) {
-  form?.addEventListener('submit', async (event) => {
+  if (!form || boundForms.has(form)) return;
+  boundForms.add(form);
+  form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const { submitBtn, statusEl } = parts();
     const request = read();
@@ -349,13 +353,13 @@ function bindAlertForm<Input>(
   });
 }
 
-const boundSections = new WeakSet<ParentNode>();
-
 export interface WatchlistOptions {
   base: string;
   did: string;
-  /** Whether the Saved Feeds and Discord Webhooks (staff) sections are filled and wired. */
-  canManageAlerts: boolean;
+  /** Whether the Saved Feeds (staff) section is filled and wired. */
+  canManageFeeds: boolean;
+  /** Whether the Discord Webhooks (staff) section is filled and wired. */
+  canManageWebhooks: boolean;
 }
 
 /**
@@ -364,15 +368,15 @@ export interface WatchlistOptions {
  */
 export async function hydrateWatchlistAndAlerts(
   section: ParentNode,
-  { base, did, canManageAlerts }: WatchlistOptions,
+  { base, did, canManageFeeds, canManageWebhooks }: WatchlistOptions,
 ): Promise<void> {
   if (!did) return;
 
   const refreshAll = async () => {
     const [{ watches, notifications }, feeds, webhooks] = await Promise.all([
       fetchWatchlistWithNotifications(base),
-      canManageAlerts ? fetchFeeds(base, did) : Promise.resolve([] as CommunityFeedItem[]),
-      canManageAlerts ? fetchDiscordWebhooks(base) : Promise.resolve([] as DiscordWebhookItem[]),
+      canManageFeeds ? fetchFeeds(base, did) : Promise.resolve([] as CommunityFeedItem[]),
+      canManageWebhooks ? fetchDiscordWebhooks(base) : Promise.resolve([] as DiscordWebhookItem[]),
     ]);
     renderNotifications(section, base, notifications);
     renderWatchCards(
@@ -383,17 +387,12 @@ export async function hydrateWatchlistAndAlerts(
       refreshAll,
       { button: 'Unwatch', datePrefix: 'Watched' },
     );
-    if (canManageAlerts) {
-      const feedsByUri = new Map(feeds.map((f) => [f.atUri, f]));
-      renderFeeds(section, base, feeds, refreshAll);
-      renderWebhooks(section, base, webhooks, feedsByUri, refreshAll);
-    }
+    if (canManageFeeds) renderFeeds(section, base, feeds, refreshAll);
+    if (canManageWebhooks) renderWebhooks(section, base, webhooks, new Map(feeds.map((f) => [f.atUri, f])), refreshAll);
   };
 
-  if (canManageAlerts && !boundSections.has(section)) {
-    boundSections.add(section);
-    const input = (id: string) => section.querySelector<HTMLInputElement>(id);
-
+  const input = (id: string) => section.querySelector<HTMLInputElement>(id);
+  if (canManageFeeds) {
     bindAlertForm(
       section.querySelector<HTMLFormElement>('#new-feed-form'),
       () => ({
@@ -412,7 +411,8 @@ export async function hydrateWatchlistAndAlerts(
       'Saved feed created!',
       refreshAll,
     );
-
+  }
+  if (canManageWebhooks) {
     bindAlertForm(
       section.querySelector<HTMLFormElement>('#new-webhook-form'),
       () => ({

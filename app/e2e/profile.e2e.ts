@@ -168,7 +168,7 @@ interface Account {
 
 function account(overrides: Partial<Account> = {}): Account {
   return {
-    me: signedInAs({ githubLink: GITHUB_LINK, roles: ['maintainer'] }),
+    me: signedInAs({ as: 'maintainer', githubLink: GITHUB_LINK }),
     saved: SAVED,
     members: [member()],
     reviews: [review()],
@@ -552,8 +552,30 @@ test.describe('given a signed-in maintainer on /profile/', () => {
     await expect(note.locator('.collection-title')).toHaveAttribute('href', NOTIFICATION.url!);
     await expect(note.locator('.collection-desc')).toHaveText('New release published.');
     await expect(page.locator('#profile-watches-list .collection-card').getByRole('button', { name: 'Unwatch' })).toBeVisible();
-    await expect(page.locator('#profile-staff-alerts')).toBeHidden();
+    await expect(page.locator('#profile-staff-feeds')).toBeHidden();
+    await expect(page.locator('#profile-staff-webhooks')).toBeHidden();
     expect(sentTo(stubbed, 'GET', '/api/feeds')).toHaveLength(0);
+    expect(sentTo(stubbed, 'GET', '/api/webhooks/discord')).toHaveLength(0);
+  });
+
+  test('when an ops account holding only the petitions scope opens Watchlist, then the feeds and webhooks its routes refuse are neither shown nor fetched', async ({ page }) => {
+    const stubbed = await openOwnProfile(page, account({ me: signedInAs({ as: 'ops-petitions' }) }), {}, '?view=watchlist');
+
+    await expect(page.locator('#profile-watches-list .collection-card').getByRole('button', { name: 'Unwatch' })).toBeVisible();
+    await expect(page.locator('#profile-staff-feeds')).toBeHidden();
+    await expect(page.locator('#profile-staff-webhooks')).toBeHidden();
+    expect(sentTo(stubbed, 'GET', '/api/feeds')).toHaveLength(0);
+    expect(sentTo(stubbed, 'GET', '/api/webhooks/discord')).toHaveLength(0);
+  });
+
+  test('when the Worker allows saved feeds but not Discord webhooks, then only the Saved Feeds section is shown and fetched', async ({ page }) => {
+    const editor = signedInAs({ as: 'editor' });
+    const me = editor.user ? { ...editor, user: { ...editor.user, can: { ...editor.user.can, 'webhook:manage': false } } } : editor;
+    const stubbed = await openOwnProfile(page, account({ me }), {}, '?view=watchlist');
+
+    await expect(page.locator('#profile-staff-feeds')).toBeVisible();
+    await expect(page.locator('#profile-staff-webhooks')).toBeHidden();
+    expect(sentTo(stubbed, 'GET', '/api/feeds')).toHaveLength(1);
     expect(sentTo(stubbed, 'GET', '/api/webhooks/discord')).toHaveLength(0);
   });
 
@@ -576,7 +598,7 @@ test.describe('given a signed-in maintainer on /profile/', () => {
       maskedUrl: 'https://discord.com/api/webhooks/123/…abcd',
       createdAt: '2026-12-18T12:05:00.000Z',
     };
-    const state = account({ me: signedInAs({ githubLink: GITHUB_LINK, roles: ['maintainer', 'editor'] }) });
+    const state = account({ me: signedInAs({ as: 'editor', githubLink: GITHUB_LINK, roles: ['maintainer', 'editor'] }) });
     const stubbed = await openOwnProfile(
       page,
       state,
@@ -592,7 +614,8 @@ test.describe('given a signed-in maintainer on /profile/', () => {
       },
       '?view=watchlist',
     );
-    await expect(page.locator('#profile-staff-alerts')).toBeVisible();
+    await expect(page.locator('#profile-staff-feeds')).toBeVisible();
+    await expect(page.locator('#profile-staff-webhooks')).toBeVisible();
     await expect(page.locator('#profile-feeds-empty')).toBeVisible();
 
     await page.locator('#feed-name-input').fill('Networking');
@@ -635,7 +658,7 @@ test.describe('given a signed-in maintainer on /profile/', () => {
     await openOwnProfile(
       page,
       account({
-        me: signedInAs({ githubLink: GITHUB_LINK, roles: ['maintainer', 'editor'] }),
+        me: signedInAs({ as: 'editor', githubLink: GITHUB_LINK, roles: ['maintainer', 'editor'] }),
         reviews: [review({ ueVersion: 'UE5' })],
         stacks: [stack({ targetUeVersion: 'UE5' })],
         feeds: [feed],
@@ -830,7 +853,7 @@ test.describe('given a signed-in member on /profile/, more of the account views'
     createdAt: '2026-12-18T12:05:00.000Z',
     ...overrides,
   });
-  const EDITOR = signedInAs({ githubLink: GITHUB_LINK, roles: ['maintainer', 'editor'] });
+  const EDITOR = signedInAs({ as: 'editor', githubLink: GITHUB_LINK, roles: ['maintainer', 'editor'] });
 
   test('when they press Edit Profile in Settings, then the editor view shows and the address records it', async ({ page }) => {
     await openOwnProfile(page, account(), {}, '?view=settings');
@@ -852,7 +875,7 @@ test.describe('given a signed-in member on /profile/, more of the account views'
   });
 
   test('when a maintainer has no linked plugins, then Resources & Plugins is offered with its empty state', async ({ page }) => {
-    await openOwnProfile(page, account({ me: signedInAs({ roles: ['maintainer'] }) }), {}, '?view=resources');
+    await openOwnProfile(page, account({ me: signedInAs({ as: 'maintainer' }) }), {}, '?view=resources');
 
     await expect(nav(page, 'Resources & Plugins')).toBeVisible();
     await expect(page.locator('#maintainer-resources-list')).toBeHidden();
@@ -866,7 +889,7 @@ test.describe('given a signed-in member on /profile/, more of the account views'
       state,
       {
         'DELETE /api/github-link': () => {
-          state.me = signedInAs({ roles: ['maintainer'] });
+          state.me = signedInAs({ as: 'maintainer' });
           return { json: { ok: true } };
         },
       },

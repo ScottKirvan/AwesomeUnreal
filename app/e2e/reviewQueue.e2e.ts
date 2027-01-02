@@ -39,7 +39,7 @@ async function tabCounts(page: Page): Promise<Record<string, string>> {
 const stubMe = (page: Page, me: MeBody) => stubApi(page, site.origin, { 'GET /api/me': () => ({ json: me }) });
 
 async function openAsEditor(page: Page, hash = '') {
-  const api = await stubMe(page, signedInAs({ roles: ['editor'] }));
+  const api = await stubMe(page, signedInAs({ as: 'editor' }));
   await page.goto(reviewUrl(hash));
   await expect(page.locator('#review-workspace')).toBeVisible();
   return api;
@@ -68,8 +68,8 @@ test.describe('given a signed-out visitor on /review/', () => {
 test.describe('given a signed-in member on /review/', () => {
   for (const [who, user] of [
     ['no staff role', signedInAs()],
-    ['the mod role', signedInAs({ roles: ['mod'] })],
-    ['the ops role with only the mod scope', signedInAs({ roles: ['ops'], opsScopes: ['mod'] })],
+    ['the mod role', signedInAs({ as: 'mod' })],
+    ['the ops role with only the mod scope', signedInAs({ as: 'ops-mod' })],
   ] as const) {
     test(`when they hold ${who}, then the page says it needs Editor or Admin and keeps the queue hidden`, async ({ page }) => {
       await stubMe(page, user);
@@ -82,10 +82,10 @@ test.describe('given a signed-in member on /review/', () => {
   }
 
   for (const [who, user] of [
-    ['the editor role', signedInAs({ roles: ['editor'] })],
-    ['the admin role', signedInAs({ roles: ['admin'] })],
-    ['the owner role', signedInAs({ roles: ['owner'] })],
-    ['the ops role with the edit scope', signedInAs({ roles: ['ops'], opsScopes: ['edit'] })],
+    ['the editor role', signedInAs({ as: 'editor' })],
+    ['the admin role', signedInAs({ as: 'admin' })],
+    ['the owner role', signedInAs({ as: 'owner' })],
+    ['the ops role with the edit scope', signedInAs({ as: 'ops-edit' })],
   ] as const) {
     test(`when they hold ${who}, then the queue opens in place of the gate`, async ({ page }) => {
       await stubMe(page, user);

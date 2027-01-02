@@ -23,10 +23,10 @@ test.afterAll(async () => {
   await site.close();
 });
 
-const EDITOR = signedInAs({ handle: 'editor.example.com', roles: ['editor'] });
-const ADMIN = signedInAs({ handle: 'admin.example.com', roles: ['admin'] });
-const OWNER = signedInAs({ handle: 'owner.example.com', roles: ['owner'] });
-const MOD = signedInAs({ handle: 'mod.example.com', roles: ['mod'] });
+const EDITOR = signedInAs({ as: 'editor', handle: 'editor.example.com' });
+const ADMIN = signedInAs({ as: 'admin', handle: 'admin.example.com' });
+const OWNER = signedInAs({ as: 'owner', handle: 'owner.example.com' });
+const MOD = signedInAs({ as: 'mod', handle: 'mod.example.com' });
 
 const HELD: QueueSubmission = {
   id: 'held-1',
@@ -173,7 +173,7 @@ test.describe('given each kind of visitor on /admin/', () => {
   });
 
   test('when signed in without a staff permission, then the gate says so and nothing admin is fetched', async ({ page }) => {
-    const stubbed = await open(page, signedInAs({ roles: ['maintainer'] }));
+    const stubbed = await open(page, signedInAs({ as: 'maintainer' }));
 
     await expect(page.locator('#admin-gate-msg')).toHaveText('This page requires Staff, Editor, Mod, or Admin permissions.');
     await expect(page.locator('#admin-gate')).toBeVisible();
@@ -197,7 +197,7 @@ test.describe('given each kind of visitor on /admin/', () => {
   });
 
   test('when signed in with ops and the edit scope, then the editor queue is offered', async ({ page }) => {
-    await open(page, signedInAs({ handle: 'ops.example.com', roles: ['ops'], opsScopes: ['edit'] }));
+    await open(page, signedInAs({ as: 'ops-edit', handle: 'ops.example.com' }));
     await expect(card(page, 'held-1')).toBeVisible();
     await expect(page.locator('#admin-user-meta')).toHaveText('Signed in as @ops.example.com (ops)');
     await expect(page.locator('[data-admin-tab]:visible')).toHaveText(['Editor Queue']);
@@ -226,7 +226,7 @@ test.describe('given each kind of visitor on /admin/', () => {
   });
 
   test('when signed in with ops and the petitions scope, then only Petitions shows and opens', async ({ page }) => {
-    const stubbed = await open(page, signedInAs({ roles: ['ops'], opsScopes: ['petitions'] }), {
+    const stubbed = await open(page, signedInAs({ as: 'ops-petitions' }), {
       'GET /api/admin/petitions': () => ({ json: { petitions: [] } }),
     });
 
@@ -761,7 +761,7 @@ test.describe('given a moderator on Moderation', () => {
 });
 
 test.describe('given petitions staff on Petitions', () => {
-  const PETITIONER = signedInAs({ roles: ['ops'], opsScopes: ['petitions'] });
+  const PETITIONER = signedInAs({ as: 'ops-petitions' });
 
   test('when it loads, then each petition shows its type, listing and requester details that are known', async ({ page }) => {
     await open(page, PETITIONER, { 'GET /api/admin/petitions': () => ({ json: { petitions: PETITIONS } }) });

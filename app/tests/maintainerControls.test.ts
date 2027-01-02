@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { hasPetitionsAccess, hasStaffAccess } from '../src/lib/adminGate.js';
 import {
   fetchAdminPetitions,
   fetchAuthorMeta,
@@ -18,26 +17,6 @@ function jsonResponse(body: unknown, status = 200): Response {
     headers: { 'content-type': 'application/json' },
   });
 }
-
-describe('hasPetitionsAccess & hasStaffAccess', () => {
-  it('closes for unauthenticated or non-petitions users', () => {
-    expect(hasPetitionsAccess()).toBe(false);
-    expect(hasPetitionsAccess(null)).toBe(false);
-    expect(hasPetitionsAccess({ authenticated: false })).toBe(false);
-    expect(hasPetitionsAccess({ authenticated: true, roles: ['member'] })).toBe(false);
-    expect(hasPetitionsAccess({ authenticated: true, roles: ['editor'] })).toBe(false);
-    expect(hasPetitionsAccess({ authenticated: true, roles: ['mod'] })).toBe(false);
-    expect(hasPetitionsAccess({ authenticated: true, roles: ['ops'], opsScopes: ['edit'] })).toBe(false);
-  });
-
-  it('opens for admin, owner, and ops with petitions scope, and includes petitions in hasStaffAccess', () => {
-    expect(hasPetitionsAccess({ authenticated: true, roles: ['admin'] })).toBe(true);
-    expect(hasPetitionsAccess({ authenticated: true, roles: ['owner'] })).toBe(true);
-    expect(hasPetitionsAccess({ authenticated: true, roles: ['ops'], opsScopes: ['petitions'] })).toBe(true);
-
-    expect(hasStaffAccess({ authenticated: true, roles: ['ops'], opsScopes: ['petitions'] })).toBe(true);
-  });
-});
 
 describe('maintainerControls helpers', () => {
   it('fetchAuthorMeta calls GET /api/author-meta with normalized base and same-origin credentials', async () => {

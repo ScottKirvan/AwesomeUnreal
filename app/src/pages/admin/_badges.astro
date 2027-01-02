@@ -75,7 +75,7 @@ const manifest = loadBadgeManifest();
                 class="sr-only badge-file-input"
               />
             </label>
-            {/* __MISSING_ADMIN_GATE__: hidden until adminActionsEnabled() */}
+            {/* __MISSING_ADMIN_GATE__: hidden until the Worker allows editor:curate */}
             <button type="button" class="btn btn-primary badge-save-btn" disabled hidden>
               Save to Repo
             </button>
@@ -94,8 +94,8 @@ const manifest = loadBadgeManifest();
 <script id="badge-manifest-data" type="application/json" set:html={serializeJsonForScript(manifest)} />
 
 <script>
-  import { adminActionsEnabled, hasEditorAccess } from '../../lib/adminGate.js';
   import { fetchCurrentUser, normalizeBase } from '../../lib/authLoginUi.js';
+  import { allows } from '../../lib/permissionDecisions.js';
 
   const badgesGate = document.getElementById('badges-gate') as HTMLElement | null;
   const badgesGateMsg = document.getElementById('badges-gate-msg') as HTMLParagraphElement | null;
@@ -117,18 +117,16 @@ const manifest = loadBadgeManifest();
       if (badgesSignInBtn) badgesSignInBtn.hidden = false;
       return;
     }
-    if (!hasEditorAccess(me)) {
+    if (!allows(me, 'editor:curate')) {
       if (badgesGateMsg) badgesGateMsg.textContent = 'This page requires Editor or Admin permissions.';
       return;
     }
     if (badgesGate) badgesGate.hidden = true;
     if (badgesWorkspace) badgesWorkspace.hidden = false;
 
-    if (adminActionsEnabled(me)) {
-      document.querySelectorAll<HTMLButtonElement>('.badge-save-btn').forEach((btn) => {
-        btn.hidden = false;
-      });
-    }
+    document.querySelectorAll<HTMLButtonElement>('.badge-save-btn').forEach((btn) => {
+      btn.hidden = false;
+    });
   });
 
   const adminStatus = document.getElementById('admin-status') as HTMLParagraphElement;
@@ -149,7 +147,7 @@ const manifest = loadBadgeManifest();
     adminStatus.textContent = 'Downloaded updated manifest.json.';
   });
 
-  // Gated above once fetchCurrentUser resolves and adminActionsEnabled(me) is true.
+  // Gated above once fetchCurrentUser resolves and the Worker allows editor:curate.
 
   document.querySelectorAll('.badge-admin-card').forEach((cardEl) => {
     const badgeId = cardEl.getAttribute('data-badge-id');

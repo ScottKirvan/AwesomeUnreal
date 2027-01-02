@@ -141,7 +141,7 @@ describe('Admin Permissions, Roles & Moderation API', () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  it('GET /api/me surfaces opsScopes alongside roles', async () => {
+  it('GET /api/me reports the decisions an ops account’s scopes grant together, not the scopes', async () => {
     const opsCookie = await signIn({
       did: 'did:plc:ops1',
       handle: 'ops.example.com',
@@ -158,7 +158,16 @@ describe('Admin Permissions, Roles & Moderation API', () => {
         pdsUrl: 'https://pds.example.com',
         githubLink: null,
         roles: ['ops'],
-        opsScopes: ['mod', 'petitions'],
+        can: {
+          'editor:curate': false,
+          'mod:suspend_did': true,
+          'ops:petitions': true,
+          'admin:manage_roles': false,
+          'owner:manage_admins': false,
+          'feed:create': true,
+          'webhook:manage': true,
+          staff: true,
+        },
       },
     });
   });

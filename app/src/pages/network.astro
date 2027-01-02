@@ -579,7 +579,7 @@ const graphPayload = {
 
     <script id="galaxy-data" type="application/json" set:html={serializeJsonForScript(graphPayload)}></script>
     <script>
-      import { hasStaffAccess } from '../lib/adminGate.js';
+      import { allows } from '../lib/permissionDecisions.js';
       import { fetchCurrentUser, hasSignedInHint } from '../lib/authLoginUi.js';
       import {
         DEFAULT_GALAXY_SETTINGS,
@@ -608,7 +608,7 @@ const graphPayload = {
       const networkMembersLink = document.getElementById('network-members-link');
       if (networkMembersLink && hasSignedInHint(document.cookie)) {
         void fetchCurrentUser(import.meta.env.BASE_URL.replace(/\/+$/, '')).then((me) => {
-          if (me.authenticated && hasStaffAccess(me)) {
+          if (allows(me, 'staff')) {
             networkMembersLink.hidden = false;
           }
         });

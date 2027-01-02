@@ -21,7 +21,7 @@ test.afterAll(async () => {
   await site.close();
 });
 
-const EDITOR = signedInAs({ did: 'did:plc:editor1', handle: 'editor.example.com', roles: ['editor'] });
+const EDITOR = signedInAs({ as: 'editor', did: 'did:plc:editor1', handle: 'editor.example.com' });
 
 const EMPTY_QUEUE: QueuePage = {
   editor: { did: 'did:plc:editor1', handle: 'editor.example.com' },

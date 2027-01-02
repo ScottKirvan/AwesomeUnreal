@@ -58,7 +58,7 @@ const META: AuthorMetaEntry = {
 
 function editorApi(meta: AuthorMetaEntry | null, extra: ApiHandlers = {}): ApiHandlers {
   return {
-    'GET /api/me': () => ({ json: signedInAs({ roles: ['maintainer'] }) }),
+    'GET /api/me': () => ({ json: signedInAs({ as: 'maintainer' }) }),
     [`GET /api/resources/${ORBIT_ID}`]: () => ({ json: { resource: RESOURCE, images: [] } }),
     'GET /api/author-meta': () => ({ json: { ok: true, authorMeta: meta } }),
     ...extra,

@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import type { MeResponse } from '../src/lib/authLoginUi.js';
 import type { CatalogOutput } from '../src/lib/types.js';
 import { expect, test, type Page } from './pageErrors.js';
+import { signedInAs } from './signedInApi.js';
 import { startStaticServer, type StaticServer } from './staticServer.js';
 
 // The build CI makes from the committed fixture catalog (worker/test/fixtures/app-public).
@@ -605,26 +605,16 @@ test.describe('members link', () => {
     expect(asked).toEqual([]);
   });
 
-  for (const { who, roles, shown } of [
-    { who: 'an editor', roles: ['editor'], shown: true },
-    { who: 'a member without a staff role', roles: [], shown: false },
-  ]) {
+  for (const { who, as, shown } of [
+    { who: 'an editor', as: 'editor', shown: true },
+    { who: 'a member without a staff role', as: 'member', shown: false },
+  ] as const) {
     test(`given ${who} signed in, when the page opens, then the admin Members link is ${shown ? 'shown' : 'hidden'}`, async ({
       page,
       context,
     }) => {
       await context.addCookies([{ name: 'au_signed_in', value: '1', url: site.origin }]);
-      const me: { authenticated: true; user: Omit<MeResponse, 'authenticated'> } = {
-        authenticated: true,
-        user: {
-          did: 'did:plc:fixtureeditor',
-          handle: 'fixture-editor.test',
-          pdsUrl: 'https://pds.example.test',
-          githubLink: null,
-          roles,
-          opsScopes: [],
-        },
-      };
+      const me = signedInAs({ as, did: 'did:plc:fixtureeditor', handle: 'fixture-editor.test', pdsUrl: 'https://pds.example.test' });
       let answered = false;
       await page.route('**/api/me', async (route) => {
         answered = true;

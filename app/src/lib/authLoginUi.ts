@@ -4,6 +4,7 @@ import {
   type AuthErrorCode,
   DEFAULT_AUTH_ERROR_MESSAGE,
 } from './authErrorCodes.js';
+import { parsePermissionDecisions, type PermissionDecisions } from './permissionDecisions.js';
 
 const SIGNED_IN_COOKIE_NAME = 'au_signed_in';
 
@@ -22,8 +23,9 @@ export interface MeResponse {
   avatar?: string;
   avatarUrl?: string;
   githubLink?: GitHubLinkSummary | null;
+  /** For display only; access comes from `can`, the Worker's own decisions. */
   roles?: string[];
-  opsScopes?: string[];
+  can?: Partial<PermissionDecisions>;
 }
 
 export type MeUser = MeResponse;
@@ -90,7 +92,7 @@ export async function fetchCurrentUser(
       avatarUrl?: unknown;
       githubLink?: unknown;
       roles?: unknown;
-      opsScopes?: unknown;
+      can?: unknown;
     } | null;
     if (!data || data.authenticated !== true) {
       return { authenticated: false };
@@ -116,9 +118,6 @@ export async function fetchCurrentUser(
     const roles = Array.isArray(user.roles)
       ? user.roles.filter((r: unknown): r is string => typeof r === 'string')
       : undefined;
-    const opsScopes = Array.isArray(user.opsScopes)
-      ? user.opsScopes.filter((s: unknown): s is string => typeof s === 'string')
-      : undefined;
 
     return {
       authenticated: true,
@@ -130,7 +129,7 @@ export async function fetchCurrentUser(
       avatarUrl: typeof user.avatarUrl === 'string' ? user.avatarUrl : undefined,
       ...(githubLink !== undefined ? { githubLink } : {}),
       ...(roles !== undefined ? { roles } : {}),
-      ...(opsScopes !== undefined ? { opsScopes } : {}),
+      ...(user.can !== undefined ? { can: parsePermissionDecisions(user.can) } : {}),
     };
   } catch {
     return { authenticated: false };

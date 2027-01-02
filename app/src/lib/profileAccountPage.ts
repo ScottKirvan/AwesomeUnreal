@@ -5,7 +5,6 @@ import { hydrateMyReviews } from './accountReviews.js';
 import { hydrateMyStacks } from './accountStacks.js';
 import { initAccountViewSwitcher, initialAccountView } from './accountViews.js';
 import { hydrateBookmarks, hydrateWatchlistAndAlerts } from './accountWatchlist.js';
-import { hasStaffAccess } from './adminGate.js';
 import { fetchCurrentUser, performLogout, type MeResponse } from './authLoginUi.js';
 import { resetList, type ResourceMap } from './collectionCards.js';
 import { fetchMaintainedPlugins, type MaintainedPluginSummary } from './communityCollections.js';
@@ -20,6 +19,7 @@ import {
   setSubmittedStat,
 } from './memberProfileClient.js';
 import { fetchCommunityMembers, type CommunityMemberEntry } from './membersDirectory.js';
+import { allows } from './permissionDecisions.js';
 import { fetchSavedProfile, resolveProfileViewModel } from './profilePage.js';
 
 export function settingsIdentity(me: Pick<MeResponse, 'handle' | 'did' | 'pdsUrl'>) {
@@ -151,13 +151,14 @@ export function initProfilePage({ base, elements, stackImages, resourceMap, open
   }
 
   async function initSelfShell(me: MeResponse, saved: Awaited<ReturnType<typeof fetchSavedProfile>>) {
-    const canManageAlerts = hasStaffAccess(me);
     if (elements.accountNav) elements.accountNav.hidden = false;
     if (elements.topBar) elements.topBar.hidden = true;
     if (elements.accountShell) elements.accountShell.classList.remove('is-public-only');
 
-    const staffAlertsEl = views.watchlist.querySelector<HTMLElement>('#profile-staff-alerts');
-    if (staffAlertsEl) staffAlertsEl.hidden = !canManageAlerts;
+    const staffFeedsEl = views.watchlist.querySelector<HTMLElement>('#profile-staff-feeds');
+    if (staffFeedsEl) staffFeedsEl.hidden = !allows(me, 'feed:create');
+    const staffWebhooksEl = views.watchlist.querySelector<HTMLElement>('#profile-staff-webhooks');
+    if (staffWebhooksEl) staffWebhooksEl.hidden = !allows(me, 'webhook:manage');
 
     const identity = settingsIdentity(me);
     const settingsHandleEl = views.settings.querySelector<HTMLElement>('#settings-handle');
@@ -209,7 +210,12 @@ export function initProfilePage({ base, elements, stackImages, resourceMap, open
       hydrateMyStacks(views.stacks, { base, did: ownDid, stackImages }),
       hydrateMyReviews(views.reviews, { base, did: ownDid, resourceMap }),
       hydrateBookmarks(views.bookmarks, base),
-      hydrateWatchlistAndAlerts(views.watchlist, { base, did: ownDid, canManageAlerts: hasStaffAccess(me) }),
+      hydrateWatchlistAndAlerts(views.watchlist, {
+        base,
+        did: ownDid,
+        canManageFeeds: allows(me, 'feed:create'),
+        canManageWebhooks: allows(me, 'webhook:manage'),
+      }),
       hydrateActivityAndKeys(),
     ]);
   }

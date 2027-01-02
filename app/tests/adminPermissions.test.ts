@@ -2,12 +2,6 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  hasAdminAccess,
-  hasEditorAccess,
-  hasModAccess,
-  hasStaffAccess,
-} from '../src/lib/adminGate.js';
-import {
   fetchAdminUsers,
   mutateAdminModeration,
   mutateAdminOpsScope,
@@ -17,81 +11,19 @@ import { fetchCurrentUser } from '../src/lib/authLoginUi.js';
 
 const read = (rel: string) => readFileSync(path.resolve(process.cwd(), rel), 'utf8');
 
-describe('adminGate role helpers', () => {
-  it('denies all staff access when signed out or regular member', () => {
-    for (const user of [
-      undefined,
-      null,
-      { authenticated: false, roles: ['admin'] },
-      { authenticated: true, roles: ['member'] },
-      { authenticated: true, roles: ['maintainer'] },
-    ]) {
-      expect(hasAdminAccess(user)).toBe(false);
-      expect(hasEditorAccess(user)).toBe(false);
-      expect(hasModAccess(user)).toBe(false);
-      expect(hasStaffAccess(user)).toBe(false);
-    }
-  });
-
-  it('grants admin, editor, mod, and staff access to admin and owner roles', () => {
-    for (const role of ['admin', 'owner']) {
-      const user = { authenticated: true, roles: [role] };
-      expect(hasAdminAccess(user)).toBe(true);
-      expect(hasEditorAccess(user)).toBe(true);
-      expect(hasModAccess(user)).toBe(true);
-      expect(hasStaffAccess(user)).toBe(true);
-    }
-  });
-
-  it('grants editor and staff access to editor and ops+edit', () => {
-    for (const user of [
-      { authenticated: true, roles: ['editor'] },
-      { authenticated: true, roles: ['ops'], opsScopes: ['edit'] },
-    ]) {
-      expect(hasAdminAccess(user)).toBe(false);
-      expect(hasEditorAccess(user)).toBe(true);
-      expect(hasModAccess(user)).toBe(false);
-      expect(hasStaffAccess(user)).toBe(true);
-    }
-  });
-
-  it('grants mod and staff access to mod and ops+mod', () => {
-    for (const user of [
-      { authenticated: true, roles: ['mod'] },
-      { authenticated: true, roles: ['ops'], opsScopes: ['mod'] },
-    ]) {
-      expect(hasAdminAccess(user)).toBe(false);
-      expect(hasEditorAccess(user)).toBe(false);
-      expect(hasModAccess(user)).toBe(true);
-      expect(hasStaffAccess(user)).toBe(true);
-    }
-  });
-
-  it('does not grant editor or mod access to ops without matching scope', () => {
-    const petitionsUser = { authenticated: true, roles: ['ops'], opsScopes: ['petitions'] };
-    expect(hasAdminAccess(petitionsUser)).toBe(false);
-    expect(hasEditorAccess(petitionsUser)).toBe(false);
-    expect(hasModAccess(petitionsUser)).toBe(false);
-    expect(hasStaffAccess(petitionsUser)).toBe(true);
-
-    const backendUser = { authenticated: true, roles: ['ops'], opsScopes: ['backend'] };
-    expect(hasAdminAccess(backendUser)).toBe(false);
-    expect(hasEditorAccess(backendUser)).toBe(false);
-    expect(hasModAccess(backendUser)).toBe(false);
-    expect(hasStaffAccess(backendUser)).toBe(false);
-  });
-});
-
-describe('fetchCurrentUser opsScopes parsing', () => {
-  it('parses opsScopes strings from /api/me', async () => {
+describe('fetchCurrentUser decisions parsing', () => {
+  it('keeps the known boolean decisions from /api/me and no ops scopes', async () => {
     const fetchMock = vi.fn(async () =>
       new Response(
         JSON.stringify({
           authenticated: true,
-          did: 'did:plc:ops1',
-          handle: 'ops.bsky.social',
-          roles: ['ops'],
-          opsScopes: ['edit', 'mod', 42],
+          user: {
+            did: 'did:plc:ops1',
+            handle: 'ops.bsky.social',
+            roles: ['ops'],
+            opsScopes: ['edit'],
+            can: { 'editor:curate': true, staff: 'yes', 'ops:backend': true, 'mod:suspend_did': false },
+          },
         }),
         { status: 200, headers: { 'content-type': 'application/json' } },
       ),
@@ -99,7 +31,8 @@ describe('fetchCurrentUser opsScopes parsing', () => {
     const me = await fetchCurrentUser('/base/', fetchMock as unknown as typeof fetch);
     expect(me.authenticated).toBe(true);
     expect(me.roles).toEqual(['ops']);
-    expect(me.opsScopes).toEqual(['edit', 'mod']);
+    expect(me.can).toEqual({ 'editor:curate': true, 'mod:suspend_did': false });
+    expect(me).not.toHaveProperty('opsScopes');
   });
 });
 
@@ -220,8 +153,8 @@ describe('UI RBAC gates and navigation markup', () => {
     expect(layout).toContain('>Curation Queue (admin)</a>');
     expect(layout).toMatch(/\{BADGES_ENABLED && \(\s*<a id="nav-badges-link"[^>]*>Badge Manager \(admin\)<\/a>\s*\)\}/);
     expect(layout).not.toContain('>Review Queue</a>');
-    expect(layout).toContain('hasStaffAccess');
-    expect(layout).toContain('hasEditorAccess');
+    expect(layout).toContain("allows(user, 'staff')");
+    expect(layout).toContain("allows(user, 'editor:curate')");
 
     const indexPage = read('src/pages/explore/index.astro');
     expect(indexPage).toContain('id="sidebar-members-link"');
@@ -231,10 +164,10 @@ describe('UI RBAC gates and navigation markup', () => {
     expect(networkPage).toContain('>Members (admin)</a>');
   });
 
-  it('/admin/, /members/, /review/, and the hidden Badge Manager gate their workspaces behind role checks without (admin) suffixes', () => {
+  it('/admin/, /members/, /review/, and the hidden Badge Manager gate their workspaces behind the Worker’s decisions without (admin) suffixes', () => {
     const membersPage = read('src/pages/members.astro');
     expect(membersPage).toContain('id="members-workspace" class="members-page" data-base={base} hidden');
-    expect(membersPage).toContain('hasStaffAccess(me)');
+    expect(membersPage).toContain("allows(me, 'staff')");
     expect(membersPage).toContain('This page requires Moderator, Editor, or Admin permissions.');
     expect(membersPage).not.toContain('(admin)');
     const adminPage = read('src/pages/admin/index.astro');
@@ -244,13 +177,13 @@ describe('UI RBAC gates and navigation markup', () => {
 
     const reviewPage = read('src/pages/review.astro');
     expect(reviewPage).toContain('id="review-workspace" class="review-shell" hidden');
-    expect(reviewPage).toContain('hasEditorAccess(me)');
+    expect(reviewPage).toContain("allows(me, 'editor:curate')");
     expect(reviewPage).toContain('This page requires Editor or Admin permissions.');
     expect(reviewPage).toContain('Sign in with Bluesky');
 
     const badgesPage = read('src/pages/admin/_badges.astro');
     expect(badgesPage).toContain('id="badges-workspace" hidden');
-    expect(badgesPage).toContain('hasEditorAccess(me)');
+    expect(badgesPage).toContain("allows(me, 'editor:curate')");
     expect(badgesPage).toContain('This page requires Editor or Admin permissions.');
     expect(badgesPage).toContain('Sign in with Bluesky');
   });

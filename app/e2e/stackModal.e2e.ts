@@ -91,7 +91,6 @@ async function stubApi(
                     pdsUrl: 'https://pds.example.com',
                     githubLink: null,
                     roles: [],
-                    opsScopes: [],
                   },
                 },
         });
