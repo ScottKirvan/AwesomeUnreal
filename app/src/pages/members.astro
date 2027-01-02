@@ -1,6 +1,7 @@
 ---
 import HeartIcon from '../components/HeartIcon.astro';
 import Layout from '../layouts/Layout.astro';
+import { BADGES_ENABLED } from '../lib/badgeFeature.js';
 import { evaluateMemberBadges, getBadgeIconUrl, loadBadgeManifest } from '../lib/badges.js';
 import { loadCatalog } from '../lib/catalog.js';
 import { computeDevRanks, rankReferenceTime } from '../lib/devRank.js';
@@ -106,22 +107,24 @@ for (const slug of allDevSlugs) {
     sortedContribs.some((c) =>
       Boolean(c.resource.upluginMeta?.isBetaVersion || c.resource.upluginMeta?.isExperimentalVersion),
     );
-  const earnedBadges = evaluateMemberBadges(
-    {
-      maintainedCount: sorted.length,
-      contributedCount: sortedContribs.length,
-      totalStars,
-      hasExperimentalOrBeta,
-    },
-    badgeManifest,
-  )
-    .filter((b) => b.earned)
-    .map((b) => ({
-      id: b.id,
-      name: b.name,
-      description: b.description,
-      iconUrl: getBadgeIconUrl(base, b.icon, badgeManifest.defaultIcon),
-    }));
+  const earnedBadges = BADGES_ENABLED
+    ? evaluateMemberBadges(
+        {
+          maintainedCount: sorted.length,
+          contributedCount: sortedContribs.length,
+          totalStars,
+          hasExperimentalOrBeta,
+        },
+        badgeManifest,
+      )
+        .filter((b) => b.earned)
+        .map((b) => ({
+          id: b.id,
+          name: b.name,
+          description: b.description,
+          iconUrl: getBadgeIconUrl(base, b.icon, badgeManifest.defaultIcon),
+        }))
+    : [];
   members.push({
     slug,
     handle,

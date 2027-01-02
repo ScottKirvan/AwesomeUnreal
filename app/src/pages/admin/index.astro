@@ -1,6 +1,7 @@
 ---
 import Layout from '../../layouts/Layout.astro';
 import { REJECT_REASON_LIMIT } from '../../lib/adminQueue.js';
+import { BADGES_ENABLED } from '../../lib/badgeFeature.js';
 
 const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
 ---
@@ -24,7 +25,9 @@ const base = import.meta.env.BASE_URL.replace(/\/+$/, '');
           <p id="admin-user-meta" class="muted"></p>
         </div>
         <div id="admin-quick-links" class="admin-quick-links" hidden>
-          <a href={`${base}/admin/badges/`} class="btn btn-sm">Badge Manager</a>
+          {BADGES_ENABLED && (
+            <a href={`${base}/admin/badges/`} class="btn btn-sm">Badge Manager</a>
+          )}
           <a href={`${base}/review/`} class="btn btn-sm">Curation Queue</a>
         </div>
       </div>

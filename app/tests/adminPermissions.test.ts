@@ -218,8 +218,7 @@ describe('UI RBAC gates and navigation markup', () => {
     expect(layout).toContain('>Admin Dashboard (admin)</a>');
     expect(layout).toContain('id="nav-review-link"');
     expect(layout).toContain('>Curation Queue (admin)</a>');
-    expect(layout).toContain('id="nav-badges-link"');
-    expect(layout).toContain('>Badge Manager (admin)</a>');
+    expect(layout).toMatch(/\{BADGES_ENABLED && \(\s*<a id="nav-badges-link"[^>]*>Badge Manager \(admin\)<\/a>\s*\)\}/);
     expect(layout).not.toContain('>Review Queue</a>');
     expect(layout).toContain('hasStaffAccess');
     expect(layout).toContain('hasEditorAccess');
@@ -232,7 +231,7 @@ describe('UI RBAC gates and navigation markup', () => {
     expect(networkPage).toContain('>Members (admin)</a>');
   });
 
-  it('/admin/, /members/, /review/, and /admin/badges/ gate their workspaces behind role checks without (admin) suffixes', () => {
+  it('/admin/, /members/, /review/, and the hidden Badge Manager gate their workspaces behind role checks without (admin) suffixes', () => {
     const membersPage = read('src/pages/members.astro');
     expect(membersPage).toContain('id="members-workspace" class="members-page" data-base={base} hidden');
     expect(membersPage).toContain('hasStaffAccess(me)');
@@ -249,7 +248,7 @@ describe('UI RBAC gates and navigation markup', () => {
     expect(reviewPage).toContain('This page requires Editor or Admin permissions.');
     expect(reviewPage).toContain('Sign in with Bluesky');
 
-    const badgesPage = read('src/pages/admin/badges.astro');
+    const badgesPage = read('src/pages/admin/_badges.astro');
     expect(badgesPage).toContain('id="badges-workspace" hidden');
     expect(badgesPage).toContain('hasEditorAccess(me)');
     expect(badgesPage).toContain('This page requires Editor or Admin permissions.');
