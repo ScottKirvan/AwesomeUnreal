@@ -32,6 +32,7 @@
     "test/feedsWebhooksApi.test.ts",
     "test/adminPermissionsApi.test.ts",
     "test/authorMetaPetitionsApi.test.ts",
-    "test/rankHistoryApi.test.ts"
+    "test/rankHistoryApi.test.ts",
+    "test/meDecisions.test.ts"
   ]
 }

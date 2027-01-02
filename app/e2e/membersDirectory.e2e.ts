@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { CommunityMemberEntry } from '../src/lib/membersDirectory.js';
 import { expect, test, type Page } from './pageErrors.js';
-import { type MeBody, SIGNED_OUT, sentTo, signedInAs, stubApi } from './signedInApi.js';
+import { type MeAccount, type MeBody, SIGNED_OUT, sentTo, signedInAs, stubApi } from './signedInApi.js';
 import { startStaticServer, type StaticServer } from './staticServer.js';
 
 const distDir = fileURLToPath(new URL('../dist', import.meta.url));
@@ -26,8 +26,7 @@ interface MembersBody {
   members: CommunityMemberEntry[];
 }
 
-const signedIn = (roles: string[], opsScopes: string[] = []): MeBody =>
-  signedInAs({ did: 'did:plc:viewer', handle: 'viewer.example.com', roles, opsScopes });
+const signedIn = (as: MeAccount): MeBody => signedInAs({ as, did: 'did:plc:viewer', handle: 'viewer.example.com' });
 
 const member = (overrides: Partial<CommunityMemberEntry> & Pick<CommunityMemberEntry, 'did'>): CommunityMemberEntry => ({
   handle: null,
@@ -128,7 +127,7 @@ test.describe('given a visitor who is not signed in', () => {
 
 test.describe('given a signed-in member without staff permissions', () => {
   test('when they open /members/, then they are told it needs Moderator, Editor or Admin and see no directory', async ({ page }) => {
-    await stubMembersApi(page, { me: signedIn(['maintainer']) });
+    await stubMembersApi(page, { me: signedIn('maintainer') });
     await page.goto(membersUrl());
 
     await expect(page.locator('#members-gate-msg')).toHaveText('This page requires Moderator, Editor, or Admin permissions.');
@@ -138,10 +137,10 @@ test.describe('given a signed-in member without staff permissions', () => {
 });
 
 for (const [label, me] of [
-  ['an editor', signedIn(['editor'])],
-  ['a moderator', signedIn(['mod'])],
-  ['an admin', signedIn(['admin'])],
-  ['an ops member with the petitions scope', signedIn(['ops'], ['petitions'])],
+  ['an editor', signedIn('editor')],
+  ['a moderator', signedIn('mod')],
+  ['an admin', signedIn('admin')],
+  ['an ops member with the petitions scope', signedIn('ops-petitions')],
 ] as const) {
   test(`given ${label}, when they open /members/, then the directory replaces the permissions check`, async ({ page }) => {
     await stubMembersApi(page, { me });
@@ -154,7 +153,7 @@ for (const [label, me] of [
 
 test.describe('given an editor and no community members from the Worker', () => {
   test.beforeEach(async ({ page }) => {
-    await stubMembersApi(page, { me: signedIn(['editor']) });
+    await stubMembersApi(page, { me: signedIn('editor') });
     await page.goto(membersUrl());
     await expect(page.locator('#members-workspace')).toBeVisible();
   });
@@ -284,7 +283,7 @@ test.describe('given an editor and no community members from the Worker', () => 
 test.describe('given an editor and community members from the Worker', () => {
   test.beforeEach(async ({ page }) => {
     await stubMembersApi(page, {
-      me: signedIn(['editor']),
+      me: signedIn('editor'),
       members: { ok: true, members: [TOOLS_CLAIMED, NEW_MEMBER, UNRESOLVED] },
     });
     await page.goto(membersUrl());

@@ -74,7 +74,6 @@ async function stubApi(
                   ...(options.displayName ? { displayName: options.displayName } : {}),
                   githubLink,
                   roles: [],
-                  opsScopes: [],
                 },
               },
             };

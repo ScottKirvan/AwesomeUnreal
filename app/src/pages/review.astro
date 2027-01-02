@@ -381,7 +381,7 @@ const counts = {
 </Layout>
 
 <script>
-  import { hasEditorAccess } from '../lib/adminGate.js';
+  import { allows } from '../lib/permissionDecisions.js';
   import { fetchCurrentUser, normalizeBase } from '../lib/authLoginUi.js';
 
   const reviewGate = document.getElementById('review-gate') as HTMLElement | null;
@@ -404,7 +404,7 @@ const counts = {
       if (reviewSignInBtn) reviewSignInBtn.hidden = false;
       return;
     }
-    if (!hasEditorAccess(me)) {
+    if (!allows(me, 'editor:curate')) {
       if (reviewGateMsg) reviewGateMsg.textContent = 'This page requires Editor or Admin permissions.';
       return;
     }

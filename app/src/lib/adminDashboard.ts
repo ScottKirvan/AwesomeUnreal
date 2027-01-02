@@ -1,8 +1,8 @@
-import { hasAdminAccess, hasEditorAccess, hasModAccess, hasPetitionsAccess, hasStaffAccess } from './adminGate.js';
 import { initPetitionsPanel } from './adminPetitionsPanel.js';
 import { initEditorQueue, type EditorQueueElements } from './adminQueuePanel.js';
 import { initModerationPanel, initPermissionsPanel, type UserPanelElements } from './adminUserPanels.js';
 import { fetchCurrentUser, type MeUser } from './authLoginUi.js';
+import { allows } from './permissionDecisions.js';
 
 export type AdminTab = 'queue' | 'permissions' | 'moderation' | 'petitions';
 
@@ -12,19 +12,19 @@ export type DashboardAccess =
   | { kind: 'staff'; userMeta: string; quickLinks: boolean; tabs: Record<AdminTab, boolean> };
 
 export function dashboardAccess(me: MeUser): DashboardAccess {
-  if (me.authenticated && !hasStaffAccess(me)) return { kind: 'not_staff' };
+  if (me.authenticated && !allows(me, 'staff')) return { kind: 'not_staff' };
   if (!me.authenticated) return { kind: 'signed_out' };
   const rolesText = me.roles?.length ? ` (${me.roles.join(', ')})` : '';
-  const editorAccess = hasEditorAccess(me);
+  const editorAccess = allows(me, 'editor:curate');
   return {
     kind: 'staff',
     userMeta: `Signed in as ${me.handle ? `@${me.handle.replace(/^@/, '')}` : (me.did ?? 'staff')}${rolesText}`,
     quickLinks: editorAccess,
     tabs: {
       queue: editorAccess,
-      permissions: hasAdminAccess(me),
-      moderation: hasModAccess(me),
-      petitions: hasPetitionsAccess(me),
+      permissions: allows(me, 'admin:manage_roles'),
+      moderation: allows(me, 'mod:suspend_did'),
+      petitions: allows(me, 'ops:petitions'),
     },
   };
 }
@@ -55,7 +55,7 @@ export function initAdminPage(options: { base: string; elements: AdminPageElemen
   let currentUser: MeUser | null = null;
 
   const queue = initEditorQueue(elements.queue, openLoginDialog);
-  const permissions = initPermissionsPanel(elements.permissions, base, () => Boolean(currentUser?.roles?.includes('owner')));
+  const permissions = initPermissionsPanel(elements.permissions, base, () => allows(currentUser, 'owner:manage_admins'));
   const moderation = initModerationPanel(elements.moderation, base);
   const petitions = initPetitionsPanel(elements.petitions, base);
 

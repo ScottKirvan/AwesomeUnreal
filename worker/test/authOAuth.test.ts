@@ -12,9 +12,12 @@ import {
   signClientAssertion,
   signDpopProof,
 } from '../src/auth/atprotoOAuth.js';
+import { permissionDecisions } from '../src/auth/meDecisions.js';
 import type { AuthEnv } from '../src/auth/routes.js';
 import { handle } from '../src/index.js';
 import { copyWorkerProject } from './workerProject.js';
+
+const NO_DECISIONS = permissionDecisions(null);
 
 const encoder = new TextEncoder();
 
@@ -437,7 +440,7 @@ describe('ATProto OAuth Worker routes and full login lifecycle', () => {
         pdsUrl: ALICE_PDS,
         githubLink: null,
         roles: [],
-        opsScopes: [],
+        can: NO_DECISIONS,
       },
     });
 
@@ -471,7 +474,7 @@ describe('ATProto OAuth Worker routes and full login lifecycle', () => {
         avatarUrl: 'https://cdn.example.com/alice-avatar.png',
         githubLink: null,
         roles: [],
-        opsScopes: [],
+        can: NO_DECISIONS,
       },
     });
 

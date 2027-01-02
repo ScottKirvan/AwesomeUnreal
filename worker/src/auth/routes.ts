@@ -25,6 +25,7 @@ import {
   OAUTH_GITHUB_CALLBACK_ROUTE,
   OAUTH_GITHUB_LOGIN_ROUTE,
 } from './githubOAuth.js';
+import { permissionDecisions } from './meDecisions.js';
 import { loadSubject } from './subject.js';
 import {
   buildClearSessionCookie,
@@ -352,7 +353,7 @@ export async function handleApiMe(request: Request, env: AuthEnv): Promise<Respo
         ...(avatarUrl ? { avatarUrl } : {}),
         githubLink: subject?.githubLink ?? null,
         roles: subject?.roles ?? [],
-        opsScopes: subject?.opsScopes ?? [],
+        can: permissionDecisions(subject),
       },
     },
     { headers: { 'cache-control': 'no-store' } },

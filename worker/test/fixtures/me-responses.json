@@ -1,0 +1,290 @@
+{
+  "signed-out": {
+    "authenticated": false,
+    "user": null
+  },
+  "member": {
+    "authenticated": true,
+    "user": {
+      "did": "did:plc:me-member",
+      "handle": "member.example.com",
+      "pdsUrl": "https://pds.example.com",
+      "githubLink": null,
+      "roles": [],
+      "can": {
+        "editor:curate": false,
+        "mod:suspend_did": false,
+        "ops:petitions": false,
+        "admin:manage_roles": false,
+        "owner:manage_admins": false,
+        "feed:create": false,
+        "webhook:manage": false,
+        "staff": false
+      }
+    }
+  },
+  "maintainer": {
+    "authenticated": true,
+    "user": {
+      "did": "did:plc:me-maintainer",
+      "handle": "maintainer.example.com",
+      "pdsUrl": "https://pds.example.com",
+      "githubLink": null,
+      "roles": [
+        "maintainer"
+      ],
+      "can": {
+        "editor:curate": false,
+        "mod:suspend_did": false,
+        "ops:petitions": false,
+        "admin:manage_roles": false,
+        "owner:manage_admins": false,
+        "feed:create": false,
+        "webhook:manage": false,
+        "staff": false
+      }
+    }
+  },
+  "editor": {
+    "authenticated": true,
+    "user": {
+      "did": "did:plc:me-editor",
+      "handle": "editor.example.com",
+      "pdsUrl": "https://pds.example.com",
+      "githubLink": null,
+      "roles": [
+        "editor"
+      ],
+      "can": {
+        "editor:curate": true,
+        "mod:suspend_did": false,
+        "ops:petitions": false,
+        "admin:manage_roles": false,
+        "owner:manage_admins": false,
+        "feed:create": true,
+        "webhook:manage": true,
+        "staff": true
+      }
+    }
+  },
+  "mod": {
+    "authenticated": true,
+    "user": {
+      "did": "did:plc:me-mod",
+      "handle": "mod.example.com",
+      "pdsUrl": "https://pds.example.com",
+      "githubLink": null,
+      "roles": [
+        "mod"
+      ],
+      "can": {
+        "editor:curate": false,
+        "mod:suspend_did": true,
+        "ops:petitions": false,
+        "admin:manage_roles": false,
+        "owner:manage_admins": false,
+        "feed:create": true,
+        "webhook:manage": true,
+        "staff": true
+      }
+    }
+  },
+  "ops-petitions": {
+    "authenticated": true,
+    "user": {
+      "did": "did:plc:me-ops-petitions",
+      "handle": "ops-petitions.example.com",
+      "pdsUrl": "https://pds.example.com",
+      "githubLink": null,
+      "roles": [
+        "ops"
+      ],
+      "can": {
+        "editor:curate": false,
+        "mod:suspend_did": false,
+        "ops:petitions": true,
+        "admin:manage_roles": false,
+        "owner:manage_admins": false,
+        "feed:create": false,
+        "webhook:manage": false,
+        "staff": true
+      }
+    }
+  },
+  "ops-backend": {
+    "authenticated": true,
+    "user": {
+      "did": "did:plc:me-ops-backend",
+      "handle": "ops-backend.example.com",
+      "pdsUrl": "https://pds.example.com",
+      "githubLink": null,
+      "roles": [
+        "ops"
+      ],
+      "can": {
+        "editor:curate": false,
+        "mod:suspend_did": false,
+        "ops:petitions": false,
+        "admin:manage_roles": false,
+        "owner:manage_admins": false,
+        "feed:create": false,
+        "webhook:manage": false,
+        "staff": false
+      }
+    }
+  },
+  "ops-reports": {
+    "authenticated": true,
+    "user": {
+      "did": "did:plc:me-ops-reports",
+      "handle": "ops-reports.example.com",
+      "pdsUrl": "https://pds.example.com",
+      "githubLink": null,
+      "roles": [
+        "ops"
+      ],
+      "can": {
+        "editor:curate": false,
+        "mod:suspend_did": false,
+        "ops:petitions": false,
+        "admin:manage_roles": false,
+        "owner:manage_admins": false,
+        "feed:create": false,
+        "webhook:manage": false,
+        "staff": false
+      }
+    }
+  },
+  "ops-mod": {
+    "authenticated": true,
+    "user": {
+      "did": "did:plc:me-ops-mod",
+      "handle": "ops-mod.example.com",
+      "pdsUrl": "https://pds.example.com",
+      "githubLink": null,
+      "roles": [
+        "ops"
+      ],
+      "can": {
+        "editor:curate": false,
+        "mod:suspend_did": true,
+        "ops:petitions": false,
+        "admin:manage_roles": false,
+        "owner:manage_admins": false,
+        "feed:create": true,
+        "webhook:manage": true,
+        "staff": true
+      }
+    }
+  },
+  "ops-edit": {
+    "authenticated": true,
+    "user": {
+      "did": "did:plc:me-ops-edit",
+      "handle": "ops-edit.example.com",
+      "pdsUrl": "https://pds.example.com",
+      "githubLink": null,
+      "roles": [
+        "ops"
+      ],
+      "can": {
+        "editor:curate": true,
+        "mod:suspend_did": false,
+        "ops:petitions": false,
+        "admin:manage_roles": false,
+        "owner:manage_admins": false,
+        "feed:create": true,
+        "webhook:manage": true,
+        "staff": true
+      }
+    }
+  },
+  "ops-user_edit": {
+    "authenticated": true,
+    "user": {
+      "did": "did:plc:me-ops-user_edit",
+      "handle": "ops-user_edit.example.com",
+      "pdsUrl": "https://pds.example.com",
+      "githubLink": null,
+      "roles": [
+        "ops"
+      ],
+      "can": {
+        "editor:curate": false,
+        "mod:suspend_did": false,
+        "ops:petitions": false,
+        "admin:manage_roles": false,
+        "owner:manage_admins": false,
+        "feed:create": false,
+        "webhook:manage": false,
+        "staff": false
+      }
+    }
+  },
+  "ops-data_mgmt": {
+    "authenticated": true,
+    "user": {
+      "did": "did:plc:me-ops-data_mgmt",
+      "handle": "ops-data_mgmt.example.com",
+      "pdsUrl": "https://pds.example.com",
+      "githubLink": null,
+      "roles": [
+        "ops"
+      ],
+      "can": {
+        "editor:curate": false,
+        "mod:suspend_did": false,
+        "ops:petitions": false,
+        "admin:manage_roles": false,
+        "owner:manage_admins": false,
+        "feed:create": false,
+        "webhook:manage": false,
+        "staff": false
+      }
+    }
+  },
+  "admin": {
+    "authenticated": true,
+    "user": {
+      "did": "did:plc:me-admin",
+      "handle": "admin.example.com",
+      "pdsUrl": "https://pds.example.com",
+      "githubLink": null,
+      "roles": [
+        "admin"
+      ],
+      "can": {
+        "editor:curate": true,
+        "mod:suspend_did": true,
+        "ops:petitions": true,
+        "admin:manage_roles": true,
+        "owner:manage_admins": false,
+        "feed:create": true,
+        "webhook:manage": true,
+        "staff": true
+      }
+    }
+  },
+  "owner": {
+    "authenticated": true,
+    "user": {
+      "did": "did:plc:me-owner",
+      "handle": "owner.example.com",
+      "pdsUrl": "https://pds.example.com",
+      "githubLink": null,
+      "roles": [
+        "owner"
+      ],
+      "can": {
+        "editor:curate": true,
+        "mod:suspend_did": true,
+        "ops:petitions": true,
+        "admin:manage_roles": true,
+        "owner:manage_admins": true,
+        "feed:create": true,
+        "webhook:manage": true,
+        "staff": true
+      }
+    }
+  }
+}

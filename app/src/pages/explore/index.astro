@@ -797,7 +797,7 @@ const newsSearchItems = searchableNewsItems(newsJournal);
   import { matchesCatalogQuery, normalizeCatalogQuery } from '../../lib/catalogSearch.js';
   import { categoryFeedPath } from '../../lib/generators.js';
   import { UE_UNTAGGED, matchesUeVersions } from '../../lib/ueVersionFilter.js';
-  import { hasStaffAccess } from '../../lib/adminGate.js';
+  import { allows } from '../../lib/permissionDecisions.js';
   import { fetchCurrentUser, hasSignedInHint } from '../../lib/authLoginUi.js';
   import {
     buildMemberProfileHref,
@@ -1271,7 +1271,7 @@ const newsSearchItems = searchableNewsItems(newsJournal);
   const sidebarMembersLink = document.getElementById('sidebar-members-link');
   if (sidebarMembersLink && hasSignedInHint(document.cookie)) {
     void fetchCurrentUser(base).then((me) => {
-      if (me.authenticated && hasStaffAccess(me)) {
+      if (allows(me, 'staff')) {
         sidebarMembersLink.hidden = false;
       }
     });

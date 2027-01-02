@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import type { GitHubLinkSummary, MeResponse } from '../src/lib/authLoginUi.js';
+import type { PermissionDecisions } from '../src/lib/permissionDecisions.js';
 import type { Page, Route } from './pageErrors.js';
 
 /** The body `GET /api/me` answers with (worker/src/auth/routes.ts `handleApiMe`). */
@@ -6,15 +8,44 @@ export type MeBody =
   | { authenticated: false; user: null }
   | {
       authenticated: true;
-      user: Required<Pick<MeResponse, 'did' | 'handle' | 'pdsUrl' | 'roles' | 'opsScopes'>> &
-        Pick<MeResponse, 'displayName' | 'avatarUrl'> & { githubLink: GitHubLinkSummary | null };
+      user: Required<Pick<MeResponse, 'did' | 'handle' | 'pdsUrl' | 'roles'>> &
+        Pick<MeResponse, 'displayName' | 'avatarUrl'> & { githubLink: GitHubLinkSummary | null; can: PermissionDecisions };
     };
 
-export const SIGNED_OUT: MeBody = { authenticated: false, user: null };
+type SignedInUser = Extract<MeBody, { authenticated: true }>['user'];
+
+// The Worker's real answers, one per kind of account; worker/test/meDecisions.test.ts fails
+// when they differ from what the Worker says now.
+const ME_RESPONSES = JSON.parse(
+  readFileSync(new URL('../../worker/test/fixtures/me-responses.json', import.meta.url), 'utf8'),
+) as Record<string, MeBody>;
+
+export type MeAccount =
+  | 'member'
+  | 'maintainer'
+  | 'editor'
+  | 'mod'
+  | 'ops-petitions'
+  | 'ops-backend'
+  | 'ops-reports'
+  | 'ops-mod'
+  | 'ops-edit'
+  | 'ops-user_edit'
+  | 'ops-data_mgmt'
+  | 'admin'
+  | 'owner';
+
+export const SIGNED_OUT: MeBody = ME_RESPONSES['signed-out'];
 
 export const MEMBER_DID = 'did:plc:member1';
 
-export function signedInAs(user: Partial<Extract<MeBody, { authenticated: true }>['user']> = {}): MeBody {
+/**
+ * A signed-in answer with the roles and decisions the Worker gives `as` (default: a member).
+ * `roles` may be overridden for display; access follows `as` alone.
+ */
+export function signedInAs({ as = 'member', ...user }: Partial<SignedInUser> & { as?: MeAccount } = {}): MeBody {
+  const answer = ME_RESPONSES[as];
+  if (!answer?.user) throw new Error(`no signed-in /api/me fixture for ${as}`);
   return {
     authenticated: true,
     user: {
@@ -22,8 +53,8 @@ export function signedInAs(user: Partial<Extract<MeBody, { authenticated: true }
       handle: 'dev.example.com',
       pdsUrl: 'https://pds.example.com',
       githubLink: null,
-      roles: [],
-      opsScopes: [],
+      roles: answer.user.roles,
+      can: answer.user.can,
       ...user,
     },
   };

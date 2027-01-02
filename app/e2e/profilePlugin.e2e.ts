@@ -92,7 +92,7 @@ interface Workspace {
 
 function workspaceApi(state: Workspace, extra: ApiHandlers = {}): ApiHandlers {
   return {
-    'GET /api/me': () => ({ json: signedInAs({ roles: ['maintainer'] }) }),
+    'GET /api/me': () => ({ json: signedInAs({ as: 'maintainer' }) }),
     [`GET /api/resources/${ORBIT_ID}`]: () =>
       state.resource ? { json: { resource: state.resource, images: [] } } : undefined,
     'GET /api/code-review/runs': () => ({ json: { ok: true, runs: state.runs } }),

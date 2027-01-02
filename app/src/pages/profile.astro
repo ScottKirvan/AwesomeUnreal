@@ -385,74 +385,72 @@ const stackImageByUrl = Object.fromEntries(
             </div>
           </section>
 
-          <div id="profile-staff-alerts" hidden>
-            <section class="watchlist-section" aria-label="Saved Feeds">
-              <h3 class="section-subtitle">Saved Feeds (admin)</h3>
-              <form id="new-feed-form" class="card collection-form">
-                <h4 class="form-title">New Saved Feed</h4>
-                <div class="form-grid">
-                  <label class="form-field">
-                    <span>Feed Name *</span>
-                    <input type="text" id="feed-name-input" required maxlength="100" placeholder="e.g. UE 5.5 Networking" />
-                  </label>
-                  <label class="form-field">
-                    <span>Search Query</span>
-                    <input type="text" id="feed-query-input" maxlength="200" placeholder="e.g. replication" />
-                  </label>
-                </div>
+          <section id="profile-staff-feeds" hidden class="watchlist-section" aria-label="Saved Feeds">
+            <h3 class="section-subtitle">Saved Feeds (admin)</h3>
+            <form id="new-feed-form" class="card collection-form">
+              <h4 class="form-title">New Saved Feed</h4>
+              <div class="form-grid">
                 <label class="form-field">
-                  <span>UE Versions (comma-separated)</span>
-                  <input type="text" id="feed-ue-input" maxlength="100" placeholder="e.g. 5.5, 5.4" />
+                  <span>Feed Name *</span>
+                  <input type="text" id="feed-name-input" required maxlength="100" placeholder="e.g. UE 5.5 Networking" />
                 </label>
-                <div class="form-actions">
-                  <button type="submit" class="btn btn-primary" id="feed-submit-btn">Save Feed</button>
-                  <span id="feed-form-status" class="form-status" role="status" aria-live="polite"></span>
-                </div>
-              </form>
-              <div id="profile-feeds-list" class="collection-list" hidden></div>
-              <div class="card empty-state-card" id="profile-feeds-empty">
-                <p class="empty-title">No saved feeds yet</p>
-                <p class="muted-note">
-                  Save custom search filters to reuse or route into Discord alerts.
-                </p>
+                <label class="form-field">
+                  <span>Search Query</span>
+                  <input type="text" id="feed-query-input" maxlength="200" placeholder="e.g. replication" />
+                </label>
               </div>
-            </section>
+              <label class="form-field">
+                <span>UE Versions (comma-separated)</span>
+                <input type="text" id="feed-ue-input" maxlength="100" placeholder="e.g. 5.5, 5.4" />
+              </label>
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary" id="feed-submit-btn">Save Feed</button>
+                <span id="feed-form-status" class="form-status" role="status" aria-live="polite"></span>
+              </div>
+            </form>
+            <div id="profile-feeds-list" class="collection-list" hidden></div>
+            <div class="card empty-state-card" id="profile-feeds-empty">
+              <p class="empty-title">No saved feeds yet</p>
+              <p class="muted-note">
+                Save custom search filters to reuse or route into Discord alerts.
+              </p>
+            </div>
+          </section>
 
-            <section class="watchlist-section" aria-label="Discord Webhooks">
-              <h3 class="section-subtitle">Discord Webhooks (admin)</h3>
-              <form id="new-webhook-form" class="card collection-form">
-                <h4 class="form-title">Add Discord Webhook</h4>
-                <div class="form-grid">
-                  <label class="form-field">
-                    <span>Discord Webhook URL *</span>
-                    <input
-                      type="url"
-                      id="webhook-url-input"
-                      required
-                      placeholder="https://discord.com/api/webhooks/..."
-                    />
-                  </label>
-                  <label class="form-field">
-                    <span>Trigger Source</span>
-                    <select id="webhook-feed-select">
-                      <option value="">All Watched Resources</option>
-                    </select>
-                  </label>
-                </div>
-                <div class="form-actions">
-                  <button type="submit" class="btn btn-primary" id="webhook-submit-btn">Add Webhook</button>
-                  <span id="webhook-form-status" class="form-status" role="status" aria-live="polite"></span>
-                </div>
-              </form>
-              <div id="profile-webhooks-list" class="collection-list" hidden></div>
-              <div class="card empty-state-card" id="profile-webhooks-empty">
-                <p class="empty-title">No Discord webhooks yet</p>
-                <p class="muted-note">
-                  Route new matching releases or updates to a Discord channel webhook.
-                </p>
+          <section id="profile-staff-webhooks" hidden class="watchlist-section" aria-label="Discord Webhooks">
+            <h3 class="section-subtitle">Discord Webhooks (admin)</h3>
+            <form id="new-webhook-form" class="card collection-form">
+              <h4 class="form-title">Add Discord Webhook</h4>
+              <div class="form-grid">
+                <label class="form-field">
+                  <span>Discord Webhook URL *</span>
+                  <input
+                    type="url"
+                    id="webhook-url-input"
+                    required
+                    placeholder="https://discord.com/api/webhooks/..."
+                  />
+                </label>
+                <label class="form-field">
+                  <span>Trigger Source</span>
+                  <select id="webhook-feed-select">
+                    <option value="">All Watched Resources</option>
+                  </select>
+                </label>
               </div>
-            </section>
-          </div>
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary" id="webhook-submit-btn">Add Webhook</button>
+                <span id="webhook-form-status" class="form-status" role="status" aria-live="polite"></span>
+              </div>
+            </form>
+            <div id="profile-webhooks-list" class="collection-list" hidden></div>
+            <div class="card empty-state-card" id="profile-webhooks-empty">
+              <p class="empty-title">No Discord webhooks yet</p>
+              <p class="muted-note">
+                Route new matching releases or updates to a Discord channel webhook.
+              </p>
+            </div>
+          </section>
         </div>
       </div>
     </div>
