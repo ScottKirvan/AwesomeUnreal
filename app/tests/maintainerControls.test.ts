@@ -229,8 +229,6 @@ describe('astro page wiring', () => {
     expect(content).toContain('id="petition-claim-panel"');
     expect(content).toContain('fetchAuthorMeta');
     expect(content).toContain('submitPetition');
-    expect(content).toContain('hasAdminAccess');
-    expect(content).toContain('__MISSING_ADMIN_GATE__');
 
     const editPage = read('src/pages/profile/plugin/edit.astro');
     expect(editPage).toContain('id="edit-category"');

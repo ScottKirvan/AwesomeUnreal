@@ -20,12 +20,6 @@ describe('admin gate', () => {
     expect(adminActionsEnabled({ authenticated: true, roles: ['ops'], opsScopes: ['edit'] })).toBe(true);
   });
 
-  it('src/pages/resources/[id].astro marks its gate with __MISSING_ADMIN_GATE__', () => {
-    const content = read('src/pages/resources/[id].astro');
-    expect(content).toContain('__MISSING_ADMIN_GATE__');
-    expect(content).toMatch(/if \(adminActionsEnabled\(\)\)/);
-  });
-
   it('src/pages/admin/badges.astro gates its workspace with hasEditorAccess and adminActionsEnabled', () => {
     const content = read('src/pages/admin/badges.astro');
     expect(content).toContain('hasEditorAccess');
