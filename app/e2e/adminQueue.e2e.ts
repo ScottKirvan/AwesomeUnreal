@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import type { ActionResult, DeployOutcome, QueuePage, QueueSubmission } from '../src/lib/adminQueue.js';
+import { SIGNED_OUT, signedInAs, type MeBody } from './signedInApi.js';
 import { startStaticServer, type StaticServer } from './staticServer.js';
 
 const distDir = fileURLToPath(new URL('../dist', import.meta.url));
@@ -95,8 +96,17 @@ interface Sent {
   body: unknown;
 }
 
-async function stubApi(page: Page, options: { queue?: (url: URL) => { status?: number; json: unknown }; act?: (sent: Sent) => { status?: number; json: unknown } } = {}) {
+const EDITOR = signedInAs({ handle: 'editor.example.com', roles: ['editor'] });
+
+async function stubApi(
+  page: Page,
+  options: { me?: MeBody; queue?: (url: URL) => { status?: number; json: unknown }; act?: (sent: Sent) => { status?: number; json: unknown } } = {},
+) {
   const sent: Sent[] = [];
+  await page.route(
+    (url) => url.origin === site.origin && url.pathname === '/api/me',
+    (route: Route) => route.fulfill({ json: options.me ?? EDITOR }),
+  );
   await page.route(
     (url) => url.origin === site.origin && url.pathname.startsWith('/api/admin/'),
     async (route: Route) => {
@@ -358,8 +368,8 @@ test.describe('given an editor looking at rejected submissions', () => {
 });
 
 test.describe('given the admin API refuses', () => {
-  test('when the visitor is signed out, then the page offers the site sign-in, which returns to /admin/', async ({ page }) => {
-    await stubApi(page, { queue: () => ({ status: 401, json: { error: 'unauthenticated' } }) });
+  test('when the visitor is signed out, then the gate offers the site sign-in, which returns to /admin/', async ({ page }) => {
+    await stubApi(page, { me: SIGNED_OUT, queue: () => ({ status: 401, json: { error: 'unauthenticated' } }) });
     const logins: string[] = [];
     await page.route(
       (url) => url.origin === site.origin && url.pathname === '/oauth/login',
@@ -370,9 +380,9 @@ test.describe('given the admin API refuses', () => {
     );
     await page.goto(`${site.origin}${base}admin/`);
 
-    await expect(page.locator('#queue-status')).toHaveText('Sign in to use the editor queue.');
+    await expect(page.locator('#admin-gate-msg')).toHaveText('This page requires Staff, Editor, Mod, or Admin permissions.');
     await expect(page.locator('.queue-item')).toHaveCount(0);
-    await page.locator('#queue-sign-in').click();
+    await page.locator('#admin-gate').getByRole('button', { name: 'Sign in with ATProto', exact: true }).click();
     await expect(page.locator('#login-dialog')).toBeVisible();
     await page.locator('#login-handle-input').fill('editor.example.com');
     await page.locator('#login-submit-btn').click();

@@ -11,7 +11,6 @@ export type DashboardAccess =
   | { kind: 'not_staff' }
   | { kind: 'staff'; userMeta: string; quickLinks: boolean; tabs: Record<AdminTab, boolean> };
 
-// A signed-out visitor still gets the queue: the admin API's 401 is what offers the sign-in.
 export function dashboardAccess(me: MeUser): DashboardAccess {
   if (me.authenticated && !hasStaffAccess(me)) return { kind: 'not_staff' };
   if (!me.authenticated) return { kind: 'signed_out' };
@@ -95,20 +94,14 @@ export function initAdminPage(options: { base: string; elements: AdminPageElemen
   return fetchCurrentUser(base).then((me) => {
     currentUser = me;
     const access = dashboardAccess(me);
-    if (access.kind === 'not_staff') {
+    if (access.kind !== 'staff') {
       gateMessage.textContent = 'This page requires Staff, Editor, Mod, or Admin permissions.';
+      signInButton.hidden = access.kind !== 'signed_out';
       return;
     }
 
     gate.hidden = true;
     dashboard.hidden = false;
-
-    if (access.kind === 'signed_out') {
-      quickLinks.hidden = true;
-      for (const btn of tabButtons) btn.hidden = true;
-      activateTab('queue');
-      return;
-    }
 
     userMeta.textContent = access.userMeta;
     quickLinks.hidden = !access.quickLinks;

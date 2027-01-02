@@ -162,18 +162,14 @@ async function holdAnswers(page: Page, pathname: string, answer: () => ApiAnswer
 }
 
 test.describe('given each kind of visitor on /admin/', () => {
-  test('when signed out, then the dashboard shows only the queue, with no tabs, quick links or account line', async ({ page }) => {
-    const stubbed = await open(page, SIGNED_OUT, { 'GET /api/admin/queue': () => ({ status: 401, json: { error: 'unauthenticated' } }) });
+  test('when signed out, then the gate says what the page requires, offers Sign in with ATProto, and nothing admin is fetched', async ({ page }) => {
+    const stubbed = await open(page, SIGNED_OUT);
 
-    await expect(page.locator('#queue-status')).toHaveText('Sign in to use the editor queue.');
-    await expect(page.locator('#admin-gate')).toBeHidden();
-    await expect(page.locator('#admin-dashboard')).toBeVisible();
-    await expect(page.locator('[data-admin-tab]:visible')).toHaveCount(0);
-    await expect(page.locator('#admin-quick-links')).toBeHidden();
-    await expect(page.locator('#admin-user-meta')).toBeEmpty();
-    await expect(panel(page, 'queue')).toBeVisible();
-    await expect(page.locator('#queue-sign-in')).toBeVisible();
-    expect(adminRequests(stubbed)).toEqual(['GET /api/admin/queue']);
+    await expect(page.locator('#admin-gate-msg')).toHaveText('This page requires Staff, Editor, Mod, or Admin permissions.');
+    await expect(page.locator('#admin-gate')).toBeVisible();
+    await expect(page.locator('#admin-dashboard')).toBeHidden();
+    await expect(page.locator('#admin-gate').getByRole('button', { name: 'Sign in with ATProto', exact: true })).toBeVisible();
+    expect(adminRequests(stubbed)).toEqual([]);
   });
 
   test('when signed in without a staff permission, then the gate says so and nothing admin is fetched', async ({ page }) => {

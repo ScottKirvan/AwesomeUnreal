@@ -241,7 +241,6 @@ describe('UI RBAC gates and navigation markup', () => {
     const adminPage = read('src/pages/admin/index.astro');
     expect(adminPage).toContain('id="admin-dashboard" class="admin-dashboard" hidden');
     expect(adminPage).toContain('id="perm-site-owner"');
-    expect(adminPage).toContain('Sign in with Bluesky');
     expect(adminPage).not.toContain('(admin)');
 
     const reviewPage = read('src/pages/review.astro');
