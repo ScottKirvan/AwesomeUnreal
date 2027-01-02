@@ -50,7 +50,7 @@
 
 - **Current state:**
   - **Reviews:** Deterministic 1–3 stub/example reviews (`app/src/lib/reviews.ts`) rendered on `/resources/[id]/` with a `GET /api/resources/:id` client-side hydration hook (`app/src/pages/resources/[id].astro`).
-  - **Badges:** Stage 1 static evaluation (`maintainer`, `contributor`, `experimentalist`, `maven`) from `app/src/lib/badges.ts` and `app/public/badges/manifest.json`; `/admin/badges/` commits patch icons via a browser-stored GitHub PAT.
+  - **Badges:** hidden: `BADGES_ENABLED` in `app/src/lib/badgeFeature.ts` is `false`, so the build has no Badge Manager (`/admin/badges/`, source kept in `app/src/pages/admin/_badges.astro`), no badge links, no `badges/` assets and no earned badges on the Members page. Setting it to `true` brings back the Stage 1 static evaluation (`maintainer`, `contributor`, `experimentalist`, `maven`) from `app/src/lib/badges.ts` and `app/public/badges/manifest.json`, and the Badge Manager, whose Save to Repo has had no handler since the PAT removal.
 - **CF hooks needed:**
   - [ ] Implement `GET /api/resources/:id` and `POST /api/reviews` in `worker/` backed by D1 `reviews` (`org.awesomeunreal.review`) so real user reviews replace the stub example reviews on `/resources/[id]/`.
   - [ ] Store uploaded badge patch icons in R2 (`BUCKET`) and manifest overrides in D1/KV; protect `/admin/badges/` writes with the site's permissions instead of a browser-stored GitHub PAT.

@@ -2,6 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import pkg from '../../package.json';
+import { BADGES_ENABLED } from '../lib/badgeFeature.js';
 import { loadCatalog } from '../lib/catalog.js';
 import { buildSiteCredits } from '../lib/credits.js';
 import { loadNewsJournal } from '../lib/news.js';
@@ -150,7 +151,9 @@ const buildCopyText = `Awesome Unreal ${appVersion} (branch ${buildBranch}, buil
                 <a id="nav-members-link" href={`${base}/members/`} class="dropdown-item" hidden>Members (admin)</a>
                 <a id="nav-admin-link" href={`${base}/admin/`} class="dropdown-item" hidden>Admin Dashboard (admin)</a>
                 <a id="nav-review-link" href={`${base}/review/`} class="dropdown-item" hidden>Curation Queue (admin)</a>
-                <a id="nav-badges-link" href={`${base}/admin/badges/`} class="dropdown-item" hidden>Badge Manager (admin)</a>
+                {BADGES_ENABLED && (
+                  <a id="nav-badges-link" href={`${base}/admin/badges/`} class="dropdown-item" hidden>Badge Manager (admin)</a>
+                )}
               </div>
               <button id="auth-logout-btn" type="button" class="dropdown-item dropdown-item-btn" hidden>
                 Sign Out

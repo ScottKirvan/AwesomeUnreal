@@ -225,6 +225,16 @@ found. A commit or PR isn't finished until that check has run.
   granted by hand in D1 (`role_grants`, `ops_scopes`). It starts deploys only with the refresh GitHub
   App's optional secrets `GITHUB_REFRESH_APP_CLIENT_ID` and `GITHUB_REFRESH_APP_PRIVATE_KEY`
   (`cloudflare.md` §3, §5).
+- **Member badges (hidden):** the earned-badge feature (`app/src/lib/badges.ts`,
+  `app/public/badges/`, the Badge Manager in `app/src/pages/admin/_badges.astro`) is hidden, not
+  deleted: `BADGES_ENABLED` in `app/src/lib/badgeFeature.ts` is `false`. While it is off, the
+  menu's and admin dashboard's Badge Manager links and the Members page's earned badges are not
+  rendered, the `member-badges` integration in `app/astro.config.mjs` injects no `/admin/badges/`
+  route (the leading `_` keeps the page out of file routing) and removes `badges/` from `dist/`.
+  To bring it back, set `BADGES_ENABLED` to `true`, then turn the tests that pin the hidden state
+  (`app/tests/badgeFeature.test.ts`, `app/e2e/badgesHidden.e2e.ts`) into tests of the shown
+  state [Proposed — unconfirmed]. The dev server still serves `public/badges/`; only the build
+  drops it.
 - **Rank history:** DEVmeter (members) and plugin popularity are two separate algorithms in
   `app/src/lib/devRank.ts` (`computeDevRanks`, `computePluginPopularityRanks`); each is the one
   source for its badge (`members/[owner].astro` via `app/src/lib/memberPages.ts`, and

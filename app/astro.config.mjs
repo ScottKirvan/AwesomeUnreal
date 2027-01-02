@@ -1,8 +1,10 @@
 import { defineConfig } from 'astro/config';
 import { AstroPWAIntegration as AstroPWA } from '@vite-pwa/astro';
+import { rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { writeBuildEnvironment } from '../build-environment.mjs';
 import { siteAddress, siteEnvironment } from '../site-address.mjs';
+import { BADGES_ENABLED } from './src/lib/badgeFeature.ts';
 
 const environment = siteEnvironment();
 const { origin, appBase } = siteAddress(environment);
@@ -18,6 +20,17 @@ export default defineConfig({
       name: 'site-environment',
       hooks: {
         'astro:build:done': ({ dir }) => writeBuildEnvironment(fileURLToPath(dir), environment),
+      },
+    },
+    {
+      name: 'member-badges',
+      hooks: {
+        'astro:config:setup': ({ injectRoute }) => {
+          if (BADGES_ENABLED) injectRoute({ pattern: '/admin/badges', entrypoint: './src/pages/admin/_badges.astro' });
+        },
+        'astro:build:done': ({ dir }) => {
+          if (!BADGES_ENABLED) rmSync(new URL('badges/', dir), { recursive: true, force: true });
+        },
       },
     },
     AstroPWA({

@@ -20,8 +20,8 @@ describe('admin gate', () => {
     expect(adminActionsEnabled({ authenticated: true, roles: ['ops'], opsScopes: ['edit'] })).toBe(true);
   });
 
-  it('src/pages/admin/badges.astro gates its workspace with hasEditorAccess and adminActionsEnabled', () => {
-    const content = read('src/pages/admin/badges.astro');
+  it('the hidden Badge Manager (src/pages/admin/_badges.astro) still gates its workspace with hasEditorAccess and adminActionsEnabled', () => {
+    const content = read('src/pages/admin/_badges.astro');
     expect(content).toContain('hasEditorAccess');
     expect(content).toMatch(/adminActionsEnabled\(/);
   });
